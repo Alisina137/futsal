@@ -1,0 +1,17 @@
+# Futsal's web frontend is the Expo Router app inside the pnpm workspace.
+# Build from the repository root, where pnpm-lock.yaml and workspace packages live.
+# This site deploys static web assets ONLY; the Express API must be hosted separately.
+[build]
+  base = "."
+  command = "pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web"
+  publish = "apps/mobile/dist-web"
+
+[build.environment]
+  NODE_VERSION = "24.13.0"
+
+# Expo Router 'single' is a client-side SPA; direct route visits must load index.html.
+# Netlify serves existing files first for this unforced 200 rewrite.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
