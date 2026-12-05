@@ -71,7 +71,7 @@ After initialization, commit the EAS project ID, URL, and the updated `pnpm-lock
 Render Futsal API service must build in repository root:
 
 ```text
-Build: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @leaguekick/api build
+Build: pnpm install --frozen-lockfile && pnpm --filter @leaguekick/api build
 Start: node apps/api/dist/server.js
 ```
 
@@ -95,7 +95,7 @@ The production validation fails safely when the required secret, CORS, or email 
 
 ## Web frontend on Render
 
-Build command: `corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web`
+Build command: `pnpm install --frozen-lockfile && pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web`
 
 Publish path: `apps/mobile/dist-web`
 
@@ -112,3 +112,39 @@ Changes to Render's `EXPO_PUBLIC_API_URL` require a **new web deploy**. EAS mobi
 - Verify live login/signup and role journeys using a non-privileged account.
 - Install a newly built preview APK and verify one EAS Update applies after closing/reopening.
 - Test permissions/navigation and app recovery on a real Android device.
+
+## Created Render resources — action required on the existing services
+
+These resources were created through the connected Render account:
+- API: https://dashboard.render.com/web/srv-dca5b1tg1s2s73ak5g80 — `https://futsal-api-u8qu.onrender.com`
+- Static web: https://dashboard.render.com/static/srv-dca5b4ek1f9s738r1t00 — `https://futsal-web-efbt.onrender.com`
+- Database: https://dashboard.render.com/d/dpg-dca5a959el5s7388t4s0-a — database name `futsal_db_ys46`
+
+**The first builds failed.** Render's Linux environment has a read-only `/usr/bin/pnpm`. Running `corepack enable` in a build command causes `EROFS: read-only file system, unlink '/usr/bin/pnpm'`. Render already installs pnpm based on the lockfile; **remove `corepack enable &&` from both services' Build Commands** in Render Dashboard Settings. We cannot change those existing services' build-command settings through the connected Render controls.
+
+For API, set:
+```text
+pnpm install --frozen-lockfile && pnpm --filter @leaguekick/api build
+```
+
+For static site, set:
+```text
+pnpm install --frozen-lockfile && pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
+```
+
+The lockfile was repaired by GitHub Actions in commit `3a6cdc946`. The Render services already have `NODE_VERSION=24.13.0`, the static site has `EXPO_PUBLIC_API_URL=https://futsal-api-u8qu.onrender.com`, and the API has `CORS_ORIGIN=https://futsal-web-efbt.onrender.com`. After changing the build commands, initiate a new deploy from `main`. The API additionally requires its production DB connection and secrets.
+
+The static site also needs a **Render rewrite** in Settings → Redirects/Rewrites: source `/*`, destination `/index.html`, action `Rewrite`.
+
+## GitHub Actions — OTA automation after one-time Expo initialization
+
+`.github/workflows/eas-android-update.yml` will publish to **preview automatically** after JavaScript, assets or shared-package updates on `main`, and can manually publish to `production` through workflow dispatch. It intentionally skips publishing until **both** conditions hold:
+
+1. `apps/mobile/app.json` contains the real Expo `extra.eas.projectId` and matching `updates.url`, produced by `eas init` and `eas update:configure` (commit this non-secret config).
+2. GitHub Actions repository secret `EXPO_TOKEN` is set to a token generated in your **Expo account** at https://expo.dev/settings/access-tokens. Set it under GitHub repository → Settings → Secrets and variables → Actions.
+
+Release a new binary once after initialization. Later OTA updates use the same preview/production channel and compatible runtime. Publishing production remains a deliberate manual workflow action.
+
+## Existing Netlify site
+
+This deployment does **not** use Netlify. To prevent GitHub pushes from consuming any remaining Netlify credits, disable the old site's automatic Git deploys in the **Netlify dashboard**; a GitHub code commit or deleting `netlify.toml` alone does not disconnect an existing Netlify integration.

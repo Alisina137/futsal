@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 24.13.0
           cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm install --frozen-lockfile
       - run: pnpm verify
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
       - run: node scripts/verify-netlify-web-deploy.mjs
