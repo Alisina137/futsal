@@ -1,6 +1,7 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
 import { env } from "./env.js";
+import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
 import { AuthService } from "./modules/auth/auth.service.js";
 import { TokenService } from "./modules/auth/token.service.js";
@@ -38,28 +39,18 @@ const { db, pool } = createDatabase(env.DATABASE_URL);
 const authRepository = new DrizzleAuthRepository(db);
 const tokens = new TokenService(env.ACCESS_TOKEN_SECRET, env.ACCESS_TOKEN_ISSUER, env.ACCESS_TOKEN_AUDIENCE);
 
-async function deliverEmailCode(email:string,code:string,purpose:"verify"|"reset") {
-  if(!env.EMAIL_AUTH_WEBHOOK_URL)throw new Error("Email delivery is not configured.");
-  const response=await fetch(env.EMAIL_AUTH_WEBHOOK_URL,{
-    method:"POST",
-    headers:{
-      "Content-Type":"application/json",
-      ...(env.EMAIL_AUTH_WEBHOOK_TOKEN?{Authorization:`Bearer ${env.EMAIL_AUTH_WEBHOOK_TOKEN}`}:{}),
-    },
-    body:JSON.stringify({
-      to:email,
-      subject:purpose==="verify"?"Verify your Futsal email":"Reset your Futsal credentials",
-      message:`Your Futsal ${purpose==="verify"?"email verification":"password recovery"} code is ${code}. It expires in 10 minutes.`,
-    }),
-    signal:AbortSignal.timeout(10_000),
-  });
-  if(!response.ok)throw new Error("Email delivery provider failed.");
-}
+// Resend is preferred when configured; retain the legacy webhook for existing deployments.
+const deliverEmailCode = createEmailCodeSender({
+  resendApiKey: env.RESEND_API_KEY,
+  emailFrom: env.EMAIL_FROM,
+  webhookUrl: env.EMAIL_AUTH_WEBHOOK_URL,
+  webhookToken: env.EMAIL_AUTH_WEBHOOK_TOKEN,
+});
 
 const auth = new AuthService(authRepository, tokens, {
   passwordResetSecret: env.PASSWORD_RESET_SECRET,
   exposePasswordResetCode: env.NODE_ENV !== "production" && env.PASSWORD_RESET_DEV_MODE,
-  ...(env.EMAIL_AUTH_WEBHOOK_URL ? { deliverEmailCode } : {}),
+  ...(deliverEmailCode ? { deliverEmailCode } : {}),
 });
 tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
 tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));

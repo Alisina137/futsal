@@ -27,6 +27,10 @@ export const runtimeEnvSchema = z.object({
   PASSWORD_RESET_SMS_WEBHOOK_URL: z.string().url().optional().or(z.literal("")),
   PASSWORD_RESET_SMS_WEBHOOK_TOKEN: z.string().optional().or(z.literal("")),
   PASSWORD_RESET_DEV_MODE: booleanFromEnv(true),
+  // Direct Resend transactional email delivery. Never set the key on the mobile app.
+  RESEND_API_KEY: z.string().trim().optional().or(z.literal("")),
+  EMAIL_FROM: z.string().trim().optional().or(z.literal("")),
+  // Legacy HTTPS dispatcher remains supported during migration to Resend.
   EMAIL_AUTH_WEBHOOK_URL: z.string().url().optional().or(z.literal("")),
   EMAIL_AUTH_WEBHOOK_TOKEN: z.string().optional().or(z.literal("")),
 }).superRefine((value, ctx) => {
@@ -78,10 +82,48 @@ export const runtimeEnvSchema = z.object({
     });
   }
 
-  if (!value.EMAIL_AUTH_WEBHOOK_URL || new URL(value.EMAIL_AUTH_WEBHOOK_URL).protocol !== "https:") {
+  const hasResendKey = Boolean(value.RESEND_API_KEY);
+  const hasEmailFrom = Boolean(value.EMAIL_FROM);
+  const hasWebhook = Boolean(value.EMAIL_AUTH_WEBHOOK_URL);
+
+  if (hasResendKey !== hasEmailFrom) {
+    ctx.addIssue({
+      code: "custom", path: [hasResendKey ? "EMAIL_FROM" : "RESEND_API_KEY"],
+      message: "Resend requires both RESEND_API_KEY and EMAIL_FROM.",
+    });
+  }
+
+  if (hasResendKey && (
+    value.RESEND_API_KEY!.length < 20 ||
+    /replace-with|changeme|example/i.test(value.RESEND_API_KEY!)
+  )) {
+    ctx.addIssue({
+      code: "custom", path: ["RESEND_API_KEY"],
+      message: "Configure a real Resend API key in the server environment.",
+    });
+  }
+
+  if (hasEmailFrom) {
+    const senderMatch = value.EMAIL_FROM!.match(/^(?:[^<>]+\s+<)?([^\s<>@]+@[^\s<>@]+\.[a-z]{2,})>?$/i);
+    if (!senderMatch) {
+      ctx.addIssue({
+        code: "custom", path: ["EMAIL_FROM"],
+        message: "EMAIL_FROM must be an address such as Futsal <verify@yourdomain.com>.",
+      });
+    }
+  }
+
+  if (hasWebhook && new URL(value.EMAIL_AUTH_WEBHOOK_URL!).protocol !== "https:") {
     ctx.addIssue({
       code: "custom", path: ["EMAIL_AUTH_WEBHOOK_URL"],
-      message: "Production email verification and recovery require an HTTPS email delivery webhook.",
+      message: "Production email delivery webhooks must use HTTPS.",
+    });
+  }
+
+  if (!(hasResendKey && hasEmailFrom) && !hasWebhook) {
+    ctx.addIssue({
+      code: "custom", path: ["RESEND_API_KEY"],
+      message: "Production email verification and recovery require Resend (RESEND_API_KEY + EMAIL_FROM) or an HTTPS email delivery webhook.",
     });
   }
 

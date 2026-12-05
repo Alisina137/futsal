@@ -85,9 +85,11 @@ Set at least these variables **on Render API service only**, using Render's Envi
 - `ACCESS_TOKEN_SECRET`: cryptographically generated, random, 48+ characters
 - `PASSWORD_RESET_SECRET`: **different** random secret, 48+ characters
 - `PASSWORD_RESET_DEV_MODE=false`
-- `EMAIL_AUTH_WEBHOOK_URL`: live HTTPS email delivery webhook
-- `EMAIL_AUTH_WEBHOOK_TOKEN`: webhook authorization as needed
+- `RESEND_API_KEY`: real Resend email API key (server-side secret)
+- `EMAIL_FROM`: verified sending address, e.g. `Futsal <verify@yourdomain.com>`
 - `TRUST_PROXY_HOPS=1` when the app is behind one trusted Render proxy
+
+For direct Resend integration, leave the legacy webhook settings empty. Resend's HTTPS API is called directly from the backend. Verify your sending domain in Resend before sending mail to real users.
 
 The production validation fails safely when the required secret, CORS, or email settings are missing; do not weaken validation. Never publish credentials in GitHub or chat. The backend health route is `/health` and database readiness is `/ready` (verify route names against the current source before external smoke testing).
 
@@ -108,7 +110,7 @@ Changes to Render's `EXPO_PUBLIC_API_URL` require a **new web deploy**. EAS mobi
 ## Outstanding release gate
 
 - Verify the Render backend can connect to the **intended** migrated database.
-- Configure the email webhook and secure production secrets.
+- Configure Resend API key, verified sender and secure production secrets.
 - Verify live login/signup and role journeys using a non-privileged account.
 - Install a newly built preview APK and verify one EAS Update applies after closing/reopening.
 - Test permissions/navigation and app recovery on a real Android device.
@@ -148,3 +150,13 @@ Release a new binary once after initialization. Later OTA updates use the same p
 ## Existing Netlify site
 
 This deployment does **not** use Netlify. To prevent GitHub pushes from consuming any remaining Netlify credits, disable the old site's automatic Git deploys in the **Netlify dashboard**; a GitHub code commit or deleting `netlify.toml` alone does not disconnect an existing Netlify integration.
+
+## Resend direct email integration
+
+1. Create/login: https://resend.com/. Verify your sender domain under https://resend.com/domains (add the required DNS records where your domain is hosted).
+2. Generate an API key with email sending permission at https://resend.com/api-keys.
+3. In Render **futsal-api → Environment**, set `RESEND_API_KEY` to your private Resend API key; set `EMAIL_FROM` to `Futsal <verify@your-verified-domain.com>`. Do not add credentials to web, mobile, GitHub code or EXPO_PUBLIC variables.
+4. `EMAIL_AUTH_WEBHOOK_URL` and `EMAIL_AUTH_WEBHOOK_TOKEN` are now optional legacy fallback variables. You do NOT need a webhook endpoint or to use `https://api.resend.com/emails` as a webhook URL.
+5. Deploy the API and verify that `/health` and `/ready` succeed. On a test account, request a verification code and a password reset. Confirm emails reach the inbox and code entry works, then check Resend's send logs if necessary. Never expose codes in logs.
+
+The Resend API requires `from`, `to`, `subject` and `text`; the server sends these with `Authorization: Bearer` to its HTTPS API. Failed sends return the app's existing safe delivery failure responses. `RESEND_API_KEY` is exclusively server-side and must never be copied into an EAS variable prefixed with `EXPO_PUBLIC_`.

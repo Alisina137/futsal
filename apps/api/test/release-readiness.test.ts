@@ -87,6 +87,37 @@ describe("Phase 8 release readiness", () => {
     expect(result).toBeTruthy();
   });
 
+  it("accepts production settings with Resend and without a webhook", () => {
+    const parsed = parseRuntimeEnv({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://example",
+      CORS_ORIGIN: "https://futsal-web.example.com",
+      ACCESS_TOKEN_SECRET: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+      PASSWORD_RESET_SECRET: "reset0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+      PASSWORD_RESET_DEV_MODE: "false",
+      RESEND_API_KEY: "re_testingOnlyKey123456789012345",
+      EMAIL_FROM: "Futsal <verify@domain.example>",
+    });
+
+    expect(parsed.RESEND_API_KEY).toBe("re_testingOnlyKey123456789012345");
+    expect(parsed.EMAIL_AUTH_WEBHOOK_URL).toBeUndefined();
+  });
+
+  it("rejects incomplete or fake Resend setup in production", () => {
+    const base = {
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://example",
+      CORS_ORIGIN: "https://futsal-web.example.com",
+      ACCESS_TOKEN_SECRET: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+      PASSWORD_RESET_SECRET: "reset0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN",
+      PASSWORD_RESET_DEV_MODE: "false",
+    };
+    expect(() => parseRuntimeEnv({ ...base, RESEND_API_KEY: "re_testingOnlyKey123456789012345" })).toThrow();
+    expect(() => parseRuntimeEnv({ ...base, RESEND_API_KEY: "re_testingOnlyKey123456789012345", EMAIL_FROM: "not-an-email" })).toThrow();
+    expect(() => parseRuntimeEnv(base)).toThrow();
+    expect(() => parseRuntimeEnv({ ...base, EMAIL_AUTH_WEBHOOK_URL: "http://insecure.example.com" })).toThrow();
+  });
+
   it("accepts explicit HTTPS origins and a strong production secret", () => {
     const parsed = parseRuntimeEnv({
       NODE_ENV: "production",
