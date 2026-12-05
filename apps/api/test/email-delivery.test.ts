@@ -21,20 +21,20 @@ describe("Futsal Resend email delivery", () => {
 
     await deliver!("player@example.com", "001234", "verify");
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://api.resend.com/emails");
-    expect(calls[0].options?.method).toBe("POST");
-    expect(calls[0].options?.headers).toEqual({
+    expect(calls[0]!.url).toBe("https://api.resend.com/emails");
+    expect(calls[0]!.options?.method).toBe("POST");
+    expect(calls[0]!.options?.headers).toEqual({
       Authorization: "Bearer re_test-secret",
       "Content-Type": "application/json",
     });
-    expect(JSON.parse(String(calls[0].options?.body))).toEqual({
+    expect(JSON.parse(String(calls[0]!.options?.body))).toEqual({
       from: "Futsal <verify@futsal.example>",
       to: ["player@example.com"],
       subject: "Verify your Futsal email",
       text: expect.stringContaining("001234"),
     });
-    expect(calls[0].options?.signal).toBeTruthy();
-    expect(JSON.stringify(JSON.parse(String(calls[0].options?.body)))).not.toContain("re_test-secret");
+    expect(calls[0]!.options?.signal).toBeTruthy();
+    expect(JSON.stringify(JSON.parse(String(calls[0]!.options?.body)))).not.toContain("re_test-secret");
   });
 
   it("sends password-reset codes with a recovery subject and plaintext body", async () => {
@@ -44,7 +44,7 @@ describe("Futsal Resend email delivery", () => {
       emailFrom: "security@futsal.example",
     }, send);
     await deliver!("player@example.com", "987654", "reset");
-    const body = JSON.parse(String(calls[0].options?.body));
+    const body = JSON.parse(String(calls[0]!.options?.body));
     expect(body.subject).toBe("Reset your Futsal credentials");
     expect(body.text).toContain("987654");
     expect(body.text).toContain("10 minutes");
@@ -69,19 +69,19 @@ describe("Futsal Resend email delivery", () => {
       webhookUrl: "https://old-mailer.example/send",
     }, send);
     await deliver!("player@example.com", "123456", "verify");
-    expect(calls[0].url).toBe("https://api.resend.com/emails");
+    expect(calls[0]!.url).toBe("https://api.resend.com/emails");
 
     const webhook = createEmailCodeSender({
       webhookUrl: "https://old-mailer.example/send",
       webhookToken: "legacy-secret",
     }, send);
     await webhook!("player@example.com", "123456", "reset");
-    expect(calls[1].url).toBe("https://old-mailer.example/send");
-    expect(calls[1].options?.headers).toEqual({
+    expect(calls[1]!.url).toBe("https://old-mailer.example/send");
+    expect(calls[1]!.options?.headers).toEqual({
       "Content-Type": "application/json",
       Authorization: "Bearer legacy-secret",
     });
-    expect(JSON.parse(String(calls[1].options?.body))).toEqual({
+    expect(JSON.parse(String(calls[1]!.options?.body))).toEqual({
       to: "player@example.com",
       subject: "Reset your Futsal credentials",
       message: expect.stringContaining("123456"),

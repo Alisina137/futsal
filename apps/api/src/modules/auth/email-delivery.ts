@@ -10,10 +10,10 @@
 export type EmailPurpose = "verify" | "reset";
 
 export type EmailSenderConfig = {
-  resendApiKey?: string;
-  emailFrom?: string;
-  webhookUrl?: string;
-  webhookToken?: string;
+  resendApiKey?: string | undefined;
+  emailFrom?: string | undefined;
+  webhookUrl?: string | undefined;
+  webhookToken?: string | undefined;
 };
 
 export function createEmailCodeSender(
