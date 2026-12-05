@@ -54,6 +54,13 @@
     "web": {
       "bundler": "metro",
       "output": "single"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

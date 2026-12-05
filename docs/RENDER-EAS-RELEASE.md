@@ -1,0 +1,114 @@
+# Futsal — Render release and Expo EAS updates
+
+## Architecture
+
+- **Render Static Site**: Expo Router web export, `apps/mobile/dist-web` (replaces Netlify).
+- **Render Web Service**: Node.js Express API, `apps/api/dist/server.js`.
+- **Render PostgreSQL**: `futsal-db`, Singapore. Its free tier is TEMPORARY and expires **2027-01-04**. Do not use this as the long-term production datastore without upgrading/migrating before expiry.
+- **Expo EAS Build**: Preview APK for Android testers and production AAB for Google Play.
+- **Expo EAS Update**: OTA JavaScript/assets changes on installed compatible builds. No APK reinstall for JS/asset-only changes.
+
+The existing Neon `futsal` database is a **separate database**. This release does not copy or delete its data. To preserve existing users/data, perform an independently verified migration before switching to Render PostgreSQL.
+
+## Before EAS Build (PowerShell)
+
+From `D:\projects\futsal`:
+
+```powershell
+git pull --ff-only origin main
+pnpm install --no-frozen-lockfile
+pnpm --filter @leaguekick/mobile exec expo install --check
+pnpm --filter @leaguekick/mobile exec eas-cli --version
+```
+
+If `eas-cli` is not found, use `npx eas-cli@latest` in the `apps/mobile` directory instead. For consistent commands:
+
+```powershell
+cd D:\projects\futsal\apps\mobile
+npx eas-cli@latest login
+npx eas-cli@latest init
+npx eas-cli@latest update:configure
+```
+
+`eas init` links your Expo account to a real EAS project and saves `expo.extra.eas.projectId`; `eas update:configure` sets `expo.updates.url`. Do not invent an EAS project UUID. The committed config already sets `runtimeVersion.policy=appVersion` and build channels.
+
+In **Expo → project → Environment variables**, set `EXPO_PUBLIC_API_URL` to the real Render API HTTPS URL separately for `preview` and `production`. Ensure no tunnel, LAN or localhost URL is used. These variables are public: **never enter database credentials or auth tokens under EXPO_PUBLIC**.
+
+Install the real preview APK once:
+
+```powershell
+npx eas-cli@latest build --platform android --profile preview --non-interactive
+```
+
+If Expo asks for initial Android signing credentials, run without `--non-interactive` and complete the one-time account/signing prompts. Install the resulting preview APK on your phone.
+
+## Send OTA code updates (without reinstalling)
+
+After a **JavaScript/styles/translations/images** change is merged into GitHub `main`, pull locally and publish to the **matching channel**:
+
+```powershell
+cd D:\projects\futsal
+git pull --ff-only origin main
+cd apps\mobile
+npx eas-cli@latest update --channel preview --environment preview --message "Futsal preview fixes"
+```
+
+When ready for tested users:
+
+```powershell
+npx eas-cli@latest build --platform android --profile production
+npx eas-cli@latest update --channel production --environment production --message "Futsal production fixes"
+```
+
+`preview` and `production` channels remain separate. A published OTA update is not an APK and does not affect users of an incompatible runtime. Close/reopen the app to apply a downloaded update (commonly on its next launch). For **native dependency changes, Expo SDK upgrades, Android permissions, signing, package ID, or runtime version changes**, build and install a new binary; OTA cannot replace those native components.
+
+The app is **NOT** linked to your EAS project until `init` and `update:configure` run with your Expo account. An installed Expo Go client is not the test for production OTA.
+
+After initialization, commit the EAS project ID, URL, and the updated `pnpm-lock.yaml` with GitHub normally. Never commit `.env.local` or account tokens.
+
+## Render backend requirements
+
+Render Futsal API service must build in repository root:
+
+```text
+Build: corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @leaguekick/api build
+Start: node apps/api/dist/server.js
+```
+
+Set at least these variables **on Render API service only**, using Render's Environment editor:
+
+- `NODE_ENV=production`
+- `API_PORT=10000` (or allow Render's configured `PORT`; API code must bind consistently)
+- `DATABASE_URL`: Render database internal Postgres URL (not the read-only public frontend)
+- `DATABASE_DIRECT_URL`: Render database connection URL for Drizzle migration
+- `CORS_ORIGIN`: Render static site HTTPS origin, not wildcard
+- `ACCESS_TOKEN_SECRET`: cryptographically generated, random, 48+ characters
+- `PASSWORD_RESET_SECRET`: **different** random secret, 48+ characters
+- `PASSWORD_RESET_DEV_MODE=false`
+- `EMAIL_AUTH_WEBHOOK_URL`: live HTTPS email delivery webhook
+- `EMAIL_AUTH_WEBHOOK_TOKEN`: webhook authorization as needed
+- `TRUST_PROXY_HOPS=1` when the app is behind one trusted Render proxy
+
+The production validation fails safely when the required secret, CORS, or email settings are missing; do not weaken validation. Never publish credentials in GitHub or chat. The backend health route is `/health` and database readiness is `/ready` (verify route names against the current source before external smoke testing).
+
+**Database setup** must run on a verified, intended Render database before using the app. From a secure administrator shell with Render database direct URL configured, run `pnpm db:migrate`, then verify `/ready`. Avoid seed/test-account scripts against production.
+
+## Web frontend on Render
+
+Build command: `corepack enable && pnpm install --no-frozen-lockfile && pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web`
+
+Publish path: `apps/mobile/dist-web`
+
+Build environment: `EXPO_PUBLIC_API_URL=https://<actual-render-api-hostname>`.
+
+For Expo Router web deep links, set Render Static Site rewrite `/*` → `/index.html` with status 200. The deployment UI may require adding this rule in **Redirects/Rewrites**, or a Render Blueprint can provision it.
+
+Changes to Render's `EXPO_PUBLIC_API_URL` require a **new web deploy**. EAS mobile OTA must be separately published; pushing GitHub code does not automatically update installed Android builds.
+
+## Outstanding release gate
+
+- Verify the Render backend can connect to the **intended** migrated database.
+- Configure the email webhook and secure production secrets.
+- Verify live login/signup and role journeys using a non-privileged account.
+- Install a newly built preview APK and verify one EAS Update applies after closing/reopening.
+- Test permissions/navigation and app recovery on a real Android device.
