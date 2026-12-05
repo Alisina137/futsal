@@ -31,3 +31,5 @@ jobs:
       - run: pnpm verify
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
       - run: node scripts/verify-netlify-web-deploy.mjs
+      - run: pnpm --filter @leaguekick/api build
+      - run: node scripts/verify-api-esm-bundle.mjs
