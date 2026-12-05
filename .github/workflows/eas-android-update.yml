@@ -1,0 +1,80 @@
+name: Futsal Android EAS OTA Update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/contracts/**
+      - packages/design-tokens/**
+      - packages/localization/**
+      - pnpm-lock.yaml
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Target update channel
+        type: choice
+        options:
+          - preview
+          - production
+        default: preview
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: futsal-eas-ota-${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'preview' }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check EAS readiness without exposing tokens
+        id: ready
+        shell: bash
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "EAS not linked: configure the EXPO_TOKEN GitHub Actions secret."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const x = JSON.parse(fs.readFileSync('apps/mobile/app.json','utf8')).expo;
+          const project = x.extra?.eas?.projectId;
+          const url = x.updates?.url;
+          if (!project || url !== `https://u.expo.dev/${project}`) {
+            console.log('EAS not initialized. Run eas init and eas update:configure, then commit apps/mobile/app.json.');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=false\n');
+          } else {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ready=true\n');
+          }
+          NODE
+      - uses: pnpm/action-setup@v4
+        if: steps.ready.outputs.ready == 'true'
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.ready == 'true'
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - name: Install dependencies
+        if: steps.ready.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v8
+        if: steps.ready.outputs.ready == 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Publish OTA to preview after main push or chosen manual channel
+        if: steps.ready.outputs.ready == 'true'
+        working-directory: apps/mobile
+        env:
+          TARGET_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'preview' }}
+        run: eas update --channel "$TARGET_CHANNEL" --environment "$TARGET_CHANNEL" --message "Futsal ${{ github.sha }}" --non-interactive

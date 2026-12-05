@@ -1,0 +1,39 @@
+name: Refresh pnpm lockfile for EAS release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/refresh-release-lockfile.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Resolve added Expo updates package
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+      - name: Commit updated dependency lockfile
+        shell: bash
+        run: |
+          if git diff --quiet -- pnpm-lock.yaml; then
+            echo "Lockfile is already in sync."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml
+          git commit -m "chore: lock Expo Updates dependencies for Render and EAS"
+          git push origin HEAD:main
