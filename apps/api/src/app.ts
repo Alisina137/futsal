@@ -73,6 +73,7 @@ export type AppDependencies = {
   readinessCheck?: () => Promise<void>;
   groupCReadiness?:()=>Promise<void>;
   groupDReadiness?:()=>Promise<void>;
+  reputationReadiness?:()=>Promise<void>;
 };
 
 function normalizePath(path: string) {
@@ -174,6 +175,11 @@ export function createApp(deps: AppDependencies) {
   });
 
   // Public deployment gate: fixed boolean status only, no data or credentials.
+  app.get("/release/phase-31",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{if(!deps.reputationReadiness)throw Error("Unavailable");await deps.readinessCheck?.();await deps.reputationReadiness();response.json({service:"futsal-api",status:"ready",version:appVersion,migration:"0047"});}
+    catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion});}
+  });
   app.get("/release/group-d",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{

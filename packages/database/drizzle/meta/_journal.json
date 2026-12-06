@@ -330,6 +330,13 @@
       "when": 1796547600000,
       "tag": "0046_booking_attendance",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796551200000,
+      "tag": "0047_venue_review_reputation",
+      "breakpoints": true
     }
   ]
 }
