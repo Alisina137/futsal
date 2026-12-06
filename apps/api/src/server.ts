@@ -1,6 +1,6 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
-import {applyGroupCMigration,verifyGroupCRelease} from "./group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
@@ -40,8 +40,9 @@ const { db, pool } = createDatabase(env.DATABASE_URL);
 // Only the explicit Phase 23 authorization enables this fixed, additive migration.
 if(env.NODE_ENV==="production"&&process.env.FUTSAL_GROUP_C_MIGRATION==="apply-0045"){
   try{
-    const status=await applyGroupCMigration(pool,env.DATABASE_URL);
-    console.log(JSON.stringify({event:"group_c_migration_verified",migration:"0045",status}));
+    const target=resolveGroupCTarget(env.DATABASE_URL);
+    const status=await applyGroupCMigration(pool,env.DATABASE_URL,target);
+    console.log(JSON.stringify({event:"group_c_migration_verified",migration:"0045",status,provider:target===groupCNeonTarget?"neon":"render"}));
   }catch(error){
     const reason=error instanceof Error&&/^GROUP_C_[A-Z_]+$/.test(error.message)?error.message:"DATABASE_CHECK_FAILED";
     console.error(JSON.stringify({event:"group_c_migration_blocked",reason}));

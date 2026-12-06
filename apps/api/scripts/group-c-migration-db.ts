@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {createDatabase} from "@leaguekick/database";
-import {applyGroupCMigration,verifyGroupCRelease} from "../src/group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget} from "../src/group-c-release.js";
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed.hostname))
@@ -8,6 +8,11 @@ if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","loca
 const {pool}=createDatabase(url);
 const target={host:parsed.hostname,database:"futsal_ci",role:"qa"};
 try{
+ assert.equal(resolveGroupCTarget("postgresql://neondb_owner:placeholder@ep-purple-grass-b5hgddxi.c-7.us-east-2.aws.neon.tech/neondb"),groupCNeonTarget);
+ assert.equal(resolveGroupCTarget("postgresql://neondb_owner:placeholder@ep-purple-grass-b5hgddxi-pooler.c-7.us-east-2.aws.neon.tech/neondb"),groupCNeonTarget);
+ assert.equal(resolveGroupCTarget("postgresql://futsal_db_ys46_user:placeholder@dpg-dca5a959el5s7388t4s0-a/futsal_db_ys46"),groupCRenderTarget);
+ assert.throws(()=>resolveGroupCTarget("postgresql://neondb_owner:placeholder@ep-unrelated.c-7.us-east-2.aws.neon.tech/neondb"),/GROUP_C_TARGET_MISMATCH/);
+ assert.throws(()=>resolveGroupCTarget("postgresql://neondb_owner:placeholder@ep-purple-grass-b5hgddxi.c-7.us-east-2.aws.neon.tech/other"),/GROUP_C_TARGET_MISMATCH/);
  await verifyGroupCRelease(pool,url,target);
  assert.equal(await applyGroupCMigration(pool,url,target),"already_applied");
  await assert.rejects(applyGroupCMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
