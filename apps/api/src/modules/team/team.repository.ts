@@ -119,14 +119,14 @@ export class DrizzleTeamRepository implements TeamRepository {
     };
   }
 
-  private async listPlayerTeams(userId: string, publicOnly: boolean): Promise<OwnPlayerProfileDto["teams"]> {
+  private async listPlayerTeams(userId: string, publicOnly: boolean, db:Pick<Database,"select">=this.db): Promise<OwnPlayerProfileDto["teams"]> {
     const condition = and(
       eq(teamMemberships.userId, userId),
       eq(teamMemberships.status, "ACTIVE"),
       eq(teams.status, "ACTIVE"),
       ...(publicOnly ? [eq(teams.privacy, "PUBLIC"), or(isNull(teams.offlineVenueId), isNotNull(teams.claimedAt))] : []),
     );
-    const rows = await this.db.select({
+    const rows = await db.select({
       id: teams.id,
       name: teams.name,
       logoUrl: teams.logoUrl,
@@ -134,7 +134,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       role: teamMemberships.role,
     }).from(teamMemberships)
       .innerJoin(teams, eq(teamMemberships.teamId, teams.id))
-      .where(condition);
+      .where(condition).orderBy(asc(teams.name),asc(teams.id));
 
     return rows;
   }
@@ -212,7 +212,8 @@ export class DrizzleTeamRepository implements TeamRepository {
   }
 
   async getPublicPlayerProfile(userId: string): Promise<PublicPlayerProfileDto | null> {
-    const [row] = await this.db.select({
+    return this.db.transaction(async tx=>{
+    const [row] = await tx.select({
       userId: playerProfiles.userId,
       publicDisplayName: playerProfiles.publicDisplayName,
       imageUrl: playerProfiles.imageUrl,
@@ -233,12 +234,13 @@ export class DrizzleTeamRepository implements TeamRepository {
       publicDisplayName: row.publicDisplayName,
       imageUrl: row.imageUrl,
       position: row.position,
-      teams: await this.listPlayerTeams(userId, true),
+      teams: await this.listPlayerTeams(userId, true, tx),
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
-  private async listMembers(teamId: string, publicOnly=false): Promise<TeamMemberDto[]> {
-    const rows = await this.db.select({
+  private async listMembers(teamId: string, publicOnly=false,db:Pick<Database,"select">=this.db): Promise<TeamMemberDto[]> {
+    const rows = await db.select({
       userId: users.id,
       fallbackDisplayName: users.displayName,
       publicDisplayName: playerProfiles.publicDisplayName,
@@ -268,8 +270,8 @@ export class DrizzleTeamRepository implements TeamRepository {
     }));
   }
 
-  private async rosterCount(teamId: string) {
-    const [row] = await this.db.select({ value: count() }).from(teamMemberships)
+  private async rosterCount(teamId: string,db:Pick<Database,"select">=this.db) {
+    const [row] = await db.select({ value: count() }).from(teamMemberships)
       .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "ACTIVE")));
     return Number(row?.value ?? 0);
   }
@@ -344,14 +346,15 @@ export class DrizzleTeamRepository implements TeamRepository {
     await requireTeamLicense(this.db,userId,teamId,now);
   }
 
-  async getTeamRecord(teamId: string): Promise<TeamRecord | null> {
-    const [row] = await this.db.select().from(teams).where(eq(teams.id, teamId)).limit(1);
+  async getTeamRecord(teamId: string,db:Pick<Database,"select">=this.db): Promise<TeamRecord | null> {
+    const [row] = await db.select().from(teams).where(eq(teams.id, teamId)).limit(1);
     return row ? teamRecord(row) : null;
   }
 
   async getTeam(teamId: string, includeRoster: boolean, publicRoster=false): Promise<TeamDto | null> {
-    const record = await this.getTeamRecord(teamId);
-    if (!record) return null;
+    const read=async(db:Pick<Database,"select">):Promise<TeamDto|null>=>{
+    const record = await this.getTeamRecord(teamId,db);
+    if (!record || (publicRoster&&(record.status!=="ACTIVE"||(record.offlineVenueId&&!record.claimedAt)))) return null;
     return {
       id: record.id,
       name: record.name,
@@ -361,10 +364,12 @@ export class DrizzleTeamRepository implements TeamRepository {
       privacy: record.privacy,
       managerUserId: record.managerUserId,
       captainUserId: record.captainUserId,
-      rosterCount: await this.rosterCount(record.id),
-      members: includeRoster ? await this.listMembers(record.id,publicRoster) : [],
+      rosterCount: await this.rosterCount(record.id,db),
+      members: includeRoster && (!publicRoster||record.privacy==="PUBLIC") ? await this.listMembers(record.id,publicRoster,db) : [],
       createdAt: record.createdAt.toISOString(),
     };
+    };
+    return publicRoster?this.db.transaction(read,{isolationLevel:"repeatable read",accessMode:"read only"}):read(this.db);
   }
 
   private async joinRequestDto(requestId: string): Promise<TeamJoinRequestDto | null> {
