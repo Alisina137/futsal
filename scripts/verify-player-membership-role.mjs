@@ -35,7 +35,7 @@ for(const fragment of [
 assert.ok(team.includes("async respondJoinRequest(")&&team.includes('status: "ACTIVE"')&&
   team.includes("async acceptInvitation("),
   "Both accepted join requests and invitations must continue to create active memberships.");
-assert.ok(session.includes("const currentRoles = [...session.user.roles].sort()")&&
+assert.ok(session.includes("const currentRoles = [...snapshot.user.roles].sort()")&&
   session.includes("const nextRoles = [...user.roles].sort()")&&
   session.includes("if (currentRoles !== nextRoles) return refreshSession();"),
   "An authenticated client must acquire a fresh token when team-granted roles change.");
