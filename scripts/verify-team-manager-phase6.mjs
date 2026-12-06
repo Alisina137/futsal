@@ -22,14 +22,14 @@ required(panel,[
   'teamGrowthApi.createAnnouncement','teamGrowthApi.deleteAnnouncement',
   'post.likeCount??0','post.commentCount??0',
   'setPostFilter','setPostQuery','setAnnouncementToDelete',
-  'loadedDataKey!==draftKey','currentTeam.current===teamAtStart',
+  'loadedDataKey===draftKey','currentTeam.current===teamAtStart',
 ], "Media panel");
 assert.ok(!panel.includes("teamGrowthApi.schedulePost"),"Never expose a fake scheduled publish option.");
 assert.ok(packageJson.dependencies["@react-native-async-storage/async-storage"]&&
   packageJson.dependencies["expo-document-picker"],"Installed file/draft dependencies required.");
 required(route,[
-  'await this.access(userId,teamId,"WRITE")',
-  'await this.ownedImage(userId,input.imageUrl)',
+  'await this.access(userId,teamId,"WRITE",tx)',
+  'await this.ownedImage(userId,input.imageUrl,tx)',
   'socialPostLikes','socialPostComments','isNull(socialPostComments.hiddenAt)',
   'groupBy(socialPostLikes.postId)','groupBy(socialPostComments.postId)',
   'likeCount:likeCounts.get(p.id)??0','commentCount:commentCounts.get(p.id)??0',
@@ -45,4 +45,7 @@ for(const key of ["mediaTitle","mediaHelp","resumeDraft","discardDraft","draftDe
   assert.equal(locale.split('"tm6.'+key+'"').length-1,3,
     "Missing English, Dari or Pashto translation for "+key);
 }
+required(route,["lockTeams(tx","CHALLENGE_ALREADY_PENDING",'status:"EXPIRED"',"CHALLENGE_TIME_CONFLICT","repeatable read"],"Phase 42 concurrency and privacy");
+required(panel,["mutationRef.current","uploadRef.current",'c.status==="EXPIRED"'],"Phase 42 UI guards");
+assert.equal(locale.split('"tm3.status.EXPIRED"').length-1,3);
 console.log("Team Manager Phase 6 verified: Media composer, device-only drafts, files/gallery, real engagement totals, post search, private announcements, account isolation and locales.");
