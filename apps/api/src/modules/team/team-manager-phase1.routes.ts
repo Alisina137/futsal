@@ -165,7 +165,8 @@ export class TeamManagerPhase1Service {
     // Only the manager's own uploaded media token can be published as this
     // team's cover. Reject arbitrary remote URLs, unsafe hosts and other users'
     // media even when a caller bypasses the mobile image picker.
-    if(input.coverImageUrl){
+    const previous=await this.details(teamId,tx);
+    if(input.coverImageUrl&&input.coverImageUrl!==previous.coverImageUrl){
       const match=/^\/api\/v1\/social\/post-images\/([0-9a-f-]{36})\/([A-Za-z0-9_-]{32,64})$/.exec(input.coverImageUrl);
       if(!match)throw errors.badRequest("TEAM_COVER_INVALID","Choose an image uploaded through the app.");
       const [asset]=await tx.select({id:socialUserPostImages.id}).from(socialUserPostImages)
