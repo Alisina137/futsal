@@ -150,9 +150,9 @@ export default function VenueDetailScreen(){
       </View>
       <View style={styles.identity}>
         <AppText variant="title" weight="bold" style={{textAlign:"center"}}>{venue.name}</AppText>
-        {venue.verificationStatus==="VERIFIED"?<View style={[styles.location,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-checkmark" color="#15803D" size={16}/><AppText variant="caption" weight="medium" style={{color:"#15803D"}}>{t("vd2.verified")}</AppText></View>:null}
         <VenueHeroReviewBadge venueId={venue.id}
           onOpenReviews={()=>chooseMain("about","reviews")}/>
+        {venue.verificationStatus==="VERIFIED"?<View style={[styles.verification,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-checkmark" color="#15803D" size={16}/><AppText variant="caption" weight="medium" style={{color:"#15803D"}}>{t("vd2.verified")}</AppText></View>:null}
         <View style={[styles.location,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="location-outline" color={colors.textMuted} size={16}/>
           <AppText variant="caption" muted>{venue.city+", "+venue.province}</AppText>
@@ -262,6 +262,7 @@ const styles=StyleSheet.create({
   coverFallback:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:"#1E3A8A"},
   identity:{alignItems:"center",paddingHorizontal:spacing.md,paddingTop:spacing.sm,
     paddingBottom:spacing.sm,gap:spacing.sm},
+  verification:{alignItems:"center",gap:4},
   location:{alignItems:"center",justifyContent:"center",gap:4,flexWrap:"wrap"},
   actions:{width:"100%",gap:spacing.sm},
   primaryAction:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},

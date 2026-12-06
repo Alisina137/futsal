@@ -19,7 +19,7 @@ includes(screen,[
   'onOpenReviews={()=>chooseMain("about","reviews")}',
   'chooseMain("reserve","slots")',
   'style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}',
-  'onPress={()=>reserve()}',
+  'onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}',
   'onPress={()=>void toggleFollow()}',
 ], "Venue hero cover, rating and actions");
 assert.ok(!screen.includes("pageProfileImageUrl")&&!screen.includes("avatarFrame")&&
