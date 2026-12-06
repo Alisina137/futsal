@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "device": {
+    "model": "",
+    "androidVersion": "",
+    "runtime": "",
+    "channel": "",
+    "updateId": "",
+    "apiVersion": "",
+    "migration": "",
+    "testedAt": ""
+  },
+  "cases": [
+    {
+      "id": "D35-01",
+      "group": "35A",
+      "title": "Venue search and detail",
+      "steps": "Search and filter; open venue, gallery, map and public contact. Verify safe area and offline labels.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-02",
+      "group": "35A",
+      "title": "Public layouts",
+      "steps": "Teams, Competitions, Venues; separators, Quick Access, padding and navigation.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-03",
+      "group": "35A",
+      "title": "Availability",
+      "steps": "Day/week/month, live quote, offline and reconnect; no stale confirmation.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-04",
+      "group": "35B",
+      "title": "Booking requests",
+      "steps": "Test account books test venue; owner approves; both see one matching reservation.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-05",
+      "group": "35B",
+      "title": "Attendance",
+      "steps": "Use eligible test bookings; verify recorded check-in, completion, no-show and corrections.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-06",
+      "group": "35B",
+      "title": "Timetable",
+      "steps": "Preview conflict with occupied test slot; no change on rejection.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-07",
+      "group": "35B",
+      "title": "Recurring",
+      "steps": "Preview exact prices, approve/cancel selected occurrences; stale selection must fail.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-08",
+      "group": "35C",
+      "title": "Marketing",
+      "steps": "Create and close test offer; schedule test draft; verify visibility.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-09",
+      "group": "35C",
+      "title": "Reputation",
+      "steps": "Verified review, edit, owner reply, report; no unauthorized access.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-10",
+      "group": "35C",
+      "title": "Customers",
+      "steps": "Verify history, manual rows, segment definitions and venue isolation.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-11",
+      "group": "35D",
+      "title": "Analytics",
+      "steps": "Compare selected period values and attendance with test records.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-12",
+      "group": "35D",
+      "title": "Settings",
+      "steps": "Test stale two-device save, pause and preserved existing reservation terms.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-13",
+      "group": "35D",
+      "title": "Account isolation",
+      "steps": "Switch approved accounts, revoke test role, disconnect; no private stale state.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-14",
+      "group": "35E",
+      "title": "Notifications",
+      "steps": "Record actual test notification receipt, restart and duplicate behavior.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "D35-15",
+      "group": "35E",
+      "title": "Release",
+      "steps": "Support diagnostics: compare individual Android update ID, runtime/channel, API version and migration.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    }
+  ]
+}
