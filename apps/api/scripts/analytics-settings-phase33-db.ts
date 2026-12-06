@@ -1,0 +1,55 @@
+/** Phase 33 regression suite: disposable PostgreSQL only. */
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createDatabase} from "@leaguekick/database";
+import {ownerVenueSettingsUpdateRequestSchema} from "@leaguekick/contracts";
+import {DrizzleOwnerOnboardingRepository} from "../src/modules/owner/owner.repository.js";
+import {OwnerOnboardingService} from "../src/modules/owner/owner.service.js";
+import {DrizzleCommercialRepository} from "../src/modules/commercial/commercial.repository.js";
+import {CommercialService} from "../src/modules/commercial/commercial.service.js";
+import {DrizzleBookingRepository} from "../src/modules/booking/booking.repository.js";
+import {BookingService} from "../src/modules/booking/booking.service.js";
+const url=process.env.DATABASE_URL??"",parsed=url?new URL(url):null;
+if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))throw Error("Phase 33 tests require disposable CI database.");
+const {db,pool}=createDatabase(url);
+const one=async(s:string,p:unknown[]=[])=> (await pool.query(s,p)).rows[0];
+const stamp=randomUUID().slice(0,10);
+const user=async(n:string)=>(await one("insert into users(display_name,username,username_normalized,password_hash,preferred_language) values($1,$1,$1,'CI_ONLY','en') returning id",["qa33"+n+stamp])).id as string;
+try{
+ const [owner,other,player]=await Promise.all([user("owner"),user("other"),user("player")]);
+ const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at,cancellation_policy) values($1,$2,'+93700000000','Kabul','Kabul','CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now(),'Initial policy') returning id",[owner,"QA settings "+stamp])).id as string;
+ const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'Court',60,1000,true) returning id",[venue])).id as string;
+ await pool.query("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '1 year')",[venue]);
+ await pool.query("insert into venue_opening_hours(venue_id,day_of_week,is_closed,opens_at,closes_at) select $1,d,false,'08:00','22:00' from generate_series(0,6) d",[venue]);
+ const now=new Date("2026-12-06T12:00:00Z"),day="2026-12-06";
+ const add=async(hour:number,actor:string|null,status:"CONFIRMED"|"PENDING"|"CANCELLED",price:number)=>{
+   const start=new Date(Date.UTC(2026,11,6,hour)),end=new Date(start.getTime()+3600000);
+   return (await one("insert into bookings(venue_id,area_id,player_user_id,created_by_user_id,source,status,starts_at,ends_at,price_afn,cancellation_policy_snapshot,customer_name,customer_phone) values($1,$2,$3,$4,$5,$6,$7,$8,$9,'Original booking terms',$10,$11) returning id",[venue,area,actor,actor??owner,actor?"ONLINE":"MANUAL",status,start,end,price,actor?null:"Same name",actor?null:"+93700000001"])).id as string;
+ };
+ const completed=await add(3,player,"CONFIRMED",1000),noShow=await add(4,player,"CONFIRMED",1000);
+ await add(5,null,"CONFIRMED",800);await add(6,null,"CONFIRMED",700);
+ await add(13,player,"PENDING",900);await add(7,player,"CANCELLED",1200);
+ const booking=new BookingService(new DrizzleBookingRepository(db),()=>now);
+ await booking.updateOwnerAttendance(owner,completed,{action:"COMPLETE",expectedRevision:0});
+ await booking.updateOwnerAttendance(owner,noShow,{action:"NO_SHOW",expectedRevision:0,reason:"Absent"});
+ const commercial=new CommercialService(new DrizzleCommercialRepository(db),()=>now);
+ const data=await commercial.ownerAnalytics(owner,day,day);
+ assert.equal(data.venueId,venue);assert.equal(data.grossBookingValueAfn,4400);assert.equal(data.uniqueCustomerCount,1);assert.equal(data.repeatCustomerCount,1);assert.equal(data.averageBookingsPerCustomer,3);
+ assert.deepEqual(data.operational,{confirmedValueAfn:3500,pendingValueAfn:900,endedConfirmed:4,completedAttendance:1,noShows:1,checkedIn:0,unknownAttendance:2,unlinkedRecords:2,registeredBookingCount:3});
+ assert.equal(data.cancelledBookingValueAfn,1200);
+ await assert.rejects(commercial.ownerAnalytics(owner,day,"2026-12-07"),{code:"INVALID_DATE_RANGE"});
+ await assert.rejects(commercial.ownerAnalytics(other,day,day),{code:"VENUE_REQUIRED"});
+ const service=new OwnerOnboardingService(new DrizzleOwnerOnboardingRepository(db),()=>now);
+ const before=(await service.getVenueSettings(owner)).settings;assert.ok(before.revision);
+ const input=ownerVenueSettingsUpdateRequestSchema.parse({expectedRevision:before.revision,publicPhone:before.publicPhone,whatsappPhone:before.whatsappPhone??"",latitude:before.latitude,longitude:before.longitude,courtName:before.court.name,defaultSessionDurationMinutes:before.court.defaultSessionDurationMinutes,basePriceAfn:1100,bookingMode:before.bookingMode,onlineBookingEnabled:before.onlineBookingEnabled,minimumBookingNoticeMinutes:before.minimumBookingNoticeMinutes,maximumAdvanceBookingDays:before.maximumAdvanceBookingDays,cancellationPolicy:"Updated booking terms",amenities:before.amenities,houseRules:before.houseRules});
+ const race=await Promise.allSettled([service.updateVenueSettings(owner,input),service.updateVenueSettings(owner,{...input,basePriceAfn:1200})]);
+ assert.equal(race.filter(x=>x.status==="fulfilled").length,1);assert.equal(race.filter(x=>x.status==="rejected"&&x.reason?.code==="SETTINGS_CHANGED").length,1);
+ const after=(await service.getVenueSettings(owner)).settings;assert.notEqual(after.revision,before.revision);
+ await assert.rejects(service.updateVenueSettings(owner,input),{code:"SETTINGS_CHANGED"});
+ await assert.rejects(service.updateVenueSettings(other,input),{code:"VENUE_REQUIRED"});
+ assert.equal((await one("select price_afn,cancellation_policy_snapshot from bookings where id=$1",[completed])).price_afn,1000);
+ assert.equal((await one("select cancellation_policy_snapshot from bookings where id=$1",[completed])).cancellation_policy_snapshot,"Original booking terms");
+ await pool.query("update venues set status='SUSPENDED' where id=$1",[venue]);
+ await assert.rejects(service.updateVenueSettings(owner,{...input,expectedRevision:after.revision}),{code:"VENUE_SUSPENDED"});
+ console.log("Phase 33 PostgreSQL passed: scoped period analytics, registered identities, attendance states, confirmed/pending value, future rejection, concurrent revision guard, preserved booking terms and suspension.");
+}finally{await pool.end();}

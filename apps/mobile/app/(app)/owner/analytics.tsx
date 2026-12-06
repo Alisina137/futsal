@@ -130,7 +130,7 @@ function AnalyticsContent() {
       result.push({icon:"time-outline",title:t("phase7.analytics.insight.peak"),body:t("phase7.analytics.insight.peakBody",{day,hour}),tone:"info"});
     }
     return result.slice(0,4);
-  },[data,language,t]);
+  },[data,language,t,c]);
 
   if(loading&&!data)return <Screen embedded><DataLoadingState variant="dashboard" minHeight={600}/></Screen>;
 

@@ -49,6 +49,7 @@ function VenueSettingsContent(){
   const token=session?.accessToken;
   const [record,setRecord]=useState<{token:string;value:OwnerVenueSettingsDto}|null>(null);
   const data=record&&record.token===token?record.value:null;
+  const recordRef=useRef(record);recordRef.current=record;
   const generation=useRef(0);
   const loadedToken=useRef<string|null>(null);
   const dirtyRef=useRef(false);
@@ -109,7 +110,7 @@ function VenueSettingsContent(){
     if(!token||!isOnline){generation.current++;setFresh(false);setLoading(false);return;}
     if(writeLock.current)return;
     // Returning from timetable or subscription must never overwrite unsaved edits.
-    if(loadedToken.current===token&&dirtyRef.current&&!force){setFresh(false);return;}
+    const preserveDraft=loadedToken.current===token&&dirtyRef.current&&!force;
     const request=++generation.current;
     if(loadedToken.current!==token){setSaved(false);setConfirmPause(false);}
     setLoading(true);setFresh(false);setError(null);
@@ -119,7 +120,13 @@ function VenueSettingsContent(){
       const result=await ownerApi.settings(token);
       if(request!==generation.current||currentToken.current!==token)return;
       if(!status.venue||result.settings.venueId!==status.venue.id||!result.settings.revision)throw Error("SETTINGS_SCOPE_MISMATCH");
-      hydrate(result.settings,token);setFresh(true);setCheckedAt(new Date().toISOString());
+      if(preserveDraft){
+        const previous=recordRef.current;
+        if(previous?.token!==token||previous.value.revision!==result.settings.revision){setError(c.stale);return;}
+        // The server revision is unchanged; keep the existing unsaved draft.
+        setRecord({token,value:result.settings});
+      }else hydrate(result.settings,token);
+      setFresh(true);setCheckedAt(new Date().toISOString());
       loadedToken.current=token;
     }catch{
       if(request===generation.current&&currentToken.current===token)
@@ -127,7 +134,7 @@ function VenueSettingsContent(){
     }finally{
       if(request===generation.current&&currentToken.current===token)setLoading(false);
     }
-  },[hydrate,token,t,isOnline]);
+  },[hydrate,token,t,isOnline,c.stale]);
 
   useFocusEffect(useCallback(()=>{
     void load();
@@ -251,7 +258,7 @@ function VenueSettingsContent(){
   }
 
   async function save(pauseConfirmed=false,impactConfirmed=false){
-    if(!token||saving||writeLock.current||!data||!data.revision||!fresh||!isOnline)return;
+    if(!token||saving||writeLock.current||!data||!data.revision||!fresh||!isOnline||data.venueStatus==="SUSPENDED")return;
     const validation=validate();
     if(validation){setError(validation);return;}
     if(data.onlineBookingEnabled&&!onlineBookingEnabled&&!pauseConfirmed){
@@ -507,7 +514,7 @@ function VenueSettingsContent(){
       {dirty?<Button label={t("owner.phase7.discardChanges")} onPress={discardDraft}
         variant="secondary" disabled={saving}/>:null}
       <Button label={t("venueSettings.save")} onPress={()=>void save()}
-        loading={saving} disabled={!dirty||saving||!fresh||!isOnline||!data.revision}/>
+        loading={saving} disabled={!dirty||saving||!fresh||!isOnline||!data.revision||data.venueStatus==="SUSPENDED"}/>
     </View>
 
     {reloadOpen?<Modal transparent visible animationType="fade" onRequestClose={()=>setReloadOpen(false)}><View style={styles.confirmOverlay}><Card style={styles.confirmCard}><AppText weight="bold">{c.reload}</AppText><AppText>{c.reloadConfirm}</AppText><Button label={c.reloadNow} disabled={!isOnline||saving} onPress={()=>{setReloadOpen(false);void load(true);}}/><Button label={c.cancel} variant="secondary" onPress={()=>setReloadOpen(false)}/></Card></View></Modal>:null}
