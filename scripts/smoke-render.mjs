@@ -3,11 +3,15 @@ const args=process.argv.slice(2);
 const groupE=args.includes("--group-e");
 const base=new URL(args.find(value=>!value.startsWith("--"))??"https://futsal-api-u8qu.onrender.com");
 if(base.protocol!=="https:" || base.username || base.password) throw new Error("Use a public HTTPS API URL without credentials.");
+let version;
 for(const [path,status] of [["/health","ok"],["/ready","ready"],...(groupE?[["/release/group-e","ready"]]:[])]){
   const started=Date.now();
   const response=await fetch(new URL(path,base),{signal:AbortSignal.timeout(75_000),headers:{Accept:"application/json"},cache:"no-store"});
   const data=await response.json().catch(()=>null);
   console.log(JSON.stringify({endpoint:path,http:response.status,service:data?.service,status:data?.status,version:data?.version,elapsedMs:Date.now()-started}));
   assert.ok(response.ok && data?.service==="futsal-api" && data?.status===status, path+" failed");
-  if(path==="/release/group-e")assert.equal(data?.phase,44,"Group E deployment gate mismatch");
+  assert.ok(typeof data.version==="string"&&data.version.trim(),"Missing deployed version");
+  if(version===undefined)version=data.version;
+  assert.equal(data.version,version,"Endpoints report different deployed versions");
+  if(path==="/release/group-e")assert.equal(data?.phase,45,"Group E deployment gate mismatch");
 }
