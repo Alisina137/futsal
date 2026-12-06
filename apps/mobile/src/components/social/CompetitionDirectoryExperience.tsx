@@ -294,6 +294,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           </AppText>
         </Pressable>
       </View>
+      <View testID="competitions-divider-followed-strip" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="competitions-followed-strip" style={styles.panel}>
         <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.titleCopy}>
@@ -329,6 +330,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             </Pressable>:null}
           </ScrollView>}
       </View>
+      <View testID="competitions-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="competitions-search-panel" style={styles.filters}>
         <View style={styles.titleCopy}>
           <AppText variant="bodyLarge" weight="bold">{t("competition.phase1.find")}</AppText>
@@ -420,6 +422,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           disabled={registrationBusy} onPress={()=>setRegistrationIntent(null)}/>
       </Card>:null}
     </View>:null}
+    {mode==="directory"?<View testID="competitions-divider-results" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>:null}
     <View testID="competitions-results-section" style={styles.resultsSection}>
       <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.titleCopy}>

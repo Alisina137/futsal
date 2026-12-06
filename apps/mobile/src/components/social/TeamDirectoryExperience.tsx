@@ -242,6 +242,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
           </Pressable>
         </View>
       </View>
+      <View testID="teams-divider-followed-strip" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="teams-followed-strip" style={styles.panel}>
         <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.titleCopy}>
@@ -278,6 +279,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
             </Pressable>:null}
           </ScrollView>}
       </View>
+      <View testID="teams-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="teams-search-panel" style={styles.filters}>
         <View style={styles.titleCopy}>
           <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.findTeams")}</AppText>
@@ -323,6 +325,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
           onPress={()=>router.push("/teams/create")}/>
       </View>:null}
     </>:null}
+    {mode==="directory"?<View testID="teams-divider-results" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>:null}
     <View testID="teams-results-section" style={styles.resultsSection}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.titleCopy}>
