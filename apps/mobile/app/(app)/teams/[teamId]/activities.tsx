@@ -39,7 +39,7 @@ export default function TeamActivityAttendanceScreen(){
     const current=generation.current;action.current=true;
     setBusy(id);setError(null);
     try{
-      await teamOperationsApi.rsvp(session.accessToken,teamId,id,availability);
+      await teamOperationsApi.rsvp(session.accessToken,teamId,id,availability,target.updatedAt);
       if(generation.current===current&&scopeRef.current===scope){setActivities(old=>old.map(a=>a.id===id?{...a,myAvailability:availability}:a));setReload(x=>x+1);}
     }catch(e){if(generation.current===current&&scopeRef.current===scope)setError(e instanceof ApiRequestError?e.message:t("tm2.actionFailed"));}
     finally{if(generation.current===current&&scopeRef.current===scope){action.current=false;setBusy(null);}}
