@@ -1,6 +1,8 @@
 import type { AccountProfileUpdateRequest, AuthResponse, LoginRequest, RegisterRequest } from "@leaguekick/contracts";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
+import { useNetwork } from "./NetworkProvider";
+import { classifySessionFailure, createSingleFlight } from "../lib/session-recovery";
 import { ApiRequestError, authApi, setAccountAccessListener, type LocalMediaUpload } from "../lib/api";
 import { clearActiveUserApiCache, setApiCacheUserScope } from "../lib/api-cache";
 import { clearStoredSession, readStoredSession, writeStoredSession } from "../lib/auth-storage";
@@ -32,23 +34,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("hydrating");
   const [accessState, setAccessState] = useState<AccountAccessState>("active");
   const [session, setSession] = useState<AuthResponse | null>(null);
+  const currentSession = useRef<AuthResponse | null>(null);
+  const actorEpoch = useRef(0);
+  const refreshFlight = useRef(createSingleFlight<AccountCheckResult>());
+  const { isOnline, apiReachable, apiReconnectVersion, reconnectVersion } = useNetwork();
+  // Serialize SecureStore writes and deletes; a late refresh must not restore
+  // credentials after sign-out or overwrite a newer session.
+  const storageQueue = useRef(Promise.resolve());
+  const persist = useCallback((operation: () => Promise<void>) => {
+    const pending = storageQueue.current.then(operation);
+    storageQueue.current = pending.catch(() => undefined);
+    return pending;
+  }, []);
 
   const adopt = useCallback(async (next: AuthResponse) => {
+    currentSession.current = next;
     setApiCacheUserScope(next.user.id);
     setSession(next);
     setStatus("authenticated");
     setAccessState("active");
-    await writeStoredSession(next);
+    await persist(() => writeStoredSession(next));
     return next;
-  }, []);
+  }, [persist]);
 
   const clearSession = useCallback(async () => {
-    await clearActiveUserApiCache();
+    actorEpoch.current += 1;
+    currentSession.current = null;
+    const cacheCleanup = clearActiveUserApiCache();
     setSession(null);
     setStatus("anonymous");
     setAccessState("active");
-    await clearStoredSession();
-  }, []);
+    await Promise.all([cacheCleanup, persist(clearStoredSession)]);
+  }, [persist]);
 
   useEffect(() => {
     setAccountAccessListener((event) => {
@@ -57,70 +74,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setAccountAccessListener(null);
   }, []);
 
+  // Only one rotation per refresh token; overlapping foreground, periodic
+  // and manual checks share the same result. Never replay an ambiguous POST.
+  const refreshSession = useCallback(async (): Promise<AccountCheckResult> => {
+    const snapshot = currentSession.current;
+    if (!snapshot) return "signed_out";
+    const epoch = actorEpoch.current;
+    return refreshFlight.current.run(snapshot.refreshToken, async () => {
+      try {
+        const refreshed = await authApi.refresh(snapshot.refreshToken);
+        if (epoch !== actorEpoch.current || currentSession.current?.refreshToken !== snapshot.refreshToken) return "unchanged";
+        await adopt(refreshed);
+        return "active";
+      } catch (error) {
+        if (epoch !== actorEpoch.current || currentSession.current?.refreshToken !== snapshot.refreshToken) return "unchanged";
+        const outcome = classifySessionFailure(error);
+        if (outcome === "suspended") setAccessState("suspended");
+        if (outcome === "signed_out") await clearSession();
+        return outcome;
+      }
+    });
+  }, [adopt, clearSession]);
+
   useEffect(() => {
     let active = true;
+    const epoch = actorEpoch.current;
     void (async () => {
       const stored = await readStoredSession();
-      if (!active) return;
+      if (!active || epoch !== actorEpoch.current) return;
       if (!stored) {
         setStatus("anonymous");
         return;
       }
-
       setApiCacheUserScope(stored.user.id);
+      currentSession.current = stored;
       setSession(stored);
       setStatus("authenticated");
-
-      try {
-        const refreshed = await authApi.refresh(stored.refreshToken);
-        if (active) await adopt(refreshed);
-      } catch (error) {
-        if (!active) return;
-        if (error instanceof ApiRequestError && error.isNetworkError) return;
-        if (isSuspendedError(error)) {
-          setAccessState("suspended");
-          return;
-        }
-        await clearSession();
-      }
+      // The foreground account check below validates the stored access token
+      // and rotates only when required; avoid an unnecessary startup POST.
     })();
-
-    return () => {
-      active = false;
-    };
-  }, [adopt, clearSession]);
-
-  const refreshSession = useCallback(async (): Promise<AccountCheckResult> => {
-    if (!session) return "signed_out";
-    try {
-      await adopt(await authApi.refresh(session.refreshToken));
-      return "active";
-    } catch (error) {
-      if (error instanceof ApiRequestError && error.isNetworkError) return "offline";
-      if (isSuspendedError(error)) {
-        setAccessState("suspended");
-        return "suspended";
-      }
-      await clearSession();
-      return "signed_out";
-    }
-  }, [adopt, clearSession, session]);
+    return () => { active = false; };
+  }, []);
 
   const checkAccount = useCallback(async (): Promise<AccountCheckResult> => {
-    if (!session) return "signed_out";
+    const snapshot = currentSession.current;
+    if (!snapshot) return "signed_out";
+    const epoch = actorEpoch.current;
+    const stillCurrent = () => epoch === actorEpoch.current && currentSession.current?.refreshToken === snapshot.refreshToken;
+    if (!isOnline || apiReachable === false) return "offline";
+    if (refreshFlight.current.has(snapshot.refreshToken)) return refreshSession();
+    if (Date.parse(snapshot.accessTokenExpiresAt) <= Date.now()) return refreshSession();
 
     try {
-      const { user } = await authApi.me(session.accessToken);
+      const { user } = await authApi.me(snapshot.accessToken);
+      if (!stillCurrent()) return "unchanged";
       setAccessState("active");
-      const currentRoles = [...session.user.roles].sort().join(",");
+      const currentRoles = [...snapshot.user.roles].sort().join(",");
       const nextRoles = [...user.roles].sort().join(",");
       if (currentRoles !== nextRoles) return refreshSession();
-      if (JSON.stringify(session.user) !== JSON.stringify(user)) {
-        await adopt({ ...session, user });
+      if (JSON.stringify(snapshot.user) !== JSON.stringify(user)) {
+        await adopt({ ...snapshot, user });
       }
       return "active";
     } catch (error) {
-      if (error instanceof ApiRequestError && error.isNetworkError) return "offline";
+      if (!stillCurrent()) return "unchanged";
+      if (error instanceof ApiRequestError && error.isTransient) return "offline";
       if (isSuspendedError(error)) {
         setAccessState("suspended");
         return "suspended";
@@ -134,13 +152,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return "unchanged";
     }
-  }, [adopt, clearSession, refreshSession, session]);
+  }, [adopt, clearSession, refreshSession, isOnline, apiReachable]);
 
   useEffect(() => {
-    if (status !== "authenticated" || !session) return;
+    if (status !== "authenticated" || !session || !isOnline || apiReachable === false) return;
 
     void checkAccount();
-    const timer = setInterval(() => void checkAccount(), ACCOUNT_CHECK_INTERVAL_MS);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void checkAccount();
+    }, ACCOUNT_CHECK_INTERVAL_MS);
     const appStateSubscription = AppState.addEventListener("change", (nextState) => {
       if (nextState === "active") void checkAccount();
     });
@@ -149,25 +169,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       appStateSubscription.remove();
     };
-  }, [checkAccount, session, status]);
+  }, [checkAccount, session?.accessToken, status, isOnline, apiReachable, apiReconnectVersion, reconnectVersion]);
 
-  const signIn = useCallback(async (input: LoginRequest) => adopt(await authApi.login(input)), [adopt]);
+  const signIn = useCallback(async (input: LoginRequest) => {
+    const epoch = ++actorEpoch.current;
+    const next = await authApi.login(input);
+    if (epoch !== actorEpoch.current) throw new Error("Sign-in was superseded.");
+    return adopt(next);
+  }, [adopt]);
   const register = useCallback(async (input: RegisterRequest) => authApi.register(input), []);
 
   const updateProfile = useCallback(async (input: AccountProfileUpdateRequest) => {
     if (!session) throw new Error("Authentication is required.");
+    const epoch = actorEpoch.current;
     const { user } = await authApi.updateProfile(session.accessToken, input);
-    return adopt({ ...session, user });
+    const current = currentSession.current;
+    if (epoch !== actorEpoch.current || !current || current.user.id !== session.user.id) throw new Error("Account changed.");
+    return adopt({ ...current, user });
   }, [adopt, session]);
 
   const uploadProfileImage = useCallback(async (source:LocalMediaUpload)=>{
     if(!session)throw new Error("Authentication is required.");
+    const epoch = actorEpoch.current;
     const {user}=await authApi.uploadProfileImage(session.accessToken,source);
-    return adopt({...session,user});
+    const current=currentSession.current;
+    if(epoch!==actorEpoch.current||!current||current.user.id!==session.user.id)throw new Error("Account changed.");
+    return adopt({...current,user});
   },[adopt,session]);
 
   const signOut = useCallback(async () => {
-    const current = session;
+    const current = currentSession.current;
     await clearSession();
     if (current) authApi.logout(current.refreshToken).catch(() => undefined);
   }, [clearSession, session]);

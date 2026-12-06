@@ -88,7 +88,8 @@ for (const marker of [
   'timedOut ? "TIMEOUT" : "NETWORK_ERROR"',
   "systemApi",
 ]) requireText(mobileApi, marker, "Mobile resilience invariant missing");
-requireText(auth, "error.isNetworkError", "Offline/timeout auth preservation missing");
+requireText(auth, "classifySessionFailure(error)", "Transient auth preservation missing");
+requireText(auth, "error.isTransient", "Offline/timeout and transient HTTP account preservation missing");
 
 requireText(root, "<AppCrashBoundary>", "Safe crash boundary not wired");
 for (const marker of [
