@@ -1,11 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
-import type {BookingDto,PublicVenueDto,VenueReviewSort,VenueReviewSummary} from "@leaguekick/contracts";
+import type {BookingDto,PublicVenueDto,VenueReviewSort,VenueReviewSummary,MyVenueReviews,VenueReviewDto} from "@leaguekick/contracts";
 import {useEffect,useRef,useState} from "react";
 import {Pressable,StyleSheet,View} from "react-native";
 import {bookingApi,venueApi} from "../../lib/api";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
+import {useNetwork} from "../../providers/NetworkProvider";
+import {phase31Text} from "../../lib/phase31-review-text";
+import {ReviewReportAction} from "./ReviewReportAction";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -16,11 +19,18 @@ import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 export function VenueReviewsPanel({venue,reviewBookingId}:{
   venue:PublicVenueDto;reviewBookingId?:string|undefined;
 }){
-  const {session}=useAuth(),{t,isRTL,language}=useLocale();
+  const {session}=useAuth(),{t,isRTL,language}=useLocale();const c=phase31Text[language];
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
   const tr=(key:string,values?:Record<string,string|number>)=>t(("booking.community."+key) as never,values);
   const tx=(key:string)=>t(("vd2."+key) as never);
   const [summary,setSummary]=useState<VenueReviewSummary|null>(null);
   const [sort,setSort]=useState<VenueReviewSort>("recent");
+  const [ratingFilter,setRatingFilter]=useState<number|undefined>(undefined);
+  const [privateReviews,setPrivateReviews]=useState<NonNullable<MyVenueReviews["myReviews"]>>([]);
+  const [ineligible,setIneligible]=useState<string[]>([]);
+  const [edit,setEdit]=useState<VenueReviewDto|null>(null);
+  const [editBody,setEditBody]=useState("");const [editRating,setEditRating]=useState(5);
+  const lock=useRef(false);const [fresh,setFresh]=useState(false);
   const [moreBusy,setMoreBusy]=useState(false);
   const [eligibleLimit,setEligibleLimit]=useState(10);
   const requestSequence=useRef(0);
@@ -33,16 +43,18 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
   const actor=session?.accessToken;
   async function reload(){
     const sequence=++requestSequence.current;
-    setLoading(true);setError(null);setMoreBusy(false);
+    setLoading(true);setError(null);setMoreBusy(false);setFresh(false);
+    if(!isOnline){setLoading(false);return;}
     try{
       const [reviews,mine,reviewed]=await Promise.all([
-        venueApi.reviews(venue.id,1,sort),
+        venueApi.reviews(venue.id,1,sort,ratingFilter),
         actor?bookingApi.mine(actor):Promise.resolve({bookings:[] as BookingDto[]}),
         actor?bookingApi.myVenueReviews(actor,venue.id):
-          Promise.resolve({venueId:venue.id,reviewedBookingIds:[] as string[]}),
+          Promise.resolve<MyVenueReviews>({venueId:venue.id,reviewedBookingIds:[]}),
       ]);
       if(sequence!==requestSequence.current)return;
-      setSummary(reviews);
+      if(reviews.venueId!==venue.id||reviewed.venueId!==venue.id)throw Error("VENUE_MISMATCH");
+      setSummary(reviews);setPrivateReviews(reviewed.myReviews??[]);setIneligible(reviewed.ineligibleBookingIds??[]);setFresh(true);
       setReviewedBookingIds(reviewed.reviewedBookingIds);
       setBookings(mine.bookings.filter(b=>b.venueId===venue.id&&b.playerUserId===session?.user.id));
     }catch{
@@ -53,17 +65,18 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
   }
   useEffect(()=>{
     // Never retain a previous account's private review eligibility on identity change.
-    setReviewedBookingIds([]);setBookings([]);setSummary(null);setEligibleLimit(10);
+    setReviewedBookingIds([]);setBookings([]);setSummary(null);setPrivateReviews([]);setIneligible([]);setEdit(null);setEligibleLimit(10);setFresh(false);
     void reload();
     return()=>{requestSequence.current+=1;};
-  },[venue.id,actor,sort]);
+  },[venue.id,actor,sort,ratingFilter,isOnline,reconnectVersion,apiReconnectVersion]);
   async function loadMore(){
     if(!summary?.hasMore||loading||moreBusy)return;
     const sequence=requestSequence.current;
     setMoreBusy(true);setError(null);
     try{
-      const next=await venueApi.reviews(venue.id,summary.page+1,sort);
+      const next=await venueApi.reviews(venue.id,summary.page+1,sort,ratingFilter);
       if(sequence!==requestSequence.current)return;
+      if(next.venueId!==venue.id||next.page!==summary.page+1)throw Error("REVIEW_SCOPE_MISMATCH");
       setSummary(current=>current?{
         ...next,reviews:[...current.reviews,
           ...next.reviews.filter(item=>!current.reviews.some(previous=>previous.id===item.id))],
@@ -82,9 +95,10 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
   useEffect(()=>{setSelected(reviewBookingId??null);},[reviewBookingId,venue.id]);
   const reviewed=new Set(reviewedBookingIds);
   const eligible=bookings.filter(b=>b.source==="ONLINE"&&b.status==="CONFIRMED"&&
-    Date.parse(b.endsAt)<=Date.now()&&!reviewed.has(b.id));
+    Date.parse(b.endsAt)<=Date.now()&&!reviewed.has(b.id)&&!ineligible.includes(b.id));
   async function submit(){
-    if(!actor||!selected||!eligible.some(b=>b.id===selected)||busy)return;
+    if(!actor||!selected||!eligible.some(b=>b.id===selected)||busy||lock.current||!isOnline||!fresh)return;
+    lock.current=true;
     // A completed request from a prior account or venue must not reset the
     // current user's review form, eligibility or error state.
     const request=requestSequence.current;
@@ -100,8 +114,13 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
     }catch{
       if(request===requestSequence.current)setError(tr("submitError"));
     }finally{
-      if(request===requestSequence.current)setBusy(false);
+      lock.current=false;if(request===requestSequence.current)setBusy(false);
     }
+  }
+  async function saveEdit(){if(!actor||!edit||lock.current||!fresh||!isOnline)return;
+    const seq=requestSequence.current;lock.current=true;setBusy(true);setError(null);
+    try{await bookingApi.editReview(actor,edit.id,{rating:editRating,body:editBody.trim(),expectedEditedAt:edit.editedAt??null});if(seq===requestSequence.current){setEdit(null);setBusy(false);await reload();}}
+    catch{if(seq===requestSequence.current){setFresh(false);setError(c.failure);}}finally{lock.current=false;if(seq===requestSequence.current)setBusy(false);}
   }
   return <View testID="venue-verified-reviews" style={styles.stack}>
     <Card style={styles.stack}>
@@ -111,7 +130,7 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
           summary.averageRating.toFixed(1):"—"} / 5</AppText>
         <AppText muted variant="caption">{tr("reviewsCount",{count:summary?.reviewCount??0})}</AppText>
       </View>
-      <AppText variant="caption" muted>{tr("verifiedOnly")}</AppText>
+      <AppText variant="caption" muted>{c.eligibility}</AppText>
       {summary?.ratingCounts?<View style={styles.stack}>
         {([5,4,3,2,1] as const).map(rating=><View key={rating}
           style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -129,6 +148,8 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
           label={tx("reviewSort."+key)} disabled={loading||moreBusy}
           onPress={()=>setSort(key)}/>)}
       </View>
+      <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{[0,5,4,3,2,1].map(n=><Button key={n} label={n===0?c.all:`${n} ★`} variant={(ratingFilter??0)===n?"primary":"secondary"} disabled={loading||busy} onPress={()=>setRatingFilter(n||undefined)}/>)}</View>
+      {!isOnline?<AppText muted>{c.offline}</AppText>:null}
       {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
       {loading?<DataLoadingState variant="list" minHeight={90}/>:null}
       {summary?.reviews.length?summary.reviews.map(item=><View key={item.id}
@@ -141,17 +162,22 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
           </AppText>
         </View>
         {item.body?<AppText>{item.body}</AppText>:null}
+        {item.editedAt?<AppText variant="caption" muted>{c.edited}</AppText>:null}
+        {item.ownerReply?<View style={{backgroundColor:colors.surfaceMuted,padding:spacing.sm,borderRadius:radius.md,gap:spacing.xs}}><AppText weight="semibold">{c.ownerReply}</AppText><AppText>{item.ownerReply.body}</AppText></View>:null}
+        {actor&&fresh&&isOnline?<ReviewReportAction key={actor+item.id} token={actor} id={item.id}/>:null}
         <AppText variant="caption" muted>
           {new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
             timeZone:"Asia/Kabul",day:"numeric",month:"short",year:"numeric",
           }).format(new Date(item.createdAt))}
         </AppText>
-      </View>):!loading?<AppText muted>{tr("noReviews")}</AppText>:null}
+      </View>):!loading&&summary?<AppText muted>{tr("noReviews")}</AppText>:null}
       {summary?.hasMore?<Button label={tx("moreReviews")} variant="secondary"
         disabled={loading||moreBusy} loading={moreBusy} onPress={()=>void loadMore()}/>:null}
       <Button label={t("common.retry")} variant="secondary"
         disabled={loading||busy} onPress={()=>void reload()}/>
     </Card>
+    {actor&&privateReviews.length?<Card style={styles.stack}><AppText weight="bold">{c.mine}</AppText>{privateReviews.map(item=><View key={item.id} style={styles.review}><AppText weight="semibold">{item.rating} ★</AppText><AppText>{item.body}</AppText>{item.hidden?<AppText muted>{c.hidden}</AppText>:<Button label={c.edit} variant="secondary" disabled={!fresh||!isOnline||busy||ineligible.includes(item.bookingId)} onPress={()=>{setEdit(item);setEditRating(item.rating);setEditBody(item.body);}}/>}</View>)}
+    {edit?<><AppText weight="semibold">{c.edit}</AppText><View style={styles.row}>{[1,2,3,4,5].map(n=><Button key={n} label={`${n} ★`} variant={editRating===n?"primary":"secondary"} onPress={()=>setEditRating(n)}/>)}</View><TextField label={tr("yourReview")} value={editBody} onChangeText={setEditBody} multiline maxLength={500}/><Button label={c.save} disabled={!fresh||!isOnline||busy} loading={busy} onPress={()=>void saveEdit()}/><Button label={t("common.cancel")} variant="secondary" disabled={busy} onPress={()=>setEdit(null)}/></>:null}</Card>:null}
     {actor?<Card style={styles.stack}>
       <AppText variant="bodyLarge" weight="bold">{tr("writeReview")}</AppText>
       {!eligible.length?<AppText muted variant="caption">{tr("reviewEligibility")}</AppText>:<>
@@ -181,7 +207,7 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
         <TextField label={tr("yourReview")} value={body} onChangeText={setBody}
           placeholder={tr("reviewPlaceholder")} multiline maxLength={500}/>
         <Button label={tr("publishReview")} onPress={()=>void submit()}
-          disabled={!selected||busy} loading={busy}/>
+          disabled={!selected||busy||!fresh||!isOnline} loading={busy}/>
       </>}
     </Card>:<Card><AppText muted>{tr("signInReview")}</AppText></Card>}
   </View>;
