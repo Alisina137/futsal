@@ -30,6 +30,11 @@ export function normalizeLocalizedDigits(value:string){
     .trim();
 }
 
+export function validTimetablePrice(value:string){
+  const normalized=normalizeLocalizedDigits(value);
+  return /^\d+$/.test(normalized)&&Number.isSafeInteger(Number(normalized))&&Number(normalized)<=1_000_000;
+}
+
 function validTime(value:string){
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
@@ -120,8 +125,7 @@ export function buildTimetableDraft(input:{
       if(!validTime(period.startsAt)||!validTime(period.endsAt)||period.startsAt>=period.endsAt){
         return {draft:null,error:"TIME"};
       }
-      const price=Number(period.priceText);
-      if(!Number.isInteger(price)||price<0||price>1_000_000){
+      if(!validTimetablePrice(period.priceText)){
         return {draft:null,error:"PRICE"};
       }
     }

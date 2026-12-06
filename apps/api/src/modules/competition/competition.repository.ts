@@ -35,6 +35,7 @@ import {
 } from "@leaguekick/database";
 import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNotNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
+import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
 import type {
   CompetitionRecord,
   CompetitionRepository,
@@ -1414,6 +1415,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         eq(venueAreas.active, true),
       )).limit(1);
       if (!area) throw errors.badRequest("AREA_NOT_AVAILABLE", "This playing area is unavailable.");
+      await recheckPublishedSchedule(tx as unknown as Database,input);
 
       const [booking] = await tx.select({ id: bookings.id }).from(bookings).where(and(
         eq(bookings.areaId, input.areaId),

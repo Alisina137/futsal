@@ -34,3 +34,27 @@ describe("Phase 28 publication preview",()=>{
     expect(repo.listOccupancies).not.toHaveBeenCalled();
   });
 });
+
+describe("Phase 28 special-schedule preview and write coordination",()=>{
+  it("previews a closure without writing",async()=>{
+    const {repo,service}=setup([occupancy("BOOKING","2026-12-07T05:00:00Z","2026-12-07T06:00:00Z")]);
+    repo.listTimetables.mockResolvedValueOnce([{...draft,status:"PUBLISHED"}]);
+    const input={areaId:null,date:"2026-12-07",isClosed:true,periods:[],note:"Closure"};
+    expect((await service.previewException("owner",input)).conflicts).toHaveLength(1);
+    expect(repo.publishTimetable).not.toHaveBeenCalled();
+  });
+  it("rejects occupancy outside a published schedule during the final check",async()=>{
+    const {repo,service}=setup([]);
+    repo.listTimetables.mockResolvedValue([{...draft,status:"PUBLISHED"}]);
+    await expect(service.assertPublishedIntervalIfPresent({venueId:venue.id,areaId:"court",timeZone:venue.timezone,startsAt:new Date("2026-12-07T02:00:00Z"),endsAt:new Date("2026-12-07T03:00:00Z")})).rejects.toThrow();
+  });
+  it("runs owner writes through the repository transaction callback",async()=>{
+    const {repo}=setup([]);
+    const scoped={...repo};
+    const wrap=vi.fn(async(_owner:string,run:(r:TimetableRepository)=>Promise<unknown>)=>run(scoped as unknown as TimetableRepository));
+    const service=new TimetableService({...repo,withOwnerScheduleWrite:wrap} as unknown as TimetableRepository,()=>now);
+    await service.withOwnerWrite("owner",s=>s.publish("owner","draft"));
+    expect(wrap).toHaveBeenCalledOnce();
+    expect(repo.publishTimetable).toHaveBeenCalledOnce();
+  });
+});

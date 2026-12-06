@@ -529,6 +529,8 @@ export const ownerApi = {
     request<VenueTimetablePublishResponse>(`/api/v1/owner/timetables/${timetableId}/publish${expectedUpdatedAt?`?expectedUpdatedAt=${encodeURIComponent(expectedUpdatedAt)}`:""}`, { method: "POST" }, accessToken),
   archiveTimetable: (accessToken: string, timetableId: string) =>
     request<{ timetable: import("@leaguekick/contracts").VenueTimetableDto }>(`/api/v1/owner/timetables/${timetableId}/archive`, { method: "POST" }, accessToken),
+  previewTimetableException: (accessToken:string,input:VenueTimetableExceptionRequest,exceptionId?:string|null) =>
+    networkRequest<{conflicts:import("@leaguekick/contracts").VenueTimetableConflict[]}>(`/api/v1/owner/timetable-exceptions/preview${exceptionId?`?exceptionId=${encodeURIComponent(exceptionId)}`:""}`,{method:"POST",body:JSON.stringify(input),cache:"no-store"},accessToken),
   createTimetableException: (accessToken: string, input: VenueTimetableExceptionRequest) =>
     request<{ exception: import("@leaguekick/contracts").VenueTimetableExceptionDto }>("/api/v1/owner/timetable-exceptions", { method: "POST", body: JSON.stringify(input) }, accessToken),
   updateTimetableException: (accessToken: string, exceptionId: string, input: VenueTimetableExceptionRequest) =>

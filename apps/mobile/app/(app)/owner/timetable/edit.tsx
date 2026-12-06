@@ -15,6 +15,7 @@ import { ApiRequestError, ownerApi } from "../../../../src/lib/api";
 import {
   buildTimetableDraft,
   suggestNextPeriod,
+  validTimetablePrice,
   type TimetableDraftValidationError,
 } from "../../../../src/lib/timetable-editor";
 import {
@@ -78,6 +79,7 @@ export default function TimetableEditorScreen(){
   const [duration,setDuration]=useState("90");
   const [buffer,setBuffer]=useState("0");
   const [defaultPrice,setDefaultPrice]=useState("0");
+  const [bulkPrice,setBulkPrice]=useState("");
   const [days,setDays]=useState<DayDraft[]>(defaultDays(undefined,"0"));
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<"save"|"publish"|null>(null);
@@ -325,6 +327,11 @@ export default function TimetableEditorScreen(){
         <TextField label={t("schedule.slotDuration")} value={duration} onChangeText={setDuration} keyboardType="number-pad" forceLtr containerStyle={styles.field}/>
         <TextField label={t("schedule.buffer")} value={buffer} onChangeText={setBuffer} keyboardType="number-pad" forceLtr containerStyle={styles.field}/>
       </View>
+    </Card>
+
+    <Card testID="phase28-bulk-price">
+      <TextField label={t("schedule.phase28.bulkPrice")} value={bulkPrice} onChangeText={setBulkPrice} keyboardType="number-pad" forceLtr hint={t("schedule.phase28.bulkPriceHint")}/>
+      <Button label={t("schedule.phase28.applyPrice")} disabled={Boolean(busy)||!validTimetablePrice(bulkPrice)} onPress={()=>{setPreview(null);setDays(current=>current.map(day=>({...day,periods:day.periods.map(period=>({...period,priceAfn:bulkPrice}))})));}} variant="secondary"/>
     </Card>
 
     <View
