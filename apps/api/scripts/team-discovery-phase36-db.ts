@@ -245,5 +245,21 @@ try{
  await assert.rejects(()=>repo.listInvitationsForTeam(managed,now,owner39),{code:"TEAM_MANAGER_REQUIRED"});
  await assert.rejects(()=>repo.listJoinRequestsForTeam(managed,owner39,now),{code:"TEAM_MANAGER_REQUIRED"});
  console.log("Phase 44 PostgreSQL live roster authorization, expired subscriptions and transfer revocation passed.");
+ // Phase 45 final acceptance: revoked roles, terminal competition and historical career.
+ await pool.query("update team_memberships set status='ACTIVE',left_at=null where team_id=$1 and user_id=$2",[managed,player43]);
+ await pool.query("update competitions set status='CANCELLED' where id=$1",[cup40]);
+ assert.equal((await overview43.overview(player43)).nextMatch,null);
+ const cancelled45=await activity43.activities(player43);
+ assert.equal(cancelled45.matches.some(x=>x.id===next43),false);
+ assert.equal(cancelled45.matches.some(x=>x.id===match40),true);
+ assert.equal((await career43.career(player43)).totals.goals,2);
+ await pool.query("update competitions set status='REGISTRATION_OPEN' where id=$1",[cup40]);
+ assert.equal((await overview43.overview(player43)).nextMatch?.id,next43);
+ assert.equal((await overview43.overview(player43)).nextMatch?.teamId,managed);
+ const referee45=await user("referee45");
+ await pool.query("update users set email_verified_at=now() where id=$1",[referee45]);
+ await pool.query("insert into user_roles(user_id,role) values($1,'REFEREE')",[referee45]);
+ await assert.rejects(()=>repo.ensurePlayerProfile(referee45,"QA referee",now),{code:"REFEREE_ROLE_EXCLUSIVE"});
+ console.log("Phase 45 PostgreSQL final acceptance: terminal fixture exclusion, career retention and role exclusivity passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}
