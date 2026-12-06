@@ -39,7 +39,7 @@ assert.ok(!dash.includes('await teamApi.update(token!,selectedId!,{name:')&&
 must(route,[
   'export const teamLogoInput=','async updateLogo(userId:string,teamId:string',
   'await this.team(userId,teamId,true)','eq(socialUserPostImages.ownerUserId,userId)',
-  'TEAM_LOGO_NOT_OWNED','this.db.update(teams).set({logoUrl:input.imageUrl',
+  'TEAM_LOGO_NOT_OWNED','tx.update(teams).set({logoUrl:input.imageUrl',
   'router.put("/teams/:teamId/manager/logo",auth,limiter',
   'teamLogoInput.parse(req.body)',
 ],"Logo ownership and server authorization");
