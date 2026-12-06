@@ -3,6 +3,7 @@ import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import { router } from "expo-router";
 import type {AvailabilitySlotDto} from "@leaguekick/contracts";
 import {VenueSlotShortcuts} from "./VenueSlotShortcuts";
+import {useState} from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { resolveMediaImageUrl } from "../../lib/api";
 import { useLocale } from "../../providers/LocaleProvider";
@@ -39,8 +40,9 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
   nextSlots,availabilityDate,timeZone,snapshotAt,onRefreshResults,testID}:Props){
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(imageUrl);
+  const [failedImage,setFailedImage]=useState<string|null>(null);
   const canReserve=onlineBookingEnabled!==false;
-  const location=[city,province].filter(Boolean).join(", ");
+  const location=[...new Set([city,province].filter(Boolean))].join(", ");
   const openDetails=()=>router.push({pathname:"/venues/[venueId]",params:{venueId:id}});
   const openBooking=()=>router.push({pathname:"/venues/[venueId]",
     params:{venueId:id,focusAvailability:"1",
@@ -52,7 +54,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
     <View style={styles.imageColumn}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t("booking.venueDetails")}: ${name}`}
         onPress={openDetails} style={({pressed})=>[styles.imageButton,pressed&&styles.pressed]}>
-        {image?<Image source={{uri:image}} style={styles.image} resizeMode="cover"/>:
+        {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover" onError={()=>setFailedImage(image)}/>:
           <View style={styles.imageFallback}>
             <Ionicons name="football-outline" size={28} color={colors.primary}/>
           </View>}
@@ -68,12 +70,12 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
           <Ionicons name="location-outline" size={15} color={colors.textMuted}/>
           <AppText variant="caption" muted numberOfLines={2} style={styles.locationText}>{location}</AppText>
         </View>
-        {availableCount!==undefined?<View style={styles.liveSummary}>
-          <AppText variant="caption" weight="semibold" numberOfLines={1}
+        {(availableCount!==undefined||distanceKm!==null&&distanceKm!==undefined)?<View style={styles.liveSummary}>
+          {canReserve&&availableCount!==undefined?<AppText variant="caption" weight="semibold" numberOfLines={2}
             style={{color:availableCount>0?"#15803D":colors.textMuted}}>
-            {t("booking.filter.slotsCount",{count:availableCount})}
-          </AppText>
-          {lowestPriceAfn!==null&&lowestPriceAfn!==undefined?
+            {availableCount>0?t("booking.filter.slotsCount",{count:availableCount}):t("vd25.noMatchingSlots")}
+          </AppText>:null}
+          {canReserve&&lowestPriceAfn!==null&&lowestPriceAfn!==undefined?
             <AppText variant="caption" weight="semibold" numberOfLines={1}>
               {t("booking.filter.fromPrice",{price:lowestPriceAfn})}
             </AppText>:null}
@@ -111,7 +113,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
       </View>
     </View>
     </View>
-    {availabilityDate&&nextSlots&&availableCount!==undefined?
+    {canReserve&&availabilityDate&&nextSlots&&availableCount!==undefined?
       <VenueSlotShortcuts
         venue={{id,name,timezone:timeZone??"Asia/Kabul"}}
         date={availabilityDate} slots={nextSlots} availableCount={availableCount}

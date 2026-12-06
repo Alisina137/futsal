@@ -5,11 +5,13 @@ import {router,useFocusEffect} from "expo-router";
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {ActivityIndicator,Linking,Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
 import {bookingApi,venueApi} from "../../lib/api";
+import {slotDayState} from "../../lib/venue-experience";
+import {isVenueBookingDay,venueDayKey} from "../../lib/venue-detail-dates";
 import {callVenueUrl,venueWhatsAppUrl} from "../../lib/venue-contact";
 import {useAuth} from "../../providers/AuthProvider";
 import {readAvailabilityCache,writeAvailabilityCache} from "../../lib/availability-cache";
 import {addDays,formatCalendarDate,isSameDisplayMonth,moveView,rangeForView,
-  todayKabul,type TimetableCalendarView} from "../../lib/timetable-calendar";
+  type TimetableCalendarView} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
 import {AppText} from "../ui/AppText";
@@ -31,7 +33,6 @@ const statusColors:Record<VenueTimelineSlotDto["status"],{bg:string;border:strin
   PAST:{bg:"#E2E8F0",border:"#CBD5E1",ink:"#475569"},
   NOTICE_REQUIRED:{bg:"#FEF3C7",border:"#FDE68A",ink:"#92400E"},
 };
-const validIso=/^\d{4}-\d{2}-\d{2}$/;
 // Shared widths keep time/day headers aligned with the slot columns.
 const WEEK_TIME_COLUMN_WIDTH=94;
 const WEEK_DAY_COLUMN_WIDTH=124;
@@ -121,11 +122,11 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const {session}=useAuth();
   const {isOnline,apiReachable,reconnectVersion}=useNetwork();
   const connected=isOnline&&apiReachable!==false;
-  const today=todayKabul(),limit=addDays(today,venue.maximumAdvanceBookingDays);
-  const requested=initialDate&&validIso.test(initialDate)&&initialDate>=today&&initialDate<=limit?initialDate:today;
-  const target=startsAt?dayForTime(startsAt,venue.timezone):requested;
+  const today=venueDayKey(venue.timezone),limit=addDays(today,venue.maximumAdvanceBookingDays);
+  const requested=initialDate&&isVenueBookingDay(initialDate,today,venue.maximumAdvanceBookingDays)?initialDate:today;
+  const target=startsAt&&Number.isFinite(Date.parse(startsAt))?dayForTime(startsAt,venue.timezone):requested;
   const [view,setView]=useState<TimetableCalendarView>(startsAt||initialDate?"DAY":"WEEK");
-  const [anchor,setAnchor]=useState(validIso.test(target)?target:today);
+  const [anchor,setAnchor]=useState(isVenueBookingDay(target,today,venue.maximumAdvanceBookingDays)?target:today);
   const [days,setDays]=useState<Record<string,DayResult>>({});
   const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
   const [reload,setReload]=useState(0);
@@ -215,8 +216,8 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
       :formatCalendarDate(range.from,language)+" – "+formatCalendarDate(range.to,language);
   useEffect(()=>{
     if(!startsAt&&!initialDate)return;
-    const next=startsAt?dayForTime(startsAt,venue.timezone):requested;
-    if(validIso.test(next)&&next>=today&&next<=limit){
+    const next=startsAt&&Number.isFinite(Date.parse(startsAt))?dayForTime(startsAt,venue.timezone):requested;
+    if(isVenueBookingDay(next,today,venue.maximumAdvanceBookingDays)){
       setAnchor(next);setView("DAY");
     }
   },[venue.id,startsAt,initialDate,venue.timezone,requested,today,limit]);
@@ -228,8 +229,8 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
       const results=await Promise.all(visibleDays.map(async(date):Promise<DayResult>=>{
         try{
           if(!connected)throw Error("offline");
-          const data=await venueApi.availability(venue.id,date);
-          if(data.date!==date||data.venue.id!==venue.id)throw Error("scope");
+          const data=await venueApi.availabilityLive(venue.id,date);
+          if(data.date!==date||data.venue.id!==venue.id||!data.live)throw Error("scope");
           try{await writeAvailabilityCache(data);}catch{/* Cache failures must not block live results. */}
           return {date,slots:asTimeline(data),fresh:true,failed:false};
         }catch{
@@ -291,7 +292,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   },[today,limit,days,ownBooking]);
   function book(){
     if(!selected||!connected||!selected.fresh||!["AVAILABLE","PROMOTION"].includes(selected.slot.status)
-      ||selected.date<today||selected.date>limit)return;
+      ||selected.date<today||selected.date>limit||!venue.onlineBookingEnabled||Date.parse(selected.slot.startsAt)<=Date.now())return;
     const slot=selected.slot;
     setSelected(null);setCancelConfirm(false);
     // Navigate only; the booking confirmation API independently revalidates price/occupancy.
@@ -332,7 +333,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const selectedOwn=selected?ownBooking(selected.slot):undefined;
   const selectedWhatsapp=selected?venueWhatsAppUrl(venue,language,selected.slot,!!selectedOwn):null;
   return <View style={{gap:spacing.md}}>
-    <Card style={{gap:spacing.sm}}>
+    <Card style={{gap:spacing.xs,padding:spacing.sm}}>
       <AppText variant="bodyLarge" weight="bold">{tr("contactTitle")}</AppText>
       <View style={[styles.contactRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {callLink?<Button style={styles.contactButton} variant="secondary"
@@ -421,6 +422,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
         {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
           <Button variant="secondary" label={t("common.retry")}
             onPress={()=>setReload(v=>v+1)}/></Card>:null}
+        {!busy&&visibleDays.some(date=>slotDayState(days[date])==="cached")?<Card><AppText variant="caption" style={{color:colors.warning}}>{t("booking.cachedAvailabilityBody")}</AppText></Card>:null}
         {busy?<DataLoadingState variant="calendar" minHeight={340}/>:view==="DAY"?<>
           {visibleDays.map(date=><View key={date} style={{gap:spacing.sm}}>
             <AppText variant="bodyLarge" weight="bold">{formatCalendarDate(date,language,{
@@ -431,9 +433,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
                   timezone={venue.timezone} today={today} limit={limit}
                   promotionId={promotionId} startsAt={startsAt} t={t} onTap={tap}/>
               </View>)}</View>
-            {(!days[date]||days[date].slots.length===0)?<Card>
-              <AppText muted>{tr("noScheduledSlots")}</AppText>
-            </Card>:null}
+            {slotDayState(days[date])==="unknown"?<Card><AppText muted>{t("vd25.availabilityUnknown")}</AppText></Card>:slotDayState(days[date])==="empty"?<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>:null}
           </View>)}
         </>:timeRows.length?<>
           <View testID="venue-week-grid" style={[styles.weekGridFrame,
@@ -469,6 +469,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
                     <AppText variant="caption" muted>
                       {formatCalendarDate(date,language,{day:"numeric",month:"short"})}
                     </AppText>
+                    {slotDayState(days[date])!=="scheduled"?<AppText variant="caption" muted numberOfLines={2} style={{textAlign:"center"}}>{t(slotDayState(days[date])==="cached"?"vd25.cachedDay":slotDayState(days[date])==="empty"?"vd25.noSchedule":"vd25.availabilityUnknown")}</AppText>:null}
                     {date===today?<AppText variant="caption" weight="semibold"
                       style={{color:colors.primary}}>{tr("today")}</AppText>:null}
                   </Pressable>)}
@@ -488,7 +489,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
               </View>
             </ScrollView>
           </View>
-        </>:<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>}
+        </>:<Card><AppText muted>{visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
 
       </>}
     </>}

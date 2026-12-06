@@ -6,6 +6,7 @@ import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {marketingApi,resolveMediaImageUrl,venueApi} from "../../../src/lib/api";
 import {AppText} from "../../../src/components/ui/AppText";
+import {VenueExperienceSummary} from "../../../src/components/venues/VenueExperienceSummary";
 import {VenueHeroReviewBadge} from "../../../src/components/venues/VenueHeroReviewBadge";
 import {Button} from "../../../src/components/ui/Button";
 import {Card} from "../../../src/components/ui/Card";
@@ -33,6 +34,7 @@ export default function VenueDetailScreen(){
   const bookingDeepLink=focusAvailability==="1"||!!startsAt||!!promotionId||!!bookingDate;
   const [navigation,setNavigation]=useState(()=>initialVenueNavigation(bookingDeepLink,reviewBookingId));
   const {main,sub}=navigation;
+  const [failedCover,setFailedCover]=useState<string|null>(null);
   const [venue,setVenue]=useState<PublicVenueDto|null>(null);
   const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null);
   const [followState,setFollowState]=useState<FollowStateDto|null>(null),[followBusy,setFollowBusy]=useState(false);
@@ -139,15 +141,16 @@ export default function VenueDetailScreen(){
   return <Screen showHeader>
     <View style={styles.header}>
       <View style={styles.cover}>
-        {resolveMediaImageUrl(venue.pageCoverImageUrl)?
+        {resolveMediaImageUrl(venue.pageCoverImageUrl)&&failedCover!==venue.pageCoverImageUrl?
           <Image source={{uri:resolveMediaImageUrl(venue.pageCoverImageUrl)!}}
-            style={StyleSheet.absoluteFill} resizeMode="cover"/>:
+            style={StyleSheet.absoluteFill} resizeMode="cover" onError={()=>setFailedCover(venue.pageCoverImageUrl)}/>:
           <View style={styles.coverFallback}>
             <Ionicons name="football-outline" color="#CFE0FF" size={52}/>
           </View>}
       </View>
       <View style={styles.identity}>
         <AppText variant="title" weight="bold" style={{textAlign:"center"}}>{venue.name}</AppText>
+        {venue.verificationStatus==="VERIFIED"?<View style={[styles.location,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-checkmark" color="#15803D" size={16}/><AppText variant="caption" weight="medium" style={{color:"#15803D"}}>{t("vd2.verified")}</AppText></View>:null}
         <VenueHeroReviewBadge venueId={venue.id}
           onOpenReviews={()=>chooseMain("about","reviews")}/>
         <View style={[styles.location,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -157,12 +160,13 @@ export default function VenueDetailScreen(){
             {" · "+t("social.followers",{count:followState.followerCount})}
           </AppText>:null}
         </View>
+        <VenueExperienceSummary key={venue.id} venue={venue} onSlots={()=>reserve()} onHours={()=>chooseMain("about","hours")} onPolicies={()=>chooseMain("about","policies")} onFacilities={()=>chooseMain("about","facilities")}/>
         <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Button style={styles.primaryAction} label={followState?.following?t("social.unfollow"):t("social.follow")}
             variant={followState?.following?"secondary":"primary"} loading={followBusy}
             disabled={!session||!followState} onPress={()=>void toggleFollow()}/>
-          <Button style={styles.primaryAction} label={t("booking.reserveOnline")}
-            variant="secondary" onPress={()=>reserve()}/>
+          <Button style={styles.primaryAction} label={t(venue.onlineBookingEnabled?"booking.reserveOnline":"vd25.contactVenue")}
+            variant="secondary" onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}/>
         </View>
         {followError?<AppText variant="caption" style={{color:colors.danger,textAlign:"center"}}>
           {followError}
@@ -236,7 +240,7 @@ export default function VenueDetailScreen(){
 
     {/* Prevent native ScrollView from clamping toward the top when the user
         chooses a much shorter tab (e.g. an empty filtered section). */}
-    <View testID="venue-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
+    <View key={venue.id+":"+(session?.user.id??"guest")} testID="venue-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
       {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
       {main==="media"?<VenueMediaContent venue={venue} sub={sub.media as VenueMediaSub}
         onReserve={reserve}/>:null}
@@ -256,8 +260,8 @@ const styles=StyleSheet.create({
     borderColor:colors.border,overflow:"hidden"},
   cover:{height:184,backgroundColor:"#173B7B"},
   coverFallback:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:"#1E3A8A"},
-  identity:{alignItems:"center",paddingHorizontal:spacing.md,paddingTop:spacing.md,
-    paddingBottom:spacing.md,gap:spacing.sm},
+  identity:{alignItems:"center",paddingHorizontal:spacing.md,paddingTop:spacing.sm,
+    paddingBottom:spacing.sm,gap:spacing.sm},
   location:{alignItems:"center",justifyContent:"center",gap:4,flexWrap:"wrap"},
   actions:{width:"100%",gap:spacing.sm},
   primaryAction:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},
