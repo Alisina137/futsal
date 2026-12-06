@@ -1,5 +1,5 @@
 import {Router,type Request,type Response,type NextFunction} from "express";
-import {and,asc,desc,eq,inArray,or,isNull,isNotNull,sql} from "drizzle-orm";
+import {and,asc,desc,eq,inArray,or,isNull,isNotNull,sql,exists} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
 import {competitionMatches,competitions,competitionTeams,playerMatchStats,teamActivities,
   teamActivityResponses,teamCompetitionRoster,teamFriendlyChallenges,teamMatchLineups,
@@ -57,9 +57,11 @@ export class PlayerDashboardPhase2Service{
         startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore,
         venueId:competitionMatches.venueId})
-        .from(competitionMatches)
-        .where(or(inArray(competitionMatches.homeTeamId,teamIds),
-          inArray(competitionMatches.awayTeamId,teamIds)))
+        .from(competitionMatches).innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
+        .where(and(eq(competitions.published,true),exists(tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(
+          eq(competitionTeams.competitionId,competitionMatches.competitionId),eq(competitionTeams.status,"ACCEPTED"),inArray(competitionTeams.teamId,teamIds),
+          or(eq(competitionTeams.teamId,competitionMatches.homeTeamId),eq(competitionTeams.teamId,competitionMatches.awayTeamId))))),
+          or(inArray(competitionMatches.status,["COMPLETED","CORRECTED","CANCELLED"]),inArray(competitions.status,["REGISTRATION_OPEN","REGISTRATION_CLOSED","SCHEDULED","IN_PROGRESS"]))))
         .orderBy(sql`case when ${competitionMatches.status} = 'SCHEDULED' then 0 else 1 end`,sql`case when ${competitionMatches.status} = 'SCHEDULED' then ${competitionMatches.startsAt} end asc nulls last`,desc(competitionMatches.startsAt),desc(competitionMatches.id)).limit(500),
       tx.select({matchId:teamMatchLineups.matchId,teamId:teamMatchLineups.teamId,
         starters:teamMatchLineups.starters,substitutes:teamMatchLineups.substitutes})
