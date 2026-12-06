@@ -1,5 +1,5 @@
 import { colors, elevation, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
-import { ActivityIndicator, Pressable, StyleSheet, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, type ViewStyle, type TextStyle } from "react-native";
 import type { ReactNode } from "react";
 import {useLocale} from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
@@ -12,6 +12,7 @@ type Props = {
   variant?: "primary" | "secondary" | "ghost" | "danger";
   icon?: ReactNode;
   style?: ViewStyle;
+  labelStyle?: TextStyle;
   accessibilityHint?: string;
   testID?: string;
 };
@@ -24,6 +25,7 @@ export function Button({
   variant = "primary",
   icon,
   style,
+  labelStyle,
   accessibilityHint,
   testID,
 }: Props) {
@@ -63,7 +65,7 @@ export function Button({
       ? <ActivityIndicator color={variant === "primary" || variant === "danger" ? colors.onPrimary : colors.primary} />
       : <>
         {icon}
-        <AppText weight="semibold" style={{ flexShrink: 1, textAlign: "center", color: variant === "primary" || variant === "danger" ? colors.onPrimary : colors.primary }}>
+        <AppText weight="semibold" style={[{ flexShrink: 1, textAlign: "center", color: variant === "primary" || variant === "danger" ? colors.onPrimary : colors.primary }, labelStyle]}>
           {label}
         </AppText>
       </>}
