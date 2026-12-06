@@ -40,7 +40,7 @@ jobs:
         run: node scripts/verify-eas-update-config.mjs
       - uses: expo/expo-github-action@v8
         with:
-          eas-version: latest
+          eas-version: 28.1.1
           token: ${{ secrets.EXPO_TOKEN }}
       - name: Submit preview APK build to Expo
         working-directory: apps/mobile

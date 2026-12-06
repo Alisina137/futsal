@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const workflow=readFileSync(".github/workflows/eas-android-update.yml","utf8");
+assert.ok(workflow.includes("workflow_dispatch:"));
+assert.ok(!/^  push:/m.test(workflow),"Group release must be manually triggered, not every main commit.");
+assert.ok(workflow.includes('refs/heads/main'));
+assert.ok(workflow.includes('Missing EXPO_TOKEN repository secret'));
+assert.ok(workflow.includes('PRODUCTION_CONFIRMATION'));
+assert.ok(workflow.indexOf("run: pnpm verify")<workflow.indexOf("run: eas update"));
+assert.ok(workflow.includes('--platform android'));
+assert.ok(workflow.includes('--environment "$TARGET_CHANNEL"'));
+assert.ok(workflow.includes('cancel-in-progress: false'));
+assert.ok(workflow.includes('eas-version: 28.1.1'));
+console.log("Phase 12: manual main-only group OTA, full verification, token and production guards passed.");
