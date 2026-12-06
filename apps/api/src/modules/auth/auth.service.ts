@@ -424,7 +424,8 @@ export class AuthService {
 
     const access = await this.tokens.createAccessToken(user.id, user.roles);
     const nextRefresh = this.tokens.createRefreshToken();
-    await this.repository.rotateSession(session.id, nextRefresh.hash, nextRefresh.expiresAt);
+    if(!await this.repository.rotateSession(session.id, currentHash, nextRefresh.hash, nextRefresh.expiresAt))
+      throw errors.unauthorized("INVALID_REFRESH_TOKEN","The session is invalid or expired.");
     return {
       accessToken: access.token,
       refreshToken: nextRefresh.token,
@@ -436,6 +437,17 @@ export class AuthService {
 
   async logout(refreshToken: string): Promise<void> {
     await this.repository.revokeSessionByRefreshHash(this.tokens.hashRefreshToken(refreshToken));
+  }
+
+  async verifyPrivacyIdentity(userId: string, password: string, requireEmail = false) {
+    const user = await this.repository.getUserById(userId);
+    if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
+    this.ensureActive(user);
+    if (!(await argon2.verify(user.passwordHash, password)))
+      throw errors.forbidden("PRIVACY_PASSWORD_INVALID", "The current password is incorrect.");
+    if (requireEmail && (!user.emailNormalized || !user.emailVerifiedAt))
+      throw errors.forbidden("EMAIL_VERIFICATION_REQUIRED", "Verify your email before requesting deletion.");
+    return toUserDto(user);
   }
 
   async me(userId: string) {

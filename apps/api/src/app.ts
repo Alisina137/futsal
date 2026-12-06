@@ -220,7 +220,7 @@ export function createApp(deps: AppDependencies) {
   }
 
   if(deps.adminTrustService){
-    app.use("/api/v1/trust",createUserTrustRouter(deps.adminTrustService,deps.tokenService));
+    app.use("/api/v1/trust",createUserTrustRouter(deps.adminTrustService,deps.tokenService,deps.authService));
     app.use("/api/v1/admin",createAdminTrustRouter(deps.adminTrustService,deps.tokenService));
   }
   if (deps.manualTeamService) {

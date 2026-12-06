@@ -50,3 +50,6 @@ The release build can show the operator-configured support email in Settings →
 ## Advertising/data sale
 
 No advertising-data sale integration is implemented in the Phase 8 pilot codebase. If the deployed product later adds advertising, analytics, payments, or other data-sharing integrations, this notice and store disclosures must be updated before those integrations are enabled.
+
+## Account privacy tools (Phase 20B)
+Profile → Privacy and data provides a password-confirmed account snapshot, active sessions and global session revocation, existing location/notification/player visibility settings, and a verified deletion-request workflow. Export excludes credentials and internal records; additional records may be requested through support. Deletion requests are not immediate deletion. Operators must review obligations again and apply an approved retention policy before fulfilment. Requests can be tracked in Support. Never request or record passwords in a support ticket.

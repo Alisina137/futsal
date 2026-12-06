@@ -1,12 +1,13 @@
 import type {Database} from "@leaguekick/database";
-import {and,asc,desc,eq,isNull,lt,sql} from "drizzle-orm";
+import {and,asc,desc,eq,gt,inArray,isNull,lt,sql} from "drizzle-orm";
 import {
   auditLogs,communityReports,notificationDeliveries,notifications,
   platformAnnouncements,platformAnnouncementRecipients,
   socialPostComments,socialPosts,supportTicketEvents,supportTickets,
   userRoles,users,venuePosts,venuePromotions,venues,
+  bookings,teams,roleSubscriptions,teamExtraSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
 } from "@leaguekick/database";
-import type {AdminPhase6Page} from "@leaguekick/contracts";
+import type {AdminPhase6Page,UserDto} from "@leaguekick/contracts";
 import {errors} from "../../lib/errors.js";
 
 type ModerationKind="POST"|"COMMENT"|"PROMOTION"|"USER";
@@ -159,6 +160,73 @@ export class AdminTrustService{
       return updated!;
     });
   }
+  async privacyStatus(actor:string){
+    const now=this.now();
+    const [future,ownedVenue,ownedTeam,paid,extraPaid,roles,activeSessions,requests]=await Promise.all([
+      this.db.select({id:bookings.id}).from(bookings).where(and(eq(bookings.playerUserId,actor),inArray(bookings.status,["PENDING","CONFIRMED"]),gt(bookings.endsAt,now))).limit(1),
+      this.db.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,actor)).limit(1),
+      this.db.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,actor),eq(teams.status,"ACTIVE"))).limit(1),
+      this.db.select({role:roleSubscriptions.role}).from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,actor),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))).limit(1),
+      this.db.select({id:teamExtraSubscriptions.id}).from(teamExtraSubscriptions).where(and(eq(teamExtraSubscriptions.userId,actor),eq(teamExtraSubscriptions.status,"ACTIVE"),gt(teamExtraSubscriptions.activeUntil,now))).limit(1),
+      this.db.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actor),eq(userRoles.role,"PLATFORM_ADMIN"))).limit(1),
+      this.db.select({id:sessions.id,deviceLabel:sessions.deviceLabel,lastSeenAt:sessions.lastSeenAt,expiresAt:sessions.expiresAt}).from(sessions).where(and(eq(sessions.userId,actor),isNull(sessions.revokedAt),gt(sessions.expiresAt,now))).orderBy(desc(sessions.lastSeenAt)).limit(100),
+      this.db.select({id:supportTickets.id,status:supportTickets.status,createdAt:supportTickets.createdAt}).from(supportTickets).innerJoin(supportTicketEvents,and(eq(supportTicketEvents.ticketId,supportTickets.id),eq(supportTicketEvents.action,"PRIVACY_IDENTITY_VERIFIED"))).where(and(eq(supportTickets.requesterUserId,actor),eq(supportTickets.subject,"Verified account deletion request"))).orderBy(desc(supportTickets.createdAt)).limit(1),
+    ]);
+    const blockers:string[]=[];
+    if(future.length)blockers.push("ACTIVE_BOOKINGS");
+    if(ownedVenue.length||ownedTeam.length)blockers.push("OWNERSHIP");
+    if(paid.length||extraPaid.length)blockers.push("ACTIVE_SUBSCRIPTION");
+    if(roles.length)blockers.push("ADMIN_ROLE");
+    return {blockers,sessions:activeSessions,deletionRequest:requests[0]??null};
+  }
+
+  async privacyExport(actor:string,user:UserDto){
+    // Explicit projection: never export credentials, tokens, payment references,
+    // private contact details of other people or internal moderation notes.
+    const limit=501;
+    const [bookingRows,posts,comments,follows,venueFollowRows,likes,commentLikes,memberships,player,preferences,subscriptions,tickets,sessionRows]=await Promise.all([
+      this.db.select({id:bookings.id,venueId:bookings.venueId,areaId:bookings.areaId,status:bookings.status,startsAt:bookings.startsAt,endsAt:bookings.endsAt,priceAfn:bookings.priceAfn,currency:bookings.currency,createdAt:bookings.createdAt}).from(bookings).where(eq(bookings.playerUserId,actor)).orderBy(desc(bookings.createdAt)).limit(limit),
+      this.db.select({id:socialPosts.id,body:socialPosts.body,status:socialPosts.status,visibility:socialPosts.visibility,createdAt:socialPosts.createdAt}).from(socialPosts).where(and(eq(socialPosts.createdByUserId,actor),eq(socialPosts.entityType,"USER"),eq(socialPosts.entityId,actor))).orderBy(desc(socialPosts.createdAt)).limit(limit),
+      this.db.select({id:socialPostComments.id,postId:socialPostComments.postId,body:socialPostComments.body,createdAt:socialPostComments.createdAt}).from(socialPostComments).where(eq(socialPostComments.userId,actor)).orderBy(desc(socialPostComments.createdAt)).limit(limit),
+      this.db.select().from(socialFollows).where(eq(socialFollows.userId,actor)).orderBy(desc(socialFollows.createdAt)).limit(limit),
+      this.db.select().from(venueFollows).where(eq(venueFollows.userId,actor)).orderBy(desc(venueFollows.createdAt)).limit(limit),
+      this.db.select().from(socialPostLikes).where(eq(socialPostLikes.userId,actor)).limit(limit),
+      this.db.select().from(socialPostCommentLikes).where(eq(socialPostCommentLikes.userId,actor)).limit(limit),
+      this.db.select().from(teamMemberships).where(eq(teamMemberships.userId,actor)).limit(limit),
+      this.db.select().from(playerProfiles).where(eq(playerProfiles.userId,actor)).limit(1),
+      this.db.select().from(notificationPreferences).where(eq(notificationPreferences.userId,actor)).limit(1),
+      this.db.select({role:roleSubscriptions.role,status:roleSubscriptions.status,monthlyPriceAfn:roleSubscriptions.monthlyPriceAfn,requestedAt:roleSubscriptions.requestedAt,activeUntil:roleSubscriptions.activeUntil}).from(roleSubscriptions).where(eq(roleSubscriptions.userId,actor)).limit(limit),
+      this.db.select({id:supportTickets.id,category:supportTickets.category,subject:supportTickets.subject,description:supportTickets.description,status:supportTickets.status,createdAt:supportTickets.createdAt}).from(supportTickets).where(eq(supportTickets.requesterUserId,actor)).orderBy(desc(supportTickets.createdAt)).limit(limit),
+      this.db.select({id:sessions.id,deviceLabel:sessions.deviceLabel,createdAt:sessions.createdAt,lastSeenAt:sessions.lastSeenAt,expiresAt:sessions.expiresAt,revokedAt:sessions.revokedAt}).from(sessions).where(eq(sessions.userId,actor)).orderBy(desc(sessions.createdAt)).limit(limit),
+    ]);
+    const sections={bookings:bookingRows,posts,comments,follows,venueFollows:venueFollowRows,likes,commentLikes,memberships,playerProfile:player,notificationPreferences:preferences,subscriptions,supportTickets:tickets,sessions:sessionRows};
+    return {version:1,exportedAt:this.now().toISOString(),profile:{...user,profileImageUrl:null},sections:Object.fromEntries(Object.entries(sections).map(([key,rows])=>[key,rows.slice(0,500)])),truncatedSections:Object.entries(sections).filter(([,rows])=>rows.length>500).map(([key])=>key),scope:"Account data snapshot; media, complete support history and operational records require a support request."};
+  }
+
+  async requestPrivacyDeletion(actor:string){
+    const status=await this.privacyStatus(actor);
+    if(status.blockers.length)throw errors.conflict("PRIVACY_DELETION_BLOCKED","Resolve account obligations before requesting deletion.",{blockers:status.blockers});
+    const now=this.now();
+    return this.db.transaction(async tx=>{
+      const [user]=await tx.select({id:users.id,status:users.status,emailVerifiedAt:users.emailVerifiedAt}).from(users).where(eq(users.id,actor)).for("update").limit(1);
+      if(!user||user.status!=="ACTIVE"||!user.emailVerifiedAt)throw errors.forbidden("EMAIL_VERIFICATION_REQUIRED","An active verified account is required.");
+      const [prior]=await tx.select({id:supportTickets.id,status:supportTickets.status}).from(supportTickets).innerJoin(supportTicketEvents,and(eq(supportTicketEvents.ticketId,supportTickets.id),eq(supportTicketEvents.action,"PRIVACY_IDENTITY_VERIFIED"))).where(and(eq(supportTickets.requesterUserId,actor),eq(supportTickets.subject,"Verified account deletion request"),inArray(supportTickets.status,["OPEN","IN_PROGRESS","WAITING_FOR_USER"]))).limit(1);
+      if(prior)return prior;
+      const [ticket]=await tx.insert(supportTickets).values({requesterUserId:actor,category:"ACCOUNT",subject:"Verified account deletion request",description:"Identity checked by current password and verified email. Operator must recheck obligations and apply approved retention/deletion policy before fulfilment.",createdAt:now,updatedAt:now}).returning({id:supportTickets.id,status:supportTickets.status});
+      await tx.insert(supportTicketEvents).values([{ticketId:ticket!.id,actorUserId:actor,action:"CREATED",note:"Account deletion requested. Review progress in Support.",nextStatus:"OPEN",createdAt:now},{ticketId:ticket!.id,actorUserId:actor,action:"PRIVACY_IDENTITY_VERIFIED",visibility:"INTERNAL",note:"Current password and verified email checked by server.",nextStatus:"OPEN",createdAt:now}]);
+      return ticket!;
+    });
+  }
+
+  async revokePrivacySessions(actor:string){
+    const now=this.now();
+    await this.db.transaction(async tx=>{
+      await tx.update(users).set({sessionsRevokedAt:now,updatedAt:now}).where(eq(users.id,actor));
+      await tx.update(sessions).set({revokedAt:now,lastSeenAt:now}).where(and(eq(sessions.userId,actor),isNull(sessions.revokedAt)));
+      await tx.insert(auditLogs).values({actorUserId:actor,action:"USER_SESSIONS_REVOKED",targetType:"USER",targetId:actor,metadata:{reason:"Self-service security action"},createdAt:now});
+    });
+  }
+
   async createTicket(actor:string,input:{category:string;subject:string;description:string}){
     const now=this.now();
     return this.db.transaction(async tx=>{

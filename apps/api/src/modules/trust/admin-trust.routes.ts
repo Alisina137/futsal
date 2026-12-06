@@ -10,15 +10,42 @@ import {
 import {requireAuth,requireRole} from "../../middleware/auth.js";
 import type {TokenService} from "../auth/token.service.js";
 import type {AdminTrustService} from "./admin-trust.service.js";
+import type {AuthService} from "../auth/auth.service.js";
 const uid=z.string().uuid();
 const page=adminPhase6PageSchema;
 const limiter=rateLimit({windowMs:60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false});
 const moderateKind=adminModerationKindSchema.or(z.literal("USER"));
 const cancel=z.object({reason:z.string().trim().min(3).max(500)}).strict();
 
-export function createUserTrustRouter(service:AdminTrustService,tokens:TokenService){
+const privacyPassword=z.object({password:z.string().min(1).max(256)}).strict();
+const privacyDeletion=privacyPassword.extend({confirm:z.literal(true)}).strict();
+export function createUserTrustRouter(service:AdminTrustService,tokens:TokenService,auth:AuthService){
   const r=Router();
   r.use(requireAuth(tokens));
+  // Account-scoped password-attempt limit is independent of ordinary support actions.
+  const privacyLimiter=rateLimit({windowMs:10*60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false,keyGenerator:req=>req.auth!.userId});
+  r.get("/privacy",async(req,res,next)=>{
+    try{res.set("Cache-Control","no-store").json(await service.privacyStatus(req.auth!.userId));}
+    catch(e){next(e);}
+  });
+  r.post("/privacy/export",privacyLimiter,async(req,res,next)=>{
+    try{const {password}=privacyPassword.parse(req.body);
+      const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password);
+      res.set("Cache-Control","no-store").json(await service.privacyExport(user.id,user));}
+    catch(e){next(e);}
+  });
+  r.post("/privacy/deletion",privacyLimiter,async(req,res,next)=>{
+    try{const {password}=privacyDeletion.parse(req.body);
+      const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password,true);
+      res.status(202).json(await service.requestPrivacyDeletion(user.id));}
+    catch(e){next(e);}
+  });
+  r.post("/privacy/revoke-sessions",privacyLimiter,async(req,res,next)=>{
+    try{const {password}=privacyPassword.parse(req.body);
+      const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password);
+      await service.revokePrivacySessions(user.id);res.status(204).send();}
+    catch(e){next(e);}
+  });
   r.post("/reports",limiter,async(req,res,next)=>{
     try{res.status(201).json(await service.submitReport(req.auth!.userId,
       adminReportCreateSchema.parse(req.body)));}

@@ -2,7 +2,7 @@ import type { AdminRoleSubscriptionDto, PaidRole, RoleSubscriptionOfferDto, User
 import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
 import { accountProfileImages, auditLogs, paidEntitlementPayments, subscriptionPayments, passwordResetChallenges, emailVerificationChallenges, roleSubscriptions, sessions, userRoles, users, venueReferees, venueSubscriptions, venues, teamMemberships, teams } from "@leaguekick/database";
-import { and, desc, eq, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import type { AuthRepository, AuthUserRecord, CreateUserInput, EmailVerificationChallengeRecord, PasswordResetChallengeRecord, SessionRecord, UpdateAccountProfileInput } from "./auth.types.js";
 import {rolesWithActiveTeamPlayer} from "./player-role-from-teams.js";
@@ -624,8 +624,12 @@ export class DrizzleAuthRepository implements AuthRepository {
     return row ? { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, expiresAt: row.expiresAt, revokedAt: row.revokedAt } : null;
   }
 
-  async rotateSession(sessionId: string, refreshTokenHash: string, expiresAt: Date): Promise<void> {
-    await this.db.update(sessions).set({ refreshTokenHash, expiresAt, lastSeenAt: new Date() }).where(eq(sessions.id, sessionId));
+  async rotateSession(sessionId: string, currentHash: string, refreshTokenHash: string, expiresAt: Date): Promise<boolean> {
+    const now=new Date();
+    const [row]=await this.db.update(sessions).set({ refreshTokenHash, expiresAt, lastSeenAt: now })
+      .where(and(eq(sessions.id,sessionId),eq(sessions.refreshTokenHash,currentHash),isNull(sessions.revokedAt),gt(sessions.expiresAt,now)))
+      .returning({id:sessions.id});
+    return Boolean(row);
   }
 
   async revokeSessionByRefreshHash(refreshTokenHash: string): Promise<void> {

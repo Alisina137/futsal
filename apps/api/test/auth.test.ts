@@ -330,6 +330,16 @@ describe("Authentication identity and role model", () => {
     expect(denied.body.error.code).toBe("ROLE_REQUIRED");
   });
 
+  it("cannot rotate a refresh session after revocation or a competing rotation",async()=>{
+    const {repository}=setup();
+    const user=await repository.createUser({displayName:"Privacy",username:"privacy",usernameNormalized:"privacy",phoneE164:null,passwordHash:"not-used",preferredLanguage:"en"});
+    const expires=new Date(Date.now()+60000);
+    const first=await repository.createSession({userId:user.id,refreshTokenHash:"old",expiresAt:expires});
+    expect(await repository.rotateSession(first.id,"old","new",expires)).toBe(true);
+    expect(await repository.rotateSession(first.id,"old","other",expires)).toBe(false);
+    await repository.revokeAllSessionsForUser(user.id);
+    expect(await repository.rotateSession(first.id,"new","other",expires)).toBe(false);
+  });
   it("rotates refresh tokens and rejects the previous token", async () => {
     const { app } = setup();
     const registration = await request(app).post("/api/v1/auth/register").send({
