@@ -438,6 +438,17 @@ export class AuthService {
     await this.repository.revokeSessionByRefreshHash(this.tokens.hashRefreshToken(refreshToken));
   }
 
+  async verifyPrivacyIdentity(userId: string, password: string, requireEmail = false) {
+    const user = await this.repository.getUserById(userId);
+    if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
+    this.ensureActive(user);
+    if (!(await argon2.verify(user.passwordHash, password)))
+      throw errors.forbidden("PRIVACY_PASSWORD_INVALID", "The current password is incorrect.");
+    if (requireEmail && (!user.emailNormalized || !user.emailVerifiedAt))
+      throw errors.forbidden("EMAIL_VERIFICATION_REQUIRED", "Verify your email before requesting deletion.");
+    return toUserDto(user);
+  }
+
   async me(userId: string) {
     const user = await this.repository.getUserById(userId);
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");

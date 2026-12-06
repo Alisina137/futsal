@@ -330,7 +330,7 @@ export default function ProfileScreen(){
       <Divider/>
       <ActionRow icon="help-buoy-outline" title={t("support.title")} subtitle={t("support.subtitle")} rtl={isRTL} onPress={()=>router.push("/support")}/>
       <Divider/>
-      <ActionRow icon="shield-outline" title={copy.privacy} subtitle={copy.privacyBody} rtl={isRTL} onPress={()=>router.push("/support")}/>
+      <ActionRow icon="shield-outline" title={copy.privacy} subtitle={copy.privacyBody} rtl={isRTL} onPress={()=>router.push("/profile/privacy")}/>
       {user&&!admin?<><Divider/><ActionRow icon="book-outline" title={copy.showGuide} subtitle={copy.guideBody} rtl={isRTL} onPress={()=>{void AsyncStorage.removeItem(homeGuideKey(user.id)).then(()=>router.navigate("/home")).catch(()=>Alert.alert(t("common.retry")));}}/></>:null}
     </Card>
 

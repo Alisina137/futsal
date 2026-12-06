@@ -434,6 +434,14 @@ export const systemApi = {
 };
 
 
+export type PrivacyStatus={blockers:string[];sessions:Array<{id:string;deviceLabel:string|null;lastSeenAt:string;expiresAt:string}>;deletionRequest:{id:string;status:string;createdAt:string}|null};
+export const privacyApi={
+  status:(token:string)=>networkRequest<PrivacyStatus>("/api/v1/trust/privacy",{},token),
+  export:(token:string,password:string)=>networkRequest<Record<string,unknown>>("/api/v1/trust/privacy/export",{method:"POST",body:JSON.stringify({password})},token),
+  deletion:(token:string,password:string)=>networkRequest<{id:string;status:string}>("/api/v1/trust/privacy/deletion",{method:"POST",body:JSON.stringify({password,confirm:true})},token),
+  revoke:(token:string,password:string)=>networkRequest<void>("/api/v1/trust/privacy/revoke-sessions",{method:"POST",body:JSON.stringify({password})},token),
+};
+
 export const authApi = {
   register: (input: RegisterRequest) => request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) }),
   login: (input: LoginRequest) => request<AuthResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) }),
