@@ -39,7 +39,10 @@ export class PlayerDashboardPhase1Service{
     await this.ensureIdentity(userId);
     const [row]=await this.db.select().from(playerDashboardPreferences)
       .where(eq(playerDashboardPreferences.userId,userId)).limit(1);
-    return {defaultTeamId:row?.defaultTeamId??null,biography:row?.biography??null,
+    const [activeDefault]=row?.defaultTeamId?await this.db.select({id:teams.id}).from(teamMemberships)
+      .innerJoin(teams,eq(teams.id,teamMemberships.teamId)).where(and(eq(teamMemberships.userId,userId),eq(teamMemberships.teamId,row.defaultTeamId),
+        eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)))).limit(1):[];
+    return {defaultTeamId:activeDefault?.id??null,biography:row?.biography??null,
       province:row?.province??null,district:row?.district??null,
       secondaryPosition:row?.secondaryPosition??null,preferredFoot:row?.preferredFoot??null};
   }
