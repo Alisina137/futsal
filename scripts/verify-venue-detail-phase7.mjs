@@ -73,7 +73,9 @@ includes(reviews,[
   "if(request!==requestSequence.current)return",
   "if(request===requestSequence.current)setBusy(false)",
   "setSelected(reviewBookingId??null)",
-  "venueApi.reviews(venue.id,1,sort)",
+  "venueApi.reviews(venue.id,1,sort,ratingFilter)",
+  "if(reviews.venueId!==venue.id||reviewed.venueId!==venue.id)",
+  "lock.current||!isOnline||!fresh",
   "bookingApi.myVenueReviews(actor,venue.id)",
 ],"Review ownership and stale-write guard");
 includes(updates,[

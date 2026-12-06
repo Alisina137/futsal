@@ -729,6 +729,17 @@ export const venueReviews=pgTable("venue_reviews",{
 ]);
 
 /** A user's preferred local start time for a venue, used for next booking suggestions. */
+export const venueReviewDetails=pgTable("venue_review_details",{
+  reviewId:uuid("review_id").primaryKey().references(()=>venueReviews.id,{onDelete:"cascade"}),
+  editedAt:timestamp("edited_at",{withTimezone:true}),
+  ownerReply:varchar("owner_reply",{length:500}),
+  replyUpdatedAt:timestamp("reply_updated_at",{withTimezone:true}),
+  hiddenAt:timestamp("hidden_at",{withTimezone:true}),
+},table=>[
+  check("venue_review_reply_pair",sql`(${table.ownerReply} is null) = (${table.replyUpdatedAt} is null)`),
+  check("venue_review_reply_nonblank",sql`${table.ownerReply} is null or length(trim(${table.ownerReply})) > 0`),
+]);
+
 export const venueSavedTimes=pgTable("venue_saved_times",{
   userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
   venueId:uuid("venue_id").notNull().references(()=>venues.id,{onDelete:"cascade"}),

@@ -64,9 +64,9 @@ const reviewUi=read("apps/mobile/src/components/venues/VenueCommunityPanels.tsx"
 const reviewApi=read("apps/mobile/src/lib/api.ts");
 assert.ok(contracts.includes("ratingCounts:z.array(z.number().int().nonnegative()).length(5)")&&
   contracts.includes('venueReviewSortSchema=z.enum(["recent","highest","lowest"])')&&
-  route.includes('max(500).default(1)')&&route.includes("venueReviewSortSchema.default")&&
+  contracts.includes("max(500).default(1)")&&contracts.includes("sort:venueReviewSortSchema.default")&&route.includes("venueReviewFilterSchema.parse(request.query)")&&
   reviewRepo.includes("page*limit<count")&&reviewRepo.includes(".offset((page-1)*limit)")&&
-  reviewUi.includes("venueApi.reviews(venue.id,summary.page+1,sort)")&&
+  reviewUi.includes("venueApi.reviews(venue.id,summary.page+1,sort,ratingFilter)")&&
   reviewUi.includes("setEligibleLimit(n=>n+10)")&&
   reviewApi.includes('sort:"recent"|"highest"|"lowest"="recent"'),
   "Verified reviews must be paged, sorted and user-private without leaking booking identity.");

@@ -353,6 +353,7 @@ function VenueDirectory(){
           <AppText variant="caption" muted>+{additionalCount}</AppText>
         </Pressable>:null}
       </ScrollView>:null}
+      <View testID="venue-divider-shortcuts" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="venue-discovery-shortcuts" style={[styles.discoveryShortcuts,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Pressable testID="venue-most-followed-button" accessibilityRole="button"
           accessibilityLabel={t("booking.mostFollowed")}
@@ -375,6 +376,7 @@ function VenueDirectory(){
       </View>
     </View>
 
+    <View testID="venue-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
     <View testID="venue-search-panel" style={styles.searchSection}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="options-outline" size={21} color={colors.primary}/>
@@ -472,6 +474,7 @@ function VenueDirectory(){
       </View>
     </Modal>
 
+    <View testID="venue-divider-results-section" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
     <View testID="venue-results-section" style={styles.resultsSection}>
       <View style={[styles.resultsHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.resultsIdentity}>

@@ -1,6 +1,6 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
-import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease} from "./group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
@@ -56,6 +56,10 @@ if(env.NODE_ENV==="production"&&process.env.FUTSAL_GROUP_D_MIGRATION==="apply-00
     const reason=error instanceof Error&&/^GROUP_[CD]_[A-Z_]+$/.test(error.message)?error.message:"DATABASE_CHECK_FAILED";
     console.error(JSON.stringify({event:"group_d_migration_blocked",reason}));
   }
+}
+if(env.NODE_ENV==="production"&&process.env.FUTSAL_REPUTATION_MIGRATION==="apply-0047"){
+  try{const status=await applyReputationMigration(pool,env.DATABASE_URL);console.log(JSON.stringify({event:"phase31_migration_verified",migration:"0047",status}));}
+  catch(e){console.error(JSON.stringify({event:"phase31_migration_blocked",reason:e instanceof Error&&/^GROUP_[CD]_[A-Z_]+$/.test(e.message)?e.message:"DATABASE_CHECK_FAILED"}));}
 }
 const deployedVersion = env.APP_VERSION === "dev" && process.env.RENDER_GIT_COMMIT
   ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : env.APP_VERSION;
@@ -160,6 +164,7 @@ const app = createApp({
   requestLogging: env.REQUEST_LOGGING,
   groupCReadiness:async()=>verifyGroupCRelease(pool,env.DATABASE_URL),
   groupDReadiness:async()=>verifyAttendanceRelease(pool,env.DATABASE_URL),
+  reputationReadiness:async()=>verifyReputationRelease(pool,env.DATABASE_URL),
   readinessCheck: async () => {
     await pool.query("select 1");
     if (env.NODE_ENV === "production") {

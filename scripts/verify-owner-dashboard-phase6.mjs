@@ -71,11 +71,11 @@ check("profile",[
 check("reviews",[
  'testID="owner-phase6-reviews"',
  'ownerApi.getStatus(token)','const id=status.venue.id',
- 'venueApi.reviews(id,page,sort)','if(summary.venueId!==id)',
- 'const visible=loadedToken===token&&data?.venueId===venueId?data:null;',
+ 'ownerApi.reviews(token,page,sort,rating,unanswered)','if(summary.venueId!==id)',
+ 'const visible=loadedToken===token&&data?.venueId===venueId&&isOnline?data:null;',
  'const sorts:readonly VenueReviewSort[]=["recent","highest","lowest"]',
  'visible.ratingCounts[stars-1]','visible.hasMore',
- 'owner.phase6.reviewsReadOnly','requestId',
+ 'c.ownerIntro','ownerApi.replyReview','requestId',
 ].filter(x=>x!=="requestId"));
 check("api",['mediaPage: (accessToken:string)','updateMediaPage: (accessToken:string',
  'promotions: (accessToken: string)','closePromotion: (accessToken: string']);

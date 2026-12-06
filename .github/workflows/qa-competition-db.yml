@@ -15,6 +15,8 @@ on:
       - "apps/api/scripts/group-c-privacy-db.ts"
       - "apps/api/scripts/group-c-migration-db.ts"
       - "apps/api/scripts/attendance-db.ts"
+      - "apps/api/scripts/reputation-phase31-db.ts"
+      - "packages/database/drizzle/0047_venue_review_reputation.sql"
       - "packages/database/drizzle/0046_booking_attendance.sql"
       - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
@@ -39,6 +41,8 @@ on:
       - "apps/api/scripts/group-c-privacy-db.ts"
       - "apps/api/scripts/group-c-migration-db.ts"
       - "apps/api/scripts/attendance-db.ts"
+      - "apps/api/scripts/reputation-phase31-db.ts"
+      - "packages/database/drizzle/0047_venue_review_reputation.sql"
       - "packages/database/drizzle/0046_booking_attendance.sql"
       - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
@@ -97,3 +101,5 @@ jobs:
       - run: pnpm --filter @leaguekick/api exec tsx scripts/attendance-db.ts
 
       - run: pnpm --filter @leaguekick/api exec tsx scripts/marketing-phase30-db.ts
+
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/reputation-phase31-db.ts
