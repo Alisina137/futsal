@@ -32,7 +32,7 @@ export function VenueExperienceSummary({venue,onSlots,onHours,onPolicies,onFacil
     status.state==="paused"?t("vd.bookingPaused"):status.state==="available"?t("vd25.availableToday",{count:status.count!}):
     status.state==="noSchedule"?t("vd25.noSchedule"):status.state==="unavailable"?t("vd25.unavailableToday"):t("vd25.availabilityUnknown");
   const hour=regularHoursToday(venue);
-  const activeAreas=venue.areas.filter(area=>area.active!==false);
+  const activeAreas=venue.areas;
   const price=activeAreas.length?Math.min(...activeAreas.map(area=>area.basePriceAfn)):null;
   const row={flexDirection:isRTL?"row-reverse" as const:"row" as const};
   return <View testID="venue-experience-summary" style={styles.root}>

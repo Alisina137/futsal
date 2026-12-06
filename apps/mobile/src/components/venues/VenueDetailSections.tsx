@@ -168,7 +168,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     ?posts.filter(p=>p.postType==="ANNOUNCEMENT"):posts,[posts,sub]);
   const index=photos.findIndex(p=>p.id===photo);
   const selected=photos[index];
-  function openPhoto(post:VenuePostDto){setPhoto(post.id);}
+  function openPhoto(post:VenuePostDto){setPhotoError(null);setPhoto(post.id);}
   async function openCta(post:VenuePostDto){
     setActionError(false);
     if(post.ctaType==="COMPETITION"&&post.ctaTargetId){
