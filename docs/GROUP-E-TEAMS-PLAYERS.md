@@ -8,3 +8,6 @@ Preserve all six public team tabs, published team content, player hero and local
 
 ## Phase 38
 Preserve existing squad, guest, invitations, join request and manager workflows. Serialize membership creation, join approval, captain/manager changes, invitation acceptance/revocation and jersey assignments with team advisory locks. Protect active member roles from stale approvals; reject inactive candidates and unclaimed teams. Registered and guest shirt numbers share a collision check; recheck invitation numbers at acceptance. Live-only invitation/request data and account-scoped action/response handling. No schema migration or native runtime change. Physical acceptance remains separate.
+
+## Phase 39
+Retain all manager dashboard tabs, five settings sections and separate identity/profile/logo saves. Revalidate dashboard on focus, clear write authority during refresh, check response team and owner, scope mutations and uploads to the initiating account/team, and block team switching during active writes. Manager overview uses a read-only snapshot; identity, logo and profile updates recheck ownership/subscription within the team advisory lock. Guest writes recheck license after locking. No migration or native changes. Physical acceptance separate.
