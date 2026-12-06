@@ -14,7 +14,7 @@ for(const marker of ['const activeTokenRef=useRef(token)',
   'setConfirmCancel(null);setTeamFilter("ALL")',
   'setBookingFilter("UPCOMING");setView("WEEK")',
   'const stillCurrent=()=>activeTokenRef.current===requestToken',
-  'if(!stillCurrent())return','if(stillCurrent())setBusy(null)',
+  'if(!stillCurrent())return','if(stillCurrent()){actionRef.current=false;setBusy(null);}',
   'activityActor===token?storedData:null',
   'bookingActor===token?storedBookings:[]'])
   assert.ok(activity.includes(marker),"Missing Player Activity Phase 7 guard: "+marker);
