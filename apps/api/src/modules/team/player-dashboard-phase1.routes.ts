@@ -1,9 +1,9 @@
 import {Router,type Request,type Response,type NextFunction} from "express";
 import {rateLimit} from "express-rate-limit";
 import {z} from "zod";
-import {and,asc,desc,eq,inArray,isNotNull,isNull,or,sql} from "drizzle-orm";
+import {and,asc,desc,eq,inArray,isNotNull,isNull,or,sql,gte,exists} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
-import {competitionMatches,playerMatchStats,teamActivities,teamActivityResponses,
+import {competitions,competitionTeams,competitionMatches,playerMatchStats,teamActivities,teamActivityResponses,
   playerDashboardPreferences,teamJoinRequests,teamManagerProfiles,teamMemberships,teams} from "@leaguekick/database";
 import {errors} from "../../lib/errors.js";
 import {requireAuth} from "../../middleware/auth.js";
@@ -39,14 +39,20 @@ export class PlayerDashboardPhase1Service{
     await this.ensureIdentity(userId);
     const [row]=await this.db.select().from(playerDashboardPreferences)
       .where(eq(playerDashboardPreferences.userId,userId)).limit(1);
-    return {defaultTeamId:row?.defaultTeamId??null,biography:row?.biography??null,
+    const [activeDefault]=row?.defaultTeamId?await this.db.select({id:teams.id}).from(teamMemberships)
+      .innerJoin(teams,eq(teams.id,teamMemberships.teamId)).where(and(eq(teamMemberships.userId,userId),eq(teamMemberships.teamId,row.defaultTeamId),
+        eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)))).limit(1):[];
+    return {defaultTeamId:activeDefault?.id??null,biography:row?.biography??null,
       province:row?.province??null,district:row?.district??null,
       secondaryPosition:row?.secondaryPosition??null,preferredFoot:row?.preferredFoot??null};
   }
   async savePreferences(userId:string,input:z.infer<typeof preferencesSchema>){
+    input=preferencesSchema.parse(input);
     await this.ensureIdentity(userId);
+    await this.db.transaction(async tx=>{
     if(input.defaultTeamId){
-      const [membership]=await this.db.select({teamId:teamMemberships.teamId}).from(teamMemberships)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.defaultTeamId}))`);
+      const [membership]=await tx.select({teamId:teamMemberships.teamId}).from(teamMemberships)
         .innerJoin(teams,eq(teamMemberships.teamId,teams.id))
         .where(and(eq(teamMemberships.teamId,input.defaultTeamId),eq(teamMemberships.userId,userId),
           eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),
@@ -57,8 +63,9 @@ export class PlayerDashboardPhase1Service{
       input.district===undefined&&input.biography===undefined&&input.defaultTeamId===undefined)
       throw errors.badRequest("PREFERENCES_EMPTY","Select an option to update.");
     const patch={...input,updatedAt:this.now()};
-    await this.db.insert(playerDashboardPreferences).values({userId,...patch})
+    await tx.insert(playerDashboardPreferences).values({userId,...patch})
       .onConflictDoUpdate({target:playerDashboardPreferences.userId,set:patch});
+    });
     return {preferences:await this.preferences(userId)};
   }
   async outgoingRequests(userId:string){
@@ -102,14 +109,22 @@ export class PlayerDashboardPhase1Service{
     return {left:true};
   }
   async overview(userId:string){
-    const [profile,myTeams,prefs,requests,invites]=await Promise.all([
+    const [profile,initialTeams,initialPrefs,requests,invites]=await Promise.all([
       this.ensureIdentity(userId),this.activeTeams(userId),this.preferences(userId),
       this.outgoingRequests(userId),this.teamsService.listMyInvitations(userId)]);
+    return this.db.transaction(async tx=>{
+    const membership=await tx.select({id:teamMemberships.teamId}).from(teamMemberships)
+      .innerJoin(teams,eq(teams.id,teamMemberships.teamId))
+      .where(and(eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),
+        or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt))));
+    const allowed=new Set(membership.map(m=>m.id));
+    const myTeams=initialTeams.filter(t=>allowed.has(t.id)).sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+    const prefs={...initialPrefs,defaultTeamId:initialPrefs.defaultTeamId&&allowed.has(initialPrefs.defaultTeamId)?initialPrefs.defaultTeamId:null};
     const ids=myTeams.map(x=>x.id);
     const chosen=selectedTeamId(ids,prefs.defaultTeamId);
     // Recheck active membership at read time. A pending invitation, former
     // membership or public profile must never grant access to group links.
-    const groupRows=ids.length?await this.db.select({
+    const groupRows=ids.length?await tx.select({
       teamId:teamMemberships.teamId,whatsappGroupUrl:teamManagerProfiles.whatsappGroupUrl,
     }).from(teamMemberships)
       .innerJoin(teams,eq(teams.id,teamMemberships.teamId))
@@ -119,61 +134,71 @@ export class PlayerDashboardPhase1Service{
         or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)))):[];
     const whatsappGroups:Record<string,string>=Object.fromEntries(groupRows
       .filter(row=>!!row.whatsappGroupUrl).map(row=>[row.teamId,row.whatsappGroupUrl!]));
-    if(!ids.length)return {profile,teams:myTeams,selectedTeamId:chosen,whatsappGroups,
-      preferences:prefs,requests:requests.requests,invitations:invites.invitations,
-      stats:{matches:0,goals:0,assists:0,awards:0},nextMatch:null,activities:[],recentMatches:[]};
-    const [fixtures,performances,activities]=await Promise.all([
-      this.db.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
+    const [fixtures,performances,activities,totals]=await Promise.all([
+      ids.length?tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         status:competitionMatches.status,startsAt:competitionMatches.startsAt,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
-        .from(competitionMatches).where(or(inArray(competitionMatches.homeTeamId,ids),
-          inArray(competitionMatches.awayTeamId,ids))).orderBy(asc(competitionMatches.startsAt)).limit(300),
-      this.db.select({matchId:playerMatchStats.matchId,goals:playerMatchStats.goals,
+        .from(competitionMatches).innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
+        .where(and(eq(competitionMatches.status,"SCHEDULED"),gte(competitionMatches.startsAt,this.now()),
+          eq(competitions.published,true),
+          exists(tx.select({id:competitionTeams.teamId}).from(competitionTeams).where(and(
+            eq(competitionTeams.competitionId,competitionMatches.competitionId),eq(competitionTeams.status,"ACCEPTED"),
+            inArray(competitionTeams.teamId,ids),or(eq(competitionTeams.teamId,competitionMatches.homeTeamId),eq(competitionTeams.teamId,competitionMatches.awayTeamId)))))))
+        .orderBy(asc(competitionMatches.startsAt),asc(competitionMatches.id)).limit(1):[],
+      tx.select({matchId:playerMatchStats.matchId,goals:playerMatchStats.goals,
         assists:playerMatchStats.assists,appeared:playerMatchStats.appeared,
         best:playerMatchStats.playerOfMatch,matchStatus:competitionMatches.status,
         startsAt:competitionMatches.startsAt,homeScore:competitionMatches.homeScore,
         awayScore:competitionMatches.awayScore,homeTeamId:competitionMatches.homeTeamId,
         awayTeamId:competitionMatches.awayTeamId,teamId:playerMatchStats.teamId})
         .from(playerMatchStats).innerJoin(competitionMatches,eq(competitionMatches.id,playerMatchStats.matchId))
-        .where(and(eq(playerMatchStats.playerUserId,userId),inArray(playerMatchStats.teamId,ids)))
-        .orderBy(desc(competitionMatches.startsAt)).limit(400),
-      this.db.select({id:teamActivities.id,teamId:teamActivities.teamId,kind:teamActivities.kind,
+        .where(and(eq(playerMatchStats.playerUserId,userId),eq(playerMatchStats.appeared,true),
+          inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
+          or(eq(playerMatchStats.teamId,competitionMatches.homeTeamId),eq(playerMatchStats.teamId,competitionMatches.awayTeamId))))
+        .orderBy(sql`coalesce(${competitionMatches.startsAt},${playerMatchStats.updatedAt}) desc`,desc(competitionMatches.id)).limit(5),
+      ids.length?tx.select({id:teamActivities.id,teamId:teamActivities.teamId,kind:teamActivities.kind,
         title:teamActivities.title,location:teamActivities.location,startsAt:teamActivities.startsAt,
         endsAt:teamActivities.endsAt,availability:teamActivityResponses.availability})
         .from(teamActivities).leftJoin(teamActivityResponses,and(
           eq(teamActivityResponses.activityId,teamActivities.id),eq(teamActivityResponses.userId,userId)))
         .where(and(inArray(teamActivities.teamId,ids),sql`${teamActivities.endsAt} >= ${this.now()}`))
-        .orderBy(asc(teamActivities.startsAt)).limit(20),
+        .orderBy(asc(teamActivities.startsAt)).limit(20):[],
+      tx.select({matches:sql<number>`count(*)::int`,goals:sql<number>`coalesce(sum(${playerMatchStats.goals}),0)::int`,
+        assists:sql<number>`coalesce(sum(${playerMatchStats.assists}),0)::int`,awards:sql<number>`count(*) filter(where ${playerMatchStats.playerOfMatch})::int`})
+        .from(playerMatchStats).innerJoin(competitionMatches,eq(competitionMatches.id,playerMatchStats.matchId))
+        .where(and(eq(playerMatchStats.playerUserId,userId),eq(playerMatchStats.appeared,true),
+          inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
+          or(eq(playerMatchStats.teamId,competitionMatches.homeTeamId),eq(playerMatchStats.teamId,competitionMatches.awayTeamId)))),
     ]);
     const official=performances.filter(x=>["COMPLETED","CORRECTED"].includes(x.matchStatus));
-    const aggregates={matches:official.filter(x=>x.appeared).length,
-      goals:official.reduce((n,x)=>n+x.goals,0),assists:official.reduce((n,x)=>n+x.assists,0),
-      awards:official.filter(x=>x.best).length};
+    const aggregates=totals[0]??{matches:0,goals:0,assists:0,awards:0};
     const now=this.now();
     const next=fixtures.filter(x=>x.startsAt&&x.startsAt>=now&&
       x.status==="SCHEDULED")
       .sort((a,b)=>a.startsAt!.getTime()-b.startsAt!.getTime())[0]??null;
     const matchTeams=next?[next.homeTeamId,next.awayTeamId].filter((id):id is string=>Boolean(id)):[];
-    const opponents=matchTeams.length?await this.db.select({id:teams.id,name:teams.name}).from(teams)
+    const opponents=matchTeams.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
       .where(inArray(teams.id,matchTeams)):[];
     const names=new Map(opponents.map(x=>[x.id,x.name]));
     const nextMatch=next?{id:next.id,competitionId:next.competitionId,startsAt:date(next.startsAt),
       homeTeamName:names.get(next.homeTeamId??"")??"",awayTeamName:names.get(next.awayTeamId??"")??"",
       teamId:ids.find(id=>id===next.homeTeamId||id===next.awayTeamId)??null}:null;
-    return {profile,teams:myTeams,selectedTeamId:chosen,whatsappGroups,preferences:prefs,
+    return {profile:{...profile,teams:profile.teams.filter(t=>allowed.has(t.id))},teams:myTeams,selectedTeamId:chosen,whatsappGroups,preferences:prefs,
       requests:requests.requests,invitations:invites.invitations,
       stats:aggregates,nextMatch,
       activities:activities.map(x=>({...x,startsAt:x.startsAt.toISOString(),endsAt:x.endsAt.toISOString()})),
       recentMatches:official.slice(0,5).map(x=>({...x,startsAt:date(x.startsAt)}))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
+
 }
 export function createPlayerDashboardPhase1Router(service:PlayerDashboardPhase1Service,tokens:TokenService){
   const router=Router(),auth=requireAuth(tokens);
   const limit=rateLimit({windowMs:60_000,limit:30,standardHeaders:"draft-8",legacyHeaders:false});
   const handle=(fn:(userId:string,req:Request)=>Promise<unknown>,status=200)=>
     async(req:Request,res:Response,next:NextFunction)=>{
-      try{res.status(status).json(await fn(req.auth!.userId,req));}catch(e){next(e);}
+      try{res.set("Cache-Control","no-store");res.status(status).json(await fn(req.auth!.userId,req));}catch(e){next(e);}
     };
   router.get("/player-dashboard",auth,handle((user)=>service.overview(user)));
   router.get("/player-dashboard/preferences",auth,handle(async user=>({preferences:await service.preferences(user)})));

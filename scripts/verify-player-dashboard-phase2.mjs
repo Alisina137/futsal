@@ -14,7 +14,7 @@ for(const tab of ["competitions","matches","schedule","bookings"]){
     "Phase 2 activity subtab is not implemented: "+tab);
 }
 for(const required of [
- 'const mine=await this.teamService.listMyTeams(userId)',
+ 'eq(teamMemberships.userId,userId)',
  'teamIds.length===0',
  'inArray(competitionTeams.teamId,teamIds)',
  'inArray(competitionMatches.homeTeamId,teamIds)',
@@ -24,7 +24,7 @@ for(const required of [
  'eq(teamCompetitionRoster.userId,userId)',
  'eq(teamFriendlyChallenges.status,"ACCEPTED")',
  'playerMatchSelection(lineupMap.get',
- 'myStatistics:finalized&&recorded?',
+ 'myStatistics:finalized&&recorded&&recorded.appeared?',
  'request.auth!.userId',
  'requireAuth(tokens)'
 ]){
@@ -38,7 +38,7 @@ assert(client.includes('"/api/v1/player-dashboard/activities"')&&ops.includes("p
   "Player activities client endpoint does not match API.");
 assert(ops.includes("bookingApi.mine(token)")&&ops.includes("bookingApi.cancel(token,b.id)")&&
   ops.includes("router.push(\"/venues\")"),"Personal bookings must use real existing endpoints.");
-assert(ops.includes("teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability)"),
+assert(ops.includes("teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability,activity.updatedAt)"),
   "Schedule availability must sync with existing Team Manager workflows.");
 assert(ops.includes("actualScheduleConflicts")&&ops.includes("inCalendarPeriod")&&
   ops.includes('new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul"'),

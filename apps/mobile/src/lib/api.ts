@@ -976,7 +976,7 @@ export type PlayerMatchItem={
 };
 export type PlayerTeamEvent={
   id:string;teamId:string;teamName:string;kind:string;title:string;notes:string|null;
-  location:string|null;startsAt:string;endsAt:string;
+  location:string|null;startsAt:string;endsAt:string;updatedAt?:string;
   myAvailability:"AVAILABLE"|"UNAVAILABLE"|"UNSURE"|null;
 };
 export type PlayerFriendlyFixture={
@@ -988,7 +988,7 @@ export type PlayerActivities={
   activities:PlayerTeamEvent[];friendlies:PlayerFriendlyFixture[];
 };
 export const playerActivityApi={
-  list:(token:string)=>request<PlayerActivities>("/api/v1/player-dashboard/activities",{},token),
+  list:(token:string)=>request<PlayerActivities>("/api/v1/player-dashboard/activities",{cache:"no-store"},token),
 };
 
 export type PlayerCareerResult="WIN"|"DRAW"|"LOSS"|"UNKNOWN";
@@ -1014,7 +1014,7 @@ export type PlayerCareerData={
   teams:Array<{id:string;name:string}>;competitions:Array<{id:string;name:string}>;
 };
 export const playerCareerApi={
-  mine:(token:string)=>request<PlayerCareerData>("/api/v1/player-dashboard/career",{},token),
+  mine:(token:string)=>request<PlayerCareerData>("/api/v1/player-dashboard/career",{cache:"no-store"},token),
 };
 
 export type PlayerDashboardPreferences={
@@ -1038,12 +1038,12 @@ export type PlayerDashboardOverview={
     homeTeamId:string|null;awayTeamId:string|null;matchStatus:string}>;
 };
 export const playerDashboardApi={
-  overview:(token:string)=>request<PlayerDashboardOverview>("/api/v1/player-dashboard",{},token),
-  preferences:(token:string)=>request<{preferences:PlayerDashboardPreferences}>("/api/v1/player-dashboard/preferences",{},token),
+  overview:(token:string)=>request<PlayerDashboardOverview>("/api/v1/player-dashboard",{cache:"no-store"},token),
+  preferences:(token:string)=>request<{preferences:PlayerDashboardPreferences}>("/api/v1/player-dashboard/preferences",{cache:"no-store"},token),
   updatePreferences:(token:string,input:Partial<PlayerDashboardPreferences>)=>
     request<{preferences:PlayerDashboardPreferences}>("/api/v1/player-dashboard/preferences",
       {method:"PATCH",body:JSON.stringify(input)},token),
-  outgoingRequests:(token:string)=>request<{requests:PlayerDashboardRequest[]}>("/api/v1/player-dashboard/join-requests",{},token),
+  outgoingRequests:(token:string)=>request<{requests:PlayerDashboardRequest[]}>("/api/v1/player-dashboard/join-requests",{cache:"no-store"},token),
   cancelRequest:(token:string,id:string)=>request<{cancelled:boolean}>(
     `/api/v1/player-dashboard/join-requests/${id}/cancel`,{method:"POST"},token),
   leaveTeam:(token:string,teamId:string)=>request<{left:boolean}>(

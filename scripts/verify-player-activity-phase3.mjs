@@ -10,7 +10,7 @@ for(const tab of ["competitions","matches","schedule","bookings"]){
 }
 for(const marker of [
   'weekStartsOnSaturday?(week+1)%7:(week+6)%7',
-  'inCalendarPeriod(kabulDay(a.startsAt),cursor,view,isRTL)',
+  'overlapsCalendarPeriod(a.startsAt,a.endsAt,cursor+"T12:00:00Z",view,language)',
   'export function moveCalendarCursor(',
   'target.setUTCDate(Math.min(Number(cursor.slice(8,10)),lastDay))',
   'const sameMatch=Boolean(',
@@ -25,7 +25,7 @@ for(const marker of [
   'matchFilter==="POSTPONED"&&m.status==="POSTPONED"',
   'bookingFilter==="UPCOMING"',
   'shownBookings.map(b=>',
-  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability)',
+  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability,activity.updatedAt)',
   'bookingApi.cancel(token,b.id)',
   'confirmCancel===b.id',
   'bookingActor===token?storedBookings:[]',
