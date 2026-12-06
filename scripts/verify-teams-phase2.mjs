@@ -40,12 +40,18 @@ assert.ok(mobile.includes('setTimeout(()=>{')&&mobile.includes('},2000)')&&
   mobile.includes('onChangeText={typing}')&&
   mobile.includes('onSubmitEditing={()=>submit()}'),
   "Text search must apply after 2 seconds or immediate keyboard submit.");
-for(const id of ["province","city","district"]){
-  assert.ok(mobile.includes('testID="teams-'+id+'-select"'),
-    "Province, city and district select missing: "+id);
-  assert.ok(mobile.includes(id+"Selected"),
-    "Location selections must immediately apply search: "+id);
-}
+assert.ok(mobile.includes('<DirectoryFilterSelect inlineLabel testID="teams-province-select"')&&
+  mobile.includes("provinceSelected")&&mobile.includes('<TextField inlineLabel testID="teams-name-search"')&&
+  !mobile.includes('testID="teams-city-select"')&&!mobile.includes('testID="teams-district-select"')&&
+  !mobile.includes("citySelected")&&!mobile.includes("districtSelected"),
+  "Team directory uses only province filtering with inline labels.");
+assert.ok(mobile.includes('searchBy:"name"')&&
+  contract.includes('searchBy:z.literal("name").optional()')&&
+  repository.includes('filters.searchBy==="name"?ilike(teams.name,pattern)')&&
+  fake.includes('filters.searchBy==="name"?[x.name]')&&
+  client.includes('searchBy:input.searchBy')&&
+  tests.includes('query({q,searchBy:"name"})'),
+  "Name-only directory results and suggestions must use the server query without changing legacy search.");
 assert.ok(mobile.includes('sortSelected(value)')&&
   mobile.includes('testID={`teams-sort-${value}`}')&&
   mobile.includes('accessibilityState={{selected:sort===value}}'),
@@ -73,3 +79,5 @@ for(const key of ["province","allProvinces","district","allDistricts","sortBy",
     "Missing English/Dari/Pashto locale: "+key);
 }
 console.log("Teams Phase 2: server-side paginated search, sorting, geography, 2s debounce, stable async guards and localization verified.");
+
+assert.ok(mobile.includes('province||search||sort!=="recommended"')&&!mobile.includes("province||city||district"),"Clear filters visibility tracks only the remaining controls.");

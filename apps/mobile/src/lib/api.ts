@@ -1050,6 +1050,7 @@ export const teamApi = {
     request<import("@leaguekick/contracts").TeamDiscoveryResponse>(
       "/api/v1/teams/discover?"+new URLSearchParams({
         q:input.q,province:input.province,city:input.city,district:input.district,
+        ...(input.searchBy?{searchBy:input.searchBy}:{}),
         sort:input.sort,scope:input.scope,page:String(input.page),limit:String(input.limit),
       }).toString(),{},token),
   directory: (accessToken: string) =>

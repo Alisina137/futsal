@@ -5,19 +5,19 @@ import {Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 
-type Props={label:string;value:string;allLabel:string;options:Array<{value:string;label:string}>;onSelect:(next:string)=>void;testID:string;compact?:boolean;includeAll?:boolean;};
-export function DirectoryFilterSelect({label,value,allLabel,options,onSelect,testID,compact=false,includeAll=true}:Props){
+type Props={label:string;value:string;allLabel:string;options:Array<{value:string;label:string}>;onSelect:(next:string)=>void;testID:string;compact?:boolean;includeAll?:boolean;inlineLabel?:boolean;};
+export function DirectoryFilterSelect({label,value,allLabel,options,onSelect,testID,compact=false,includeAll=true,inlineLabel=false}:Props){
   const {isRTL,t}=useLocale();
   const [open,setOpen]=useState(false);
   const selected=options.find(option=>option.value===value)?.label??allLabel;
   const choices=includeAll?[{value:"",label:allLabel},...options.filter(x=>x.value!=="")]:options;
-  return <View style={[styles.field,compact&&styles.fieldCompact]}>
+  return <View style={[styles.field,compact&&styles.fieldCompact,inlineLabel&&[styles.fieldInline,{flexDirection:isRTL?"row-reverse":"row"}]]}>
     <AppText variant={compact?"caption":"body"} weight="medium"
-      numberOfLines={1}>{label}</AppText>
+      numberOfLines={inlineLabel?undefined:1} style={inlineLabel?styles.inlineLabel:undefined}>{label}</AppText>
     <Pressable testID={testID} accessibilityRole="button"
       accessibilityLabel={label+": "+selected}
       accessibilityState={{expanded:open}} onPress={()=>setOpen(true)}
-      style={[styles.select,compact&&styles.selectCompact,
+      style={[styles.select,compact&&styles.selectCompact,inlineLabel&&styles.selectInline,
         {flexDirection:isRTL?"row-reverse":"row"}]}>
       {!compact?<Ionicons name="location-outline" color={colors.primary} size={19}/>:null}
       <AppText variant={compact?"caption":"body"} weight="medium" numberOfLines={1}
@@ -56,6 +56,9 @@ export function DirectoryFilterSelect({label,value,allLabel,options,onSelect,tes
 const styles=StyleSheet.create({
   field:{gap:spacing.sm},
   fieldCompact:{gap:spacing.xs,minWidth:0},
+  fieldInline:{alignItems:"center",minWidth:0},
+  inlineLabel:{maxWidth:"38%",flexShrink:1},
+  selectInline:{flex:1,minWidth:0},
   select:{minHeight:51,paddingHorizontal:spacing.md,gap:spacing.sm,alignItems:"center",
     backgroundColor:colors.surface,borderRadius:radius.md,borderColor:colors.border,borderWidth:1},
   selectCompact:{minHeight:46,paddingHorizontal:spacing.sm,gap:spacing.xs},

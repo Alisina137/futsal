@@ -111,6 +111,22 @@ describe("Teams Phase 2 server-backed directory",()=>{
     const district=await request(app).get(endpoint)
       .set(header).query({district:"Injil"});
     expect(district.body.teams.map((x:{id:string})=>x.id)).toEqual([ids[2]]);
+    // Name-only is opt-in: legacy combined search remains compatible.
+    for(const q of ["Mazar","Injil"]){
+      const legacy=await request(app).get(endpoint).set(header).query({q});
+      expect(legacy.status).toBe(200);
+      expect(legacy.body.total).toBe(1);
+      const nameOnly=await request(app).get(endpoint).set(header).query({q,searchBy:"name"});
+      expect(nameOnly.status).toBe(200);
+      expect(nameOnly.body.total).toBe(0);
+    }
+    const byName=await request(app).get(endpoint).set(header).query({q:"eAGLe",province:"Herat",searchBy:"name"});
+    expect(byName.status).toBe(200);
+    expect(byName.body.teams.map((x:{id:string})=>x.id)).toEqual([ids[3]]);
+    const provinceOnly=await request(app).get(endpoint).set(header).query({province:"Herat",searchBy:"name"});
+    expect(provinceOnly.body.total).toBe(2);
+    const literalName=await request(app).get(endpoint).set(header).query({q:"%",searchBy:"name"});
+    expect(literalName.body.total).toBe(0);
     const literal=await request(app).get(endpoint).set(header).query({q:"%"});
     expect(literal.body.total).toBe(0);
     const follower=await request(app).get(endpoint).set(header)
@@ -138,7 +154,7 @@ describe("Teams Phase 2 server-backed directory",()=>{
     });
     const header={Authorization:`Bearer ${user.accessToken}`};
     for(const params of [{page:0},{page:-1},{limit:41},{sort:"invalid"},{scope:"other"},
-      {province:"a".repeat(81)},{q:"x".repeat(121)}]){
+      {province:"a".repeat(81)},{q:"x".repeat(121)},{searchBy:"city"}]){
       const invalid=await request(app).get("/api/v1/teams/discover")
         .set(header).query(params);
       expect(invalid.status).toBe(400);

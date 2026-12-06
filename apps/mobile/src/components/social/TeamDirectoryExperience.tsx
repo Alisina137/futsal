@@ -20,7 +20,7 @@ import {DirectoryFilterSelect} from "./DirectoryFilterSelect";
 type Mode="directory"|"popular"|"following"|"mine";
 const emptyFacets:TeamDiscoveryResponse["facets"]={provinces:[],cities:[],districts:[]};
 const defaults:TeamDiscoveryQuery={
-  q:"",province:"",city:"",district:"",sort:"recommended",scope:"all",page:1,limit:20,
+  q:"",province:"",city:"",district:"",searchBy:"name",sort:"recommended",scope:"all",page:1,limit:20,
 };
 const open=(id:string)=>router.push({pathname:"/teams/[teamId]",params:{teamId:id}});
 
@@ -44,8 +44,6 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
   const [retry,setRetry]=useState(0);
   const [joiningId,setJoiningId]=useState<string|null>(null);
   const [province,setProvince]=useState("");
-  const [city,setCity]=useState("");
-  const [district,setDistrict]=useState("");
   const [sort,setSort]=useState<TeamDiscoveryQuery["sort"]>("recommended");
   const [query,setQuery]=useState("");
   const [search,setSearch]=useState("");
@@ -116,7 +114,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
       }).catch(()=>{if(active)setSuggestions([]);});
     },300);
     return()=>{active=false;clearTimeout(work);};
-  },[mode,token,query,province,city,district,suggestionsOpen]);
+  },[mode,token,query,province,suggestionsOpen]);
 
   function apply(next:TeamDiscoveryQuery){
     clearTimer();setSuggestionsOpen(false);setSuggestions([]);
@@ -137,23 +135,15 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
     },2000);
   }
   function provinceSelected(value:string){
-    setProvince(value);setCity("");setDistrict("");
+    setProvince(value);
     apply({...applied.current,province:value,city:"",district:"",q:query.trim()});
-  }
-  function citySelected(value:string){
-    setCity(value);setDistrict("");
-    apply({...applied.current,city:value,district:"",q:query.trim()});
-  }
-  function districtSelected(value:string){
-    setDistrict(value);
-    apply({...applied.current,district:value,q:query.trim()});
   }
   function sortSelected(value:TeamDiscoveryQuery["sort"]){
     setSort(value);
     apply({...applied.current,sort:value,q:query.trim()});
   }
   function clearFilters(){
-    setProvince("");setCity("");setDistrict("");setSort("recommended");setQuery("");
+    setProvince("");setSort("recommended");setQuery("");
     apply({...defaults});
   }
   async function cancel(id:string){
@@ -294,18 +284,11 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
           <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.findTeams")}</AppText>
           <AppText variant="caption" muted>{t("teams.phase1.searchSubtitle")}</AppText>
         </View>
-        <DirectoryFilterSelect testID="teams-province-select" label={t("teams.phase2.province")}
+        <DirectoryFilterSelect inlineLabel testID="teams-province-select" label={t("teams.phase2.province")}
           value={province} allLabel={t("teams.phase2.allProvinces")}
           options={facets.provinces.map(name=>({value:name,label:name}))}
           onSelect={provinceSelected}/>
-        <DirectoryFilterSelect testID="teams-city-select" label={t("teams.filterCity")}
-          value={city} allLabel={t("teams.allCities")}
-          options={facets.cities.map(name=>({value:name,label:name}))} onSelect={citySelected}/>
-        <DirectoryFilterSelect testID="teams-district-select" label={t("teams.phase2.district")}
-          value={district} allLabel={t("teams.phase2.allDistricts")}
-          options={facets.districts.map(name=>({value:name,label:name}))}
-          onSelect={districtSelected}/>
-        <TextField testID="teams-name-search" label={t("teams.searchName")}
+        <TextField inlineLabel testID="teams-name-search" label={t("teams.searchName")}
           placeholder={t("teams.searchPlaceholder")} value={query} maxLength={120}
           returnKeyType="search" onFocus={()=>setSuggestionsOpen(true)}
           onChangeText={typing}
@@ -367,7 +350,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
       {!loading&&!error&&teams.length===0?<Card style={styles.message}>
         <Ionicons name="people-outline" size={30} color={colors.primary}/>
         <AppText weight="medium" style={{textAlign:"center"}}>{t("teams.noMatches")}</AppText>
-        {mode==="directory"&&(province||city||district||search||sort!=="recommended")?<Button
+        {mode==="directory"&&(province||search||sort!=="recommended")?<Button
           label={t("teams.phase1.clearFilters")} variant="secondary"
           onPress={clearFilters}/>:null}
       </Card>:null}

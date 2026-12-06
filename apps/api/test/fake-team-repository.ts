@@ -277,7 +277,7 @@ export class FakeTeamRepository implements TeamRepository {
       return (!filters.province||geo.province===filters.province)&&
         (!filters.city||x.city===filters.city)&&
         (!filters.district||geo.district===filters.district)&&
-        (!q||[x.name,x.city,geo.province??"",geo.district??""].some(value=>
+        (!q||(filters.searchBy==="name"?[x.name]:[x.name,x.city,geo.province??"",geo.district??""]).some(value=>
           value.toLowerCase().includes(q)))&&
         (filters.scope!=="mine"||!!x.myMembershipRole)&&
         (filters.scope!=="following"||this.teamFollowings.has(userId+":"+x.id));
