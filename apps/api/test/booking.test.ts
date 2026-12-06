@@ -974,7 +974,8 @@ describe("Phase 22B recurring bookings",()=>{
   const preview=await request(app).post(path+"/preview").set(h).send(plan);
   expect(preview.status).toBe(200);expect(preview.body.canBook).toBe(true);expect(preview.body.occurrences).toHaveLength(3);
   const quotes=preview.body.occurrences.map((s:{startsAt:string;endsAt:string;priceAfn:number})=>({startsAt:s.startsAt,endsAt:s.endsAt,priceAfn:s.priceAfn}));
-  const payload={...plan,quotes,idempotencyKey:"series-test-key"};
+  const payload={...plan,quotes,expectedBookingMode:preview.body.bookingMode,idempotencyKey:"series-test-key"};
+  expect((await request(app).post(path).set(h).send({...payload,expectedBookingMode:preview.body.bookingMode==="INSTANT"?"APPROVAL":"INSTANT"})).status).toBe(409);
   expect((await request(app).post(path).set(h).send({...payload,quotes:quotes.map((s:{priceAfn:number})=>({...s,priceAfn:s.priceAfn+1}))})).status).toBe(409);
   expect(bookingRepository.bookings.size).toBe(0);
   const created=await request(app).post(path).set(h).send(payload);

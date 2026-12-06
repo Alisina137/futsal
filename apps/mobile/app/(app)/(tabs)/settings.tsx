@@ -29,6 +29,10 @@ const dashboardIcons:Record<DashboardRole,IconName>={
 
 
 export default function ProfileScreen(){
+  const {session}=useAuth();
+  return <ProfileExperience key={session?.user.id??"anonymous"}/>;
+}
+function ProfileExperience(){
   const {session,signOut,revalidate}=useAuth();
   const {t,isRTL,language}=useLocale();
   const copy=groupCText[language];

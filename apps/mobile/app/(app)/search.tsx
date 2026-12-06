@@ -32,7 +32,7 @@ function SearchExperience({token,userId}:{token:string;userId:string}){
  const generation=useRef(0),recentRef=useRef<string[]>([]),recentRevision=useRef(0);
  const writes=useRef(Promise.resolve());
  const persist=(next:string[])=>{recentRef.current=next;setRecent(next);recentRevision.current++;const pending=writes.current.then(()=>AsyncStorage.setItem(recentSearchKey(userId),JSON.stringify(next)));writes.current=pending.catch(()=>undefined);};
- useEffect(()=>{let active=true;const revision=recentRevision.current;void AsyncStorage.getItem(recentSearchKey(userId)).then(raw=>{if(active&&revision===recentRevision.current){recentRef.current=recentSearches(raw);setRecent(recentRef.current);}}).catch(()=>undefined);return()=>{active=false;generation.current++;};},[userId,token]);
+ useEffect(()=>{let active=true;const revision=recentRevision.current;void AsyncStorage.getItem(recentSearchKey(userId)).then(raw=>{if(active&&revision===recentRevision.current){recentRef.current=recentSearches(raw);setRecent(recentRef.current);}}).catch(()=>undefined);return()=>{active=false;generation.current++;};},[userId]);
  const label=(kind:Kind)=>t(kind==="venues"?"booking.venuesTitle":kind==="teams"?"teams.title":"competition.title");
  async function run(input:string){
   const q=input.trim().slice(0,120);if(!q)return;

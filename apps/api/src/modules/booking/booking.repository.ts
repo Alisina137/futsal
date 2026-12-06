@@ -798,8 +798,12 @@ export class DrizzleBookingRepository implements BookingRepository {
       cancelledByUserId: input.cancelledByUserId,
       cancellationReason: input.reason,
       updatedAt: input.cancelledAt,
-    }).where(eq(bookings.id, input.bookingId)).returning({ id: bookings.id });
-    if (!updated) throw errors.badRequest("BOOKING_NOT_FOUND", "The booking was not found.");
+    }).where(and(eq(bookings.id, input.bookingId),inArray(bookings.status,["PENDING","CONFIRMED"]))).returning({ id: bookings.id });
+    if (!updated){
+      const current=await this.getBooking(input.bookingId);
+      if(current?.status==="CANCELLED")return current;
+      throw errors.badRequest("BOOKING_NOT_FOUND","The booking was not found.");
+    }
     return this.projectBooking(updated.id);
   }
 }

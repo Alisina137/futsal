@@ -181,6 +181,7 @@ export class AdminTrustService{
   }
 
   async privacyExport(actor:string,user:UserDto){
+    if(actor!==user.id)throw errors.forbidden("PRIVACY_ACCESS_DENIED","You cannot export another account.");
     // Explicit projection: never export credentials, tokens, payment references,
     // private contact details of other people or internal moderation notes.
     const limit=501;
@@ -193,14 +194,14 @@ export class AdminTrustService{
       this.db.select().from(socialPostLikes).where(eq(socialPostLikes.userId,actor)).limit(limit),
       this.db.select().from(socialPostCommentLikes).where(eq(socialPostCommentLikes.userId,actor)).limit(limit),
       this.db.select().from(teamMemberships).where(eq(teamMemberships.userId,actor)).limit(limit),
-      this.db.select().from(playerProfiles).where(eq(playerProfiles.userId,actor)).limit(1),
+      this.db.select({userId:playerProfiles.userId,publicDisplayName:playerProfiles.publicDisplayName,position:playerProfiles.position,visibility:playerProfiles.visibility,createdAt:playerProfiles.createdAt,updatedAt:playerProfiles.updatedAt}).from(playerProfiles).where(eq(playerProfiles.userId,actor)).limit(1),
       this.db.select().from(notificationPreferences).where(eq(notificationPreferences.userId,actor)).limit(1),
       this.db.select({role:roleSubscriptions.role,status:roleSubscriptions.status,monthlyPriceAfn:roleSubscriptions.monthlyPriceAfn,requestedAt:roleSubscriptions.requestedAt,activeUntil:roleSubscriptions.activeUntil}).from(roleSubscriptions).where(eq(roleSubscriptions.userId,actor)).limit(limit),
       this.db.select({id:supportTickets.id,category:supportTickets.category,subject:supportTickets.subject,description:supportTickets.description,status:supportTickets.status,createdAt:supportTickets.createdAt}).from(supportTickets).where(eq(supportTickets.requesterUserId,actor)).orderBy(desc(supportTickets.createdAt)).limit(limit),
       this.db.select({id:sessions.id,deviceLabel:sessions.deviceLabel,createdAt:sessions.createdAt,lastSeenAt:sessions.lastSeenAt,expiresAt:sessions.expiresAt,revokedAt:sessions.revokedAt}).from(sessions).where(eq(sessions.userId,actor)).orderBy(desc(sessions.createdAt)).limit(limit),
     ]);
     const sections={bookings:bookingRows,posts,comments,follows,venueFollows:venueFollowRows,likes,commentLikes,memberships,playerProfile:player,notificationPreferences:preferences,subscriptions,supportTickets:tickets,sessions:sessionRows};
-    return {version:1,exportedAt:this.now().toISOString(),profile:{...user,profileImageUrl:null},sections:Object.fromEntries(Object.entries(sections).map(([key,rows])=>[key,rows.slice(0,500)])),truncatedSections:Object.entries(sections).filter(([,rows])=>rows.length>500).map(([key])=>key),scope:"Account data snapshot; media, complete support history and operational records require a support request."};
+    return {version:1,exportedAt:this.now().toISOString(),profile:{id:user.id,displayName:user.displayName,username:user.username,phone:user.phone,email:user.email,emailVerified:user.emailVerified,age:user.age,city:user.city,bio:user.bio,defaultLatitude:user.defaultLatitude,defaultLongitude:user.defaultLongitude,preferredLanguage:user.preferredLanguage,roles:user.roles,status:user.status,profileImageUrl:null},sections:Object.fromEntries(Object.entries(sections).map(([key,rows])=>[key,rows.slice(0,500)])),truncatedSections:Object.entries(sections).filter(([,rows])=>rows.length>500).map(([key])=>key),scope:"Account data snapshot; media, complete support history and operational records require a support request."};
   }
 
   async requestPrivacyDeletion(actor:string){

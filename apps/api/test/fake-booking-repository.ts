@@ -412,6 +412,7 @@ export class FakeBookingRepository implements BookingRepository {
   async cancelBooking(input: { bookingId: string; cancelledByUserId: string; reason: string | null; cancelledAt: Date }) {
     const current = this.bookings.get(input.bookingId);
     if (!current) throw errors.badRequest("BOOKING_NOT_FOUND", "The booking was not found.");
+    if(current.status==="CANCELLED")return current;
     const next: BookingDto = {
       ...current,
       status: "CANCELLED",

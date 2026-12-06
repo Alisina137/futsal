@@ -169,6 +169,7 @@ export function createPlayerBookingRouter(booking: BookingService, tokens: Token
       response.status(201).json(await booking.seriesDetail(request.auth!.userId,result.series.id));}catch(e){next(e);}
   });
   router.get("/series/:id",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id)));}catch(e){next(e);}
   });
   router.post("/series/:id/cancel",writeLimiter,async(request,response,next)=>{
@@ -217,6 +218,7 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
   });
 
   router.get("/bookings/series/:id",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id),true));}catch(e){next(e);}
   });
   router.post("/bookings/series/:id/cancel",writeLimiter,async(request,response,next)=>{

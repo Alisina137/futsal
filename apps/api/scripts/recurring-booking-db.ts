@@ -5,6 +5,7 @@ import {createDatabase} from "@leaguekick/database";
 import type {RecurringBookingPreview,RecurringBookingPlan} from "@leaguekick/contracts";
 import {DrizzleBookingRepository} from "../src/modules/booking/booking.repository.js";
 import {BookingService} from "../src/modules/booking/booking.service.js";
+import {AdminTrustService} from "../src/modules/trust/admin-trust.service.js";
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))
@@ -50,6 +51,13 @@ try{
  assert.equal(race.filter(r=>r.status==="fulfilled").length,1);
  const total=(await one("select count(*)::int n from bookings where venue_id=$1",[venue])).n;
  assert.equal(total,race[0]!.status==="fulfilled"?6:4,"No partial series may commit");
+ const trust=new AdminTrustService(db);
+ assert.ok((await trust.privacyStatus(a)).blockers.includes("ACTIVE_BOOKINGS"));
+ assert.ok((await trust.privacyStatus(owner)).blockers.includes("OWNERSHIP"));
+ const firstBooking=retry[0]!.bookings[0]!;
+ await repo.cancelBooking({bookingId:firstBooking.id,cancelledByUserId:a,reason:"first cancellation",cancelledAt:new Date()});
+ await repo.cancelBooking({bookingId:firstBooking.id,cancelledByUserId:owner,reason:"later retry",cancelledAt:new Date()});
+ assert.equal((await repo.getBooking(firstBooking.id))?.cancellationReason,"first cancellation");
  const ownerCancel=await service.cancelRecurring(owner,retry[0]!.series.id,true);
  assert.ok(ownerCancel.bookings.every(x=>x.status==="CANCELLED"));
  // Simulate pre-migration schema without touching any non-CI database.

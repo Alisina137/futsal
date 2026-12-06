@@ -6,12 +6,13 @@ import {Screen} from "../../../src/components/ui/Screen";
 import {Card} from "../../../src/components/ui/Card";
 import {Button} from "../../../src/components/ui/Button";
 import {AppText} from "../../../src/components/ui/AppText";
+import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
 import {bookingApi,ownerApi,type BookingSeriesDetail} from "../../../src/lib/api";
 import {recurringText} from "../../../src/lib/recurring-text";
 import {formatBookingSlot} from "../../../src/lib/booking-confirm-display";
-export default function SeriesScreen(){const {session}=useAuth();return <Content key={session?.user.id??"anonymous"}/>;}
+export default function SeriesScreen(){const {session}=useAuth();const p=useLocalSearchParams<{id:string;owner?:string}>();return <Content key={(session?.user.id??"anonymous")+":"+p.id+":"+p.owner}/>;}
 function Content(){
  const p=useLocalSearchParams<{id:string;owner?:string;created?:string}>();
  const owner=p.owner==="1";const {session}=useAuth();const {language,t}=useLocale();const c=recurringText[language];
@@ -40,6 +41,7 @@ function Content(){
  return <Screen showHeader>
   <AppText variant="title" weight="bold">{p.created==="1"?c.success:c.title}</AppText>
   <Button variant="secondary" label={c.refresh} disabled={busy} onPress={()=>void load()}/>
+  {!data&&!error?<DataLoadingState variant="list"/>:null}
   {data?<Card style={{gap:spacing.sm}}>
    <AppText weight="bold">{data.bookings[0]?.venueName}</AppText>
    <AppText>{data.series.frequency==="DAILY"?c.daily:c.weekly} · {c.count}: {data.bookings.length}</AppText>
