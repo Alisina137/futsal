@@ -1,3 +1,4 @@
+import {ownerAttendanceSchema} from "@leaguekick/contracts";
 import type {AttendanceAction,AttendanceState,AttendanceSummary,BookingDto,OwnerAttendance} from "@leaguekick/contracts";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {useEffect,useRef,useState} from "react";
@@ -24,7 +25,8 @@ export function AttendancePanel({booking,owner=false}:{booking:BookingDto;owner?
  const active=useRef({token,id:booking.id,open});
  active.current={token,id:booking.id,open};
  const value=loaded?.token===token&&loaded?.id===booking.id?loaded.value:null;
- const detail=owner&&value&&"history" in value?value:null;
+ const parsed=owner&&value?ownerAttendanceSchema.safeParse(value):null;
+ const detail=parsed?.success?parsed.data:null;
  const tx=(key:string)=>t(("attendance."+key) as never);
  const same=(actor:string,id:string)=>active.current.token===actor&&active.current.id===id&&active.current.open;
  async function load(){
