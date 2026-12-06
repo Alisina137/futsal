@@ -53,7 +53,8 @@ check("promos",[
 ]);
 check("createPromotion",[
  'ownerApi.getStatus(session.accessToken)',
- 'venueApi.availability(status.venue.id,date)',
+ 'venueApi.availabilityLive(status.venue.id,date)',
+ 'expectedOriginalPriceAfn:selected.priceAfn','expectedEndsAt:selected.endsAt',
  'await ownerApi.createPromotion(session.accessToken',
  'SLOT_UNAVAILABLE','PROMOTION_EXISTS',
 ]);
