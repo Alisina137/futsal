@@ -487,7 +487,7 @@ export class BookingService {
     const result=await this.repository.createSeriesAtomic({
       playerUserId,venueId:venue.id,areaId:input.areaId,frequency:input.frequency,endDate:input.endDate,idempotencyKey:input.idempotencyKey,requestHash,
       occurrences:preview.occurrences.map(s=>({venueId:venue.id,areaId:input.areaId,playerUserId,createdByUserId:playerUserId,source:"ONLINE",status:venue.bookingMode==="APPROVAL"?"PENDING":"CONFIRMED",startsAt:new Date(s.startsAt),endsAt:new Date(s.endsAt!),priceAfn:s.priceAfn!,customerName:null,customerPhone:null,note:input.note?.trim()||null,cancellationPolicySnapshot:venue.cancellationPolicy,idempotencyKey:null}))
-    });
+    },this.now);
     if(result.created)for(const item of result.bookings){
       try{
         if(item.status==="PENDING"&&venue.ownerUserId)await this.notifications?.bookingRequest({ownerUserId:venue.ownerUserId,bookingId:item.id,venueId:venue.id,venueName:venue.name,startsAt:item.startsAt});
@@ -553,7 +553,7 @@ export class BookingService {
   async createOnlineBooking(playerUserId: string, input: OnlineBookingRequest): Promise<BookingDto> {
     if(input.idempotencyKey.startsWith("series-v1:"))throw errors.badRequest("INVALID_BOOKING_KEY","Reserved booking key.");
     const replay = await this.repository.getBookingByIdempotency(playerUserId, input.idempotencyKey);
-    if (replay) return replay;
+    if (replay){if(replay.areaId!==input.areaId||Date.parse(replay.startsAt)!==Date.parse(input.startsAt))throw errors.conflict("BOOKING_KEY_REUSED","This request key already belongs to a different booking.");return replay;}
 
     const now = this.now();
     const startsAt = new Date(input.startsAt);
@@ -599,7 +599,7 @@ export class BookingService {
       note: input.note?.trim() || null,
       cancellationPolicySnapshot: venue.cancellationPolicy,
       idempotencyKey: input.idempotencyKey,
-    });
+    },this.now);
     if(created.status==="PENDING"&&venue.ownerUserId){
       try{
         await this.notifications?.bookingRequest({

@@ -81,10 +81,8 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
     return { ttlMs: 30_000, persist: true };
   }
 
-  // Private/operational reads get an in-memory cache only. This removes repeated
-  // fetching while navigating without writing customer, billing, notification,
-  // or owner-operation data to unencrypted AsyncStorage.
-  if (pathname.startsWith("/api/v1/owner/")) return { ttlMs: 20_000, persist: false };
+  // Owner operations require live authorization and state; no stale fallback.
+  if (pathname.startsWith("/api/v1/owner/")) return null;
   if (pathname.startsWith("/api/v1/notifications")) return null;
   return null;
 }
@@ -154,7 +152,7 @@ function publicPrefixesAffectedBy(path: string) {
 
   if (pathname.startsWith("/api/v1/teams")) prefixes.push("/api/v1/teams");
   if (pathname.includes("/competitions")) prefixes.push("/api/v1/competitions");
-  if (pathname.startsWith("/api/v1/owner/onboarding")) prefixes.push("/api/v1/venues");
+  if (pathname.startsWith("/api/v1/owner/")) prefixes.push("/api/v1/venues","/api/v1/social/feed");
   if (pathname.startsWith("/api/v1/venues/") && pathname.endsWith("/follow")) prefixes.push("/api/v1/venues");
   if (pathname.startsWith("/api/v1/owner/posts") || pathname.startsWith("/api/v1/owner/promotions")) {
     prefixes.push("/api/v1/feed");

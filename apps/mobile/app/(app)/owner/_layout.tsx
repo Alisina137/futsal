@@ -17,7 +17,7 @@ export default function OwnerLayout(){
   if(!session)return null;
   if(!session.user.roles.includes("VENUE_OWNER"))return <Redirect href="/dashboard"/>;
   const showTimetableNav=isTimetableRoute(pathname);
-  return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
+  return <SafeAreaView key={session.user.id} style={styles.safe} edges={["top","left","right","bottom"]}>
     <AppHeader/>
     <View style={[styles.navFrame,{paddingHorizontal:pagePadding(width)}]}>
       <OwnerTopNav/>
