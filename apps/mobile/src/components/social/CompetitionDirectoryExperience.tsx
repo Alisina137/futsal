@@ -271,6 +271,29 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{title}</AppText>
     </View>:null}
     {mode==="directory"?<>
+      <View testID="competitions-quick-access" style={styles.quickSection}>
+        <View style={styles.titleCopy}>
+          <AppText variant="bodyLarge" weight="bold">{t("competition.phase1.quickAccess")}</AppText>
+        </View>
+        <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          {shortcuts.map(item=><Pressable key={item.id}
+            testID={`competitions-quick-${item.id}`}
+            accessibilityRole="button" onPress={()=>router.push(item.to)}
+            style={({pressed})=>[styles.shortcut,pressed&&styles.pressed]}>
+            <Ionicons name={item.icon} size={21} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" numberOfLines={2}
+              style={[styles.accent,{flex:1,textAlign:isRTL?"right":"left"}]}>{item.label}</AppText>
+            <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.primary}/>
+          </Pressable>)}
+        </View>
+        <Pressable testID="competitions-ongoing-followed-button" accessibilityRole="button"
+          onPress={()=>router.push("/competitions/ongoing")} style={styles.followedVenues}>
+          <Ionicons name="location-outline" size={17} color={colors.primary}/>
+          <AppText variant="caption" weight="semibold" style={styles.accent}>
+            {t("competition.ongoingFollowedVenues")}
+          </AppText>
+        </Pressable>
+      </View>
       <View testID="competitions-followed-strip" style={styles.panel}>
         <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.titleCopy}>
@@ -305,30 +328,6 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
               <AppText variant="caption" muted>+{followedTotal-MAX_FOLLOWED}</AppText>
             </Pressable>:null}
           </ScrollView>}
-      </View>
-      <View testID="competitions-quick-access" style={styles.quickSection}>
-        <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{t("competition.phase1.quickAccess")}</AppText>
-          <AppText variant="caption" muted>{t("competition.phase1.quickSubtitle")}</AppText>
-        </View>
-        <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          {shortcuts.map(item=><Pressable key={item.id}
-            testID={`competitions-quick-${item.id}`}
-            accessibilityRole="button" onPress={()=>router.push(item.to)}
-            style={({pressed})=>[styles.shortcut,pressed&&styles.pressed]}>
-            <Ionicons name={item.icon} size={21} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2}
-              style={[styles.accent,{flex:1,textAlign:isRTL?"right":"left"}]}>{item.label}</AppText>
-            <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.primary}/>
-          </Pressable>)}
-        </View>
-        <Pressable testID="competitions-ongoing-followed-button" accessibilityRole="button"
-          onPress={()=>router.push("/competitions/ongoing")} style={styles.followedVenues}>
-          <Ionicons name="location-outline" size={17} color={colors.primary}/>
-          <AppText variant="caption" weight="semibold" style={styles.accent}>
-            {t("competition.ongoingFollowedVenues")}
-          </AppText>
-        </Pressable>
       </View>
       <View testID="competitions-search-panel" style={styles.filters}>
         <View style={styles.titleCopy}>

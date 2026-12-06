@@ -12,10 +12,11 @@ for(const marker of ["competitions-followed-strip","competitions-quick-access",
  "competitions-search-panel","competitions-results-section","competitions-results-grid"]){
  assert.ok(screen.includes('testID="'+marker+'"'),"Missing Phase 1 section: "+marker);
 }
-assert.ok(screen.indexOf("competitions-followed-strip")<
- screen.indexOf("competitions-quick-access")&&screen.indexOf("competitions-quick-access")<
- screen.indexOf("competitions-search-panel")&&screen.indexOf("competitions-search-panel")<
- screen.indexOf("competitions-results-section"),"Followed → Quick Access → Find → Explore order must stay stable");
+assert.ok(screen.indexOf('testID="competitions-quick-access"')<
+ screen.indexOf('testID="competitions-followed-strip"')&&screen.indexOf('testID="competitions-followed-strip"')<
+ screen.indexOf('testID="competitions-search-panel"')&&screen.indexOf('testID="competitions-search-panel"')<
+ screen.indexOf('testID="competitions-results-section"'),"Quick Access → Followed → Find → Explore order must stay stable");
+assert.ok(!screen.includes('t("competition.phase1.quickSubtitle")'),"Quick Access must not render a subtitle.");
 assert.ok(screen.includes("followed.slice(0,10)")&&screen.includes("followedTotal>MAX_FOLLOWED")&&
  screen.includes('router.push("/competitions/following")'),"Followed carousel must cap at ten and offer full list");
 for(const id of ["registration","live","popular","mine"]){

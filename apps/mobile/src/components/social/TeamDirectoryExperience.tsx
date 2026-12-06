@@ -214,6 +214,34 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
       <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{title}</AppText>
     </View>:null}
     {mode==="directory"?<>
+      <View testID="teams-quick-access" style={styles.quickSection}>
+        <View style={styles.titleCopy}>
+          <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.quickAccess")}</AppText>
+        </View>
+        <View style={[styles.quickRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <Pressable testID="teams-most-followed-button" accessibilityRole="button"
+            onPress={()=>router.push("/teams/popular")} style={styles.shortcut}>
+            <Ionicons name="trending-up-outline" size={19} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
+              {t("teams.mostFollowed")}
+            </AppText>
+          </Pressable>
+          <Pressable testID="teams-my-teams-button" accessibilityRole="button"
+            onPress={()=>router.push("/teams/my")} style={styles.shortcut}>
+            <Ionicons name="people-circle-outline" size={19} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
+              {t("teams.myTeams")}
+            </AppText>
+          </Pressable>
+          <Pressable testID="teams-invitations-shortcut" accessibilityRole="button"
+            onPress={()=>router.push("/teams/invitations")} style={styles.shortcut}>
+            <Ionicons name="mail-unread-outline" size={19} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
+              {t("teams.invitationsTitle")}
+            </AppText>
+          </Pressable>
+        </View>
+      </View>
       <View testID="teams-followed-strip" style={styles.panel}>
         <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.titleCopy}>
@@ -249,35 +277,6 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
               <AppText variant="caption" muted>+{followedTotal-10}</AppText>
             </Pressable>:null}
           </ScrollView>}
-      </View>
-      <View testID="teams-quick-access" style={styles.quickSection}>
-        <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.quickAccess")}</AppText>
-          <AppText variant="caption" muted>{t("teams.phase1.quickSubtitle")}</AppText>
-        </View>
-        <View style={[styles.quickRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Pressable testID="teams-most-followed-button" accessibilityRole="button"
-            onPress={()=>router.push("/teams/popular")} style={styles.shortcut}>
-            <Ionicons name="trending-up-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.mostFollowed")}
-            </AppText>
-          </Pressable>
-          <Pressable testID="teams-my-teams-button" accessibilityRole="button"
-            onPress={()=>router.push("/teams/my")} style={styles.shortcut}>
-            <Ionicons name="people-circle-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.myTeams")}
-            </AppText>
-          </Pressable>
-          <Pressable testID="teams-invitations-shortcut" accessibilityRole="button"
-            onPress={()=>router.push("/teams/invitations")} style={styles.shortcut}>
-            <Ionicons name="mail-unread-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.invitationsTitle")}
-            </AppText>
-          </Pressable>
-        </View>
       </View>
       <View testID="teams-search-panel" style={styles.filters}>
         <View style={styles.titleCopy}>

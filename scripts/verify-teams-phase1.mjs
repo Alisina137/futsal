@@ -20,6 +20,11 @@ assert.ok(directory.includes('testID="teams-quick-access"')&&
   directory.includes('testID="teams-my-teams-button"')&&
   directory.includes('testID="teams-invitations-shortcut"'),
   "Three direct access shortcuts must exist outside Followed Teams.");
+assert.ok(directory.indexOf('testID="teams-quick-access"')<
+  directory.indexOf('testID="teams-followed-strip"')&&
+  directory.indexOf('testID="teams-followed-strip"')<directory.indexOf('testID="teams-search-panel"'),
+  "Quick Access must be the first directory section, before Followed Teams and Find.");
+assert.ok(!directory.includes('t("teams.phase1.quickSubtitle")'),"Quick Access must not render a subtitle.");
 assert.ok(directory.includes('testID="teams-search-panel"')&&
   directory.includes('testID="teams-province-select"')&&
   !directory.includes('testID="teams-city-select"')&&
