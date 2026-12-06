@@ -4,6 +4,7 @@ import type { SocialFeedPostDto } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
+import {HomeQuickActions} from "../../../src/components/home/HomeQuickActions";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
 import { Card } from "../../../src/components/ui/Card";
@@ -19,7 +20,8 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 type T = ReturnType<typeof useLocale>["t"];
 
 export default function HomeScreen(){
-  return <SocialHome/>;
+  const {session}=useAuth();
+  return <SocialHome key={session?.user.id??"anonymous"}/>;
 }
 
 /** The shared social-first Home, including for people who are venue owners. */
@@ -30,7 +32,8 @@ function SocialHome(){
   const [items,setItems]=useState<SocialFeedPostDto[]>([]);
   const [hiddenIds,setHiddenIds]=useState<string[]>([]);
   const [loading,setLoading]=useState(true);
-  const [loadedOnce,setLoadedOnce]=useState(false);
+  const loadedOnce=useRef(false);
+  const requestSerial=useRef(0);
   const [refreshing,setRefreshing]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [likeErrors,setLikeErrors]=useState<Record<string,boolean>>({});
@@ -55,25 +58,28 @@ function SocialHome(){
   ),[token]);
 
   const load=useCallback(async(refresh=false)=>{
-    if(!session)return;
+    if(!token)return;
+    const serial=++requestSerial.current;
     if(refresh)setRefreshing(true);
-    else if(!loadedOnce)setLoading(true);
+    else if(!loadedOnce.current)setLoading(true);
     setError(null);
     const startedAtVersion=likes.version;
     try{
-      const fresh=await marketingApi.socialFeed(session.accessToken);
-      if(currentTokenRef.current!==session.accessToken)return;
+      const fresh=await marketingApi.socialFeed(token);
+      if(currentTokenRef.current!==token||serial!==requestSerial.current)return;
       setItems(likes.mergeFeed(fresh.items,startedAtVersion));
     }catch{
-      setError(t("social.feedLoadError"));
+      if(currentTokenRef.current===token&&serial===requestSerial.current)setError(t("social.feedLoadError"));
     }finally{
-      setLoadedOnce(true);
-      setLoading(false);
-      setRefreshing(false);
+      if(currentTokenRef.current===token&&serial===requestSerial.current){
+        loadedOnce.current=true;
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  },[loadedOnce,session,t,likes]);
+  },[token,t,likes]);
 
-  useFocusEffect(useCallback(()=>{void load();},[load]));
+  useFocusEffect(useCallback(()=>{void load();return()=>{requestSerial.current++;};},[load]));
 
   function togglePostLike(post:SocialFeedPostDto){
     if(!token)return;
@@ -159,6 +165,7 @@ function SocialHome(){
 
     <View style={styles.divider}/>
 
+    <HomeQuickActions/>
     {error?<View style={styles.feedAlert}>
       <AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>void load(true)}/>
