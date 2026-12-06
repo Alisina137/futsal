@@ -12,7 +12,7 @@ import {
   venueBlockRequestSchema,
   venueDirectoryFiltersSchema,
   venueReviewCreateSchema,
-  venueReviewSortSchema,
+  venueReviewFilterSchema,venueReviewEditSchema,venueReviewReplySchema,
   venueSlotWatchCreateSchema,
   venueSavedTimeSchema,
 } from "@leaguekick/contracts";
@@ -95,9 +95,9 @@ export function createPublicVenueRouter(booking: BookingService) {
 
   router.get("/:venueId/reviews",async(request,response,next)=>{
     try{
-      const page=z.coerce.number().int().min(1).max(500).default(1).parse(request.query.page);
-      const sort=venueReviewSortSchema.default("recent").parse(request.query.sort);
-      response.json(await booking.venueReviews(routeIdSchema.parse(request.params.venueId),page,sort));
+      const {page,sort,rating}=venueReviewFilterSchema.parse(request.query);
+      response.set("Cache-Control","no-store");
+      response.json(await booking.venueReviews(routeIdSchema.parse(request.params.venueId),page,sort,rating));
     }catch(error){next(error);}
   });
 
@@ -127,12 +127,16 @@ export function createPlayerBookingRouter(booking: BookingService, tokens: Token
   });
 
   router.get("/reviews/mine",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{
       const venueId=routeIdSchema.parse(request.query.venueId);
       response.json(await booking.myReviewedVenueBookings(request.auth!.userId,venueId));
     }catch(error){next(error);}
   });
 
+  router.patch("/reviews/:reviewId",writeLimiter,async(request,response,next)=>{
+    try{response.json({review:await booking.editVenueReview(request.auth!.userId,routeIdSchema.parse(request.params.reviewId),venueReviewEditSchema.parse(request.body))});}catch(e){next(e);}
+  });
   router.post("/reviews",writeLimiter,async(request,response,next)=>{
     try{const input=venueReviewCreateSchema.parse(request.body);
       response.status(201).json({review:await booking.submitVenueReview(request.auth!.userId,input)});
@@ -207,6 +211,13 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
   router.use(requireAuth(tokens), requireRole("VENUE_OWNER"));
   const writeLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
 
+  router.get("/reviews",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.ownerReviews(request.auth!.userId,venueReviewFilterSchema.parse(request.query)));}catch(e){next(e);}
+  });
+  router.put("/reviews/:reviewId/reply",writeLimiter,async(request,response,next)=>{
+    try{response.json({review:await booking.replyVenueReview(request.auth!.userId,routeIdSchema.parse(request.params.reviewId),venueReviewReplySchema.parse(request.body))});}catch(e){next(e);}
+  });
   router.get("/schedule", async (request, response, next) => {
     try {
       const date = dateOnlySchema.parse(request.query.date);

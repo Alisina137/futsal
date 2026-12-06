@@ -1029,9 +1029,25 @@ export const venueReviewDtoSchema=z.object({
   body:z.string(),
   createdAt:isoDateTimeSchema,
   verified:z.literal(true),
+  editedAt:isoDateTimeSchema.nullable().optional(),
+  ownerReply:z.object({body:z.string(),updatedAt:isoDateTimeSchema}).nullable().optional(),
 });
 export type VenueReviewDto=z.infer<typeof venueReviewDtoSchema>;
 export const venueReviewSortSchema=z.enum(["recent","highest","lowest"]);
+export const venueReviewEditSchema=z.object({
+  rating:z.number().int().min(1).max(5),body:z.string().trim().max(500),
+  expectedEditedAt:isoDateTimeSchema.nullable(),
+}).strict();
+export const venueReviewReplySchema=z.object({body:z.string().trim().min(1).max(500),expectedReplyAt:isoDateTimeSchema.nullable(),expectedEditedAt:isoDateTimeSchema.nullable()}).strict();
+export type VenueReviewEdit=z.infer<typeof venueReviewEditSchema>;
+export type VenueReviewReply=z.infer<typeof venueReviewReplySchema>;
+export const venueReviewFilterSchema=z.object({
+  page:z.coerce.number().int().min(1).max(500).default(1),
+  sort:venueReviewSortSchema.default("recent"),
+  rating:z.coerce.number().int().min(1).max(5).optional(),
+  unanswered:z.enum(["0","1"]).default("0"),
+});
+export type VenueReviewFilter=z.infer<typeof venueReviewFilterSchema>;
 export type VenueReviewSort=z.infer<typeof venueReviewSortSchema>;
 export const venueReviewSummarySchema=z.object({
   venueId:z.string().uuid(),
@@ -1041,12 +1057,15 @@ export const venueReviewSummarySchema=z.object({
   page:z.number().int().positive(),
   hasMore:z.boolean(),
   reviews:z.array(venueReviewDtoSchema),
+  reputation:z.object({replied:z.number().int().nonnegative(),unanswered:z.number().int().nonnegative(),recentCount:z.number().int().nonnegative(),recentAverage:z.number().nullable(),previousCount:z.number().int().nonnegative(),previousAverage:z.number().nullable()}).optional(),
 });
 export type VenueReviewSummary=z.infer<typeof venueReviewSummarySchema>;
 /** Authenticated, per-user status: IDs are never present on public review pages. */
 export const myVenueReviewsSchema=z.object({
   venueId:z.string().uuid(),
   reviewedBookingIds:z.array(z.string().uuid()),
+  myReviews:z.array(venueReviewDtoSchema.extend({bookingId:z.string().uuid(),hidden:z.boolean()})).optional(),
+  ineligibleBookingIds:z.array(z.string().uuid()).optional(),
 });
 export type MyVenueReviews=z.infer<typeof myVenueReviewsSchema>;
 

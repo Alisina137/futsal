@@ -199,14 +199,28 @@ export class BookingService {
   }
 
   /** Only real customers with ended CONFIRMED ONLINE bookings can review. */
-  async venueReviews(venueId:string,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent"){
+  async venueReviews(venueId:string,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent",rating?:number){
     await this.getPublicVenue(venueId);
-    return {venueId,...await this.repository.listVerifiedReviews(venueId,20,page,sort)};
+    return {venueId,...await this.repository.listVerifiedReviews(venueId,20,page,sort,rating?{rating}:{})};
   }
   async myReviewedVenueBookings(userId:string,venueId:string){
     await this.getPublicVenue(venueId);
     return {venueId,reviewedBookingIds:
-      await this.repository.listReviewedBookingIds(userId,venueId)};
+      await this.repository.listReviewedBookingIds(userId,venueId),...await this.repository.myReviewDetails?.(userId,venueId)};
+  }
+  async ownerReviews(ownerUserId:string,filter:import("@leaguekick/contracts").VenueReviewFilter){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");
+    return {venueId:venue.id,...await this.repository.listVerifiedReviews(venue.id,20,filter.page,filter.sort,{...(filter.rating?{rating:filter.rating}:{}),unanswered:filter.unanswered==="1",owner:true,now:this.now()})};
+  }
+  async editVenueReview(userId:string,id:string,input:import("@leaguekick/contracts").VenueReviewEdit){
+    if(!this.repository.editReview)throw errors.badRequest("REVIEWS_NOT_READY","Review edits unavailable.");
+    return this.repository.editReview(userId,id,input,this.now());
+  }
+  async replyVenueReview(ownerUserId:string,id:string,input:import("@leaguekick/contracts").VenueReviewReply){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue||venue.status==="SUSPENDED"||!this.repository.replyReview)throw errors.forbidden("REVIEW_ACCESS_DENIED","Review replies unavailable.");
+    return this.repository.replyReview(ownerUserId,id,input,this.now());
   }
   async submitVenueReview(userId:string,input:import("@leaguekick/contracts").VenueReviewCreate){
     const booking=await this.repository.getBooking(input.bookingId);
@@ -215,6 +229,7 @@ export class BookingService {
       throw errors.forbidden("REVIEW_NOT_ELIGIBLE",
         "You can only review a venue after your completed, confirmed online reservation.");
     await this.getPublicVenue(booking.venueId);
+    if((await this.repository.attendanceHistory(booking.id)).at(-1)?.state==="NO_SHOW")throw errors.forbidden("REVIEW_NOT_ELIGIBLE","A recorded no-show is not eligible.");
     return this.repository.createVerifiedReview({
       venueId:booking.venueId,bookingId:booking.id,userId,
       rating:input.rating,body:input.body,createdAt:this.now(),

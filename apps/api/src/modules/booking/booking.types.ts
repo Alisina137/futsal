@@ -111,10 +111,15 @@ export interface BookingRepository {
   cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}):Promise<BookingDto[]>;
   /** Private review ownership, used only by the authenticated player. */
   listReviewedBookingIds(userId:string,venueId:string):Promise<string[]>;
-  listVerifiedReviews(venueId:string,limit:number,page?:number,sort?:import("@leaguekick/contracts").VenueReviewSort):Promise<{
+  listVerifiedReviews(venueId:string,limit:number,page?:number,sort?:import("@leaguekick/contracts").VenueReviewSort,filter?:{rating?:number;unanswered?:boolean;owner?:boolean;now?:Date}):Promise<{
     averageRating:number;reviewCount:number;ratingCounts:number[];page:number;hasMore:boolean;
     reviews:import("@leaguekick/contracts").VenueReviewDto[];
+    reputation?:import("@leaguekick/contracts").VenueReviewSummary["reputation"];
   }>;
+  reviewDetailsReady?():Promise<boolean>;
+  myReviewDetails?(userId:string,venueId:string):Promise<Pick<import("@leaguekick/contracts").MyVenueReviews,"myReviews"|"ineligibleBookingIds">>;
+  editReview?(userId:string,id:string,input:import("@leaguekick/contracts").VenueReviewEdit,now:Date):Promise<import("@leaguekick/contracts").VenueReviewDto>;
+  replyReview?(ownerUserId:string,id:string,input:import("@leaguekick/contracts").VenueReviewReply,now:Date):Promise<import("@leaguekick/contracts").VenueReviewDto>;
   createVerifiedReview(input:{venueId:string;bookingId:string;userId:string;
     rating:number;body:string;createdAt:Date}):Promise<import("@leaguekick/contracts").VenueReviewDto>;
   getSavedVenueTime(userId:string,venueId:string):Promise<string|null>;

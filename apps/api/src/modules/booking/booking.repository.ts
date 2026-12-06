@@ -12,13 +12,13 @@ import {
   venueOpeningHours,
   venuePromotions,
   socialFollows,
-  venueReviews,
+  venueReviews,venueReviewDetails,
   venueSavedTimes,
   venueSlotWatches,
   venueSubscriptions,
   venues,
 } from "@leaguekick/database";
-import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {nextAttendanceEvent,type AttendanceWrite} from "./attendance.js";
 import { AppError, errors } from "../../lib/errors.js";
 import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
@@ -119,7 +119,44 @@ export class DrizzleBookingRepository implements BookingRepository {
       .where(and(eq(venueReviews.userId,userId),eq(venueReviews.venueId,venueId)));
     return rows.map(row=>row.bookingId);
   }
-  async listVerifiedReviews(venueId:string,limit:number,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent"){
+  async reviewDetailsReady(){
+    const result=await this.db.execute(sql`select to_regclass('public.venue_review_details') is not null as ready`);
+    return result.rows[0]?.ready===true;
+  }
+  private reviewDto(row:typeof venueReviews.$inferSelect,detail?:typeof venueReviewDetails.$inferSelect|null){
+    return {id:row.id,venueId:row.venueId,rating:row.rating,body:row.body,createdAt:row.createdAt.toISOString(),verified:true as const,
+      editedAt:detail?.editedAt?.toISOString()??null,
+      ownerReply:detail?.ownerReply&&detail.replyUpdatedAt?{body:detail.ownerReply,updatedAt:detail.replyUpdatedAt.toISOString()}:null};
+  }
+  async myReviewDetails(userId:string,venueId:string){
+    const ready=await this.reviewDetailsReady();
+    const rows=ready?await this.db.select({review:venueReviews,detail:venueReviewDetails}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(and(eq(venueReviews.userId,userId),eq(venueReviews.venueId,venueId))):[];
+    const excluded=await this.db.execute(sql`select b.id from bookings b join lateral (select state from booking_attendance_events e where e.booking_id=b.id order by revision desc limit 1) a on true where b.player_user_id=${userId} and b.venue_id=${venueId} and a.state='NO_SHOW'`);
+    return {myReviews:rows.map(({review,detail})=>({...this.reviewDto(review,detail),bookingId:review.bookingId,hidden:Boolean(detail?.hiddenAt)})),ineligibleBookingIds:excluded.rows.map(row=>String(row.id))};
+  }
+  async listVerifiedReviews(venueId:string,limit:number,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent",filter:{rating?:number;unanswered?:boolean;owner?:boolean;now?:Date}={}){
+    if(await this.reviewDetailsReady()){
+      const visible=and(eq(venueReviews.venueId,venueId),isNull(venueReviewDetails.hiddenAt));
+      const match=and(visible,filter.rating?eq(venueReviews.rating,filter.rating):undefined,filter.unanswered?isNull(venueReviewDetails.ownerReply):undefined);
+      const order=sort==="highest"?[desc(venueReviews.rating),desc(venueReviews.createdAt),desc(venueReviews.id)]:sort==="lowest"?[asc(venueReviews.rating),desc(venueReviews.createdAt),desc(venueReviews.id)]:[desc(venueReviews.createdAt),desc(venueReviews.id)];
+      const now=filter.now??new Date(), recent=new Date(now.getTime()-30*86400000), previous=new Date(now.getTime()-60*86400000);
+      const [summary,stars,rows,filtered]=await Promise.all([
+        this.db.select({average:sql<number>`coalesce(avg(${venueReviews.rating}),0)::float8`,total:sql<number>`count(*)::int`,
+          replied:sql<number>`count(*) filter(where ${venueReviewDetails.ownerReply} is not null)::int`,
+          recentCount:sql<number>`count(*) filter(where ${venueReviews.createdAt} >= ${recent} and ${venueReviews.createdAt} <= ${now})::int`,
+          recentAverage:sql<number|null>`avg(${venueReviews.rating}) filter(where ${venueReviews.createdAt} >= ${recent} and ${venueReviews.createdAt} <= ${now})::float8`,
+          previousCount:sql<number>`count(*) filter(where ${venueReviews.createdAt} >= ${previous} and ${venueReviews.createdAt} < ${recent})::int`,
+          previousAverage:sql<number|null>`avg(${venueReviews.rating}) filter(where ${venueReviews.createdAt} >= ${previous} and ${venueReviews.createdAt} < ${recent})::float8`,
+        }).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(visible).then(r=>r[0]),
+        this.db.select({rating:venueReviews.rating,total:sql<number>`count(*)::int`}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(visible).groupBy(venueReviews.rating),
+        this.db.select({review:venueReviews,detail:venueReviewDetails}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(match).orderBy(...order).limit(limit).offset((page-1)*limit),
+        this.db.select({total:sql<number>`count(*)::int`}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(match).then(r=>r[0]),
+      ]);
+      const total=Number(summary?.total??0),replied=Number(summary?.replied??0);
+      return {averageRating:Number(summary?.average??0),reviewCount:total,ratingCounts:[1,2,3,4,5].map(n=>Number(stars.find(s=>s.rating===n)?.total??0)),page,hasMore:page*limit<Number(filtered?.total??0),reviews:rows.map(r=>this.reviewDto(r.review,r.detail)),
+        ...(filter.owner?{reputation:{replied,unanswered:total-replied,recentCount:Number(summary?.recentCount??0),recentAverage:summary?.recentAverage??null,previousCount:Number(summary?.previousCount??0),previousAverage:summary?.previousAverage??null}}:{})};
+    }
+    if(filter.owner||filter.rating||filter.unanswered)throw new AppError(503,"REVIEWS_NOT_READY","Review upgrades are not enabled yet.");
     const [summary,stars,reviews]=await Promise.all([
       this.db.select({
         average:sql<number>`coalesce(avg(${venueReviews.rating}),0)::float8`,
@@ -146,12 +183,49 @@ export class DrizzleBookingRepository implements BookingRepository {
   }
   async createVerifiedReview(input:{venueId:string;bookingId:string;userId:string;
     rating:number;body:string;createdAt:Date}){
-    const [created]=await this.db.insert(venueReviews).values(input)
-      .onConflictDoNothing({target:venueReviews.bookingId}).returning();
+    const created=await this.db.transaction(async tx=>{
+      const [b]=await tx.select().from(bookings).where(eq(bookings.id,input.bookingId)).for("update").limit(1);
+      if(!b||b.venueId!==input.venueId||b.playerUserId!==input.userId||b.source!=="ONLINE"||b.status!=="CONFIRMED"||b.endsAt>input.createdAt)
+        throw errors.forbidden("REVIEW_NOT_ELIGIBLE","Only an ended confirmed online booking is eligible.");
+      const [attendance]=await tx.select({state:bookingAttendanceEvents.state}).from(bookingAttendanceEvents).where(eq(bookingAttendanceEvents.bookingId,b.id)).orderBy(desc(bookingAttendanceEvents.revision)).limit(1);
+      if(attendance?.state==="NO_SHOW")throw errors.forbidden("REVIEW_NOT_ELIGIBLE","A recorded no-show is not eligible.");
+      const [row]=await tx.insert(venueReviews).values(input).onConflictDoNothing({target:venueReviews.bookingId}).returning();
+      return row;
+    });
     if(!created)throw errors.badRequest("ALREADY_REVIEWED","This booking already has a review.");
     return {id:created.id,venueId:created.venueId,
       rating:created.rating,body:created.body,createdAt:created.createdAt.toISOString(),
       verified:true as const};
+  }
+  async editReview(userId:string,id:string,input:import("@leaguekick/contracts").VenueReviewEdit,now:Date){
+    if(!await this.reviewDetailsReady())throw new AppError(503,"REVIEWS_NOT_READY","Review upgrades are not enabled yet.");
+    return this.db.transaction(async tx=>{
+      const [row]=await tx.select().from(venueReviews).where(and(eq(venueReviews.id,id),eq(venueReviews.userId,userId))).for("update").limit(1);
+      if(!row)throw errors.forbidden("REVIEW_ACCESS_DENIED","You cannot edit this review.");
+      const [b]=await tx.select().from(bookings).where(eq(bookings.id,row.bookingId)).for("update").limit(1);
+      const [attendance]=await tx.select({state:bookingAttendanceEvents.state}).from(bookingAttendanceEvents).where(eq(bookingAttendanceEvents.bookingId,row.bookingId)).orderBy(desc(bookingAttendanceEvents.revision)).limit(1);
+      if(!b||b.playerUserId!==userId||b.source!=="ONLINE"||b.status!=="CONFIRMED"||b.endsAt>now||attendance?.state==="NO_SHOW")throw errors.forbidden("REVIEW_NOT_ELIGIBLE","This reservation is not eligible.");
+      const [detail]=await tx.select().from(venueReviewDetails).where(eq(venueReviewDetails.reviewId,id));
+      if(detail?.hiddenAt)throw errors.forbidden("REVIEW_HIDDEN","A moderated review cannot be edited.");
+      if((detail?.editedAt?.toISOString()??null)!==input.expectedEditedAt)throw errors.conflict("REVIEW_CHANGED","Review changed. Refresh before editing.");
+      const at=new Date(Math.max(now.getTime(),(detail?.editedAt?.getTime()??0)+1));
+      const [updated]=await tx.update(venueReviews).set({rating:input.rating,body:input.body}).where(eq(venueReviews.id,id)).returning();
+      const [meta]=await tx.insert(venueReviewDetails).values({reviewId:id,editedAt:at}).onConflictDoUpdate({target:venueReviewDetails.reviewId,set:{editedAt:at}}).returning();
+      return this.reviewDto(updated!,meta);
+    });
+  }
+  async replyReview(ownerUserId:string,id:string,input:import("@leaguekick/contracts").VenueReviewReply,now:Date){
+    if(!await this.reviewDetailsReady())throw new AppError(503,"REVIEWS_NOT_READY","Review upgrades are not enabled yet.");
+    return this.db.transaction(async tx=>{
+      const [row]=await tx.select({review:venueReviews,owner:venues.ownerUserId,status:venues.status}).from(venueReviews).innerJoin(venues,eq(venues.id,venueReviews.venueId)).where(eq(venueReviews.id,id)).for("update",{of:venueReviews}).limit(1);
+      if(!row||row.owner!==ownerUserId||row.status==="SUSPENDED")throw errors.forbidden("REVIEW_ACCESS_DENIED","You cannot reply to this review.");
+      const [detail]=await tx.select().from(venueReviewDetails).where(eq(venueReviewDetails.reviewId,id));
+      if(detail?.hiddenAt)throw errors.forbidden("REVIEW_HIDDEN","A moderated review cannot receive replies.");
+      if((detail?.replyUpdatedAt?.toISOString()??null)!==input.expectedReplyAt||(detail?.editedAt?.toISOString()??null)!==input.expectedEditedAt)throw errors.conflict("REVIEW_CHANGED","Review changed. Refresh before replying.");
+      const at=new Date(Math.max(now.getTime(),(detail?.replyUpdatedAt?.getTime()??0)+1));
+      const [meta]=await tx.insert(venueReviewDetails).values({reviewId:id,ownerReply:input.body,replyUpdatedAt:at}).onConflictDoUpdate({target:venueReviewDetails.reviewId,set:{ownerReply:input.body,replyUpdatedAt:at}}).returning();
+      return this.reviewDto(row.review,meta);
+    });
   }
   async getSavedVenueTime(userId:string,venueId:string){
     const [row]=await this.db.select({value:venueSavedTimes.preferredStart})
