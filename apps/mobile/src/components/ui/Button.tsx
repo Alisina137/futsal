@@ -1,4 +1,4 @@
-import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
+import { colors, elevation, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { ActivityIndicator, Pressable, StyleSheet, type ViewStyle } from "react-native";
 import type { ReactNode } from "react";
 import { AppText } from "./AppText";
@@ -57,10 +57,10 @@ export function Button({
     ]}
   >
     {loading
-      ? <ActivityIndicator color={variant === "primary" || variant === "danger" ? "#FFFFFF" : colors.primary} />
+      ? <ActivityIndicator color={variant === "primary" || variant === "danger" ? colors.onPrimary : colors.primary} />
       : <>
         {icon}
-        <AppText weight="semibold" style={{ color: variant === "primary" || variant === "danger" ? "#FFFFFF" : colors.primary }}>
+        <AppText weight="semibold" style={{ flexShrink: 1, textAlign: "center", color: variant === "primary" || variant === "danger" ? colors.onPrimary : colors.primary }}>
           {label}
         </AppText>
       </>}
@@ -70,7 +70,9 @@ export function Button({
 const styles = StyleSheet.create({
   base: {
     minHeight: touchTarget,
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    minWidth: 0,
     borderRadius: radius.md,
     flexDirection: "row",
     gap: spacing.sm,
@@ -79,11 +81,7 @@ const styles = StyleSheet.create({
   },
   primary: {
     backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    ...elevation.action,
   },
   primaryPressed: {
     backgroundColor: colors.primaryPressed,
@@ -92,15 +90,12 @@ const styles = StyleSheet.create({
   secondary: {
     backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    borderColor: "#B9CEF8",
+    borderColor: colors.primaryBorder,
   },
   danger: {
     backgroundColor: colors.danger,
+    ...elevation.action,
     shadowColor: colors.danger,
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
   },
   dangerPressed: {
     opacity: 0.88,

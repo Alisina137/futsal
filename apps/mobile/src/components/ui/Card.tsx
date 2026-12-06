@@ -1,4 +1,4 @@
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
+import { colors, elevation, layout, radius } from "@leaguekick/design-tokens";
 import { StyleSheet, View, type ViewProps } from "react-native";
 
 export function Card({ style, ...props }: ViewProps) {
@@ -11,12 +11,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderWidth: 1,
     borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.sm,
-    shadowColor: "#0F172A",
-    shadowOpacity: 0.055,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
+    padding: layout.cardPadding,
+    gap: layout.cardGap,
+    minWidth: 0,
+    ...elevation.card,
   },
 });

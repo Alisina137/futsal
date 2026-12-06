@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
+import { colors, radius, spacing, touchTarget, typography } from "@leaguekick/design-tokens";
 import { forwardRef, useState } from "react";
 import {
   Pressable,
@@ -119,13 +119,13 @@ const styles = StyleSheet.create({
     width: "100%",
     minHeight: touchTarget + 4,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.controlBorder,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     color: colors.text,
     backgroundColor: colors.surface,
-    fontSize: 15,
+    fontSize: typography.size.body,
   },
   passwordInputLtr: {
     paddingRight: 50,
@@ -136,7 +136,7 @@ const styles = StyleSheet.create({
   inputFocused: {
     borderColor: colors.primary,
     borderWidth: 1.5,
-    backgroundColor: "#FBFDFF",
+    backgroundColor: colors.fieldFocused,
   },
   inputError: {
     borderColor: colors.danger,
