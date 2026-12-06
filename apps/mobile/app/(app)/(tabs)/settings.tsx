@@ -338,19 +338,14 @@ function ProfileExperience(){
       {user&&!admin?<><Divider/><ActionRow icon="book-outline" title={copy.showGuide} subtitle={copy.guideBody} rtl={isRTL} onPress={()=>{void AsyncStorage.removeItem(homeGuideKey(user.id)).then(()=>router.navigate("/home")).catch(()=>Alert.alert(t("common.retry")));}}/></>:null}
     </Card>
 
-    <Card style={styles.signOutCard}>
-      <View style={{gap:spacing.xs}}>
-        <AppText weight="semibold">{t("settings.signOutTitle")}</AppText>
-        <AppText variant="caption" muted>{t("settings.signOutBody")}</AppText>
-      </View>
-      <Button
-        variant="danger"
-        label={t("common.signOut")}
-        loading={signingOut}
-        onPress={()=>Alert.alert(t("settings.signOutTitle"),t("settings.signOutBody"),[{text:t("common.cancel"),style:"cancel"},{text:t("common.signOut"),style:"destructive",onPress:()=>{setSigningOut(true);void signOut().finally(()=>setSigningOut(false));}}])}
-        icon={<Ionicons name="log-out-outline" size={19} color="#FFFFFF"/>}
-      />
-    </Card>
+    <Button
+      testID="profile-sign-out"
+      variant="danger"
+      label={t("common.signOut")}
+      loading={signingOut}
+      onPress={()=>Alert.alert(t("settings.signOutTitle"),t("settings.signOutBody"),[{text:t("common.cancel"),style:"cancel"},{text:t("common.signOut"),style:"destructive",onPress:()=>{setSigningOut(true);void signOut().finally(()=>setSigningOut(false));}}])}
+      style={styles.signOutButton}
+    />
   </Screen>;
 }
 
@@ -649,9 +644,10 @@ const styles=StyleSheet.create({
     gap:spacing.sm,
     paddingBottom:spacing.md,
   },
-  signOutCard:{
-    borderColor:"#F5C5C1",
-    backgroundColor:"#FFF9F8",
-    gap:spacing.md,
+  signOutButton:{
+    alignSelf:"center",
+    minWidth:112,
+    elevation:0,
+    shadowOpacity:0,
   },
 });
