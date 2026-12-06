@@ -1,7 +1,10 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {groupCText} from "../../../src/lib/group-c-text";
+import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { spacing, colors, radius } from "@leaguekick/design-tokens";
 import type { FollowedVenueDto, PublicVenueDto, NearbyVenueDto, VenueSearchSuggestion, VenueDirectoryResult, VenueDirectoryFilters } from "@leaguekick/contracts";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
@@ -25,7 +28,15 @@ const MAX_VISIBLE_FOLLOWS=10;
 const DEFAULT_PROVINCE="Kabul";
 
 export default function VenuesScreen(){
-  const {t,isRTL}=useLocale();
+  const {session}=useAuth();
+  return <VenueDirectory key={session?.user.id??"anonymous"}/>;
+}
+function VenueDirectory(){
+  const {t,isRTL,language}=useLocale();
+  const copy=groupCText[language];
+  const {quick,searchNonce}=useLocalSearchParams<{quick?:string;searchNonce?:string}>();
+  const handledQuick=useRef<string|null>(null);
+  const [savedNotice,setSavedNotice]=useState<string|null>(null);
   const {session}=useAuth();
   const token=session?.accessToken;
   const {width:windowWidth}=useWindowDimensions();
@@ -127,7 +138,7 @@ export default function VenuesScreen(){
     }
   },[t,defaultPoint]);
 
-  useEffect(()=>{void load("",DEFAULT_PROVINCE);},[load]);
+
 
   // A successful foreground-only location lookup also updates distance sorting
   // for the exact same applied query, date and price filters.
@@ -146,12 +157,18 @@ export default function VenuesScreen(){
   // results on return without resetting the selected province/query or scroll.
   const initialFocus=useRef(true);
   useFocusEffect(useCallback(()=>{
-    if(initialFocus.current){initialFocus.current=false;return;}
+    if(quick==="tonight"&&searchNonce&&handledQuick.current!==searchNonce){
+      handledQuick.current=searchNonce;initialFocus.current=false;cancelScheduledSearch();
+      const next:VenueFilterDraft={...newVenueFilters(),period:"evening",availableOnly:true,sort:"availableSoonest"};
+      filtersRef.current=next;setFilters(next);setQuery("");setProvince(DEFAULT_PROVINCE);
+      setSuggestionsVisible(false);setSuggestions([]);void load("",DEFAULT_PROVINCE,next);return;
+    }
+    if(initialFocus.current){initialFocus.current=false;void load("",DEFAULT_PROVINCE);return;}
     const {query:activeQuery,province:activeProvince,filters:applied}=lastSearchRef.current;
     const updated=applied.date<venueToday()?{...applied,date:venueToday()}:applied;
-    if(updated!==applied)setFilters(updated);
+    if(updated!==applied){filtersRef.current=updated;setFilters(updated);}
     void load(activeQuery,activeProvince,updated);
-  },[load]));
+  },[load,quick,searchNonce,cancelScheduledSearch]));
 
   // Provinces are provided by subscribed, currently discoverable venue pages;
   // never maintain an outdated hard-coded Afghanistan province list.
@@ -255,6 +272,18 @@ export default function VenuesScreen(){
   const preview=followed.slice(0,MAX_VISIBLE_FOLLOWS);
   const additionalCount=followed.length-MAX_VISIBLE_FOLLOWS;
 
+  async function saveFilters(){
+    if(!session)return;
+    try{await AsyncStorage.setItem(savedVenueFiltersKey(session.user.id),JSON.stringify({province,filters:filtersRef.current}));setSavedNotice(copy.savedFilters);}
+    catch{setSavedNotice(t("common.retry"));}
+  }
+  async function restoreFilters(){
+    if(!session)return;
+    try{const raw=await AsyncStorage.getItem(savedVenueFiltersKey(session.user.id));const saved=readSavedVenueFilters(raw,venueToday());
+      if(!saved){setSavedNotice(copy.noResults);return;}
+      filtersRef.current=saved.filters;setFilters(saved.filters);setProvince(saved.province);setSavedNotice(null);applySearch(query,saved.province,saved.filters);
+    }catch{setSavedNotice(t("common.retry"));}
+  }
   function resetSearch(){
     const fresh=newVenueFilters();
     filtersRef.current=fresh;setFilters(fresh);
@@ -405,6 +434,11 @@ export default function VenuesScreen(){
       <VenueAdvancedFilters value={filters} onChange={editFilters}
         hasSavedLocation={typeof session?.user.defaultLatitude==="number"&&
           typeof session?.user.defaultLongitude==="number"} error={filterError}/>
+      {session?<View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
+        <Button variant="secondary" style={{flexGrow:1,flexBasis:140}} label={copy.saveFilters} onPress={()=>void saveFilters()}/>
+        <Button variant="secondary" style={{flexGrow:1,flexBasis:140}} label={copy.restoreFilters} onPress={()=>void restoreFilters()}/>
+      </View>:null}
+      {savedNotice?<AppText muted variant="caption" accessibilityLiveRegion="polite">{savedNotice}</AppText>:null}
       <Button label={t("booking.search")} onPress={()=>applySearch()} loading={loading}/>
     </View>
 

@@ -31,7 +31,8 @@ export function HomeQuickActions(){
    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
      <Button style={{flexGrow:1,flexBasis:140}} label={copy.book} onPress={()=>router.push("/venues")}/>
      <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={t("booking.myBookings")} onPress={()=>router.push("/bookings")}/>
-     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.tonight} onPress={()=>router.push({pathname:"/venues",params:{quick:"tonight"}})}/>
+     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.search} onPress={()=>router.push("/search" as never)}/>
+     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.tonight} onPress={()=>router.push({pathname:"/venues",params:{quick:"tonight",searchNonce:String(Date.now())}})}/>
    </View>
  </Card>;
 }

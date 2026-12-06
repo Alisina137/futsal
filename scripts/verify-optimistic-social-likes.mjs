@@ -8,7 +8,7 @@ check(home.includes("likes.toggle(post)")&&home.includes('const likes=useMemo(()
   &&home.includes("setItems(current=>current.map(item=>item.id===id?{...item,...snapshot}:item))"),
   "Home must instantly render both the Like button and count from the optimistic queue.");
 check(home.includes("likes.mergeFeed(fresh.items,startedAtVersion)")
-  &&home.includes("currentTokenRef.current!==session.accessToken"),
+  &&home.includes("currentTokenRef.current!==token||serial!==requestSerial.current"),
   "Background refreshes must not overwrite pending likes or bleed across sessions.");
 check(queue.includes("operation.desired=!operation.desired")
   &&queue.includes("operation.processing=true")
