@@ -74,6 +74,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const [filter,setFilter]=useState("ALL");
   const [search,setSearch]=useState("");
   const searchRef=useRef("");
+  const scope=token+":"+team.id;
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const actionRef=useRef(false);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
   searchRef.current=search.trim();
   const [province,setProvince]=useState("ALL");
   const [matchFilter,setMatchFilter]=useState("UPCOMING");
@@ -95,12 +99,12 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const reloadData=useCallback(()=>setReload(x=>x+1),[]);
 
   useEffect(()=>{
-    let active=true;setLoading(true);setError(null);setFocusedCompetition(null);setFocusedMatch(null);
-    void teamOperationsApi.list(token,team.id).then(result=>{if(active)setData(result);})
+    let active=true;setLoading(true);setError(null);setLoadedScope(null);
+    void teamOperationsApi.list(token,team.id).then(result=>{if(active){setData(result);setLoadedScope(scope);}})
       .catch(e=>{if(active){setError(e instanceof ApiRequestError?e.message:t("tm2.loadFailed"));setData(null);}})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[token,team.id,reload,t]);
+  },[token,team.id,reload,t,scope]);
 
   // Search the server instead of downloading every competition/venue into the
   // manager dashboard. Results are paginated and scoped to open registration.
@@ -150,8 +154,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   useEffect(()=>{
     setCompetitionSection("MINE");setFilter("ALL");setSearch("");
     setAppliedSearch("");setProvince("ALL");setDiscoveryPage(1);
-    setAvailable([]);setWithdrawId(null);setFocusedCompetition(null);
-  },[team.id]);
+    setAvailable([]);setWithdrawId(null);setFocusedCompetition(null);setFocusedMatch(null);
+    setRosterIds([]);setStarters([]);setSubstitutes([]);setCaptainId(null);
+    setNote(null);setError(null);setBusy(false);actionRef.current=false;
+  },[team.id,token]);
   useEffect(()=>{
     if(tab!=="competitions"||!focusCompetitionSection)return;
     setCompetitionSection(focusCompetitionSection);
@@ -160,15 +166,17 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   },[tab,focusCompetitionSection,onConsumedCompetitionFocus]);
 
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy)return;
+    if(busy||actionRef.current||!canWrite||loading||loadedScope!==scope)return;
+    actionRef.current=true;
     setBusy(true);setError(null);setNote(null);
-    try{await fn();after?.();setNote(t("tm2.saved"));reloadData();}
-    catch(e){setError(e instanceof ApiRequestError?e.message:t("tm2.actionFailed"));}
-    finally{setBusy(false);}
+    try{await fn();if(scopeRef.current!==scope)return;after?.();setNote(t("tm2.saved"));reloadData();}
+    catch(e){if(scopeRef.current===scope){setError(e instanceof ApiRequestError?e.message:t("tm2.actionFailed"));}}
+    finally{if(scopeRef.current===scope){actionRef.current=false;setBusy(false);}}
   }
-  const registrations=data?.competitions??[];
-  const matches=data?.matches??[];
-  const allActivity=data?.activities??[];
+  const scopedData=loadedScope===scope?data:null;
+  const registrations=scopedData?.competitions??[];
+  const matches=scopedData?.matches??[];
+  const allActivity=scopedData?.activities??[];
   const requestedCompetition=registrations.find(x=>x.id===focusedCompetition);
   const requestedMatch=matches.find(x=>x.id===focusedMatch);
   const matchCompetition=registrations.find(x=>x.id===requestedMatch?.competitionId);
@@ -201,14 +209,16 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   // The Overview action center opens the intended fixture's lineup directly,
   // rather than landing on an unrelated date or competition.
   useEffect(()=>{
-    if(tab!=="matches"||!focusMatchId||!data||loading)return;
-    const match=data.matches.find(value=>value.id===focusMatchId);
+    if(tab!=="matches"||!focusMatchId||!scopedData||loading)return;
+    const match=scopedData.matches.find(value=>value.id===focusMatchId);
     if(!match)return;
     openLineup(match);
     onConsumedFocus?.();
-  },[tab,focusMatchId,data,loading,onConsumedFocus]);
+  },[tab,focusMatchId,scopedData,loading,onConsumedFocus]);
   function setLineupMember(id:string,role:"START"|"SUB"|"NONE"){
     const isStart=starters.includes(id),isSub=substitutes.includes(id);
+    if(!canWrite||busy||requestedMatch?.lineupLocked)return;
+    if(role==="SUB"&&!isSub&&substitutes.length>=25)return;
     if(role==="START"&&!isStart&&starters.length>=5){setError(t("tm2.fiveLimit"));return;}
     setStarters(old=>role==="START"?isStart?old:[...old,id]:old.filter(x=>x!==id));
     setSubstitutes(old=>role==="SUB"?isSub?old:[...old,id]:old.filter(x=>x!==id));
@@ -216,6 +226,11 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   }
   const lineupEligible=team.members.filter(x=>matchCompetition?.rosterUserIds.includes(x.userId));
   const lineupSelected=[...starters,...substitutes];
+  const memberIds=new Set(team.members.map(x=>x.userId));
+  const eligibleIds=new Set(lineupEligible.map(x=>x.userId));
+  const invalidRoster=rosterIds.filter(id=>!memberIds.has(id));
+  const invalidLineup=lineupSelected.filter(id=>!eligibleIds.has(id));
+  const lineupValid=invalidLineup.length===0&&starters.length<=5&&substitutes.length<=25&&new Set(lineupSelected).size===lineupSelected.length&&(!captainId||lineupSelected.includes(captainId));
   const dateKey=kabulDay(cursor.toISOString());
   function moveCursor(delta:number){
     setCursor(value=>advanceCalendarDate(value.toISOString(),view,delta,language));
@@ -232,7 +247,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const validActivityTimes=!!activity.startsAt&&!!activity.endsAt&&
     Number.isFinite(Date.parse(activity.startsAt))&&Number.isFinite(Date.parse(activity.endsAt))&&
     Date.parse(activity.startsAt)>Date.now()&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
-  const lineupReady=starters.length===5&&
+  const lineupReady=lineupValid&&starters.length===5&&
     new Set([...starters,...substitutes]).size===starters.length+substitutes.length&&
     (captainId===null||[...starters,...substitutes].includes(captainId));
 
@@ -285,7 +300,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           style={programSection===item.id?{color:colors.primary}:undefined}>{item.name}</AppText>
       </Pressable>)}
     </ScrollView>:null}
-    {loading?<DataLoadingState variant="list" minHeight={350}/>:data?<>
+    {loading?<DataLoadingState variant="list" minHeight={350}/>:scopedData?<>
       {tab==="competitions"?<>
         <View testID="tm4-competition-tabs" style={styles.compSection}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -410,9 +425,12 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               <Ionicons name={rosterIds.includes(player.userId)?"checkbox":"square-outline"} size={22} color={colors.primary}/>
               <AppText style={{flex:1}}>{player.publicDisplayName} {player.shirtNumber!==null?`#${player.shirtNumber}`:""}</AppText>
             </Pressable>)}
+            {invalidRoster.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
+              <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedCompetition.rosterLocked}
+                onPress={()=>setRosterIds(ids=>ids.filter(id=>memberIds.has(id)))}/></View>:null}
             <AppText muted variant="caption">{tr("selected")}: {rosterIds.length}/40</AppText>
             {!requestedCompetition.rosterLocked?<Button label={t("common.save")}
-              disabled={!canWrite||busy} loading={busy}
+              disabled={!canWrite||busy||invalidRoster.length>0} loading={busy}
               onPress={()=>void execute(()=>teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds),
                 ()=>setFocusedCompetition(null))}/>:null}
             <Button label={t("common.cancel")} variant="secondary" onPress={()=>setFocusedCompetition(null)}/>
@@ -485,6 +503,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               {lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}
             </AppText>
           </View>
+          {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
+            <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedMatch.lineupLocked}
+              onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
+          {requestedMatch.lineupLocked?<AppText muted>{t("tm40.lineupLocked")}</AppText>:null}
           {!matchCompetition?.rosterUserIds.length?<AppText style={{color:colors.danger}}>{tr("rosterFirst")}</AppText>:null}
           {lineupEligible.map(p=><View key={p.userId} style={styles.item}>
             <AppText weight="semibold">{p.publicDisplayName}</AppText>
@@ -494,10 +516,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           </View>)}
           <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
           <AppText weight="semibold">{tr("captain")}</AppText>
-          <Options current={captainId??"NONE"} set={id=>setCaptainId(id==="NONE"?null:id)}
+          <Options current={captainId??"NONE"} set={id=>{if(canWrite&&!busy&&!requestedMatch.lineupLocked)setCaptainId(id==="NONE"?null:id);}}
             options={[{id:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)).map(x=>({id:x.userId,label:x.publicDisplayName}))]}/>
           <Button label={t("common.save")} loading={busy} disabled={!canWrite||busy||!matchCompetition?.rosterUserIds.length||
-            !upcoming(requestedMatch)||!requestedMatch.startsAt}
+            !upcoming(requestedMatch)||!requestedMatch.startsAt||requestedMatch.lineupLocked||!lineupValid}
             onPress={()=>void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),()=>setFocusedMatch(null))}/>
           <Button label={t("common.cancel")} variant="ghost" onPress={()=>setFocusedMatch(null)}/>
           <Button label={tr("goToRoster")} variant="secondary" onPress={()=>onSelectTab("competitions")}/>
@@ -508,7 +530,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           {!matches.some(upcoming)?<AppText muted>{t("tm5.noUpcomingLineups")}</AppText>:null}
           {matches.filter(upcoming).sort((a,b)=>(a.startsAt??"").localeCompare(b.startsAt??""))
             .map(m=>{
-            const complete=(m.lineup?.starters.length??0)===5;
+            const complete=m.lineupReady??false;
             return <View key={m.id} style={styles.item}>
               <AppText weight="semibold">{m.opponentName??tr("unknownOpponent")}</AppText>
               <AppText variant="caption" muted>{m.competitionName} · {date(m.startsAt)}</AppText>
