@@ -2,7 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import type { Database } from "@leaguekick/database";
-import { and, asc, eq, gte, inArray, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { competitionMatches, competitionTeams, competitions, roleSubscriptions,
   teamGuestPlayers, teamManagerProfiles, teamMemberships, teams, venues, socialUserPostImages } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
@@ -87,11 +87,11 @@ export class TeamManagerPhase1Service {
     if(write&&!canWrite)throw errors.forbidden("TEAM_SUBSCRIPTION_REQUIRED","Renew this team's subscription to manage it.");
     return {canWrite};
   }
-  private async guestShirtAvailable(teamId:string,shirtNumber:number|null,excludeId?:string){
+  private async guestShirtAvailable(teamId:string,shirtNumber:number|null,excludeId?:string,db:Pick<Database,"select">=this.db){
     if(shirtNumber===null)return;
-    const [real]=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships)
+    const [real]=await db.select({userId:teamMemberships.userId}).from(teamMemberships)
       .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE"),eq(teamMemberships.shirtNumber,shirtNumber))).limit(1);
-    const guests=await this.db.select({id:teamGuestPlayers.id}).from(teamGuestPlayers)
+    const guests=await db.select({id:teamGuestPlayers.id}).from(teamGuestPlayers)
       .where(and(eq(teamGuestPlayers.teamId,teamId),eq(teamGuestPlayers.shirtNumber,shirtNumber)));
     if(real||guests.some(guest=>guest.id!==excludeId))
       throw errors.conflict("TEAM_SHIRT_IN_USE","This jersey number is already in use.");
@@ -190,26 +190,47 @@ export class TeamManagerPhase1Service {
   }
   async addGuest(userId:string,teamId:string,input:z.infer<typeof guestInput>){
     await this.team(userId,teamId,true);
-    await this.guestShirtAvailable(teamId,input.shirtNumber);
-    const [guest]=await this.db.insert(teamGuestPlayers).values({teamId,...input}).returning();
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
+      if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
+        throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await this.guestShirtAvailable(teamId,input.shirtNumber,undefined,tx);
+    const [guest]=await tx.insert(teamGuestPlayers).values({teamId,...input}).returning();
     return {guest:{...guest!,createdAt:guest!.createdAt.toISOString()}};
+    });
   }
+
   async updateGuest(userId:string,teamId:string,guestId:string,input:z.infer<typeof guestInput>){
     await this.team(userId,teamId,true);
-    await this.guestShirtAvailable(teamId,input.shirtNumber,guestId);
-    const [guest]=await this.db.update(teamGuestPlayers).set(input)
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
+      if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
+        throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await this.guestShirtAvailable(teamId,input.shirtNumber,guestId,tx);
+    const [guest]=await tx.update(teamGuestPlayers).set(input)
       .where(and(eq(teamGuestPlayers.id,guestId),eq(teamGuestPlayers.teamId,teamId))).returning();
     if(!guest)throw errors.badRequest("GUEST_NOT_FOUND","Guest player not found.");
     return {guest:{...guest,createdAt:guest.createdAt.toISOString()}};
+    });
   }
+
   async removeGuest(userId:string,teamId:string,guestId:string){
     await this.team(userId,teamId,true);
-    const [guest]=await this.db.delete(teamGuestPlayers)
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
+      if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
+        throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    const [guest]=await tx.delete(teamGuestPlayers)
       .where(and(eq(teamGuestPlayers.id,guestId),eq(teamGuestPlayers.teamId,teamId)))
       .returning({id:teamGuestPlayers.id});
     if(!guest)throw errors.badRequest("GUEST_NOT_FOUND","Guest player not found.");
     return {deleted:true};
+    });
   }
+
 }
 
 export function createTeamManagerPhase1Router(service:TeamManagerPhase1Service,tokens:TokenService){
