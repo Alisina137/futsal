@@ -3,6 +3,7 @@ import {randomUUID} from "node:crypto";
 import {createDatabase} from "@leaguekick/database";
 import {teamDiscoveryQuerySchema} from "@leaguekick/contracts";
 import {DrizzleTeamRepository} from "../src/modules/team/team.repository.js";
+import {TeamManagerPhase1Service} from "../src/modules/team/team-manager-phase1.routes.js";
 const url=process.env.DATABASE_URL??"",parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))throw Error("Disposable CI only");
 const {db,pool}=createDatabase(url);
@@ -75,5 +76,26 @@ try{
  await pool.query("update teams set status='ARCHIVED' where id=$1",[first]);
  assert.equal(await repo.getTeam(first,true,true),null);
  console.log("Phase 37 PostgreSQL privacy revocation and private roster boundaries passed.");
+ // Phase 39: isolated owner, paid settings, expiry and ownership transitions.
+ const owner39=await user("owner39");
+ const managed=(await one("insert into teams(name,city,manager_user_id) values($1,'Kabul',$2) returning id",[stamp+" settings",owner39])).id as string;
+ const settings=new TeamManagerPhase1Service(db,()=>now);
+ const draft={province:"Kabul",district:null,description:"QA settings",foundedOn:null,primaryColor:null,secondaryColor:null,contactPhone:null,homeVenueId:null,allowJoinRequests:false,whatsappGroupUrl:null,coverImageUrl:null};
+ assert.equal((await settings.overview(owner39,managed)).canWrite,false);
+ await assert.rejects(()=>settings.updateProfile(owner39,managed,draft),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,$2)",[owner39,new Date(now.getTime()+86400000)]);
+ assert.equal((await settings.overview(owner39,managed)).canWrite,true);
+ assert.equal((await settings.updateProfile(owner39,managed,draft)).profile.allowJoinRequests,false);
+ assert.equal((await repo.updateTeam(managed,{name:stamp+" saved",updatedAt:now},owner39))?.name,stamp+" saved");
+ await assert.rejects(()=>repo.updateTeam(managed,{name:"unauthorized",updatedAt:now},a),{code:"TEAM_MANAGER_REQUIRED"});
+ await pool.query("update role_subscriptions set active_until=$2 where user_id=$1",[owner39,new Date(now.getTime()-1000)]);
+ assert.equal((await settings.overview(owner39,managed)).canWrite,false);
+ await assert.rejects(()=>settings.updateLogo(owner39,managed,{imageUrl:null}),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await assert.rejects(()=>repo.updateTeam(managed,{name:"expired",updatedAt:now},owner39),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await pool.query("update teams set manager_user_id=$2 where id=$1",[managed,a]);
+ await assert.rejects(()=>settings.overview(owner39,managed),{code:"TEAM_MANAGER_REQUIRED"});
+ await assert.rejects(()=>settings.updateProfile(owner39,managed,draft),{code:"TEAM_MANAGER_REQUIRED"});
+ assert.equal((await repo.getTeamRecord(managed))?.name,stamp+" saved");
+ console.log("Phase 39 PostgreSQL settings authorization, license expiry and ownership change passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}
