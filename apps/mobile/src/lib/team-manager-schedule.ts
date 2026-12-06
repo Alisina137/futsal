@@ -37,6 +37,16 @@ export function isInCalendarPeriod(iso:string,focusIso:string,view:"DAY"|"WEEK"|
   if(view==="WEEK")return calendarWeekStart(iso,language)===calendarWeekStart(focusIso,language);
   return calendarMonthKey(iso,language)===calendarMonthKey(focusIso,language);
 }
+/** Half-open intervals include events spanning a period boundary, not an event
+ * ending exactly at the first instant of that period. */
+export function overlapsCalendarPeriod(startIso:string,endIso:string|null,focusIso:string,view:"DAY"|"WEEK"|"MONTH",language:string){
+  const start=Date.parse(startIso),end=endIso?Date.parse(endIso):NaN;
+  if(!Number.isFinite(start))return false;
+  if(!Number.isFinite(end)||end<=start)return isInCalendarPeriod(startIso,focusIso,view,language);
+  const key=(iso:string)=>view==="DAY"?kabulDay(iso):view==="WEEK"?calendarWeekStart(iso,language):calendarMonthKey(iso,language);
+  const focus=key(focusIso);
+  return key(startIso)<=focus&&key(new Date(end-1).toISOString())>=focus;
+}
 export function advanceCalendarDate(iso:string,view:"DAY"|"WEEK"|"MONTH",step:number,language:string){
   const date=dayAsUtcNoon(kabulDay(iso));
   if(view==="DAY"||view==="WEEK"){
@@ -94,7 +104,7 @@ export function findScheduleConflicts(input:{startsAt:string;endsAt:string;exclu
 }
 export function unansweredPlayerCount(memberIds:string[],responseIds:string[]){
   const responded=new Set(responseIds);
-  return memberIds.filter(id=>!responded.has(id)).length;
+  return [...new Set(memberIds)].filter(id=>!responded.has(id)).length;
 }
 export function matchFilterAllows(status:string,filter:string,startsAt:string|null,today:string){
   if(filter==="ALL")return true;

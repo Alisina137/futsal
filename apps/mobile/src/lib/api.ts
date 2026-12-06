@@ -823,6 +823,7 @@ export type TeamOpsActivity=TeamActivityInput&{
 };
 export type TeamOperations={
   competitions:TeamOpsCompetition[];matches:TeamOpsMatch[];activities:TeamOpsActivity[];
+  activeMemberIds?:string[];
 };
 export type TeamMemberActivity=Omit<TeamOpsActivity,"rsvps">&{myAvailability:TeamAvailability|null};
 export const teamOperationsApi={
@@ -835,7 +836,7 @@ export const teamOperationsApi={
     request<{saved:boolean}>(`/api/v1/teams/${teamId}/manager/matches/${matchId}/lineup`,
       {method:"PUT",body:JSON.stringify(input)},token),
   memberActivities:(token:string,teamId:string)=>
-    request<{activities:TeamMemberActivity[]}>(`/api/v1/teams/${teamId}/activities`,{},token),
+    request<{activities:TeamMemberActivity[]}>(`/api/v1/teams/${teamId}/activities`,{cache:"no-store"},token),
   createActivity:(token:string,teamId:string,input:TeamActivityInput)=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/activities`,
       {method:"POST",body:JSON.stringify(input)},token),
@@ -844,9 +845,9 @@ export const teamOperationsApi={
       {method:"PUT",body:JSON.stringify(input)},token),
   deleteActivity:(token:string,teamId:string,id:string)=>
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/activities/${id}`,{method:"DELETE"},token),
-  rsvp:(token:string,teamId:string,id:string,availability:TeamAvailability)=>
+  rsvp:(token:string,teamId:string,id:string,availability:TeamAvailability,expectedUpdatedAt?:string)=>
     request<{availability:TeamAvailability}>(`/api/v1/teams/${teamId}/activities/${id}/availability`,
-      {method:"POST",body:JSON.stringify({availability})},token),
+      {method:"POST",body:JSON.stringify({availability,expectedUpdatedAt})},token),
 };
 
 export type TeamPublicPost={id:string;body:string;imageUrl:string|null;publishedAt:string};

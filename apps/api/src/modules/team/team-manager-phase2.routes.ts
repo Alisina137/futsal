@@ -70,6 +70,8 @@ export class TeamManagerPhase2Service{
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","Team is not available.");
+    const [account]=await db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+    if(account?.status!=="ACTIVE")throw errors.forbidden("TEAM_MEMBERSHIP_REQUIRED","An active account is required.");
     const manager=team.managerUserId===userId;
     if(!manager&&member){
       const [m]=await db.select({userId:teamMemberships.userId}).from(teamMemberships)
@@ -173,9 +175,10 @@ export class TeamManagerPhase2Service{
           const ids=[...l.starters,...l.substitutes];
           return l.starters.length===5&&l.substitutes.length<=25&&new Set(ids).size===ids.length&&ids.every(id=>eligible.has(id))&&(!l.captainUserId||ids.includes(l.captainUserId));})(),
       })),
+      activeMemberIds:[...active],
       activities:activities.map(a=>({...a,
         startsAt:a.startsAt.toISOString(),endsAt:a.endsAt.toISOString(),
-        rsvps:responses.filter(v=>v.activityId===a.id)})),
+        rsvps:responses.filter(v=>v.activityId===a.id&&active.has(v.userId))})),
     };
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
@@ -231,21 +234,38 @@ export class TeamManagerPhase2Service{
     });
   }
 
-  private async activity(teamId:string,id:string){
-    const [item]=await this.db.select().from(teamActivities).where(and(eq(teamActivities.id,id),eq(teamActivities.teamId,teamId))).limit(1);
+  private async activity(teamId:string,id:string,db:Pick<Database,"select">=this.db){
+    const [item]=await db.select().from(teamActivities).where(and(eq(teamActivities.id,id),eq(teamActivities.teamId,teamId))).limit(1);
     if(!item)throw errors.badRequest("ACTIVITY_NOT_FOUND","Activity does not belong to this team.");
     return item;
   }
+  private async assertActivitySlot(db:Pick<Database,"select">,teamId:string,input:z.infer<typeof activityInput>,excludeId?:string){
+    const start=new Date(input.startsAt),end=new Date(input.endsAt);
+    if(start<=this.now())throw errors.badRequest("ACTIVITY_IN_PAST","Choose a future start date.");
+    const [activities,fixtures]=await Promise.all([
+      db.select({id:teamActivities.id,startsAt:teamActivities.startsAt,endsAt:teamActivities.endsAt}).from(teamActivities).where(eq(teamActivities.teamId,teamId)),
+      db.select({status:competitionMatches.status,startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt})
+        .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
+    ]);
+    const overlaps=(a:Date,b:Date)=>start<b&&end>a;
+    if(activities.some(a=>a.id!==excludeId&&overlaps(a.startsAt,a.endsAt))||
+      fixtures.some(m=>!["CANCELLED","COMPLETED","CORRECTED"].includes(m.status)&&m.startsAt&&
+        (m.endsAt?overlaps(m.startsAt,m.endsAt):m.startsAt>=start&&m.startsAt<end)))
+      throw errors.conflict("ACTIVITY_SCHEDULE_CONFLICT","This activity overlaps another activity or official match.");
+  }
   async memberActivities(userId:string,teamId:string){
-    await this.access(userId,teamId,false,true);
-    const activities=await this.db.select().from(teamActivities)
-      .where(eq(teamActivities.teamId,teamId)).orderBy(asc(teamActivities.startsAt));
-    const answers=await this.db.select({activityId:teamActivityResponses.activityId,
-      availability:teamActivityResponses.availability}).from(teamActivityResponses)
-      .where(eq(teamActivityResponses.userId,userId));
-    return {activities:activities.map(a=>({...a,
-      startsAt:a.startsAt.toISOString(),endsAt:a.endsAt.toISOString(),
-      myAvailability:answers.find(v=>v.activityId===a.id)?.availability??null}))};
+    return this.db.transaction(async tx=>{
+      await this.access(userId,teamId,false,true,tx);
+      const activities=await tx.select().from(teamActivities)
+        .where(eq(teamActivities.teamId,teamId)).orderBy(asc(teamActivities.startsAt));
+      const answers=await tx.select({activityId:teamActivityResponses.activityId,
+        availability:teamActivityResponses.availability}).from(teamActivityResponses)
+        .innerJoin(teamActivities,eq(teamActivities.id,teamActivityResponses.activityId))
+        .where(and(eq(teamActivityResponses.userId,userId),eq(teamActivities.teamId,teamId)));
+      return {activities:activities.map(a=>({...a,
+        startsAt:a.startsAt.toISOString(),endsAt:a.endsAt.toISOString(),
+        myAvailability:answers.find(v=>v.activityId===a.id)?.availability??null}))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   private async notifyActivity(userId:string,teamId:string,activityId:string,title:string,startsAt:string|null,action:string){
     if(!this.notifications)return;
@@ -260,41 +280,63 @@ export class TeamManagerPhase2Service{
     }
   }
   async createActivity(userId:string,teamId:string,input:z.infer<typeof activityInput>){
-    await this.access(userId,teamId,true);
-    if(Date.parse(input.startsAt)<=this.now().getTime())
-      throw errors.badRequest("ACTIVITY_IN_PAST","Choose a future start date.");
-    const [item]=await this.db.insert(teamActivities).values({...input,teamId,
-      startsAt:new Date(input.startsAt),endsAt:new Date(input.endsAt)}).returning({id:teamActivities.id});
-    await this.notifyActivity(userId,teamId,item!.id,"New team activity: "+input.title,input.startsAt,"create");
-    return {id:item!.id};
+    input=activityInput.parse(input);
+    const id=await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,true,false,tx);
+      await this.assertActivitySlot(tx,teamId,input);
+      const [item]=await tx.insert(teamActivities).values({...input,teamId,
+        startsAt:new Date(input.startsAt),endsAt:new Date(input.endsAt)}).returning({id:teamActivities.id});
+      if(!item)throw new Error("Activity was not created.");
+      return item.id;
+    });
+    await this.notifyActivity(userId,teamId,id,"New team activity: "+input.title,input.startsAt,"create");
+    return {id};
   }
   async updateActivity(userId:string,teamId:string,id:string,input:z.infer<typeof activityInput>){
-    await this.access(userId,teamId,true);
-    const old=await this.activity(teamId,id);
-    if(old.endsAt<=this.now())throw errors.conflict("ACTIVITY_FINISHED","Cannot edit a finished activity.");
-    if(Date.parse(input.startsAt)<=this.now().getTime())throw errors.badRequest("ACTIVITY_IN_PAST","Choose a future start date.");
-    const [item]=await this.db.update(teamActivities).set({...input,
-      startsAt:new Date(input.startsAt),endsAt:new Date(input.endsAt),updatedAt:this.now()})
-      .where(and(eq(teamActivities.id,id),eq(teamActivities.teamId,teamId))).returning({id:teamActivities.id});
-    await this.notifyActivity(userId,teamId,item!.id,"Updated team activity: "+input.title,input.startsAt,"update");
-    return {id:item!.id};
+    input=activityInput.parse(input);
+    const reset=await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,true,false,tx);
+      const old=await this.activity(teamId,id,tx);
+      if(old.startsAt<=this.now())throw errors.conflict("ACTIVITY_STARTED","Cannot reschedule an activity that has started.");
+      await this.assertActivitySlot(tx,teamId,input,id);
+      const startsAt=new Date(input.startsAt),endsAt=new Date(input.endsAt);
+      const changed=old.startsAt.getTime()!==startsAt.getTime()||old.endsAt.getTime()!==endsAt.getTime()||
+        (old.location??"")!==(input.location??"");
+      await tx.update(teamActivities).set({...input,startsAt,endsAt,updatedAt:this.now()})
+        .where(and(eq(teamActivities.id,id),eq(teamActivities.teamId,teamId)));
+      // A response to an old time/location is not a response to the revised event.
+      if(changed)await tx.delete(teamActivityResponses).where(eq(teamActivityResponses.activityId,id));
+      return changed;
+    });
+    await this.notifyActivity(userId,teamId,id,reset?"Rescheduled team activity — respond again: "+input.title:"Updated team activity: "+input.title,input.startsAt,"update");
+    return {id};
   }
   async deleteActivity(userId:string,teamId:string,id:string){
-    await this.access(userId,teamId,true);
-    const [deleted]=await this.db.delete(teamActivities).where(and(eq(teamActivities.teamId,teamId),eq(teamActivities.id,id)))
-      .returning({id:teamActivities.id});
-    if(!deleted)throw errors.badRequest("ACTIVITY_NOT_FOUND","Activity not found.");
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,true,false,tx);
+      const old=await this.activity(teamId,id,tx);
+      if(old.startsAt<=this.now())throw errors.conflict("ACTIVITY_STARTED","Cannot delete an activity that has started.");
+      await tx.delete(teamActivities).where(and(eq(teamActivities.teamId,teamId),eq(teamActivities.id,id)));
+    });
     await this.notifyActivity(userId,teamId,id,"A team activity was cancelled",null,"delete");
     return {deleted:true};
   }
-  async rsvp(userId:string,teamId:string,id:string,availability:"AVAILABLE"|"UNAVAILABLE"|"UNSURE"){
-    await this.access(userId,teamId,false,true);
-    const activity=await this.activity(teamId,id);
-    if(activity.startsAt<=this.now())throw errors.conflict("ACTIVITY_STARTED","Availability closed once an activity starts.");
-    await this.db.insert(teamActivityResponses).values({activityId:id,userId,availability,updatedAt:this.now()})
-      .onConflictDoUpdate({target:[teamActivityResponses.activityId,teamActivityResponses.userId],
-        set:{availability,updatedAt:this.now()}});
-    return {availability};
+  async rsvp(userId:string,teamId:string,id:string,availability:"AVAILABLE"|"UNAVAILABLE"|"UNSURE",expectedUpdatedAt?:string){
+    z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(availability);
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,false,true,tx);
+      const activity=await this.activity(teamId,id,tx);
+      if(activity.startsAt<=this.now())throw errors.conflict("ACTIVITY_STARTED","Availability closed once an activity starts.");
+      if(expectedUpdatedAt&&Date.parse(expectedUpdatedAt)!==activity.updatedAt.getTime())throw errors.conflict("ACTIVITY_CHANGED","This activity changed. Refresh before responding.");
+      await tx.insert(teamActivityResponses).values({activityId:id,userId,availability,updatedAt:this.now()})
+        .onConflictDoUpdate({target:[teamActivityResponses.activityId,teamActivityResponses.userId],
+          set:{availability,updatedAt:this.now()}});
+      return {availability};
+    });
   }
 }
 
@@ -319,6 +361,6 @@ export function createTeamManagerPhase2Router(service:TeamManagerPhase2Service,t
     action((u,t,r)=>service.deleteActivity(u,t,uuid.parse(r.params.activityId))));
   router.post("/teams/:teamId/activities/:activityId/availability",auth,limiter,
     action((u,t,r)=>service.rsvp(u,t,uuid.parse(r.params.activityId),
-      z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(r.body?.availability))));
+      z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(r.body?.availability),iso.optional().parse(r.body?.expectedUpdatedAt))));
   return router;
 }
