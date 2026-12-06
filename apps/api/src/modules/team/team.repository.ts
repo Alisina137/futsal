@@ -423,14 +423,15 @@ export class DrizzleTeamRepository implements TeamRepository {
   /** One filtered SQL page with bounded metadata queries. No N+1 per-team
    * reads, no exposure of hidden roster identities or private join requests. */
   async discoverTeams(userId:string,filters:TeamDiscoveryQuery):Promise<TeamDiscoveryResponse>{
+    return this.db.transaction(async tx=>{
     const active=and(eq(teams.status,"ACTIVE"),
       or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)));
-    const memberCounts=this.db.select({
+    const memberCounts=tx.select({
       teamId:teamMemberships.teamId,
       count:sql<number>`count(*)::int`.as("member_count"),
     }).from(teamMemberships).where(eq(teamMemberships.status,"ACTIVE"))
       .groupBy(teamMemberships.teamId).as("discovery_member_count");
-    const followCounts=this.db.select({
+    const followCounts=tx.select({
       teamId:socialFollows.entityId,
       count:sql<number>`count(*)::int`.as("follow_count"),
     }).from(socialFollows).where(eq(socialFollows.entityType,"TEAM"))
@@ -469,7 +470,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       [asc(teams.name),asc(teams.id)]:
       [desc(followSort),desc(memberSort),asc(teams.name),asc(teams.id)];
     // All joins are one-to-one or aggregated to one row per team.
-    const base=()=>this.db.select({
+    const base=()=>tx.select({
       id:teams.id,name:teams.name,logoUrl:teams.logoUrl,city:teams.city,
       status:teams.status,privacy:teams.privacy,managerUserId:teams.managerUserId,
       captainUserId:teams.captainUserId,createdAt:teams.createdAt,
@@ -486,7 +487,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       .leftJoin(teamJoinRequests,requested)
       .leftJoin(socialFollows,followed);
     // Build the count with the same predicates; joins must not multiply teams.
-    const filteredTotal=this.db.select({total:sql<number>`count(*)::int`})
+    const filteredTotal=tx.select({total:sql<number>`count(*)::int`})
       .from(teams)
       .leftJoin(teamManagerProfiles,eq(teamManagerProfiles.teamId,teams.id))
       .leftJoin(teamMemberships,joined)
@@ -499,15 +500,15 @@ export class DrizzleTeamRepository implements TeamRepository {
       base().where(condition).orderBy(...order)
         .limit(filters.limit).offset((filters.page-1)*filters.limit),
       filteredTotal,
-      this.db.selectDistinct({value:teamManagerProfiles.province}).from(teams)
+      tx.selectDistinct({value:teamManagerProfiles.province}).from(teams)
         .innerJoin(teamManagerProfiles,eq(teamManagerProfiles.teamId,teams.id))
         .where(and(active,isNotNull(teamManagerProfiles.province)))
         .orderBy(asc(teamManagerProfiles.province)).limit(200),
-      this.db.selectDistinct({value:teams.city}).from(teams)
+      tx.selectDistinct({value:teams.city}).from(teams)
         .leftJoin(teamManagerProfiles,eq(teamManagerProfiles.teamId,teams.id))
         .where(and(active,...(filters.province?[eq(teamManagerProfiles.province,filters.province)]:[])))
         .orderBy(asc(teams.city)).limit(500),
-      this.db.selectDistinct({value:teamManagerProfiles.district}).from(teams)
+      tx.selectDistinct({value:teamManagerProfiles.district}).from(teams)
         .innerJoin(teamManagerProfiles,eq(teamManagerProfiles.teamId,teams.id))
         .where(and(facetBase,isNotNull(teamManagerProfiles.district)))
         .orderBy(asc(teamManagerProfiles.district)).limit(500),
@@ -523,13 +524,14 @@ export class DrizzleTeamRepository implements TeamRepository {
         myMembershipRole:row.myMembershipRole,joinRequestStatus:row.joinRequestStatus,
         allowJoinRequests:row.allowJoinRequests??true,
       })),
-      total,page:filters.page,limit:filters.limit,hasMore:filters.page*filters.limit<total,
+      total,page:filters.page,limit:filters.limit,hasMore:filters.page<500&&filters.page*filters.limit<total,
       facets:{
         provinces:provinces.map(x=>x.value).filter((x):x is string=>Boolean(x)),
         cities:cities.map(x=>x.value).filter(Boolean),
         districts:districts.map(x=>x.value).filter((x):x is string=>Boolean(x)),
       },
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async allowsJoinRequests(teamId:string):Promise<boolean>{

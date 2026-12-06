@@ -22,9 +22,9 @@ assert.ok(route.includes('router.get("/teams/discover",auth')&&
   "Auth and server validation must happen before SQL discovery.");
 assert.ok(repository.includes("async discoverTeams(userId:string,filters:TeamDiscoveryQuery)")&&
   repository.includes(".limit(filters.limit).offset((filters.page-1)*filters.limit)")&&
-  repository.includes("const filteredTotal=this.db.select")&&
-  repository.includes("followCounts=this.db.select")&&
-  repository.includes("memberCounts=this.db.select")&&
+  repository.includes("const filteredTotal=tx.select")&&
+  repository.includes("followCounts=tx.select")&&
+  repository.includes("memberCounts=tx.select")&&
   repository.includes("teamManagerProfiles.province")&&
   repository.includes("teamManagerProfiles.district")&&
   repository.includes("isNotNull(socialFollows.userId)")&&

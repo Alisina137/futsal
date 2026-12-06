@@ -1,0 +1,4 @@
+import {test} from "node:test";import assert from "node:assert/strict";import {mergeTeamPage,validTeamPage,phase36Copy} from "../../apps/mobile/src/lib/team-directory-phase36.ts";
+test("overlapping pages refresh rows without moving earlier ranks",()=>assert.deepEqual(mergeTeamPage([{id:"a",n:1},{id:"b",n:2}],[{id:"b",n:3},{id:"c",n:4}]),[{id:"a",n:1},{id:"b",n:3},{id:"c",n:4}]));
+test("reject wrong page, oversized or duplicate results",()=>{const page={page:2,limit:2,total:3,hasMore:false,teams:[{id:"b"},{id:"c"}]};assert.equal(validTeamPage(page,2,2),true);for(const v of [{...page,page:1},{...page,teams:[{id:"b"},{id:"b"}]},{...page,teams:[{id:"a"},{id:"b"},{id:"c"}]},{...page,total:-1}])assert.equal(validTeamPage(v,2,2),false);});
+test("all three languages have the same diagnostic keys",()=>{assert.deepEqual(Object.keys(phase36Copy.en),Object.keys(phase36Copy["fa-AF"]));assert.deepEqual(Object.keys(phase36Copy.en),Object.keys(phase36Copy["ps-AF"]));});
