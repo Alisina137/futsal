@@ -18,3 +18,6 @@ Use a test venue and explicitly approved test accounts, not real customer record
 | D35-14 | Notification delivery, retries, restart | No duplicated actions; record actual delivery evidence |
 | D35-15 | Production readiness + EAS preview | Exact version and migration 0047; confirm OTA on installed runtime 1.0.0 |
 All rows pending until actual physical-device evidence is collected. Automated tests and release verification are supporting evidence, not physical acceptance.
+
+## Evidence collection and verification
+Copy `docs/phase35-acceptance-template.json` to a local untracked report outside the repository. Record the device's **individual running update ID**, not its EAS group ID, using Profile → App information → Support → Release diagnostics. Compare with the Android update details in Expo. Use `pnpm verify:phase35 <path-to-report>` to validate evidence completeness (exit 2 until all pass). The validator cannot independently authenticate observations. Do not commit private screenshots or account IDs. All 15 cases require evidence and all three languages for signoff; use approved test data only. No physical results are fabricated.

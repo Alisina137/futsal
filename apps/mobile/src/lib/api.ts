@@ -425,7 +425,8 @@ async function uploadVenueMediaAsset(
 }
 
 export const systemApi = {
-  health: () => request<{ status: "ok"; service: string; version: string }>("/health"),
+  health: () => networkRequest<{ status: "ok"; service: string; version: string }>("/health",{cache:"no-store"}),
+  phase34Readiness: (signal?:AbortSignal) => networkRequest<unknown>("/release/phase-34",{cache:"no-store",...(signal?{signal}:{})}),
   probe: () => probeApi(),
   get apiHost() {
     try { return new URL(baseUrl).host; }

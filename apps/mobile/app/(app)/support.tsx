@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { ApiRequestError, systemApi, trustApi, type AdminTrustRecord, type AdminSupportEvent } from "../../src/lib/api";
 import { APP_VERSION } from "../../src/lib/release";
 import { AppText } from "../../src/components/ui/AppText";
+import {ReleaseDiagnostics} from "../../src/components/support/ReleaseDiagnostics";
 import {TextField} from "../../src/components/ui/TextField";
 import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
@@ -102,7 +103,8 @@ function SupportExperience(){
     setApiState("checking");
     setRequestId(null);
     try{
-      await systemApi.health();
+      const health=await systemApi.health();
+      if(health.service!=="futsal-api"||health.status!=="ok")throw Error("INVALID_HEALTH");
       setApiState("online");
     }catch(error){
       setApiState("unavailable");
@@ -132,6 +134,7 @@ function SupportExperience(){
     </Card>
 
     <Button label={t("support.refresh")} onPress={()=>void check()} loading={busy}/>
+    <ReleaseDiagnostics/>
 
     {session?.accessToken?<Card style={{gap:spacing.md}}>
       <AppText variant="bodyLarge" weight="bold">{strings.create}</AppText>
@@ -171,7 +174,7 @@ function SupportExperience(){
       <AppText variant="bodyLarge" weight="bold">{strings.report}</AppText>
       <AppText weight="semibold">{strings.type}</AppText>
       <View style={{flexDirection:"row",gap:spacing.sm,flexWrap:"wrap"}}>
-        {["USER","VENUE","POST","COMMENT","PROMOTION"].map(v=>
+        {["USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"].map(v=>
           <Button key={v} label={v} variant="secondary" disabled={targetType===v}
             onPress={()=>setTargetType(v)}/>)}
       </View>
