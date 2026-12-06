@@ -78,6 +78,7 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   const [achievementType,setAchievementType]=useState("ALL");
   const [historyResult,setHistoryResult]=useState<CareerResult|"ALL">("ALL");
   const [historyLimit,setHistoryLimit]=useState(20);
+  const shareRef=useRef(false);
   const activeTokenRef=useRef(token);
   activeTokenRef.current=token;
   // Filters and native-share feedback cannot persist into a different player account.
@@ -89,7 +90,7 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   useEffect(()=>{setHistoryLimit(20);},
     [teamId,competitionId,season,historyResult,token]);
   useFocusEffect(useCallback(()=>{
-    let mounted=true;setLoading(true);setError(null);
+    let mounted=true;setLoading(true);setError(null);setLoadedToken(null);
     void playerCareerApi.mine(token).then(response=>{
       if(mounted){setData(response);setLoadedToken(token);}
     }).catch(e=>{if(mounted){
@@ -153,15 +154,21 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   </View>;
   async function shareAward(award:PlayerCareerAward){
     if(data?.visibility!=="PUBLIC")return;
-    const requestToken=token;
+    if(shareRef.current||loading)return;
+    const requestToken=token;shareRef.current=true;
     try{
-      const label=tr("award."+award.label);
-      const details=award.competitionName?` — ${award.competitionName}`:"";
+      const current=await playerCareerApi.mine(requestToken);
+      if(activeTokenRef.current!==requestToken)return;
+      setData(current);setLoadedToken(requestToken);
+      if(current.visibility!=="PUBLIC"||!current.achievements.some(a=>a.id===award.id))return;
+      const verified=current.achievements.find(a=>a.id===award.id)!;
+      const label=tr("award."+verified.label);
+      const details=verified.competitionName?` — ${verified.competitionName}`:"";
       // Explicit native Share action: never include userId, private preferences, phone or location.
       await Share.share({message:`${label}${details}\n${tr("verifiedOfficial")}`});
     }catch{
       if(activeTokenRef.current===requestToken)setError(t("pd3.shareFailed"));
-    }
+    }finally{shareRef.current=false;}
   }
   return <View style={{gap:spacing.md}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
