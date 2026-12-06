@@ -225,7 +225,7 @@ export class TeamService {
     await this.repository.updateMember(teamId, memberUserId, {
       ...(input.shirtNumber !== undefined ? { shirtNumber: input.shirtNumber } : {}),
       updatedAt: this.now(),
-    });
+    },userId);
     return this.getRoster(userId, teamId);
   }
 
