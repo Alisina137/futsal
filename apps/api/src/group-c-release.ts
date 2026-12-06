@@ -8,6 +8,9 @@ type Target={host:string;database:string;role:string};
 export const groupCRenderTarget:Target={
  host:"dpg-dca5a959el5s7388t4s0-a",database:"futsal_db_ys46",role:"futsal_db_ys46_user"
 };
+export const groupCNeonTarget:Target={
+ host:"ep-purple-grass-b5hgddxi.c-7.us-east-2.aws.neon.tech",database:"neondb",role:"neondb_owner"
+};
 const folder=new URL("../../../packages/database/drizzle/",import.meta.url);
 const latest="0045_recurring_bookings";
 const expected=()=>{
@@ -17,9 +20,15 @@ const expected=()=>{
 };
 function assertTarget(url:string,target:Target){
  const parsed=new URL(url);
- if(!["postgres:","postgresql:"].includes(parsed.protocol)||(parsed.hostname!==target.host&&!(target===groupCRenderTarget&&parsed.hostname.startsWith(target.host+".")&&parsed.hostname.endsWith(".render.com")))||
+ if(!["postgres:","postgresql:"].includes(parsed.protocol)||(parsed.hostname!==target.host&&!(target===groupCRenderTarget&&parsed.hostname.startsWith(target.host+".")&&parsed.hostname.endsWith(".render.com"))&&!(target===groupCNeonTarget&&parsed.hostname==="ep-purple-grass-b5hgddxi-pooler.c-7.us-east-2.aws.neon.tech"))||
     decodeURIComponent(parsed.pathname.slice(1))!==target.database||decodeURIComponent(parsed.username)!==target.role)
    throw new Error("GROUP_C_TARGET_MISMATCH");
+}
+export function resolveGroupCTarget(url:string):Target{
+ for(const target of [groupCNeonTarget,groupCRenderTarget]){
+  try{assertTarget(url,target);return target;}catch{/* Fail closed unless an exact known Futsal target matches. */}
+ }
+ throw new Error("GROUP_C_TARGET_MISMATCH");
 }
 async function checkIdentity(client:Client,target:Target){
  const {rows}=await client.query("select current_database() as database,current_user as role");
@@ -47,7 +56,7 @@ function requireComplete(s:Record<string,unknown>){
  if(!Object.values(s).every(v=>v===true))throw new Error("GROUP_C_SCHEMA_MISMATCH");
 }
 /** Explicit, fixed-target, additive-only migration; never general auto-migrate. */
-export async function applyGroupCMigration(pool:Pool,url:string,target=groupCRenderTarget){
+export async function applyGroupCMigration(pool:Pool,url:string,target=resolveGroupCTarget(url)){
  assertTarget(url,target);
  const client=await pool.connect();
  try{
@@ -74,7 +83,7 @@ export async function applyGroupCMigration(pool:Pool,url:string,target=groupCRen
  }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
  finally{client.release();}
 }
-export async function verifyGroupCRelease(pool:Pool,url:string,target=groupCRenderTarget){
+export async function verifyGroupCRelease(pool:Pool,url:string,target=resolveGroupCTarget(url)){
  assertTarget(url,target);
  const client=await pool.connect();
  try{
