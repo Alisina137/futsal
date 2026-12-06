@@ -298,6 +298,7 @@ export const ownerOnboardingStatusSchema = z.object({
 export type OwnerOnboardingStatus = z.infer<typeof ownerOnboardingStatusSchema>;
 
 export const ownerVenueSettingsUpdateRequestSchema = z.object({
+  expectedRevision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   publicPhone: phoneInputSchema,
   whatsappPhone: phoneInputSchema.optional().or(z.literal("")),
   latitude: z.number().min(-90).max(90).nullable(),
@@ -320,6 +321,7 @@ export const ownerVenueSettingsUpdateRequestSchema = z.object({
 export type OwnerVenueSettingsUpdateRequest = z.infer<typeof ownerVenueSettingsUpdateRequestSchema>;
 
 export const ownerVenueSettingsDtoSchema = z.object({
+  revision:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   venueId: z.string().uuid(),
   identityLocked: z.boolean(),
   name: z.string(),
@@ -490,6 +492,15 @@ export const ownerAnalyticsComparisonSchema = z.object({
 export type OwnerAnalyticsComparison = z.infer<typeof ownerAnalyticsComparisonSchema>;
 
 export const ownerAnalyticsResponseSchema = z.object({
+  venueId:z.string().uuid().optional(),
+  operational:z.object({
+    confirmedValueAfn:z.number().int().nonnegative(),pendingValueAfn:z.number().int().nonnegative(),
+    endedConfirmed:z.number().int().nonnegative(),completedAttendance:z.number().int().nonnegative(),
+    noShows:z.number().int().nonnegative(),unknownAttendance:z.number().int().nonnegative(),
+    checkedIn:z.number().int().nonnegative(),
+    unlinkedRecords:z.number().int().nonnegative(),
+    registeredBookingCount:z.number().int().nonnegative(),
+  }).optional(),
   from: dateOnlySchema,
   to: dateOnlySchema,
   generatedAt: isoDateTimeSchema,

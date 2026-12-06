@@ -56,6 +56,7 @@ export type CommercialSettingsRecord = {
 };
 
 export type AnalyticsBookingRecord = {
+  attendance?:"UNKNOWN"|"CHECKED_IN"|"COMPLETED"|"NO_SHOW";
   id: string;
   areaId: string;
   playerUserId: string | null;

@@ -57,6 +57,7 @@ export function createOwnerCommercialRouter(service: CommercialService, tokens: 
   });
 
   router.get("/analytics", async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try {
       const from = dateOnlySchema.parse(request.query.from);
       const to = dateOnlySchema.parse(request.query.to);

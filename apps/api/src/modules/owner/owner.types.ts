@@ -13,6 +13,7 @@ export type OwnerAreaRecord = {
 };
 
 export type OwnerVenueRecord = {
+  settingsRevision?:string;
   id: string;
   ownerUserId: string;
   name: string;

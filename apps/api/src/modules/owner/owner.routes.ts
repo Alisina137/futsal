@@ -31,11 +31,13 @@ export function createOwnerRouter(owner: OwnerOnboardingService, tokens: TokenSe
   });
 
   router.get("/settings", async (request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{response.json(await owner.getVenueSettings(request.auth!.userId));}
     catch(error){next(error);}
   });
 
   router.patch("/settings", async (request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{
       const input=ownerVenueSettingsUpdateRequestSchema.parse(request.body);
       response.json(await owner.updateVenueSettings(request.auth!.userId,input));
