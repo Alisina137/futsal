@@ -504,7 +504,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             </AppText>
           </View>
           {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
-            <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedMatch.lineupLocked}
+            <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedMatch.lineupLocked===true}
               onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
           {requestedMatch.lineupLocked?<AppText muted>{t("tm40.lineupLocked")}</AppText>:null}
           {!matchCompetition?.rosterUserIds.length?<AppText style={{color:colors.danger}}>{tr("rosterFirst")}</AppText>:null}
@@ -519,7 +519,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           <Options current={captainId??"NONE"} set={id=>{if(canWrite&&!busy&&!requestedMatch.lineupLocked)setCaptainId(id==="NONE"?null:id);}}
             options={[{id:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)).map(x=>({id:x.userId,label:x.publicDisplayName}))]}/>
           <Button label={t("common.save")} loading={busy} disabled={!canWrite||busy||!matchCompetition?.rosterUserIds.length||
-            !upcoming(requestedMatch)||!requestedMatch.startsAt||requestedMatch.lineupLocked||!lineupValid}
+            !upcoming(requestedMatch)||!requestedMatch.startsAt||requestedMatch.lineupLocked===true||!lineupValid}
             onPress={()=>void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),()=>setFocusedMatch(null))}/>
           <Button label={t("common.cancel")} variant="ghost" onPress={()=>setFocusedMatch(null)}/>
           <Button label={tr("goToRoster")} variant="secondary" onPress={()=>onSelectTab("competitions")}/>
