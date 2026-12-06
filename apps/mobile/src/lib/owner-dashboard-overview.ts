@@ -122,7 +122,7 @@ export function ownerOverviewAnalytics(value:OwnerAnalyticsResponse|null,from:st
   return value&&value.from===from&&value.to===to?value:null;
 }
 export function ownerQuickSlotParams(event:VenueCalendarEvent|null,date:string,nowMs:number){
-  if(!event||event.type!=="AVAILABLE"||!event.areaId||!event.startsAt||!event.endsAt||Date.parse(event.startsAt)<=nowMs||Date.parse(event.endsAt)<=Date.parse(event.startsAt))return null;
+  if(!event||event.type!=="AVAILABLE"||!event.areaId||!event.startsAt||!event.endsAt||!Number.isFinite(Date.parse(event.startsAt))||!Number.isFinite(Date.parse(event.endsAt))||Date.parse(event.startsAt)<=nowMs||Date.parse(event.endsAt)<=Date.parse(event.startsAt))return null;
   const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(event.startsAt));
   if(day!==date)return null;
   const clock=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
