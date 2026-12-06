@@ -50,7 +50,7 @@ export class MarketingService {
   ) {}
 
   private async notifyVenuePost(post:VenuePostDto){
-    if(!post.notifyFollowers||post.visibility==="PRIVATE")return;
+    if(!post.notifyFollowers||post.visibility==="PRIVATE"||post.status!=="PUBLISHED")return;
     const venue=await this.repository.getVenue(post.venueId);
     if(!venue)return;
     try{
@@ -167,6 +167,9 @@ export class MarketingService {
     }
     if(bytes.length===0)throw errors.badRequest("MEDIA_EMPTY","Choose a non-empty image.");
     if(bytes.length>6*1024*1024)throw errors.badRequest("MEDIA_TOO_LARGE","Images must be 6 MB or smaller.");
+    const kind=mimeType.toLowerCase();
+    const valid=kind==="image/jpeg"?bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255:kind==="image/png"?bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):kind==="image/webp"?bytes.length>=12&&bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP":bytes.length>=12&&bytes.toString("ascii",4,8)==="ftyp"&&["heic","heix","hevc","hevx","mif1","msf1"].includes(bytes.toString("ascii",8,12));
+    if(!valid)throw errors.badRequest("MEDIA_INVALID_IMAGE","The file is not a valid photo.");
     const publicToken=randomBytes(24).toString("base64url");
     const createdAt=this.now();
     const asset=await this.repository.createMediaAsset({
@@ -221,6 +224,8 @@ export class MarketingService {
       (candidate) => candidate.areaId === input.areaId && candidate.startsAt === startsAt.toISOString(),
     );
     if (!slot) throw errors.conflict("SLOT_UNAVAILABLE", "Only a currently available future slot can be promoted.");
+    if(slot.promotionId)throw errors.conflict("PROMOTION_EXISTS","A promotion already exists for this slot.");
+    if((input.expectedOriginalPriceAfn!==undefined&&input.expectedOriginalPriceAfn!==slot.priceAfn)||(input.expectedEndsAt&&Date.parse(input.expectedEndsAt)!==Date.parse(slot.endsAt)))throw errors.conflict("PROMOTION_QUOTE_CHANGED","Review the current slot price and duration.");
     if (input.discountedPriceAfn >= slot.priceAfn) {
       throw errors.badRequest("INVALID_DISCOUNT", "The promotion price must be lower than the current slot price.");
     }
@@ -307,6 +312,8 @@ export class MarketingService {
       }
     }
     input.schedules.forEach((schedule)=>this.assertFutureSchedule(schedule,now));
+    const times=[...input.schedules.map(s=>Date.parse(s.executeAt)),...(input.publishMode==="SCHEDULED"&&input.publishAt?[Date.parse(input.publishAt)]:[])];
+    if(new Set(times).size!==times.length)throw errors.conflict("MEDIA_SCHEDULE_CONFLICT","Use distinct times for scheduled actions.");
 
     await this.assertOwnedMediaReference(ownerUserId,input.imageUrl);
     const request:VenuePostCreateRequest={...input,ctaTargetId:targetId};
@@ -322,6 +329,12 @@ export class MarketingService {
     return post;
   }
 
+  async ownerMarketingSummary(ownerUserId:string){
+    const venue=await this.ownerVenue(ownerUserId,false);
+    await this.refreshMedia();
+    if(!this.repository.ownerMarketingSummary)throw errors.badRequest("MARKETING_SUMMARY_UNAVAILABLE","Marketing summary is unavailable.");
+    return this.repository.ownerMarketingSummary(venue.id,this.now());
+  }
   async listOwnerPosts(ownerUserId:string){
     await this.ownerVenue(ownerUserId,false);
     await this.refreshMedia();

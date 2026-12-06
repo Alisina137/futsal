@@ -8,6 +8,8 @@ on:
       - "scripts/test-competition-story-db.mjs"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
+      - "apps/api/src/modules/marketing/**"
+      - "apps/api/scripts/marketing-phase30-db.ts"
       - "apps/api/src/modules/booking/**"
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
@@ -30,6 +32,8 @@ on:
       - "scripts/test-competition-story-db.mjs"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
+      - "apps/api/src/modules/marketing/**"
+      - "apps/api/scripts/marketing-phase30-db.ts"
       - "apps/api/src/modules/booking/**"
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
@@ -91,3 +95,5 @@ jobs:
       - run: pnpm --filter @leaguekick/api exec tsx scripts/group-c-privacy-db.ts
 
       - run: pnpm --filter @leaguekick/api exec tsx scripts/attendance-db.ts
+
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/marketing-phase30-db.ts

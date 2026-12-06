@@ -290,7 +290,12 @@ export function createOwnerMarketingRouter(marketing: MarketingService, tokens: 
   router.use(requireAuth(tokens), requireRole("VENUE_OWNER"));
   const writeLimiter = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-8", legacyHeaders: false });
 
+  router.get("/marketing-summary",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await marketing.ownerMarketingSummary(request.auth!.userId));}catch(error){next(error);}
+  });
   router.get("/media-page", async (request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{response.json(await marketing.ownerMediaPage(request.auth!.userId));}
     catch(error){next(error);}
   });
@@ -317,6 +322,7 @@ export function createOwnerMarketingRouter(marketing: MarketingService, tokens: 
   );
 
   router.get("/promotions", async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try { response.json(await marketing.listOwnerPromotions(request.auth!.userId)); }
     catch (error) { next(error); }
   });
@@ -336,6 +342,7 @@ export function createOwnerMarketingRouter(marketing: MarketingService, tokens: 
   });
 
   router.get("/posts", async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try { response.json(await marketing.listOwnerPosts(request.auth!.userId)); }
     catch (error) { next(error); }
   });

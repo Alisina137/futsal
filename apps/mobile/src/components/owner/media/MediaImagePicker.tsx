@@ -3,7 +3,7 @@ import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { VenueMediaAssetPurpose } from "@leaguekick/contracts";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
 import { ApiRequestError, ownerApi, resolveMediaImageUrl } from "../../../lib/api";
 import { useLocale } from "../../../providers/LocaleProvider";
@@ -34,6 +34,7 @@ export function MediaImagePicker({
 }:Props){
   const {t,isRTL}=useLocale();
   const [busy,setBusy]=useState<"gallery"|"files"|null>(null);
+  const lock=useRef(false);const actor=useRef(accessToken);actor.current=accessToken;
   const [error,setError]=useState<string|null>(null);
   const [localPreview,setLocalPreview]=useState<{imageUrl:string;uri:string}|null>(null);
   const [previewFailed,setPreviewFailed]=useState(false);
@@ -44,22 +45,23 @@ export function MediaImagePicker({
     const code=cause instanceof ApiRequestError?cause.code:null;
     if(code==="MEDIA_TOO_LARGE")return t("media.uploadTooLarge");
     if(code==="MEDIA_READ_ERROR"||code==="MEDIA_EMPTY")return t("media.fileUnavailable");
-    if(code==="MEDIA_TYPE_NOT_ALLOWED"||code==="MEDIA_BODY_REQUIRED")return t("media.unsupportedImage");
+    if(code==="MEDIA_TYPE_NOT_ALLOWED"||code==="MEDIA_BODY_REQUIRED"||code==="MEDIA_INVALID_IMAGE")return t("media.unsupportedImage");
     if(code==="NETWORK_ERROR"||code==="TIMEOUT")return t("media.uploadNetworkError");
     return t("media.uploadError");
   }
 
   async function upload(source:{uri:string;mimeType:string;size?:number|null},kind:"gallery"|"files"){
-    setBusy(kind);setError(null);
+    if(lock.current||disabled)return;lock.current=true;setBusy(kind);setError(null);
     try{
       const {asset}=await ownerApi.uploadMediaAsset(accessToken,purpose,source);
+      if(actor.current!==accessToken)return;
       setLocalPreview({imageUrl:asset.imageUrl,uri:source.uri});
       setPreviewFailed(false);
       onChange(asset.imageUrl);
     }catch(cause){
       setError(uploadErrorMessage(cause));
     }finally{
-      setBusy(null);
+      lock.current=false;setBusy(null);
     }
   }
 

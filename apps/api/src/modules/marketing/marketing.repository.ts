@@ -21,7 +21,12 @@ import {
   venueSubscriptions,
   venues,
 } from "@leaguekick/database";
-import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import {BookingService} from "../booking/booking.service.js";
+import {DrizzleBookingRepository} from "../booking/booking.repository.js";
+import {TimetableService} from "../timetable/timetable.service.js";
+import {DrizzleTimetableRepository} from "../timetable/timetable.repository.js";
+import {hasPremiumWriteAccess} from "../billing/entitlement.js";
 import { errors } from "../../lib/errors.js";
 import type { MarketingRepository, MarketingSocialEntityRecord, MarketingVenueRecord } from "./marketing.types.js";
 import { selectPersonalizedSocialPosts } from "./social-feed-ranking.js";
@@ -130,7 +135,14 @@ function socialDeepLink(entityType: SocialEntityType, entityId: string) {
 }
 
 export class DrizzleMarketingRepository implements MarketingRepository {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database,private readonly scoped=false) {}
+
+  private async withPostWrite<T>(postId:string,run:(repo:DrizzleMarketingRepository)=>Promise<T>):Promise<T>{
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"media-post:"+postId}))`);
+      return run(new DrizzleMarketingRepository(tx as unknown as Database,true));
+    });
+  }
 
   private async hydrateVenue(row: typeof venues.$inferSelect): Promise<MarketingVenueRecord> {
     const [subscription] = await this.db.select().from(venueSubscriptions)
@@ -153,6 +165,17 @@ export class DrizzleMarketingRepository implements MarketingRepository {
         activeUntil: subscription.activeUntil,
       } : null,
     };
+  }
+
+  async ownerMarketingSummary(venueId:string,now:Date):Promise<import("@leaguekick/contracts").OwnerMarketingSummary>{
+    const [post]=await this.db.select({
+      posts:count(),publishedPosts:sql<number>`count(*) filter(where ${venuePosts.status}='PUBLISHED' and ${venuePosts.visibility}<>'PRIVATE')`.mapWith(Number),
+      likes:sql<number>`coalesce(sum((select count(*) from ${socialPostLikes} where ${socialPostLikes.postId}=${socialPosts.id})),0)`.mapWith(Number),
+      comments:sql<number>`coalesce(sum((select count(*) from ${socialPostComments} where ${socialPostComments.postId}=${socialPosts.id} and ${socialPostComments.hiddenAt} is null)),0)`.mapWith(Number),
+    }).from(venuePosts).leftJoin(socialPosts,eq(socialPosts.legacyVenuePostId,venuePosts.id)).where(eq(venuePosts.venueId,venueId));
+    const [actions]=await this.db.select({value:count()}).from(venuePostScheduledActions).innerJoin(venuePosts,eq(venuePostScheduledActions.postId,venuePosts.id)).where(and(eq(venuePosts.venueId,venueId),isNull(venuePostScheduledActions.executedAt),isNull(venuePostScheduledActions.cancelledAt)));
+    const [promo]=await this.db.select({promotions:count(),activePromotions:sql<number>`count(*) filter(where ${venuePromotions.status}='ACTIVE' and ${venuePromotions.startsAt}>${now})`.mapWith(Number),bookedClosures:sql<number>`count(*) filter(where ${venuePromotions.status}='CLOSED' and ${venuePromotions.closeReason}='BOOKED')`.mapWith(Number),expiredPromotions:sql<number>`count(*) filter(where ${venuePromotions.status}='EXPIRED')`.mapWith(Number),otherClosedPromotions:sql<number>`count(*) filter(where ${venuePromotions.status}='CLOSED' and coalesce(${venuePromotions.closeReason},'')<>'BOOKED')`.mapWith(Number)}).from(venuePromotions).where(eq(venuePromotions.venueId,venueId));
+    return {venueId,generatedAt:now.toISOString(),followers:await this.socialFollowerCount("VENUE",venueId),posts:post?.posts??0,publishedPosts:post?.publishedPosts??0,likes:post?.likes??0,comments:post?.comments??0,pendingActions:actions?.value??0,promotions:promo?.promotions??0,activePromotions:promo?.activePromotions??0,bookedClosures:promo?.bookedClosures??0,expiredPromotions:promo?.expiredPromotions??0,otherClosedPromotions:promo?.otherClosedPromotions??0};
   }
 
   async getOwnerVenue(ownerUserId: string) {
@@ -200,8 +223,23 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     notifyFollowers: boolean;
     createdByUserId: string;
     createdAt: Date;
-  }) {
+  }):Promise<PromotionDto> {
     try {
+      if(!this.scoped)return await this.db.transaction(async tx=>{
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
+        const db=tx as unknown as Database;
+        const scope=new DrizzleMarketingRepository(db,true);
+        const now=new Date(Math.max(input.createdAt.getTime(),Date.now()));
+        const venue=await scope.getOwnerVenue(input.createdByUserId);
+        if(!venue||venue.id!==input.venueId||venue.status!=="ACTIVE"||!hasPremiumWriteAccess(venue.subscription,now))throw errors.forbidden("SUBSCRIPTION_REQUIRED","An active venue subscription is required.");
+        const date=new Intl.DateTimeFormat("en-CA",{timeZone:venue.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).format(input.startsAt);
+        const booking=new BookingService(new DrizzleBookingRepository(db),()=>now,undefined,new TimetableService(new DrizzleTimetableRepository(db),()=>now));
+        const live=await booking.getAvailability(venue.id,date);
+        const slot=live.slots.find(s=>s.areaId===input.areaId&&s.startsAt===input.startsAt.toISOString());
+        if(!slot||slot.promotionId)throw errors.conflict("SLOT_UNAVAILABLE","Only an unpromoted available future slot may be promoted.");
+        if(slot.endsAt!==input.endsAt.toISOString()||slot.priceAfn!==input.originalPriceAfn)throw errors.conflict("PROMOTION_QUOTE_CHANGED","The slot price or duration changed. Review the current slot.");
+        return scope.createPromotion({...input,createdAt:now});
+      });
       const [created] = await this.db.insert(venuePromotions).values({
         venueId: input.venueId,
         areaId: input.areaId,
@@ -249,7 +287,13 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row ? promotionDto(row) : null;
   }
 
-  async closePromotion(ownerUserId: string, promotionId: string, reason: string, closedAt: Date) {
+  async closePromotion(ownerUserId: string, promotionId: string, reason: string, closedAt: Date):Promise<PromotionDto|null> {
+    if(!this.scoped)return this.db.transaction(async tx=>{
+      const [owned]=await tx.select({areaId:venuePromotions.areaId}).from(venuePromotions).innerJoin(venues,eq(venuePromotions.venueId,venues.id)).where(and(eq(venuePromotions.id,promotionId),eq(venues.ownerUserId,ownerUserId))).limit(1);
+      if(!owned)return null;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${owned.areaId}))`);
+      return new DrizzleMarketingRepository(tx as unknown as Database,true).closePromotion(ownerUserId,promotionId,reason,new Date(Math.max(closedAt.getTime(),Date.now())));
+    });
     const [owned] = await this.db.select({ id: venuePromotions.id }).from(venuePromotions)
       .innerJoin(venues, eq(venuePromotions.venueId, venues.id))
       .where(and(eq(venuePromotions.id, promotionId), eq(venues.ownerUserId, ownerUserId)))
@@ -261,7 +305,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       closedAt,
       closeReason: reason,
       updatedAt: closedAt,
-    }).where(eq(venuePromotions.id, promotionId));
+    }).where(and(eq(venuePromotions.id, promotionId),eq(venuePromotions.status,"ACTIVE")));
     return this.getPromotion(promotionId);
   }
 
@@ -272,6 +316,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       startsAt: venuePromotions.startsAt,
       endsAt: venuePromotions.endsAt,
       venueStatus: venues.status,
+      onlineBookingEnabled:venues.onlineBookingEnabled,
       subscriptionStatus: venueSubscriptions.status,
       trialEndsAt: venueSubscriptions.trialEndsAt,
       activeUntil: venueSubscriptions.activeUntil,
@@ -287,7 +332,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       if (row.endsAt.getTime() <= now.getTime()) {
         nextStatus = "EXPIRED";
         reason = "EXPIRED";
-      } else if (row.venueStatus !== "ACTIVE") {
+      } else if (row.venueStatus !== "ACTIVE" || !row.onlineBookingEnabled) {
         nextStatus = "CLOSED";
         reason = "VENUE_UNAVAILABLE";
       } else {
@@ -365,7 +410,8 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     request: import("@leaguekick/contracts").VenuePostCreateRequest;
     publishedAt: Date;
     initialStatus: "PUBLISHED" | "UNPUBLISHED";
-  }) {
+  }):Promise<VenuePostDto> {
+    if(!this.scoped)return this.db.transaction(tx=>new DrizzleMarketingRepository(tx as unknown as Database,true).createPost(input));
     const request=input.request;
     const [created] = await this.db.insert(venuePosts).values({
       venueId: input.venueId,
@@ -421,7 +467,8 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return post;
   }
 
-  async updatePost(ownerUserId: string, postId: string, input: import("@leaguekick/contracts").VenuePostUpdateRequest, changedAt: Date) {
+  async updatePost(ownerUserId: string, postId: string, input: import("@leaguekick/contracts").VenuePostUpdateRequest, changedAt: Date):Promise<VenuePostDto|null> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.updatePost(ownerUserId,postId,input,changedAt));
     const [owned] = await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
       .where(and(eq(venuePosts.id,postId),eq(venues.ownerUserId,ownerUserId)))
@@ -450,7 +497,8 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async deletePost(ownerUserId:string,postId:string){
+  async deletePost(ownerUserId:string,postId:string):Promise<boolean> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.deletePost(ownerUserId,postId));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
       .where(and(eq(venuePosts.id,postId),eq(venues.ownerUserId,ownerUserId)))
@@ -528,12 +576,15 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row ? this.hydrateProjectedPost(row) : null;
   }
 
-  async setPostStatus(ownerUserId: string, postId: string, status: "PUBLISHED" | "UNPUBLISHED", changedAt: Date) {
+  async setPostStatus(ownerUserId: string, postId: string, status: "PUBLISHED" | "UNPUBLISHED", changedAt: Date):Promise<VenuePostDto|null> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.setPostStatus(ownerUserId,postId,status,changedAt));
     const [owned] = await this.db.select({ id: venuePosts.id }).from(venuePosts)
       .innerJoin(venues, eq(venuePosts.venueId, venues.id))
       .where(and(eq(venuePosts.id, postId), eq(venues.ownerUserId, ownerUserId)))
       .limit(1);
     if (!owned) return null;
+    const current=await this.getPost(postId);
+    if(current?.status===status)return current;
     if (status === "PUBLISHED") {
       await this.db.update(venuePosts).set({status,unpublishedAt:null,publishedAt:changedAt,updatedAt:changedAt}).where(eq(venuePosts.id,postId));
     } else {
@@ -548,7 +599,8 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async setPostVisibility(ownerUserId:string,postId:string,visibility:import("@leaguekick/contracts").VenuePostVisibility,changedAt:Date){
+  async setPostVisibility(ownerUserId:string,postId:string,visibility:import("@leaguekick/contracts").VenuePostVisibility,changedAt:Date):Promise<VenuePostDto|null> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.setPostVisibility(ownerUserId,postId,visibility,changedAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
       .where(and(eq(venuePosts.id,postId),eq(venues.ownerUserId,ownerUserId))).limit(1);
@@ -558,18 +610,22 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async addPostSchedule(ownerUserId:string,postId:string,input:import("@leaguekick/contracts").VenuePostScheduleRequest,createdAt:Date){
+  async addPostSchedule(ownerUserId:string,postId:string,input:import("@leaguekick/contracts").VenuePostScheduleRequest,createdAt:Date):Promise<import("@leaguekick/contracts").VenuePostScheduleDto|null> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.addPostSchedule(ownerUserId,postId,input,createdAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
       .where(and(eq(venuePosts.id,postId),eq(venues.ownerUserId,ownerUserId))).limit(1);
     if(!owned)return null;
+    const pending=await this.db.select().from(venuePostScheduledActions).where(and(eq(venuePostScheduledActions.postId,postId),isNull(venuePostScheduledActions.executedAt),isNull(venuePostScheduledActions.cancelledAt)));
+    if(pending.length>=9||pending.some(row=>row.executeAt.getTime()===Date.parse(input.executeAt)))throw errors.conflict("MEDIA_SCHEDULE_CONFLICT","Use a distinct scheduled time and at most nine pending actions.");
     const [row]=await this.db.insert(venuePostScheduledActions).values({
       postId,action:input.action,executeAt:new Date(input.executeAt),createdAt,
     }).returning();
     return row?scheduleDto(row):null;
   }
 
-  async cancelPostSchedule(ownerUserId:string,postId:string,scheduleId:string,cancelledAt:Date){
+  async cancelPostSchedule(ownerUserId:string,postId:string,scheduleId:string,cancelledAt:Date):Promise<import("@leaguekick/contracts").VenuePostScheduleDto|null> {
+    if(!this.scoped)return this.withPostWrite(postId,scope=>scope.cancelPostSchedule(ownerUserId,postId,scheduleId,cancelledAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
       .where(and(eq(venuePosts.id,postId),eq(venues.ownerUserId,ownerUserId))).limit(1);
@@ -584,7 +640,11 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row?scheduleDto(row):null;
   }
 
-  async refreshPostStates(now:Date){
+  async refreshPostStates(now:Date):Promise<VenuePostDto[]>{
+    if(!this.scoped)return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext('venue-media-scheduler'))`);
+      return new DrizzleMarketingRepository(tx as unknown as Database,true).refreshPostStates(now);
+    });
     const newlyPublished:VenuePostDto[]=[];
     const due=await this.db.select().from(venuePostScheduledActions)
       .where(and(
@@ -595,6 +655,9 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       .orderBy(asc(venuePostScheduledActions.executeAt),asc(venuePostScheduledActions.createdAt))
       .limit(250);
     for(const item of due){
+      await this.db.execute(sql`select pg_advisory_xact_lock(hashtext(${"media-post:"+item.postId}))`);
+      const [pending]=await this.db.select().from(venuePostScheduledActions).where(and(eq(venuePostScheduledActions.id,item.id),isNull(venuePostScheduledActions.executedAt),isNull(venuePostScheduledActions.cancelledAt))).limit(1);
+      if(!pending)continue;
       const post=await this.getPost(item.postId);
       if(!post){
         await this.db.update(venuePostScheduledActions).set({executedAt:now}).where(eq(venuePostScheduledActions.id,item.id));
@@ -604,10 +667,17 @@ export class DrizzleMarketingRepository implements MarketingRepository {
         await this.db.delete(venuePosts).where(eq(venuePosts.id,item.postId));
         continue;
       }
+      if(item.action==="PUBLISH"||item.action==="MAKE_PUBLIC"||item.action==="MAKE_FOLLOWERS"){
+        const venue=await this.getVenue(post.venueId);
+        if(!venue||venue.status!=="ACTIVE"||!hasPremiumWriteAccess(venue.subscription,now)){
+          await this.db.update(venuePostScheduledActions).set({cancelledAt:now}).where(eq(venuePostScheduledActions.id,item.id));continue;
+        }
+      }
       if(item.action==="PUBLISH"){
+        if(post.status==="PUBLISHED"){await this.db.update(venuePostScheduledActions).set({executedAt:now}).where(eq(venuePostScheduledActions.id,item.id));continue;}
         if(post.ctaType==="PROMOTION"&&post.ctaTargetId){
           const promotion=await this.getPromotion(post.ctaTargetId);
-          if(!promotion||promotion.venueId!==post.venueId||promotion.status!=="ACTIVE"){
+          if(!promotion||promotion.venueId!==post.venueId||promotion.status!=="ACTIVE"||Date.parse(promotion.startsAt)<=now.getTime()){
             await this.db.update(venuePostScheduledActions).set({cancelledAt:now}).where(eq(venuePostScheduledActions.id,item.id));
             continue;
           }
