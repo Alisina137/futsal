@@ -72,7 +72,7 @@ check("reviews",[
  'testID="owner-phase6-reviews"',
  'ownerApi.getStatus(token)','const id=status.venue.id',
  'ownerApi.reviews(token,page,sort,rating,unanswered)','if(summary.venueId!==id)',
- 'const visible=loadedToken===token&&data?.venueId===venueId?data:null;',
+ 'const visible=loadedToken===token&&data?.venueId===venueId&&isOnline?data:null;',
  'const sorts:readonly VenueReviewSort[]=["recent","highest","lowest"]',
  'visible.ratingCounts[stars-1]','visible.hasMore',
  'c.ownerIntro','ownerApi.replyReview','requestId',

@@ -118,6 +118,7 @@ export class AdminTrustService{
     });
   }
   private async targetExists(kind:ReportTarget,id:string){
+    if(kind==="REVIEW"&&(await this.db.execute(sql`select to_regclass('public.venue_review_details') is not null as ready`)).rows[0]?.ready!==true)return false;
     if(kind==="REVIEW")return (await this.db.select({id:venueReviews.id}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(and(eq(venueReviews.id,id),isNull(venueReviewDetails.hiddenAt))).limit(1)).length>0;
     if(kind==="USER")return (await this.db.select({id:users.id}).from(users).where(eq(users.id,id)).limit(1)).length>0;
     if(kind==="VENUE")return (await this.db.select({id:venues.id}).from(venues).where(eq(venues.id,id)).limit(1)).length>0;

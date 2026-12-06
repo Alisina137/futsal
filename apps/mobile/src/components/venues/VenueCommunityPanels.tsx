@@ -128,7 +128,7 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
         <Ionicons name="star" size={25} color="#B7791F"/>
         <AppText variant="title" weight="bold">{summary?.reviewCount?
           summary.averageRating.toFixed(1):"—"} / 5</AppText>
-        <AppText muted variant="caption">{tr("reviewsCount",{count:summary?.reviewCount??0})}</AppText>
+        {summary?<AppText muted variant="caption">{tr("reviewsCount",{count:summary.reviewCount})}</AppText>:null}
       </View>
       <AppText variant="caption" muted>{c.eligibility}</AppText>
       {summary?.ratingCounts?<View style={styles.stack}>
