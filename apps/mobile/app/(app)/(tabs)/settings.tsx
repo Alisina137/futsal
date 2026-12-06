@@ -162,7 +162,7 @@ function ProfileExperience(){
         {([["account","settings.account"],["roles","settings.roles"],["preferences","settings.preferences"],["security","settings.security"],["app","settings.app"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
       </View>
     </Card>
-    <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} subtitle={t("settings.accountSubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {hasConfiguredDisplayName?<><InfoRow icon="person-outline" label={t("auth.displayName")} value={user?.displayName??""} rtl={isRTL}/><Divider/></>:null}
       {user?.username?<><InfoRow icon="at-outline" label={t("settings.username")} value={`@${user.username}`} rtl={isRTL} ltr/><Divider/></>:null}
@@ -174,7 +174,7 @@ function ProfileExperience(){
     </Card>
 
 
-    <SectionHeader onLayout={y=>{sectionPositions.current.roles=y;}} icon="layers-outline" title={t("settings.roles")} subtitle={t("settings.rolesBody")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.roles=y;}} icon="layers-outline" title={t("settings.roles")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {!emailVerified?<View testID="profile-roles-locked" style={styles.lockedRolesNotice}>
         <View style={[styles.roleRow,direction]}>
@@ -222,7 +222,7 @@ function ProfileExperience(){
 
     {/* A base normal account has no role dashboard to select. */}
     {dashboardChoices.length>0?<>
-      <SectionHeader icon="grid-outline" title={t("rf1.dashboardMode")} subtitle={t("rf1.dashboardModeHint")} rtl={isRTL}/>
+      <SectionHeader icon="grid-outline" title={t("rf1.dashboardMode")} rtl={isRTL}/>
       <Card style={styles.sectionCard}>
         <View style={{gap:spacing.sm}}>
           {dashboardChoices.map(choice=>
@@ -234,7 +234,7 @@ function ProfileExperience(){
         </View>
       </Card>
     </>:null}
-    <SectionHeader onLayout={y=>{sectionPositions.current.preferences=y;}} icon="options-outline" title={t("settings.preferences")} subtitle={t("settings.preferencesSubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.preferences=y;}} icon="options-outline" title={t("settings.preferences")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <View style={{gap:spacing.md}}>
         <View style={[styles.settingLabelRow,direction]}>
@@ -257,7 +257,7 @@ function ProfileExperience(){
       />
     </Card>
 
-    <SectionHeader onLayout={y=>{sectionPositions.current.security=y;}} icon="shield-checkmark-outline" title={t("settings.security")} subtitle={t("settings.securitySubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.security=y;}} icon="shield-checkmark-outline" title={t("settings.security")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <ActionRow icon="key-outline" title={t("security.credentials")}
         subtitle={t("security.credentialsHelp")} rtl={isRTL}
@@ -285,7 +285,7 @@ function ProfileExperience(){
       <ActionRow icon="shield-outline" title={t("phase7.admin.title")} subtitle={t("phase7.admin.subtitle")} rtl={isRTL} onPress={()=>router.push("/admin")}/>
     </Card>:null}
 
-    <SectionHeader icon="flash-outline" title={t("settings.quickAccess")} subtitle={t("settings.quickAccessSubtitle")} rtl={isRTL}/>
+    <SectionHeader icon="flash-outline" title={t("settings.quickAccess")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {owner?<>
         <ActionRow icon="time-outline" title={t("schedule.title")} subtitle={t("settings.ownerScheduleBody")} rtl={isRTL} onPress={()=>router.push("/schedule")}/>
@@ -324,7 +324,7 @@ function ProfileExperience(){
       </>}
     </Card>
 
-    <SectionHeader onLayout={y=>{sectionPositions.current.app=y;}} icon="information-circle-outline" title={t("settings.app")} subtitle={t("settings.appSubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.app=y;}} icon="information-circle-outline" title={t("settings.app")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <InfoRow icon="football-outline" label={t("settings.product")} value={t("common.appName")} rtl={isRTL}/>
       <Divider/>
@@ -409,12 +409,11 @@ function RoleSelector({
   </View>;
 }
 
-function SectionHeader({icon,title,subtitle,rtl,onLayout}:{icon:IconName;title:string;subtitle:string;rtl:boolean;onLayout?:(y:number)=>void}){
+function SectionHeader({icon,title,rtl,onLayout}:{icon:IconName;title:string;rtl:boolean;onLayout?:(y:number)=>void}){
   return <View onLayout={event=>onLayout?.(event.nativeEvent.layout.y)} style={[styles.sectionHeader,{flexDirection:rtl?"row-reverse":"row"}]}>
     <IconBox name={icon}/>
-    <View style={{flex:1,gap:2}}>
+    <View style={{flex:1,minWidth:0}}>
       <AppText variant="bodyLarge" weight="bold">{title}</AppText>
-      <AppText variant="caption" muted>{subtitle}</AppText>
     </View>
   </View>;
 }
