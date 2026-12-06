@@ -51,7 +51,7 @@ check("bookings",['ownerBookingStatusOptions.map','ownerApi.listBookings(token',
 check("schedule",['ownerCalendarSelectionMatches(loadedSelection,requestedSelection)',
  'setLoadedSelection(requestedSelection)','if(next.from!==range.from||next.to!==range.to)',
  'setSelectedSlot(null);setPendingAction(null);setBusy(null);',
- 'visible={pendingAction!==null&&loadedToken===token}',
+ 'visible={pendingAction!==null&&loadedToken===token&&Boolean(displayedCalendar)&&isOnline}',
  'if(!pendingAction||busy||loadedToken!==token)return;',
  'if(activeToken.current===actorToken)await loadCalendar();',
  'onPress={()=>void refresh()}','<DataLoadingState']);
