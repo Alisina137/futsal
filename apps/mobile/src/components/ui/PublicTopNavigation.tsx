@@ -8,7 +8,7 @@ import { onNotificationUnreadChange, publishNotificationUnread } from "../../lib
 import { useAuth } from "../../providers/AuthProvider";
 import { useLocale } from "../../providers/LocaleProvider";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
-import {selectedPublicDestination,publicTabMinimumWidth} from "../../lib/public-navigation";
+import {selectedPublicDestination,publicTabMinimumWidth,shouldFitPublicTabs} from "../../lib/public-navigation";
 import { AppText } from "./AppText";
 
 type NavItem={
@@ -26,10 +26,12 @@ type NavItem={
  */
 export function PublicTopNavigation(){
   const {session}=useAuth();
-  const {t,isRTL}=useLocale();
+  const {t,isRTL,language}=useLocale();
   const pathname=usePathname();
   const [badgeState,setBadgeState]=useState<{token:string;count:number}|null>(null);
-  const {fontScale}=useWindowDimensions();
+  const {fontScale,width}=useWindowDimensions();
+  const [viewportWidth,setViewportWidth]=useState<number|null>(null);
+  const fitTabs=shouldFitPublicTabs(language,fontScale,viewportWidth??Math.min(width,layout.contentMaxWidth));
   const selected=selectedPublicDestination(pathname);
   const tabNav=useVisibleTab<string>(selected??"");
 
@@ -68,7 +70,7 @@ export function PublicTopNavigation(){
   ];
 
   return <View style={styles.container}>
-    <ScrollView horizontal ref={tabNav.scrollRef} showsHorizontalScrollIndicator={false} onLayout={tabNav.onViewport} onContentSizeChange={tabNav.onContentSize} contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <ScrollView horizontal ref={tabNav.scrollRef} scrollEnabled={!fitTabs} showsHorizontalScrollIndicator={false} onLayout={event=>{setViewportWidth(event.nativeEvent.layout.width);tabNav.onViewport(event);}} onContentSizeChange={tabNav.onContentSize} contentContainerStyle={[styles.row,fitTabs&&styles.fitRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {items.map(item=>{
         const active=selected===item.href;
         const badge=item.key==="notifications"&&unread>0;
@@ -81,7 +83,7 @@ export function PublicTopNavigation(){
           accessibilityState={{selected:active}}
           onPress={()=>{if(pathname!==item.href)router.navigate(item.href);}}
           onLayout={event=>tabNav.cellLayout(item.href,event)}
-          style={({pressed})=>[styles.tab,{minWidth:publicTabMinimumWidth(fontScale)},pressed&&styles.pressed]}
+          style={({pressed})=>[styles.tab,fitTabs?styles.fitTab:{minWidth:publicTabMinimumWidth(fontScale)},language==="en"&&styles.englishTab,pressed&&styles.pressed]}
         >
           <View style={styles.iconArea}>
             <Ionicons name={active?item.selectedIcon:item.icon} size={23} color={active?colors.primary:colors.textMuted}/>
@@ -91,7 +93,7 @@ export function PublicTopNavigation(){
           </View>
           <AppText numberOfLines={2}
             variant="caption" weight={active?"bold":"medium"}
-            style={[styles.label,active&&styles.labelActive]}>{item.label}</AppText>
+            style={[styles.label,language==="en"&&styles.englishLabel,active&&styles.labelActive]}>{item.label}</AppText>
           <View style={[styles.indicator,active&&styles.indicatorActive]}/>
         </Pressable>;
       })}
@@ -103,6 +105,10 @@ const styles=StyleSheet.create({
   container:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",backgroundColor:colors.surface,borderBottomWidth:1,borderBottomColor:colors.border},
   row:{flexGrow:1,alignItems:"stretch"},
   tab:{flexGrow:1,flexShrink:0,flexBasis:0,minHeight:layout.navMinHeight,alignItems:"center",justifyContent:"flex-end",paddingTop:spacing.xs,paddingHorizontal:spacing.xs},
+  fitRow:{width:"100%"},
+  fitTab:{flexShrink:1,minWidth:0},
+  englishTab:{paddingHorizontal:2},
+  englishLabel:{fontSize:typography.size.caption-1,lineHeight:typography.lineHeight.caption-1},
   pressed:{backgroundColor:colors.surfaceMuted},
   iconArea:{height:34,minHeight:34,alignItems:"center",justifyContent:"center"},
   label:{color:colors.textMuted,textAlign:"center",fontSize:typography.size.caption,lineHeight:typography.lineHeight.caption,marginBottom:spacing.xs,width:"100%"},

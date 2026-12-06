@@ -47,3 +47,5 @@ for(const key of ["booking.resultsHeading","booking.resultsCount","booking.reset
   assert(locale.split('"'+key+'"').length===4,"Missing English/Dari/Pashto translation: "+key);
 }
 console.log("Venues phase one verified: followed rail, accessible filters, compact responsive results, safe search refresh, empty states, and booking navigation.");
+
+assert(screen.includes("flex:1,minHeight:50,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs"),"Popular and nearby venue shortcuts should use compact padding and a 50-point minimum touch height.");

@@ -630,7 +630,7 @@ const styles=StyleSheet.create({
   inlineRetry:{flexDirection:"row",gap:spacing.xs,alignItems:"center",minHeight:44},
   discoveryShortcuts:{gap:spacing.sm,marginTop:spacing.xs},
   discoveryShortcut:{
-    flex:1,minHeight:56,paddingHorizontal:spacing.sm,paddingVertical:6,
+    flex:1,minHeight:50,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,
     borderRadius:radius.md,borderWidth:1,borderColor:colors.primary,
     backgroundColor:colors.primarySoft,flexDirection:"row",
     alignItems:"center",justifyContent:"center",gap:6,
