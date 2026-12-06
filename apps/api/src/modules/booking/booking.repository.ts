@@ -520,9 +520,11 @@ export class DrizzleBookingRepository implements BookingRepository {
         .where(eq(bookingSeries.id,input.id)).for("update",{of:bookingSeries}).limit(1);
       if(!series||(input.owner?series.ownerUserId!==input.actor:series.playerUserId!==input.actor))
         throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
-      if(input.owner&&request.action==="APPROVE"&&series.venueStatus==="SUSPENDED")
-        throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${series.areaId}))`);
+      const [currentVenue]=await tx.select({ownerUserId:venues.ownerUserId,status:venues.status}).from(venues).where(eq(venues.id,series.venueId)).for("share").limit(1);
+      if(!currentVenue||(input.owner&&currentVenue.ownerUserId!==input.actor))throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
+      if(input.owner&&request.action==="APPROVE"&&currentVenue.status==="SUSPENDED")
+        throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
       const rows=await tx.select({id:bookings.id,status:bookings.status,startsAt:bookings.startsAt})
         .from(bookings).where(and(eq(bookings.venueId,series.venueId),eq(bookings.areaId,series.areaId),
           eq(bookings.playerUserId,series.playerUserId),inArray(bookings.id,ids),
@@ -546,8 +548,18 @@ export class DrizzleBookingRepository implements BookingRepository {
         input.venueId?eq(bookingSeries.venueId,input.venueId):undefined)).for("update").limit(1);
       if(!series||(!input.playerUserId&&!input.venueId))throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${series.areaId}))`);
-      return tx.update(bookings).set({status:"CANCELLED",cancelledAt:input.now,cancelledByUserId:input.actor,cancellationReason:input.reason,updatedAt:input.now})
-        .where(and(inArray(bookings.id,tx.select({id:bookingSeriesEntries.bookingId}).from(bookingSeriesEntries).where(eq(bookingSeriesEntries.seriesId,input.id))),gt(bookings.startsAt,input.now),inArray(bookings.status,["PENDING","CONFIRMED"]))).returning({id:bookings.id});
+      const [currentVenue]=await tx.select({ownerUserId:venues.ownerUserId}).from(venues).where(eq(venues.id,series.venueId)).for("share").limit(1);
+      if(!currentVenue||(input.venueId?currentVenue.ownerUserId!==input.actor:series.playerUserId!==input.actor))
+        throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
+      const rows=await tx.select({id:bookings.id,startsAt:bookings.startsAt,status:bookings.status}).from(bookings)
+        .where(and(eq(bookings.venueId,series.venueId),eq(bookings.areaId,series.areaId),eq(bookings.playerUserId,series.playerUserId),
+          inArray(bookings.id,tx.select({id:bookingSeriesEntries.bookingId}).from(bookingSeriesEntries).where(eq(bookingSeriesEntries.seriesId,input.id)))))
+        .orderBy(asc(bookings.id)).for("update");
+      const at=new Date(Math.max(input.now.getTime(),Date.now()));
+      const eligible=rows.filter(row=>row.startsAt>at&&(row.status==="PENDING"||row.status==="CONFIRMED")).map(row=>row.id);
+      if(!eligible.length)return [];
+      return tx.update(bookings).set({status:"CANCELLED",cancelledAt:at,cancelledByUserId:input.actor,cancellationReason:input.reason,updatedAt:at})
+        .where(inArray(bookings.id,eligible)).returning({id:bookings.id});
     });
     return Promise.all(ids.map(row=>this.projectBooking(row.id)));
   }

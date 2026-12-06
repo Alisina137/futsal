@@ -510,13 +510,20 @@ export class BookingService {
     for(const item of changed){
       try{
         if(item.playerUserId){
-          if(request.action==="APPROVE")await this.notifications?.bookingConfirmed({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName,startsAt:item.startsAt});
-          else await this.notifications?.bookingCancelled({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName});
+          if(request.action==="APPROVE"&&item.status==="CONFIRMED")await this.notifications?.bookingConfirmed({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName,startsAt:item.startsAt});
+          else if(request.action==="CANCEL"&&item.status==="CANCELLED")await this.notifications?.bookingCancelled({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName});
         }
       }catch{/* The committed mutation is authoritative. */}
       if(request.action==="CANCEL"){try{await this.announceReopenedSlot(item);}catch{/* committed */}}
     }
     return this.seriesDetail(actor,id,owner);
+  }
+  private async actOnSingleSeriesOccurrence(actor:string,booking:BookingDto,owner:boolean,action:"APPROVE"|"CANCEL",reason?:string){
+    if(!booking.seriesId||booking.status==="CANCELLED")throw errors.badRequest("BOOKING_NOT_PENDING","This booking cannot be changed.");
+    const result=await this.actOnSeriesOccurrences(actor,booking.seriesId,owner,{action,occurrences:[{id:booking.id,expectedStatus:booking.status}],...(reason?{reason}:{})});
+    const updated=result.bookings.find(item=>item.id===booking.id);
+    if(!updated)throw errors.badRequest("BOOKING_NOT_FOUND","The booking was not found.");
+    return updated;
   }
   async cancelRecurring(actor:string,id:string,owner=false,reason?:string){
     const series=await this.authorizedSeries(actor,id,owner);
@@ -613,6 +620,7 @@ export class BookingService {
     if (booking.status === "CANCELLED") return booking;
     const now = this.now();
     if (Date.parse(booking.startsAt) <= now.getTime()) throw errors.badRequest("CANCELLATION_CLOSED", "This booking can no longer be cancelled.");
+    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(playerUserId,booking,false,"CANCEL",reason);
     const cancelled = await this.repository.cancelBooking({ bookingId, cancelledByUserId: playerUserId, reason: reason?.trim() || null, cancelledAt: now });
     try {
       await this.notifications?.bookingCancelled({
@@ -833,6 +841,7 @@ export class BookingService {
     if(Date.parse(booking.startsAt)<=this.now().getTime()){
       throw errors.badRequest("BOOKING_ALREADY_STARTED","This booking can no longer be approved.");
     }
+    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"APPROVE");
     const confirmed=await this.repository.confirmBooking(bookingId,this.now());
     if(confirmed.playerUserId){
       try{
@@ -855,6 +864,7 @@ export class BookingService {
     const booking = await this.repository.getBooking(bookingId);
     if (!booking || booking.venueId !== venue.id) throw errors.forbidden("BOOKING_ACCESS_DENIED", "You cannot manage this booking.");
     if (booking.status === "CANCELLED") return booking;
+    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"CANCEL",reason);
     const cancelled = await this.repository.cancelBooking({
       bookingId,
       cancelledByUserId: ownerUserId,

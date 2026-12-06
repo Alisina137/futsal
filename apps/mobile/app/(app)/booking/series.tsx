@@ -77,6 +77,7 @@ function Content(){
  }
  const reviewed=decision?safeData?.bookings.filter(b=>decision.occurrences.some(row=>row.id===b.id))??[]:[];
  const reviewVisible=Boolean(decision&&decision.token===token&&decision.generation===generation.current&&isOnline&&safeData);
+ const policies=Array.from(new Set(reviewed.map(b=>b.cancellationPolicySnapshot.trim()).filter(Boolean)));
  return <Screen showHeader>
   <AppText variant="title" weight="bold">{p.created==="1"?c.success:c.title}</AppText>
   <Button variant="secondary" label={c.refresh} disabled={busy} onPress={()=>void load()}/>
@@ -116,6 +117,7 @@ function Content(){
     <AppText weight="semibold">{c.selected}: {fmt.format(reviewed.length)}</AppText>
     <ScrollView style={{maxHeight:220}}>
      {reviewed.map(b=><AppText key={b.id} style={{paddingVertical:spacing.xs}}>{date(b)} · {time(b.startsAt)} · {fmt.format(b.priceAfn)} AFN</AppText>)}
+     {decision?.action==="CANCEL"?<View style={{gap:spacing.xs,paddingVertical:spacing.sm}}><AppText weight="semibold">{c.savedPolicy}</AppText><AppText muted>{c.policyExplanation}</AppText>{policies.length?policies.map(policy=><AppText key={policy}>{policy}</AppText>):<AppText muted>{c.noPolicy}</AppText>}</View>:null}
     </ScrollView>
     {decision?.action==="CANCEL"?<TextField label={c.reason} value={reason} onChangeText={setReason} maxLength={240} multiline editable={!busy}/>:null}
     <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm}}>

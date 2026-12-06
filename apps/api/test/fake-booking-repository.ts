@@ -213,6 +213,19 @@ export class FakeBookingRepository implements BookingRepository {
       return {series,bookings:rows,created:true};
     });
   }
+  async actOnSeriesOccurrencesAtomic(input:{id:string;actor:string;owner:boolean;now:Date;request:import("@leaguekick/contracts").SeriesOccurrenceAction}){
+    return this.exclusive(async()=>{
+      const s=this.series.get(input.id);const venue=s?this.venues.get(s.venueId):null;
+      if(!s||!venue||(input.owner?venue.ownerUserId!==input.actor:s.playerUserId!==input.actor)||(!input.owner&&input.request.action==="APPROVE"))
+        throw errors.forbidden("BOOKING_ACCESS_DENIED","Forbidden");
+      if(input.request.action==="APPROVE"&&venue.status==="SUSPENDED")throw errors.forbidden("VENUE_SUSPENDED","Suspended");
+      const selected=input.request.occurrences;
+      const rows=selected.map(row=>this.bookings.get(row.id));
+      if(!selected.length||selected.length>30||new Set(selected.map(row=>row.id)).size!==selected.length||rows.some((row,i)=>!row||row.seriesId!==s.id||row.status!==selected[i]!.expectedStatus||Date.parse(row.startsAt)<=input.now.getTime()||(input.request.action==="APPROVE"&&row.status!=="PENDING")))
+        throw errors.conflict("SERIES_SELECTION_CHANGED","Selection changed");
+      return Promise.all(rows.map(row=>input.request.action==="APPROVE"?this.confirmBooking(row!.id,input.now):this.cancelBooking({bookingId:row!.id,cancelledByUserId:input.actor,reason:input.request.reason?.trim()||null,cancelledAt:input.now})));
+    });
+  }
   async cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}){
     return this.exclusive(async()=>{
       const s=this.series.get(input.id);

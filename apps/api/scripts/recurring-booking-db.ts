@@ -55,6 +55,16 @@ try{
  await assert.rejects(service.actOnSeriesOccurrences(b,selectedSeries,false,{action:"CANCEL",occurrences:[expectedPending]}),{code:"BOOKING_ACCESS_DENIED"});
  await assert.rejects(service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"CANCEL",occurrences:[expectedPending,{id:occA.id,expectedStatus:"PENDING"}]}),{code:"SERIES_SELECTION_CHANGED"});
  assert.equal((await repo.getBooking(occB.id))?.status,"PENDING","Stale batch must roll back completely");
+ await q("update venues set status='SUSPENDED' where id=$1",[venue]);
+ try{
+  await assert.rejects(service.confirmOwnerBooking(owner,occB.id),{code:"VENUE_SUSPENDED"});
+  await assert.rejects(service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"APPROVE",occurrences:[expectedPending]}),{code:"VENUE_SUSPENDED"});
+ }finally{await q("update venues set status='ACTIVE' where id=$1",[venue]);}
+ const expiryClock=clock.now;clock.now=new Date(occB.startsAt);
+ try{
+  await assert.rejects(service.cancelOwnerBooking(owner,occB.id),{code:"SERIES_SELECTION_CHANGED"});
+  await assert.rejects(service.cancelPlayerBooking(a,occB.id),{code:"CANCELLATION_CLOSED"});
+ }finally{clock.now=expiryClock;}
  const approved=await service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"APPROVE",occurrences:[expectedPending,{id:occC.id,expectedStatus:"PENDING"}]});
  assert.ok(approved.bookings.every(x=>x.status==="CONFIRMED"));
  const changed=await service.actOnSeriesOccurrences(a,selectedSeries,false,{action:"CANCEL",occurrences:[{id:occC.id,expectedStatus:"CONFIRMED"}],reason:"Selected cancellation"});
@@ -62,6 +72,21 @@ try{
  assert.equal(changed.bookings.find(x=>x.id===occB.id)?.status,"CONFIRMED");
  await assert.rejects(service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"CANCEL",occurrences:[{id:occC.id,expectedStatus:"CONFIRMED"}],reason:"Do not overwrite"}),{code:"SERIES_SELECTION_CHANGED"});
  assert.equal((await repo.getBooking(occC.id))?.cancellationReason,"Selected cancellation");
+ const notices:string[]=[];
+ const notifying=new BookingService(repo,()=>clock.now,{
+  bookingCancelled:async({bookingId}:{bookingId:string})=>{notices.push(bookingId);throw Error("Simulated notification failure");},
+ } as unknown as import("../src/modules/notifications/notification.types.js").NotificationPublisher);
+ const concurrent=await Promise.allSettled([
+  notifying.cancelPlayerBooking(a,occB.id,"single race"),
+  notifying.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"CANCEL",occurrences:[{id:occB.id,expectedStatus:"CONFIRMED"}],reason:"batch race"})
+ ]);
+ assert.ok(concurrent.some(x=>x.status==="fulfilled"));
+ assert.equal((await repo.getBooking(occB.id))?.status,"CANCELLED");
+ assert.deepEqual(notices,[occB.id],"Only the committed transition emits a cancellation event");
+ const winningReason=(await repo.getBooking(occB.id))?.cancellationReason;
+ await notifying.cancelPlayerBooking(a,occB.id,"retry");
+ assert.equal((await repo.getBooking(occB.id))?.cancellationReason,winningReason);
+ assert.deepEqual(notices,[occB.id]);
  const competing={...plan,startsAt:second.startsAt};
  const preview2=await service.previewRecurring(competing);assert.equal(preview2.canBook,true);
  const race=await Promise.allSettled([
