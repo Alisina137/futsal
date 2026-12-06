@@ -3,7 +3,9 @@ import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { OwnerVenueSettingsDto,VenueAmenity } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import {phase33Text} from "../../../src/lib/phase33-text";
+import {useNetwork} from "../../../src/providers/NetworkProvider";
+import { AppState, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { VenueGoogleMap } from "../../../src/components/owner/VenueGoogleMap";
 import { VenueLocationWebMap } from "../../../src/components/owner/VenueLocationWebMap";
@@ -26,9 +28,13 @@ type Section="GENERAL"|"BOOKING"|"COURT"|"ACCESS";
 const sections:Section[]=["GENERAL","BOOKING","COURT","ACCESS"];
 type MapPoint={latitude:number;longitude:number};
 
-export default function VenueSettingsScreen(){
+export default function VenueSettingsScreen(){const {session}=useAuth();return <VenueSettingsContent key={session?.user.id??"anonymous"}/>;}
+function VenueSettingsContent(){
   const {session}=useAuth();
-  const {t,isRTL}=useLocale();
+  const {t,isRTL,language}=useLocale();const c=phase33Text[language];
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
+  const [fresh,setFresh]=useState(false),[reloadOpen,setReloadOpen]=useState(false),[reviewOpen,setReviewOpen]=useState(false);
+  const [checkedAt,setCheckedAt]=useState<string|null>(null);const writeLock=useRef(false);
   const [locationPickerOpen,setLocationPickerOpen]=useState(false);
   const [savedAddressOpen,setSavedAddressOpen]=useState(false);
   const [savedAddressMapLoaded,setSavedAddressMapLoaded]=useState(false);
@@ -99,17 +105,21 @@ export default function VenueSettingsScreen(){
   dirtyRef.current=dirty;
   draftSignature.current=JSON.stringify(draft);
 
-  const load=useCallback(async()=>{
-    if(!token)return;
+  const load=useCallback(async(force=false)=>{
+    if(!token||!isOnline){generation.current++;setFresh(false);setLoading(false);return;}
+    if(writeLock.current)return;
     // Returning from timetable or subscription must never overwrite unsaved edits.
-    if(loadedToken.current===token&&dirtyRef.current)return;
+    if(loadedToken.current===token&&dirtyRef.current&&!force){setFresh(false);return;}
     const request=++generation.current;
     if(loadedToken.current!==token){setSaved(false);setConfirmPause(false);}
-    setLoading(true);setError(null);
+    setLoading(true);setFresh(false);setError(null);
     try{
+      const status=await ownerApi.getStatus(token);
+      if(request!==generation.current||currentToken.current!==token)return;
       const result=await ownerApi.settings(token);
       if(request!==generation.current||currentToken.current!==token)return;
-      hydrate(result.settings,token);
+      if(!status.venue||result.settings.venueId!==status.venue.id||!result.settings.revision)throw Error("SETTINGS_SCOPE_MISMATCH");
+      hydrate(result.settings,token);setFresh(true);setCheckedAt(new Date().toISOString());
       loadedToken.current=token;
     }catch{
       if(request===generation.current&&currentToken.current===token)
@@ -117,12 +127,13 @@ export default function VenueSettingsScreen(){
     }finally{
       if(request===generation.current&&currentToken.current===token)setLoading(false);
     }
-  },[hydrate,token,t]);
+  },[hydrate,token,t,isOnline]);
 
   useFocusEffect(useCallback(()=>{
     void load();
-    return ()=>{generation.current++;};
-  },[load]));
+    const listener=AppState.addEventListener("change",state=>{if(state==="active")void load();});
+    return ()=>{generation.current++;listener.remove();};
+  },[load,reconnectVersion,apiReconnectVersion]));
 
   function discardDraft(){
     if(!data||!token)return;
@@ -225,6 +236,7 @@ export default function VenueSettingsScreen(){
   }
 
   function validate(){
+    if([duration,basePrice,noticeMinutes,advanceDays].some(v=>!v.trim()))return c.required;
     if(publicPhone.trim().length<9)return t("venueSettings.validation.phone");
     if(!courtName.trim())return t("venueSettings.validation.court");
     if(!Number.isInteger(numeric.duration)||numeric.duration<30||numeric.duration>240)return t("venueSettings.validation.duration");
@@ -238,19 +250,22 @@ export default function VenueSettingsScreen(){
     return null;
   }
 
-  async function save(pauseConfirmed=false){
-    if(!token||saving||!data)return;
+  async function save(pauseConfirmed=false,impactConfirmed=false){
+    if(!token||saving||writeLock.current||!data||!data.revision||!fresh||!isOnline)return;
     const validation=validate();
     if(validation){setError(validation);return;}
     if(data.onlineBookingEnabled&&!onlineBookingEnabled&&!pauseConfirmed){
       setConfirmPause(true);
       return;
     }
+    if(!impactConfirmed&&(data.bookingMode!==bookingMode||data.onlineBookingEnabled!==onlineBookingEnabled||data.court.defaultSessionDurationMinutes!==numeric.duration||data.court.basePriceAfn!==numeric.basePrice||data.minimumBookingNoticeMinutes!==numeric.notice||data.maximumAdvanceBookingDays!==numeric.advance||data.cancellationPolicy!==cancellationPolicy.trim())){setReviewOpen(true);return;}
+    writeLock.current=true;
     const beforeSave=draftSignature.current;
     const request=++generation.current;
     setSavingToken(token);setSaved(false);setError(null);
     try{
       const result=await ownerApi.updateSettings(token,{
+        expectedRevision:data.revision,
         publicPhone:publicPhone.trim(),
         whatsappPhone:whatsappPhone.trim(),
         latitude:numeric.latitude,
@@ -267,7 +282,8 @@ export default function VenueSettingsScreen(){
         houseRules:houseRules.trim()||null,
       });
       if(request!==generation.current||currentToken.current!==token)return;
-      loadedToken.current=token;
+      if(result.settings.venueId!==data.venueId||!result.settings.revision)throw Error("SETTINGS_SCOPE_MISMATCH");
+      loadedToken.current=token;setFresh(true);setCheckedAt(new Date().toISOString());
       if(draftSignature.current===beforeSave){
         hydrate(result.settings,token);
         setSaved(true);
@@ -277,10 +293,13 @@ export default function VenueSettingsScreen(){
       }
     }catch(cause){
       if(request!==generation.current||currentToken.current!==token)return;
-      if(cause instanceof ApiRequestError&&cause.code==="INVALID_VENUE_PHONE")setError(t("venueSettings.validation.phone"));
+      setFresh(false);
+      if(cause instanceof ApiRequestError&&cause.code==="SETTINGS_CHANGED")setError(c.stale);
+      else if(cause instanceof ApiRequestError&&cause.code==="INVALID_VENUE_PHONE")setError(t("venueSettings.validation.phone"));
       else if(cause instanceof ApiRequestError&&cause.code==="VENUE_SUSPENDED")setError(t("venueSettings.suspendedError"));
       else setError(t("venueSettings.saveError"));
     }finally{
+      writeLock.current=false;
       setSavingToken(current=>current===token?null:current);
     }
   }
@@ -300,6 +319,9 @@ export default function VenueSettingsScreen(){
       </View>
     </View>
 
+    {!isOnline?<Card><AppText muted>{c.offline}</AppText></Card>:null}
+    {!fresh?<Card style={{gap:spacing.sm}}><AppText muted>{c.stale}</AppText><Button label={c.reload} variant="secondary" disabled={!isOnline||saving} onPress={()=>dirty?setReloadOpen(true):void load(true)}/></Card>:null}
+    {checkedAt?<AppText variant="caption" muted>{c.fresh}: {new Date(checkedAt).toLocaleString(language,{timeZone:"Asia/Kabul"})}</AppText>:null}
     <View style={styles.statusGrid}>
       <StatusCard icon="business-outline" label={t("venueSettings.venueStatus")} value={t(`venueSettings.status.${data.venueStatus}` as never)} good={data.venueStatus==="ACTIVE"}/>
       <StatusCard icon="shield-checkmark-outline" label={t("venueSettings.verification")} value={t(`venueSettings.verification.${data.verificationStatus}` as never)} good={data.verificationStatus==="VERIFIED"}/>
@@ -485,9 +507,11 @@ export default function VenueSettingsScreen(){
       {dirty?<Button label={t("owner.phase7.discardChanges")} onPress={discardDraft}
         variant="secondary" disabled={saving}/>:null}
       <Button label={t("venueSettings.save")} onPress={()=>void save()}
-        loading={saving} disabled={!dirty||saving}/>
+        loading={saving} disabled={!dirty||saving||!fresh||!isOnline||!data.revision}/>
     </View>
 
+    {reloadOpen?<Modal transparent visible animationType="fade" onRequestClose={()=>setReloadOpen(false)}><View style={styles.confirmOverlay}><Card style={styles.confirmCard}><AppText weight="bold">{c.reload}</AppText><AppText>{c.reloadConfirm}</AppText><Button label={c.reloadNow} disabled={!isOnline||saving} onPress={()=>{setReloadOpen(false);void load(true);}}/><Button label={c.cancel} variant="secondary" onPress={()=>setReloadOpen(false)}/></Card></View></Modal>:null}
+    {reviewOpen?<Modal transparent visible animationType="fade" onRequestClose={()=>setReviewOpen(false)}><View style={styles.confirmOverlay}><Card style={styles.confirmCard}><AppText weight="bold" variant="bodyLarge">{c.review}</AppText><AppText>{c.reviewHint}</AppText><AppText>{c.current}: {data.court.basePriceAfn} AFN / {data.court.defaultSessionDurationMinutes} min</AppText><AppText>{c.proposed}: {numeric.basePrice} AFN / {numeric.duration} min</AppText><Button label={c.confirm} disabled={!isOnline||!fresh||saving} onPress={()=>{setReviewOpen(false);void save(true,true);}}/><Button label={c.cancel} variant="secondary" onPress={()=>setReviewOpen(false)}/></Card></View></Modal>:null}
     {confirmPause?<Modal transparent visible animationType="fade"
       onRequestClose={()=>setConfirmPause(false)}>
       <View style={styles.confirmOverlay}>

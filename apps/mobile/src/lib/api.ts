@@ -486,7 +486,7 @@ export const ownerApi = {
   updateAttendance:(token:string,id:string,input:import("@leaguekick/contracts").AttendanceUpdate)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{method:"POST",body:JSON.stringify(input)},token),
 
   settings: (accessToken:string) =>
-    request<{settings:OwnerVenueSettingsDto}>("/api/v1/owner/settings",{},accessToken),
+    networkRequest<{settings:OwnerVenueSettingsDto}>("/api/v1/owner/settings",{cache:"no-store"},accessToken),
   updateSettings: (accessToken:string,input:OwnerVenueSettingsUpdateRequest) =>
     request<{settings:OwnerVenueSettingsDto}>("/api/v1/owner/settings",{method:"PATCH",body:JSON.stringify(input)},accessToken),
   mediaPage: (accessToken:string) =>
@@ -598,7 +598,7 @@ export const ownerApi = {
   requestReactivation: (accessToken: string) =>
     request<{ requested: boolean }>("/api/v1/owner/subscription/reactivation-request", { method: "POST" }, accessToken),
   analytics: (accessToken: string, from: string, to: string) =>
-    request<OwnerAnalyticsResponse>(`/api/v1/owner/analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {}, accessToken),
+    networkRequest<OwnerAnalyticsResponse>(`/api/v1/owner/analytics?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, {cache:"no-store"}, accessToken),
 };
 
 
