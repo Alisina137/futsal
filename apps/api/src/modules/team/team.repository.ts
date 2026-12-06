@@ -729,14 +729,24 @@ export class DrizzleTeamRepository implements TeamRepository {
     city?: string;
     privacy?: "PUBLIC" | "PRIVATE";
     updatedAt: Date;
-  }): Promise<TeamDto | null> {
+  },managerUserId?:string): Promise<TeamDto | null> {
+    const changed=await this.db.transaction(async tx=>{
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+    const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
+    if(!current||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))return false;
+    if(managerUserId){
+      if(current.managerUserId!==managerUserId)throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+      await requireTeamLicense(tx,managerUserId,teamId,input.updatedAt);
+    }
     const patch: Partial<typeof teams.$inferInsert> = { updatedAt: input.updatedAt };
     if (input.name !== undefined) patch.name = input.name;
     if (input.logoUrl !== undefined) patch.logoUrl = input.logoUrl;
     if (input.city !== undefined) patch.city = input.city;
     if (input.privacy !== undefined) patch.privacy = input.privacy;
-    await this.db.update(teams).set(patch).where(eq(teams.id, teamId));
-    return this.getTeam(teamId, true);
+    await tx.update(teams).set(patch).where(eq(teams.id, teamId));
+    return true;
+    });
+    return changed?this.getTeam(teamId,true):null;
   }
 
   private async assertShirtAvailable(db:Pick<Database,"select">,teamId:string,number:number,excludeUserId:string){
