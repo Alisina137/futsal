@@ -1930,6 +1930,7 @@ export const teamDiscoverySortSchema=z.enum([
 export const teamDiscoveryScopeSchema=z.enum(["all","popular","following","mine"]);
 export const teamDiscoveryQuerySchema=z.object({
   q:z.string().trim().max(120).default(""),
+  searchBy:z.literal("name").optional(),
   province:z.string().trim().max(80).default(""),
   city:z.string().trim().max(80).default(""),
   district:z.string().trim().max(80).default(""),

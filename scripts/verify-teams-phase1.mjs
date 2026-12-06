@@ -21,11 +21,13 @@ assert.ok(directory.includes('testID="teams-quick-access"')&&
   directory.includes('testID="teams-invitations-shortcut"'),
   "Three direct access shortcuts must exist outside Followed Teams.");
 assert.ok(directory.includes('testID="teams-search-panel"')&&
-  directory.includes('testID="teams-city-select"')&&
+  directory.includes('testID="teams-province-select"')&&
+  !directory.includes('testID="teams-city-select"')&&
+  !directory.includes('testID="teams-district-select"')&&
   directory.includes('testID="teams-name-search"')&&
   directory.includes('t("teams.search")')&&
   directory.includes('onSubmitEditing={()=>submit()}'),
-  "Phase 1 must keep existing team search, city selection and search submission operational.");
+  "Team search must retain province selection and search submission without city/district controls.");
 assert.ok(directory.includes("useWindowDimensions()")&&
   directory.includes('windowWidth>=720')&&
   directory.includes('twoColumns&&styles.itemGrid')&&

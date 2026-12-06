@@ -448,9 +448,10 @@ export class DrizzleTeamRepository implements TeamRepository {
     if(filters.q){
       // Literal substring matching: user wildcards must not broaden results.
       const pattern="%"+filters.q.replace(/[\\%_]/g,"\\$&")+"%";
-      constraints.push(or(ilike(teams.name,pattern),ilike(teams.city,pattern),
-        ilike(teamManagerProfiles.province,pattern),
-        ilike(teamManagerProfiles.district,pattern))!);
+      constraints.push(filters.searchBy==="name"?ilike(teams.name,pattern):
+        or(ilike(teams.name,pattern),ilike(teams.city,pattern),
+          ilike(teamManagerProfiles.province,pattern),
+          ilike(teamManagerProfiles.district,pattern))!);
     }
     if(filters.scope==="following")constraints.push(isNotNull(socialFollows.userId));
     if(filters.scope==="mine")constraints.push(isNotNull(teamMemberships.userId));

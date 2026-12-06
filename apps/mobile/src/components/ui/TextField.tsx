@@ -19,6 +19,7 @@ type Props = TextInputProps & {
   invalid?: boolean;
   forceLtr?: boolean;
   containerStyle?: ViewStyle;
+  inlineLabel?: boolean;
 };
 
 export const TextField = forwardRef<TextInput, Props>(function TextField({
@@ -28,6 +29,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   invalid = false,
   forceLtr = false,
   containerStyle,
+  inlineLabel = false,
   style,
   onFocus,
   onBlur,
@@ -42,10 +44,8 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   const passwordField = Boolean(secureTextEntry);
   useEffect(()=>{if(!passwordField)setPasswordVisible(false);},[passwordField]);
 
-  return <View style={[styles.wrapper, containerStyle]}>
-    <AppText weight="medium" style={(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined}>{label}</AppText>
-
-    <View style={styles.inputShell}>
+  const labelElement=<AppText weight="medium" style={[inlineLabel&&styles.inlineLabel,(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined]}>{label}</AppText>;
+  const inputElement=<View style={[styles.inputShell,inlineLabel&&styles.inlineInputShell]}>
       <TextInput
         ref={ref}
         {...props}
@@ -97,8 +97,10 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
           color={(error || invalid) ? colors.danger : focused ? colors.primary : colors.textMuted}
         />
       </Pressable> : null}
-    </View>
+    </View>;
 
+  return <View style={[styles.wrapper, containerStyle]}>
+    {inlineLabel?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
     {error
       ? <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{error}</AppText>
       : hint
@@ -111,6 +113,9 @@ const styles = StyleSheet.create({
   wrapper: {
     gap: spacing.sm,
   },
+  inlineRow:{alignItems:"center",gap:spacing.sm,minWidth:0},
+  inlineLabel:{maxWidth:"38%",flexShrink:1},
+  inlineInputShell:{flex:1,minWidth:0},
   focusedLabel: {
     color: colors.primary,
   },
