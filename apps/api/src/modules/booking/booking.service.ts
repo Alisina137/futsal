@@ -662,6 +662,16 @@ export class BookingService {
   }
 
   /** Paginated owner-only booking directory with server-side tenant scope. */
+  async ownerCustomers(ownerUserId:string,query:import("@leaguekick/contracts").OwnerCustomerQuery){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue||venue.status==="SUSPENDED"||!this.repository.ownerCustomerDirectory)throw errors.forbidden("CUSTOMER_ACCESS_DENIED","Customer management is unavailable.");
+    return this.repository.ownerCustomerDirectory(ownerUserId,venue.id,query,this.now());
+  }
+  async ownerCustomer(ownerUserId:string,kind:import("@leaguekick/contracts").OwnerCustomerKind,id:string,query:import("@leaguekick/contracts").OwnerCustomerHistoryQuery){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue||venue.status==="SUSPENDED"||!this.repository.ownerCustomerDetail)throw errors.forbidden("CUSTOMER_ACCESS_DENIED","Customer management is unavailable.");
+    return this.repository.ownerCustomerDetail(ownerUserId,venue.id,kind,id,query,this.now());
+  }
   async listOwnerBookings(ownerUserId:string,query:OwnerBookingListQuery){
     const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
     if(!venue)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");

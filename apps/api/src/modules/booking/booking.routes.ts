@@ -8,7 +8,7 @@ import {
   manualBookingRequestSchema,
   onlineBookingRequestSchema,
   recurringBookingPlanSchema,recurringBookingCreateSchema,seriesOccurrenceActionSchema,
-  ownerBookingListQuerySchema,ownerSeriesDirectoryQuerySchema,
+  ownerBookingListQuerySchema,ownerSeriesDirectoryQuerySchema,ownerCustomerQuerySchema,ownerCustomerKindSchema,ownerCustomerHistoryQuerySchema,
   venueBlockRequestSchema,
   venueDirectoryFiltersSchema,
   venueReviewCreateSchema,
@@ -211,6 +211,15 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
   router.use(requireAuth(tokens), requireRole("VENUE_OWNER"));
   const writeLimiter = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
 
+  const customerLimiter=rateLimit({windowMs:60_000,limit:60,standardHeaders:"draft-8",legacyHeaders:false});
+  router.get("/customers",customerLimiter,async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.ownerCustomers(request.auth!.userId,ownerCustomerQuerySchema.parse(request.query)));}catch(e){next(e);}
+  });
+  router.get("/customers/:kind/:id",customerLimiter,async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.ownerCustomer(request.auth!.userId,ownerCustomerKindSchema.parse(request.params.kind),routeIdSchema.parse(request.params.id),ownerCustomerHistoryQuerySchema.parse(request.query)));}catch(e){next(e);}
+  });
   router.get("/reviews",async(request,response,next)=>{
     response.set("Cache-Control","no-store");
     try{response.json(await booking.ownerReviews(request.auth!.userId,venueReviewFilterSchema.parse(request.query)));}catch(e){next(e);}

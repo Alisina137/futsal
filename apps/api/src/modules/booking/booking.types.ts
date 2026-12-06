@@ -97,6 +97,8 @@ export type OwnerBookingDirectoryPage={
 export type BookingSeriesRecord={id:string;playerUserId:string;venueId:string;areaId:string;frequency:"DAILY"|"WEEKLY";endDate:string;idempotencyKey:string;requestHash:string};
 export type CreateBookingSeriesInput=Omit<BookingSeriesRecord,"id"> & {occurrences:CreateBookingRecordInput[]};
 export interface BookingRepository {
+  ownerCustomerDirectory?(ownerUserId:string,venueId:string,query:import("@leaguekick/contracts").OwnerCustomerQuery,now:Date):Promise<import("@leaguekick/contracts").OwnerCustomerDirectory>;
+  ownerCustomerDetail?(ownerUserId:string,venueId:string,kind:import("@leaguekick/contracts").OwnerCustomerKind,id:string,query:import("@leaguekick/contracts").OwnerCustomerHistoryQuery,now:Date):Promise<import("@leaguekick/contracts").OwnerCustomerDetail>;
   ensureAttendanceReady():Promise<void>;
   attendanceHistory(bookingId:string):Promise<import("@leaguekick/contracts").AttendanceEvent[]>;
   recordAttendance(input:import("./attendance.js").AttendanceWrite):Promise<void>;
