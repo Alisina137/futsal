@@ -11,6 +11,8 @@ on:
       - "apps/api/src/modules/booking/**"
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
+      - "apps/api/scripts/group-c-migration-db.ts"
+      - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
       - "apps/api/src/modules/auth/**"
       - "packages/database/drizzle/0045_recurring_bookings.sql"
@@ -29,6 +31,8 @@ on:
       - "apps/api/src/modules/booking/**"
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
+      - "apps/api/scripts/group-c-migration-db.ts"
+      - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
       - "apps/api/src/modules/auth/**"
       - "packages/database/drizzle/0045_recurring_bookings.sql"
@@ -74,6 +78,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/group-c-migration-db.ts
       - run: node scripts/test-competition-story-db.mjs
       - run: pnpm --filter @leaguekick/api exec tsx scripts/competition-phase7-db.ts
 

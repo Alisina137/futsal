@@ -1,5 +1,6 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
+import {applyGroupCMigration,verifyGroupCRelease} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
@@ -36,6 +37,16 @@ import { TimetableService } from "./modules/timetable/timetable.service.js";
 import { ManualTeamService } from "./modules/manual-team/manual-team.service.js";
 
 const { db, pool } = createDatabase(env.DATABASE_URL);
+// Only the explicit Phase 23 authorization enables this fixed, additive migration.
+if(env.NODE_ENV==="production"&&process.env.FUTSAL_GROUP_C_MIGRATION==="apply-0045"){
+  try{
+    const status=await applyGroupCMigration(pool,env.DATABASE_URL);
+    console.log(JSON.stringify({event:"group_c_migration_verified",migration:"0045",status}));
+  }catch(error){
+    const reason=error instanceof Error&&/^GROUP_C_[A-Z_]+$/.test(error.message)?error.message:"DATABASE_CHECK_FAILED";
+    console.error(JSON.stringify({event:"group_c_migration_blocked",reason}));
+  }
+}
 const deployedVersion = env.APP_VERSION === "dev" && process.env.RENDER_GIT_COMMIT
   ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : env.APP_VERSION;
 const authRepository = new DrizzleAuthRepository(db);
@@ -137,6 +148,7 @@ const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
   appVersion: deployedVersion,
   requestLogging: env.REQUEST_LOGGING,
+  groupCReadiness:async()=>verifyGroupCRelease(pool,env.DATABASE_URL),
   readinessCheck: async () => {
     await pool.query("select 1");
     if (env.NODE_ENV === "production") {

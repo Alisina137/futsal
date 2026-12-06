@@ -71,6 +71,7 @@ export type AppDependencies = {
   appVersion?: string;
   requestLogging?: boolean;
   readinessCheck?: () => Promise<void>;
+  groupCReadiness?:()=>Promise<void>;
 };
 
 function normalizePath(path: string) {
@@ -168,6 +169,18 @@ export function createApp(deps: AppDependencies) {
         version: appVersion,
         requestId: requestIdOf(response),
       });
+    }
+  });
+
+  // Public deployment gate: fixed boolean status only, no data or credentials.
+  app.get("/release/group-c",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.groupCReadiness)throw new Error("Unavailable");
+      await deps.readinessCheck?.();await deps.groupCReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,migration:"0045"});
+    }catch{
+      response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion});
     }
   });
 
