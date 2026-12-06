@@ -15,7 +15,7 @@ const folder=new URL("../../../packages/database/drizzle/",import.meta.url);
 const latest="0045_recurring_bookings";
 const expected=()=>{
  const entries=JSON.parse(readFileSync(new URL("meta/_journal.json",folder),"utf8")).entries as Array<{tag:string;when:number}>;
- if(entries.length!==46||entries.at(-1)?.tag!==latest)throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
+ if(![46,47].includes(entries.length)||entries[45]?.tag!==latest||(entries.length===47&&entries[46]?.tag!=="0046_booking_attendance"))throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
  return entries.map((entry,index)=>{
    const bytes=readFileSync(new URL(entry.tag+".sql",folder));
    const hash=createHash("sha256").update(bytes).digest("hex");
@@ -45,7 +45,7 @@ async function checkIdentity(client:Client,target:Target){
 async function history(client:Client){
  const {rows}=await client.query("select created_at,hash from drizzle.__drizzle_migrations order by created_at,id");
  const wanted=expected();
- if(![45,46].includes(rows.length)||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
+ if(![45,46,47].includes(rows.length)||rows.length>wanted.length||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
    throw new Error("GROUP_C_HISTORY_MISMATCH");
  return {count:rows.length,last:wanted[45]!};
 }
@@ -76,7 +76,7 @@ export async function applyGroupCMigration(pool:Pool,url:string,target=resolveGr
    await client.query("lock table drizzle.__drizzle_migrations in share row exclusive mode");
    const h=await history(client);
    const before=await schema(client);
-   if(h.count===46){
+   if(h.count>=46){
      requireComplete(before);await client.query("commit");return "already_applied" as const;
    }
    if(before.series||before.entries||before.actor_index||before.venue_index||before.entries_index)
@@ -98,8 +98,60 @@ export async function verifyGroupCRelease(pool:Pool,url:string,target=resolveGro
   await client.query("begin read only");
   await client.query("set local statement_timeout='5s'");
   await checkIdentity(client,target);
-  if((await history(client)).count!==46)throw new Error("GROUP_C_MIGRATION_PENDING");
+  if((await history(client)).count<46)throw new Error("GROUP_C_MIGRATION_PENDING");
   requireComplete(await schema(client));await client.query("commit");
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
+ finally{client.release();}
+}
+
+const attendanceTag="0046_booking_attendance";
+async function attendanceSchema(client:Client){
+ const {rows}=await client.query(`select to_regclass('public.booking_attendance_events') is not null as attendance,
+ (select count(*)::int from information_schema.columns where table_schema='public' and table_name='booking_attendance_events')=8 as columns,
+ exists(select 1 from pg_constraint where conrelid=to_regclass('public.booking_attendance_events') and contype='p') as primary_key,
+ exists(select 1 from pg_constraint where conrelid=to_regclass('public.booking_attendance_events') and conname='attendance_required_reason') as reason_check`);
+ return rows[0]!;
+}
+function requireAttendance(s:Record<string,unknown>){if(!Object.values(s).every(v=>v===true))throw new Error("GROUP_D_SCHEMA_MISMATCH");}
+/** Exact next migration only, never general auto-migrate. Production caller permits Neon only. */
+export async function applyAttendanceMigration(pool:Pool,url:string,target=groupCNeonTarget){
+ assertTarget(url,target);
+ const client=await pool.connect();
+ try{
+  await client.query("begin");
+  await client.query("set local lock_timeout='5s'");
+  await client.query("set local statement_timeout='20s'");
+  await client.query("set local search_path=public");
+  await checkIdentity(client,target);
+  await client.query("lock table drizzle.__drizzle_migrations in share row exclusive mode");
+  const h=await history(client);
+  if(h.count<46)throw new Error("GROUP_D_PREVIOUS_MIGRATION_REQUIRED");
+  requireComplete(await schema(client));
+  const before=await attendanceSchema(client);
+  if(h.count===47){requireAttendance(before);await client.query("commit");return "already_applied" as const;}
+  if(before.attendance)throw new Error("GROUP_D_SCHEMA_MISMATCH");
+  const entry=expected()[46];
+  if(!entry||entry.tag!==attendanceTag)throw new Error("GROUP_D_HISTORY_MISMATCH");
+  const migration=readFileSync(new URL(attendanceTag+".sql",folder),"utf8");
+  if(createHash("sha256").update(migration).digest("hex")!==entry.hash)throw new Error("GROUP_D_HISTORY_MISMATCH");
+  for(const statement of migration.split("--> statement-breakpoint"))if(statement.trim())await client.query(statement);
+  await client.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[entry.hash,entry.when]);
+  requireAttendance(await attendanceSchema(client));
+  if((await history(client)).count!==47)throw new Error("GROUP_D_HISTORY_MISMATCH");
+  await client.query("commit");return "applied" as const;
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
+ finally{client.release();}
+}
+export async function verifyAttendanceRelease(pool:Pool,url:string,target=groupCNeonTarget){
+ assertTarget(url,target);
+ const client=await pool.connect();
+ try{
+  await client.query("begin read only");
+  await client.query("set local statement_timeout='5s'");
+  await checkIdentity(client,target);
+  if((await history(client)).count!==47)throw new Error("GROUP_D_MIGRATION_PENDING");
+  requireComplete(await schema(client));requireAttendance(await attendanceSchema(client));
+  await client.query("commit");
  }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
  finally{client.release();}
 }
