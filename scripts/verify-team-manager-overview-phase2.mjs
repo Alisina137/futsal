@@ -40,7 +40,7 @@ must(panel,[
 must(operations,['focusMatchId?:string|null','onConsumedFocus?.();','openLineup(match)'],"Deep link");
 must(service,['export function summarizeOfficialTeamMatches','m.status==="SCHEDULED"',
   'm.homeScore!==null&&m.awayScore!==null','tx.select({name:teams.name,logoUrl:teams.logoUrl})',
-  'this.db.select({name:venues.name})','wins:record.wins','draws:record.draws',
+  'tx.select({name:venues.name})','wins:record.wins','draws:record.draws',
   'upcoming:record.upcoming','winRate:record.winRate'],"Official analytics");
 must(client,['upcoming:number;winRate:number','opponentLogoUrl:string|null;venueName:string'],"Client contract");
 must(tests,['counts only finished official matches','only schedules future fixtures',
