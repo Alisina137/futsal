@@ -511,7 +511,7 @@ export const ownerApi = {
   schedule: (accessToken: string, date: string) =>
     request<OwnerScheduleResponse>(`/api/v1/owner/schedule?date=${encodeURIComponent(date)}`, {}, accessToken),
   timetables: (accessToken: string) =>
-    request<VenueTimetableListResponse>("/api/v1/owner/timetables", {}, accessToken),
+    networkRequest<VenueTimetableListResponse>("/api/v1/owner/timetables", {cache:"no-store"}, accessToken),
   createTimetable: (accessToken: string, input: VenueTimetableDraftRequest) =>
     request<{ timetable: import("@leaguekick/contracts").VenueTimetableDto }>("/api/v1/owner/timetables", { method: "POST", body: JSON.stringify(input) }, accessToken),
   updateTimetable: (accessToken: string, timetableId: string, input: VenueTimetableDraftRequest) =>
@@ -523,10 +523,14 @@ export const ownerApi = {
   deleteArchivedTimetable: (accessToken: string, timetableId: string) =>
     request<{ deleted: boolean }>(`/api/v1/owner/timetables/${timetableId}/history`,
       { method: "DELETE" }, accessToken),
-  publishTimetable: (accessToken: string, timetableId: string) =>
-    request<VenueTimetablePublishResponse>(`/api/v1/owner/timetables/${timetableId}/publish`, { method: "POST" }, accessToken),
+  previewTimetable: (accessToken: string, input: VenueTimetableDraftRequest) =>
+    networkRequest<{conflicts:import("@leaguekick/contracts").VenueTimetableConflict[]}>("/api/v1/owner/timetables/preview", {method:"POST",body:JSON.stringify(input),cache:"no-store"},accessToken),
+  publishTimetable: (accessToken: string, timetableId: string, expectedUpdatedAt?:string) =>
+    request<VenueTimetablePublishResponse>(`/api/v1/owner/timetables/${timetableId}/publish${expectedUpdatedAt?`?expectedUpdatedAt=${encodeURIComponent(expectedUpdatedAt)}`:""}`, { method: "POST" }, accessToken),
   archiveTimetable: (accessToken: string, timetableId: string) =>
     request<{ timetable: import("@leaguekick/contracts").VenueTimetableDto }>(`/api/v1/owner/timetables/${timetableId}/archive`, { method: "POST" }, accessToken),
+  previewTimetableException: (accessToken:string,input:VenueTimetableExceptionRequest,exceptionId?:string|null) =>
+    networkRequest<{conflicts:import("@leaguekick/contracts").VenueTimetableConflict[]}>(`/api/v1/owner/timetable-exceptions/preview${exceptionId?`?exceptionId=${encodeURIComponent(exceptionId)}`:""}`,{method:"POST",body:JSON.stringify(input),cache:"no-store"},accessToken),
   createTimetableException: (accessToken: string, input: VenueTimetableExceptionRequest) =>
     request<{ exception: import("@leaguekick/contracts").VenueTimetableExceptionDto }>("/api/v1/owner/timetable-exceptions", { method: "POST", body: JSON.stringify(input) }, accessToken),
   updateTimetableException: (accessToken: string, exceptionId: string, input: VenueTimetableExceptionRequest) =>
@@ -534,9 +538,9 @@ export const ownerApi = {
   deleteTimetableException: (accessToken: string, exceptionId: string) =>
     request<{ deleted: boolean }>(`/api/v1/owner/timetable-exceptions/${exceptionId}`, { method: "DELETE" }, accessToken),
   timetableCalendar: (accessToken: string, from: string, to: string, areaId?: string | null) =>
-    request<VenueTimetableCalendarResponse>(
+    networkRequest<VenueTimetableCalendarResponse>(
       `/api/v1/owner/timetable-calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${areaId ? `&areaId=${encodeURIComponent(areaId)}` : ""}`,
-      {},
+      {cache:"no-store"},
       accessToken,
     ),
   createManualBooking: (accessToken: string, input: ManualBookingRequest) =>

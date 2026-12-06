@@ -15,6 +15,7 @@ import { ApiRequestError, ownerApi } from "../../../../src/lib/api";
 import {
   buildTimetableDraft,
   suggestNextPeriod,
+  validTimetablePrice,
   type TimetableDraftValidationError,
 } from "../../../../src/lib/timetable-editor";
 import {
@@ -78,11 +79,15 @@ export default function TimetableEditorScreen(){
   const [duration,setDuration]=useState("90");
   const [buffer,setBuffer]=useState("0");
   const [defaultPrice,setDefaultPrice]=useState("0");
+  const [bulkPrice,setBulkPrice]=useState("");
   const [days,setDays]=useState<DayDraft[]>(defaultDays(undefined,"0"));
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<"save"|"publish"|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [conflicts,setConflicts]=useState<VenueTimetableConflict[]>([]);
+  const [preview,setPreview]=useState<{token:string;fingerprint:string}|null>(null);
+  const activeToken=useRef(token);activeToken.current=token;
+  const writeLock=useRef(false);
   const screenScrollRef=useRef<ScrollView|null>(null);
   const dayListY=useRef<number|null>(null);
   const todayCardY=useRef<number|null>(null);
@@ -229,18 +234,20 @@ export default function TimetableEditorScreen(){
   }
 
   async function save(){
-    if(!token)return null;
+    if(!token||busy||writeLock.current)return null;
+    setPreview(null);
     const built=draftResult();
     if(!built.draft){
       setError(validationMessage(built.error!));
       return null;
     }
     const draft=built.draft;
-    setBusy("save");setError(null);setConflicts([]);
+    writeLock.current=true;setBusy("save");setError(null);setConflicts([]);
     try{
       const result=timetableId
         ?await ownerApi.updateTimetable(token,timetableId,draft)
         :await ownerApi.createTimetable(token,draft);
+      if(activeToken.current!==token)return null;
       setTimetableId(result.timetable.id);
       if(!timetableId){
         router.replace({pathname:"/owner/timetable/edit",params:{timetableId:result.timetable.id}});
@@ -249,37 +256,48 @@ export default function TimetableEditorScreen(){
     }catch(cause){
       setError(saveErrorMessage(cause));
       return null;
-    }finally{setBusy(null);}
+    }finally{writeLock.current=false;setBusy(null);}
+  }
+
+  async function previewPublication(){
+    if(!token||busy||writeLock.current)return;
+    const built=draftResult();
+    if(!built.draft){setError(validationMessage(built.error!));return;}
+    const fingerprint=JSON.stringify(built.draft);
+    writeLock.current=true;setBusy("publish");setError(null);setPreview(null);setConflicts([]);
+    try{
+      const result=await ownerApi.previewTimetable(token,built.draft);
+      if(activeToken.current!==token)return;
+      setConflicts(result.conflicts);
+      if(!result.conflicts.length)setPreview({token,fingerprint});
+    }catch{if(activeToken.current===token)setError(t("schedule.phase28.previewError"));}
+    finally{writeLock.current=false;setBusy(null);}
   }
 
   async function publish(){
-    if(!token)return;
-    let id=timetableId;
-    if(!id){
-      const saved=await save();
-      id=saved?.id??null;
-    }else{
-      const built=draftResult();
-      if(!built.draft){setError(validationMessage(built.error!));return;}
-      setBusy("publish");setError(null);
-      try{await ownerApi.updateTimetable(token,id,built.draft);}
-      catch(cause){setError(saveErrorMessage(cause));setBusy(null);return;}
-    }
-    if(!id)return;
-    setBusy("publish");setConflicts([]);
+    if(!token||busy||writeLock.current||preview?.token!==token)return;
+    const current=draftResult();
+    if(!current.draft||JSON.stringify(current.draft)!==preview.fingerprint){setPreview(null);setError(t("schedule.phase28.previewAgain"));return;}
+    setPreview(null);writeLock.current=true;setBusy("publish");setError(null);setConflicts([]);
     try{
-      const result=await ownerApi.publishTimetable(token,id);
+      const saved=timetableId
+        ?await ownerApi.updateTimetable(token,timetableId,current.draft)
+        :await ownerApi.createTimetable(token,current.draft);
+      if(activeToken.current!==token)return;
+      setTimetableId(saved.timetable.id);
+      const result=await ownerApi.publishTimetable(token,saved.timetable.id,saved.timetable.updatedAt);
+      if(activeToken.current!==token)return;
       if(result.conflicts.length){
         setConflicts(result.conflicts);
       }else{
         router.replace("/owner/schedule");
       }
     }catch(cause){
-      setError(cause instanceof ApiRequestError
+      if(activeToken.current===token)setError(cause instanceof ApiRequestError
         ?`${t("schedule.publishTimetableError")} (${cause.code})${cause.requestId?` [${cause.requestId}]`:""}`
         :t("schedule.publishTimetableError"));
     }
-    finally{setBusy(null);}
+    finally{writeLock.current=false;setBusy(null);}
   }
 
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={560}/></Screen>;
@@ -309,6 +327,11 @@ export default function TimetableEditorScreen(){
         <TextField label={t("schedule.slotDuration")} value={duration} onChangeText={setDuration} keyboardType="number-pad" forceLtr containerStyle={styles.field}/>
         <TextField label={t("schedule.buffer")} value={buffer} onChangeText={setBuffer} keyboardType="number-pad" forceLtr containerStyle={styles.field}/>
       </View>
+    </Card>
+
+    <Card testID="phase28-bulk-price">
+      <TextField label={t("schedule.phase28.bulkPrice")} value={bulkPrice} onChangeText={setBulkPrice} keyboardType="number-pad" forceLtr hint={t("schedule.phase28.bulkPriceHint")}/>
+      <Button label={t("schedule.phase28.applyPrice")} disabled={Boolean(busy)||!validTimetablePrice(bulkPrice)} onPress={()=>{setPreview(null);setDays(current=>current.map(day=>({...day,periods:day.periods.map(period=>({...period,priceAfn:bulkPrice}))})));}} variant="secondary"/>
     </Card>
 
     <View
@@ -409,9 +432,14 @@ export default function TimetableEditorScreen(){
       }} variant="secondary"/>
     </Card>:null}
 
+    {preview&&preview.token===token?<Card testID="phase28-editor-preview">
+      <AppText>{t("schedule.phase28.previewClear")}</AppText>
+      <Button label={t("schedule.publish")} onPress={()=>void publish()} disabled={Boolean(busy)}/>
+      <Button label={t("common.cancel")} onPress={()=>setPreview(null)} variant="secondary"/>
+    </Card>:null}
     <View style={styles.footerActions}>
-      <Button label={t("schedule.saveDraft")} onPress={()=>void save()} loading={busy==="save"} variant="secondary" style={styles.footerButton}/>
-      <Button label={t("schedule.publish")} onPress={()=>void publish()} loading={busy==="publish"} style={styles.footerButton}/>
+      <Button label={t("schedule.saveDraft")} onPress={()=>void save()} loading={busy==="save"} disabled={Boolean(busy)} variant="secondary" style={styles.footerButton}/>
+      <Button label={t("schedule.phase28.preview")} onPress={()=>void previewPublication()} loading={busy==="publish"} disabled={Boolean(busy)} style={styles.footerButton}/>
     </View>
   </Screen>;
 }

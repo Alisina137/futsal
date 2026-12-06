@@ -7,7 +7,7 @@ import type {
 } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ownerApi } from "../../../src/lib/api";
 import { OwnerPendingBookings } from "../../../src/components/owner/OwnerPendingBookings";
 import {
@@ -32,6 +32,7 @@ import {ownerCalendarClock,missingWeekCellKind} from "../../../src/lib/owner-wee
 import {filteredOwnerCalendarDays,validOwnerScheduleDate,ownerCalendarSelectionMatches,type OwnerCalendarSelection,focusedOwnerEvent} from "../../../src/lib/owner-schedule-management";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
+import { useNetwork } from "../../../src/providers/NetworkProvider";
 
 const views:TimetableCalendarView[]=["MONTH","WEEK","DAY"];
 const statusFilters:Array<"ALL"|VenueCalendarEventType>=[
@@ -116,6 +117,7 @@ export default function OwnerScheduleScreen(){
   const params=useLocalSearchParams<{date?:string;focusEvent?:string;requestKey?:string}>();
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
   const token=session?.accessToken;
   const activeToken=useRef(token);
   activeToken.current=token;
@@ -140,9 +142,12 @@ export default function OwnerScheduleScreen(){
   const focusedWeekKey=useRef<string|null>(null);
   const todayDate=useMemo(()=>todayKabul(),[]);
   const [busy,setBusy]=useState<string|null>(null);
+  const mutationLock=useRef(false);
+  const interactionRef=useRef(false);
   const handledFocus=useRef<string|null>(null);
   const [selectedSlot,setSelectedSlot]=useState<{event:VenueCalendarEvent;date:string}|null>(null);
   const [pendingAction,setPendingAction]=useState<{kind:"cancel"|"unblock";id:string}|null>(null);
+  interactionRef.current=Boolean(selectedSlot||pendingAction||busy);
   const onSelectSlot=useCallback((event:VenueCalendarEvent,date:string)=>setSelectedSlot({event,date}),[]);
   const [error,setError]=useState<string|null>(null);
   const range=useMemo(()=>rangeForView(view,anchorDate,language),[view,anchorDate,language]);
@@ -194,6 +199,7 @@ export default function OwnerScheduleScreen(){
   const loadCalendar=useCallback(async()=>{
     if(!token)return;
     const requestId=++calendarRequestId.current;
+    if(!isOnline){setLoadedSelection(null);setSelectedSlot(null);setPendingAction(null);setCalendarLoading(false);return;}
     const requestedView=view;
     const requestedAnchorDate=anchorDate;
     const requestedSelection:OwnerCalendarSelection={
@@ -203,7 +209,7 @@ export default function OwnerScheduleScreen(){
     setError(null);
     try{
       const next=await ownerApi.timetableCalendar(token,range.from,range.to,selectedAreaId);
-      if(requestId!==calendarRequestId.current)return;
+      if(requestId!==calendarRequestId.current||activeToken.current!==token)return;
       if(next.from!==range.from||next.to!==range.to){
         throw new Error("CALENDAR_RANGE_MISMATCH");
       }
@@ -230,12 +236,14 @@ export default function OwnerScheduleScreen(){
     }catch{
       // Failures from a previous account or superseded court/day request
       // must not overwrite the current owner's error state.
-      if(requestId===calendarRequestId.current&&activeToken.current===token)
+      if(requestId===calendarRequestId.current&&activeToken.current===token){
+        setLoadedSelection(null);setSelectedSlot(null);setPendingAction(null);
         setError(t("schedule.calendarError"));
+      }
     }finally{
       if(requestId===calendarRequestId.current)setCalendarLoading(false);
     }
-  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t,params.date,params.focusEvent,params.requestKey]);
+  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t,params.date,params.focusEvent,params.requestKey,isOnline]);
 
   useEffect(()=>{
     setLoading(false);
@@ -257,8 +265,9 @@ export default function OwnerScheduleScreen(){
   // while this screen is blurred, so mounting once is insufficient.
   useFocusEffect(useCallback(()=>{
     void loadCalendar();
-    return ()=>{calendarRequestId.current+=1;setSelectedSlot(null);setPendingAction(null);};
-  },[loadCalendar,t]));
+    const sub=AppState.addEventListener("change",state=>{if(state==="active"&&!interactionRef.current&&!mutationLock.current)void loadCalendar();});
+    return ()=>{sub.remove();calendarRequestId.current+=1;setSelectedSlot(null);setPendingAction(null);};
+  },[loadCalendar,t,reconnectVersion,apiReconnectVersion]));
 
   useEffect(()=>{
     if(typeof params.date!=="string"||!validOwnerScheduleDate(params.date))return;
@@ -279,7 +288,8 @@ export default function OwnerScheduleScreen(){
   }
 
   async function confirmBooking(id:string){
-    if(!token)return;
+    if(!token||!isOnline||mutationLock.current)return;
+    mutationLock.current=true;
     const actorToken=token;
     setBusy(`event-${id}`);
     try{
@@ -288,12 +298,14 @@ export default function OwnerScheduleScreen(){
     }catch{
       if(activeToken.current===actorToken)setError(t("schedule.approveError"));
     }finally{
+      mutationLock.current=false;
       if(activeToken.current===actorToken)setBusy(null);
     }
   }
 
   async function cancelBooking(id:string){
-    if(!token)return;
+    if(!token||!isOnline||mutationLock.current)return;
+    mutationLock.current=true;
     const actorToken=token;
     setBusy(`event-${id}`);
     try{
@@ -302,12 +314,14 @@ export default function OwnerScheduleScreen(){
     }catch{
       if(activeToken.current===actorToken)setError(t("schedule.cancelError"));
     }finally{
+      mutationLock.current=false;
       if(activeToken.current===actorToken)setBusy(null);
     }
   }
 
   async function unblock(id:string){
-    if(!token)return;
+    if(!token||!isOnline||mutationLock.current)return;
+    mutationLock.current=true;
     const actorToken=token;
     setBusy(`event-${id}`);
     try{
@@ -316,6 +330,7 @@ export default function OwnerScheduleScreen(){
     }catch{
       if(activeToken.current===actorToken)setError(t("schedule.unblockError"));
     }finally{
+      mutationLock.current=false;
       if(activeToken.current===actorToken)setBusy(null);
     }
   }
@@ -326,7 +341,8 @@ export default function OwnerScheduleScreen(){
   const visibleDays=filteredOwnerCalendarDays(displayedCalendar?.days??[],selectedType);
   const filteredSelectedDay=visibleDays.find(day=>day.date===selectedDay?.date)??null;
 
-  return <Screen embedded scrollRef={screenScrollRef}>
+  return <Screen embedded scrollRef={screenScrollRef} refreshing={calendarLoading&&Boolean(displayedCalendar)} onRefresh={()=>{if(!interactionRef.current&&!mutationLock.current)void refresh();}}>
+    {!isOnline?<Card><AppText muted>{t("schedule.phase28.liveRequired")}</AppText></Card>:null}
     {error?<Card style={styles.errorCard}>
       <AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} onPress={()=>void refresh()} variant="secondary"/>
@@ -382,6 +398,7 @@ export default function OwnerScheduleScreen(){
       <View style={[styles.segmented,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {views.map((item)=><Pressable
           key={item}
+          accessibilityRole="button" accessibilityState={{selected:view===item}}
           onPress={()=>changeCalendarView(item)}
           style={[styles.segment,view===item&&styles.segmentActive]}
         >
@@ -457,7 +474,7 @@ export default function OwnerScheduleScreen(){
 
     {!calendarLoading&&renderedView==="MONTH"?<Legend t={t}/>:null}
 
-    {selectedSlot&&loadedToken===token?<SlotManager
+    {selectedSlot&&loadedToken===token&&displayedCalendar&&isOnline?<SlotManager
       event={selectedSlot.event}
       date={selectedSlot.date}
       language={language}
@@ -478,7 +495,7 @@ export default function OwnerScheduleScreen(){
         setPendingAction({kind:"unblock",id});
       }}
     />:null}
-    <Modal visible={pendingAction!==null&&loadedToken===token} transparent animationType="fade"
+    <Modal visible={pendingAction!==null&&loadedToken===token&&Boolean(displayedCalendar)&&isOnline} transparent animationType="fade"
       onRequestClose={()=>{if(!busy)setPendingAction(null);}}>
       <View style={styles.slotModalOverlay}>
         <Card style={styles.confirmCard}>
@@ -717,6 +734,10 @@ function SlotColorGuide({t}:{t:ReturnType<typeof useLocale>["t"]}){
       </View>
     </View>
     <View style={styles.slotGuideItems}>
+      <View style={styles.slotGuideItem}>
+        <View style={[styles.slotGuideSwatch,{backgroundColor:pendingSlotPalette.background,borderColor:pendingSlotPalette.border}]}/>
+        <AppText variant="caption">{t("schedule.pendingApproval")}</AppText>
+      </View>
       {statusFilters.filter((item)=>item!=="ALL").map((type)=>{
         const palette=slotPalette[type];
         return <View key={type} style={styles.slotGuideItem}>
@@ -763,7 +784,7 @@ function SlotManager({
               {formatCalendarDate(date,language,{weekday:"long",month:"short",day:"numeric"})}
             </AppText>
           </View>
-          <Pressable accessibilityRole="button" onPress={onClose} style={styles.slotModalClose}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={onClose} style={styles.slotModalClose}>
             <Ionicons name="close" size={20} color={colors.text}/>
           </Pressable>
         </View>
@@ -895,6 +916,7 @@ function EventCard({
   const date=event.startsAt?localDateFromIso(event.startsAt):todayKabul();
   const start=event.startsAt?rawTime(event.startsAt):"";
   const end=event.endsAt?rawTime(event.endsAt):"";
+  const futureStart=event.startsAt!==null&&Date.parse(event.startsAt)>Date.now();
   return <Card style={{borderLeftWidth:4,borderLeftColor:statusColor(event.type)}}>
     <View style={styles.titleRow}>
       <View style={[styles.eventIcon,{backgroundColor:`${statusColor(event.type)}18`}]}>
@@ -910,7 +932,7 @@ function EventCard({
       {event.priceAfn!==null?<AppText weight="bold" forceLtr>{event.priceAfn} AFN</AppText>:null}
     </View>
     {event.startsAt&&event.endsAt?<AppText forceLtr>{formatCalendarTime(event.startsAt,language)} – {formatCalendarTime(event.endsAt,language)}</AppText>:null}
-    {(event.type==="AVAILABLE"||event.type==="PROMOTION")?<View style={styles.actionGrid}>
+    {(event.type==="AVAILABLE"||event.type==="PROMOTION")&&futureStart?<View style={styles.actionGrid}>
       <Button
         label={t("schedule.addManual")}
         onPress={()=>onNavigate(()=>router.push({

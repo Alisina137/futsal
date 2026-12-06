@@ -26,90 +26,106 @@ export function createOwnerTimetableRouter(timetable: TimetableService, tokens: 
   router.post("/timetables", writeLimiter, async (request, response, next) => {
     try {
       const input = venueTimetableDraftRequestSchema.parse(request.body);
-      response.status(201).json(await timetable.createDraft(request.auth!.userId, input));
+      response.status(201).json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.createDraft(request.auth!.userId, input)));
     } catch (error) { next(error); }
   });
 
   router.put("/timetables/:timetableId", writeLimiter, async (request, response, next) => {
     try {
       const input = venueTimetableDraftRequestSchema.parse(request.body);
-      response.json(await timetable.updateDraft(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.updateDraft(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
         input,
-      ));
+      )));
     } catch (error) { next(error); }
   });
 
   router.post("/timetables/:timetableId/duplicate", writeLimiter, async (request, response, next) => {
     try {
-      response.status(201).json(await timetable.duplicate(
+      response.status(201).json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.duplicate(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
-      ));
+      )));
     } catch (error) { next(error); }
   });
 
   router.delete("/timetables/:timetableId", writeLimiter, async (request, response, next) => {
     try {
-      response.json(await timetable.deleteDraft(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.deleteDraft(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
-      ));
+      )));
     } catch (error) { next(error); }
   });
 
   router.delete("/timetables/:timetableId/history", writeLimiter, async (request, response, next) => {
     try {
-      response.json(await timetable.deleteHistoricalTimetable(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.deleteHistoricalTimetable(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
-      ));
+      )));
     } catch (error) { next(error); }
+  });
+
+  // A POST carries the unsaved draft but never writes to storage.
+  router.post("/timetables/preview", writeLimiter, async (request, response, next) => {
+    try {
+      response.setHeader("Cache-Control","no-store");
+      response.json(await timetable.previewDraft(request.auth!.userId,venueTimetableDraftRequestSchema.parse(request.body)));
+    } catch(error){next(error);}
   });
 
   router.post("/timetables/:timetableId/publish", writeLimiter, async (request, response, next) => {
     try {
-      response.json(await timetable.publish(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.publish(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
-      ));
+        z.string().datetime().optional().parse(request.query.expectedUpdatedAt),
+      )));
     } catch (error) { next(error); }
   });
 
   router.post("/timetables/:timetableId/archive", writeLimiter, async (request, response, next) => {
     try {
-      response.json(await timetable.archive(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.archive(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
-      ));
+      )));
     } catch (error) { next(error); }
+  });
+
+  router.post("/timetable-exceptions/preview", writeLimiter, async (request,response,next)=>{
+    try{
+      response.setHeader("Cache-Control","no-store");
+      response.json(await timetable.previewException(request.auth!.userId,venueTimetableExceptionRequestSchema.parse(request.body),idSchema.optional().parse(request.query.exceptionId)));
+    }catch(error){next(error);}
   });
 
   router.post("/timetable-exceptions", writeLimiter, async (request, response, next) => {
     try {
       const input = venueTimetableExceptionRequestSchema.parse(request.body);
-      response.status(201).json(await timetable.createException(request.auth!.userId, input));
+      response.status(201).json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.createException(request.auth!.userId, input)));
     } catch (error) { next(error); }
   });
 
   router.put("/timetable-exceptions/:exceptionId", writeLimiter, async (request, response, next) => {
     try {
       const input = venueTimetableExceptionRequestSchema.parse(request.body);
-      response.json(await timetable.updateException(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.updateException(
         request.auth!.userId,
         idSchema.parse(request.params.exceptionId),
         input,
-      ));
+      )));
     } catch (error) { next(error); }
   });
 
   router.delete("/timetable-exceptions/:exceptionId", writeLimiter, async (request, response, next) => {
     try {
-      response.json(await timetable.deleteException(
+      response.json(await timetable.withOwnerWrite(request.auth!.userId,timetable=>timetable.deleteException(
         request.auth!.userId,
         idSchema.parse(request.params.exceptionId),
-      ));
+      )));
     } catch (error) { next(error); }
   });
 

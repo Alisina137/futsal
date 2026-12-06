@@ -66,6 +66,7 @@ export type TimetableOccupancyRecord = {
 };
 
 export interface TimetableRepository {
+  withOwnerScheduleWrite?<T>(ownerUserId:string,run:(scoped:TimetableRepository)=>Promise<T>):Promise<T>;
   getVenueByOwner(ownerUserId: string): Promise<TimetableVenueRecord | null>;
   getVenue(venueId: string): Promise<TimetableVenueRecord | null>;
   listTimetables(venueId: string): Promise<TimetableRecord[]>;

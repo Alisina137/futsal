@@ -31,13 +31,13 @@ check("calendar",[
   'filteredOwnerCalendarDays(displayedCalendar?.days??[],selectedType)',
   'setLoadedSelection(requestedSelection)',
   'if(next.from!==range.from||next.to!==range.to)',
-  'loadedToken===token?<SlotManager',
-  'visible={pendingAction!==null&&loadedToken===token}',
+  'loadedToken===token&&displayedCalendar&&isOnline?<SlotManager',
+  'visible={pendingAction!==null&&loadedToken===token&&Boolean(displayedCalendar)&&isOnline}',
   'days={visibleDays}','day={filteredSelectedDay}',
   'days={displayedCalendar.days}','Summary day={selectedDay}',
   'view!=="MONTH"','const [pendingAction,setPendingAction]',
   'setPendingAction({kind:"cancel",id})','setPendingAction({kind:"unblock",id})',
-  'Modal visible={pendingAction!==null&&loadedToken===token}','slotPaletteFor(event)',
+  'Modal visible={pendingAction!==null&&loadedToken===token&&Boolean(displayedCalendar)&&isOnline}','slotPaletteFor(event)',
   'useFocusEffect(useCallback(()=>',
 ]);
 check("blocks",[

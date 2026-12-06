@@ -11,7 +11,7 @@ import type {
   VenueTimetableCalendarResponse,
   VenueOpeningHourInput,
 } from "@leaguekick/contracts";
-import { errors } from "../../lib/errors.js";
+import { AppError, errors } from "../../lib/errors.js";
 import type {
   ResolvedTimetableDay,
   TimetableExceptionRecord,
@@ -161,7 +161,7 @@ function recordForDate(records: TimetableRecord[], date: string) {
 }
 
 function periodsFor(
-  record: TimetableRecord | null,
+  record: Pick<TimetableRecord,"periods"> | null,
   exceptions: TimetableExceptionRecord[],
   date: string,
   areaId: string,
@@ -199,6 +199,11 @@ export class TimetableService {
     private readonly repository: TimetableRepository,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  async withOwnerWrite<T>(ownerUserId:string,run:(service:TimetableService)=>Promise<T>):Promise<T>{
+    if(!this.repository.withOwnerScheduleWrite)return run(this);
+    return this.repository.withOwnerScheduleWrite(ownerUserId,scoped=>run(new TimetableService(scoped,this.now)));
+  }
 
   private async ownerVenue(ownerUserId: string) {
     const venue = await this.repository.getVenueByOwner(ownerUserId);
@@ -277,7 +282,7 @@ export class TimetableService {
   }
 
   private intervalAllowedBy(
-    timetable: TimetableRecord,
+    timetable: Pick<TimetableRecord,"periods">,
     exceptions: TimetableExceptionRecord[],
     venue: TimetableVenueRecord,
     areaId: string,
@@ -294,17 +299,18 @@ export class TimetableService {
     });
   }
 
-  async publish(ownerUserId: string, timetableId: string): Promise<VenueTimetablePublishResponse> {
+  /** Advisory read-only preview. Publication always recomputes conflicts. */
+  async previewDraft(ownerUserId: string, draft: VenueTimetableDraftRequest) {
     const venue = await this.ownerVenue(ownerUserId);
-    const [draft, records, exceptions] = await Promise.all([
-      this.repository.getTimetable(timetableId),
-      this.repository.listTimetables(venue.id),
-      this.repository.listExceptions(venue.id),
-    ]);
-    if (!draft || draft.venueId !== venue.id || draft.status !== "DRAFT") {
-      throw errors.badRequest("TIMETABLE_DRAFT_REQUIRED", "Choose a draft timetable to publish.");
-    }
+    const exceptions = await this.repository.listExceptions(venue.id);
+    return { conflicts: await this.publicationConflicts(venue,draft,exceptions) };
+  }
 
+  private async publicationConflicts(
+    venue: TimetableVenueRecord,
+    draft: Pick<TimetableRecord,"effectiveFrom"|"effectiveUntil"|"periods">,
+    exceptions: TimetableExceptionRecord[],
+  ): Promise<VenueTimetableConflict[]> {
     ensureAreaReferences(venue, draft.periods);
     const today = localDateForInstant(this.now(), venue.timezone);
     const checkFrom = draft.effectiveFrom > today ? draft.effectiveFrom : today;
@@ -325,6 +331,25 @@ export class TimetableService {
         endsAt: item.endsAt.toISOString(),
         title: item.title,
       }));
+
+    return conflicts;
+  }
+
+  async publish(ownerUserId: string, timetableId: string, expectedUpdatedAt?: string): Promise<VenueTimetablePublishResponse> {
+    const venue = await this.ownerVenue(ownerUserId);
+    const [draft, records, exceptions] = await Promise.all([
+      this.repository.getTimetable(timetableId),
+      this.repository.listTimetables(venue.id),
+      this.repository.listExceptions(venue.id),
+    ]);
+    if (!draft || draft.venueId !== venue.id || draft.status !== "DRAFT") {
+      throw errors.badRequest("TIMETABLE_DRAFT_REQUIRED", "Choose a draft timetable to publish.");
+    }
+
+    if (expectedUpdatedAt && draft.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw errors.conflict("TIMETABLE_DRAFT_CHANGED", "The draft changed. Review it again before publishing.");
+    }
+    const conflicts = await this.publicationConflicts(venue,draft,exceptions);
 
     if (conflicts.length) {
       return { timetable: toDto(draft), conflicts };
@@ -446,6 +471,23 @@ export class TimetableService {
     }
   }
 
+  async previewException(ownerUserId:string,input:VenueTimetableExceptionRequest,exceptionId?:string){
+    const venue=await this.ownerVenue(ownerUserId);
+    ensureAreaReferences(venue,[{areaId:input.areaId}]);
+    if(exceptionId){
+      const existing=await this.repository.getException(exceptionId);
+      if(!existing||existing.venueId!==venue.id)throw errors.badRequest("TIMETABLE_EXCEPTION_NOT_FOUND","Special schedule not found.");
+      if(existing.date!==input.date||existing.areaId!==input.areaId)
+        await this.assertExceptionRemovalSafe(venue,existing);
+    }
+    try{await this.assertExceptionSafe(venue,input,exceptionId);return {conflicts:[] as VenueTimetableConflict[]};}
+    catch(cause){
+      if(cause instanceof AppError&&cause.code==="TIMETABLE_EXCEPTION_CONFLICT")
+        return {conflicts:(cause.details as {conflicts:VenueTimetableConflict[]}).conflicts};
+      throw cause;
+    }
+  }
+
   async createException(ownerUserId: string, input: VenueTimetableExceptionRequest) {
     const venue = await this.ownerVenue(ownerUserId);
     ensureAreaReferences(venue, [{ areaId: input.areaId }]);
@@ -460,6 +502,7 @@ export class TimetableService {
     if (!existing || existing.venueId !== venue.id) {
       throw errors.badRequest("TIMETABLE_EXCEPTION_NOT_FOUND", "Special schedule not found.");
     }
+    if(existing.date!==input.date||existing.areaId!==input.areaId)await this.assertExceptionRemovalSafe(venue,existing);
     await this.assertExceptionSafe(venue, input, exceptionId);
     const updated = await this.repository.updateException({
       exceptionId,
@@ -470,13 +513,7 @@ export class TimetableService {
     return { exception: exceptionDto(updated) };
   }
 
-  async deleteException(ownerUserId: string, exceptionId: string) {
-    const venue = await this.ownerVenue(ownerUserId);
-    const existing = await this.repository.getException(exceptionId);
-    if (!existing || existing.venueId !== venue.id) {
-      throw errors.badRequest("TIMETABLE_EXCEPTION_NOT_FOUND", "Special schedule not found.");
-    }
-
+  private async assertExceptionRemovalSafe(venue:TimetableVenueRecord,existing:TimetableExceptionRecord){
     const today = localDateForInstant(this.now(), venue.timezone);
     if (existing.date >= today) {
       const [records, sameDateExceptions] = await Promise.all([
@@ -485,7 +522,7 @@ export class TimetableService {
       ]);
       const timetable = recordForDate(records, existing.date);
       if (timetable) {
-        const remaining = sameDateExceptions.filter((item) => item.id !== exceptionId);
+        const remaining = sameDateExceptions.filter((item) => item.id !== existing.id);
         const bounds = dayBounds(existing.date, venue.timezone);
         const affectedAreaIds = existing.areaId
           ? [existing.areaId]
@@ -523,6 +560,17 @@ export class TimetableService {
         }
       }
     }
+
+  }
+
+  async deleteException(ownerUserId: string, exceptionId: string) {
+    const venue = await this.ownerVenue(ownerUserId);
+    const existing = await this.repository.getException(exceptionId);
+    if (!existing || existing.venueId !== venue.id) {
+      throw errors.badRequest("TIMETABLE_EXCEPTION_NOT_FOUND", "Special schedule not found.");
+    }
+
+    await this.assertExceptionRemovalSafe(venue,existing);
 
     if (!(await this.repository.deleteException(exceptionId, venue.id))) {
       throw errors.badRequest("TIMETABLE_EXCEPTION_NOT_FOUND", "Special schedule not found.");
@@ -584,6 +632,12 @@ export class TimetableService {
       bufferMinutes: active.bufferMinutes,
       source: "TIMETABLE",
     };
+  }
+
+  async assertPublishedIntervalIfPresent(input:{venueId:string;areaId:string;startsAt:Date;endsAt:Date;timeZone:string}){
+    const date=localDateForInstant(input.startsAt,input.timeZone);
+    const resolved=await this.resolveDay({venueId:input.venueId,areaId:input.areaId,date});
+    if(resolved.source==="TIMETABLE")await this.assertIntervalAllowed(input);
   }
 
   async assertIntervalAllowed(input: {

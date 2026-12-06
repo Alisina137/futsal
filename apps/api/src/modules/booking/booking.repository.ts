@@ -21,6 +21,7 @@ import {
 import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import {nextAttendanceEvent,type AttendanceWrite} from "./attendance.js";
 import { AppError, errors } from "../../lib/errors.js";
+import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
 import type {
   BookingRepository,
   BookingVenueRecord,
@@ -458,6 +459,7 @@ export class DrizzleBookingRepository implements BookingRepository {
       }
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
       for(const slot of input.occurrences){
+        await recheckPublishedSchedule(tx as unknown as Database,slot);
         if(await this.overlapExists(tx,slot.areaId,slot.startsAt,slot.endsAt))
           throw errors.conflict("SERIES_SLOT_UNAVAILABLE","A recurring slot is no longer available.",{startsAt:slot.startsAt.toISOString()});
       }
@@ -499,6 +501,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         if (existing) return existing.id;
       }
 
+      await recheckPublishedSchedule(tx as unknown as Database,input);
       if (await this.overlapExists(tx, input.areaId, input.startsAt, input.endsAt)) {
         throw errors.conflict("SLOT_UNAVAILABLE", "That time is no longer available.");
       }
@@ -549,6 +552,7 @@ export class DrizzleBookingRepository implements BookingRepository {
   }) {
     const blockId = await this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
+      await recheckPublishedSchedule(tx as unknown as Database,input);
       if (await this.overlapExists(tx, input.areaId, input.startsAt, input.endsAt)) {
         throw errors.conflict("SLOT_UNAVAILABLE", "That time is already occupied.");
       }
@@ -622,6 +626,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${areaId}))`);
       }
 
+      await recheckPublishedSchedule(tx as unknown as Database,input);
       if (await this.overlapExists(tx, input.areaId, input.startsAt, input.endsAt, input.blockId)) {
         throw errors.conflict("SLOT_UNAVAILABLE", "That time is already occupied.");
       }

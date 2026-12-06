@@ -45,17 +45,18 @@ export default function OwnerBlockedTimesScreen(){
     try{
       const result=await ownerApi.timetableCalendar(token,windowStart,windowEnd,null);
       if(id!==generation.current)return;
+      if(result.from!==windowStart||result.to!==windowEnd||result.areaId!==null)throw new Error("BLOCK_WINDOW_MISMATCH");
       setItems(ownerBlockedEvents(result.days));
       setLoadedKey(windowKey);
     }catch{
-      if(id===generation.current)setError(t("owner.phase4.blocksLoadError"));
+      if(id===generation.current){setLoadedKey(null);setItems([]);setConfirm(null);setError(t("owner.phase4.blocksLoadError"));}
     }finally{if(id===generation.current)setLoading(false);}
   },[token,windowStart,windowEnd,windowKey,t]);
 
   useFocusEffect(useCallback(()=>{
     void load();
     const timer=setInterval(()=>{
-      if(AppState.currentState==="active")void load();
+      if(AppState.currentState==="active"&&!writeLock.current)void load();
     },60_000);
     return()=>{generation.current++;clearInterval(timer);};
   },[load]));

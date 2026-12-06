@@ -11,7 +11,9 @@ import {
   venueTimetablePeriods,
   venueTimetables,
 } from "@leaguekick/database";
-import { and, eq, gte, inArray, lte, lt, gt, or } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, lt, gt, or, sql } from "drizzle-orm";
+import { TimetableService } from "./timetable.service.js";
+import { errors } from "../../lib/errors.js";
 import type {
   TimetableExceptionRecord,
   TimetableOccupancyRecord,
@@ -47,6 +49,20 @@ function exception(row: typeof venueTimetableExceptions.$inferSelect): Timetable
 
 export class DrizzleTimetableRepository implements TimetableRepository {
   constructor(private readonly db: Database) {}
+
+  /** One outer transaction covers conflict reads and all version mutations. */
+  async withOwnerScheduleWrite<T>(ownerUserId:string,run:(scoped:TimetableRepository)=>Promise<T>):Promise<T>{
+    return this.db.transaction(async tx=>{
+      const scoped=new DrizzleTimetableRepository(tx as unknown as Database);
+      const venue=await scoped.getVenueByOwner(ownerUserId);
+      if(!venue)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"timetable:"+venue.id}))`);
+      const current=await scoped.getVenueByOwner(ownerUserId);
+      if(!current||current.id!==venue.id)throw errors.badRequest("VENUE_REQUIRED","Venue changed. Refresh and try again.");
+      for(const id of current.areas.map(a=>a.id).sort())await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
+      return run(scoped);
+    });
+  }
 
   private async hydrateTimetable(row: typeof venueTimetables.$inferSelect): Promise<TimetableRecord> {
     const periods = await this.db.select()
@@ -450,4 +466,14 @@ export class DrizzleTimetableRepository implements TimetableRepository {
       })),
     ];
   }
+}
+
+/** Called only after the occupancy writer acquires the same court lock.
+ * Legacy opening-hours checks remain with the existing service. */
+export async function recheckPublishedSchedule(db:Database,input:{venueId:string;areaId:string;startsAt:Date;endsAt:Date}){
+  const repository=new DrizzleTimetableRepository(db);
+  const venue=await repository.getVenue(input.venueId);
+  if(!venue||!venue.areas.some(a=>a.id===input.areaId&&a.active))throw errors.badRequest("AREA_NOT_AVAILABLE","This playing area is unavailable.");
+  const service=new TimetableService(repository);
+  await service.assertPublishedIntervalIfPresent({...input,timeZone:venue.timezone});
 }

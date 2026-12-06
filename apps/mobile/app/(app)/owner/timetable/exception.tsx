@@ -1,9 +1,9 @@
 import {TimeOfDayPickerField} from "../../../../src/components/ui/TimeOfDayPickerField";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { VenueTimetableListResponse } from "@leaguekick/contracts";
+import type { VenueTimetableConflict, VenueTimetableListResponse } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { ApiRequestError, ownerApi } from "../../../../src/lib/api";
 import {
@@ -11,7 +11,8 @@ import {
   calendarInputToGregorian,
   todayKabul,
 } from "../../../../src/lib/timetable-calendar";
-import { normalizeLocalizedDigits, suggestNextPeriod } from "../../../../src/lib/timetable-editor";
+import {formatCompetitionDateTime} from "../../../../src/lib/date-time";
+import { normalizeLocalizedDigits, suggestNextPeriod, validTimetablePrice } from "../../../../src/lib/timetable-editor";
 import { AppText } from "../../../../src/components/ui/AppText";
 import { Button } from "../../../../src/components/ui/Button";
 import { Card } from "../../../../src/components/ui/Card";
@@ -34,7 +35,13 @@ export default function TimetableExceptionScreen(){
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken;
-  const areaId:string|null=null;
+  const [areaId,setAreaId]=useState<string|null>(null);
+  const [courtId,setCourtId]=useState<string|null>(null);
+  const activeToken=useRef(token);activeToken.current=token;
+  const lock=useRef(false);
+  const [loadedToken,setLoadedToken]=useState<string|null>(null);
+  const [preview,setPreview]=useState<{token:string;fingerprint:string}|null>(null);
+  const [conflicts,setConflicts]=useState<VenueTimetableConflict[]>([]);
   const [date,setDate]=useState(()=>calendarInputDate(todayKabul(),language));
   const [isClosed,setClosed]=useState(false);
   const [periods,setPeriods]=useState<FormPeriod[]>([{startsAt:"08:00",endsAt:"23:00",priceAfn:"0"}]);
@@ -48,16 +55,18 @@ export default function TimetableExceptionScreen(){
   useEffect(()=>{
     if(!token)return;
     let active=true;
+    setLoadedToken(null);setLoading(true);setPreview(null);setConflicts([]);setError(null);
     void (async()=>{
       try{
         const [status,data]=await Promise.all([ownerApi.getStatus(token),ownerApi.timetables(token)]);
         if(!active)return;
         const price=status.venue?.areas[0]?.basePriceAfn??data.current?.periods[0]?.priceAfn??0;
-        setBasePrice(price);
+        setBasePrice(price);setCourtId(status.venue?.areas[0]?.id??null);
         setTimetableData(data);
         if(exceptionId){
           const existing=data.exceptions.find((item)=>item.id===exceptionId);
           if(!existing){setError(t("schedule.specialNotFound"));return;}
+          setAreaId(existing.areaId);
           setDate(calendarInputDate(existing.date,language));
           setClosed(existing.isClosed);
           setPeriods(existing.periods.length
@@ -69,8 +78,9 @@ export default function TimetableExceptionScreen(){
             :[{startsAt:"08:00",endsAt:"23:00",priceAfn:String(price)}]);
           setNote(existing.note??"");
         }else{
-          setPeriods([{startsAt:"08:00",endsAt:"23:00",priceAfn:String(price)}]);
+          setAreaId(null);setPeriods([{startsAt:"08:00",endsAt:"23:00",priceAfn:String(price)}]);
         }
+        setLoadedToken(token);
       }catch{
         if(active)setError(t("schedule.loadTimetableError"));
       }finally{
@@ -96,9 +106,9 @@ export default function TimetableExceptionScreen(){
     );
     if(!timetable){setError(t("schedule.specialRequiresWeekly"));return;}
     const weekday=new Date(`${gregorianDate}T00:00:00Z`).getUTCDay();
-    const regular=timetable.periods
-      .filter((period)=>period.dayOfWeek===weekday)
-      .sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
+    const dayPeriods=timetable.periods.filter(period=>period.dayOfWeek===weekday);
+    const specific=dayPeriods.filter(period=>period.areaId!==null&&period.areaId===(areaId??courtId));
+    const regular=(specific.length?specific:dayPeriods.filter(period=>period.areaId===null)).sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
     if(!regular.length){setError(t("schedule.specialNoRegularHours"));return;}
     setClosed(false);
     setPeriods(regular.map((period)=>({
@@ -123,8 +133,7 @@ export default function TimetableExceptionScreen(){
       if(!validTime(period.startsAt)||!validTime(period.endsAt)||period.startsAt>=period.endsAt){
         return t("schedule.validationTime");
       }
-      const price=Number(period.priceAfn);
-      if(!Number.isInteger(price)||price<0||price>1_000_000)return t("schedule.validationPrice");
+      if(!validTimetablePrice(period.priceAfn))return t("schedule.validationPrice");
     }
     const sorted=[...normalized].sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
     for(let index=1;index<sorted.length;index+=1){
@@ -133,8 +142,8 @@ export default function TimetableExceptionScreen(){
     return null;
   }
 
-  async function save(){
-    if(!token||!gregorianDate)return;
+  async function save(previewOnly=false){
+    if(!token||!gregorianDate||loadedToken!==token||lock.current||busy)return;
     const validation=validationMessage();
     if(validation){setError(validation);return;}
     const normalizedPeriods=periods.map((period)=>({
@@ -142,7 +151,7 @@ export default function TimetableExceptionScreen(){
       endsAt:normalizeLocalizedDigits(period.endsAt),
       priceAfn:Number(normalizeLocalizedDigits(period.priceAfn)),
     }));
-    setBusy(true);setError(null);
+    lock.current=true;setBusy(true);setError(null);setConflicts([]);
     try{
       const input={
         areaId,
@@ -151,10 +160,23 @@ export default function TimetableExceptionScreen(){
         periods:isClosed?[]:normalizedPeriods,
         note:note.trim(),
       };
+      const fingerprint=JSON.stringify(input);
+      if(previewOnly){
+        setPreview(null);
+        const result=await ownerApi.previewTimetableException(token,input,exceptionId);
+        if(activeToken.current!==token)return;
+        setConflicts(result.conflicts);
+        if(!result.conflicts.length)setPreview({token,fingerprint});
+        return;
+      }
+      if(preview?.token!==token||preview.fingerprint!==fingerprint){setPreview(null);setError(t("schedule.phase28.previewAgain"));return;}
+      setPreview(null);
       if(exceptionId)await ownerApi.updateTimetableException(token,exceptionId,input);
       else await ownerApi.createTimetableException(token,input);
-      router.replace("/owner/timetable/exceptions");
+      if(activeToken.current===token)router.replace("/owner/timetable/exceptions");
     }catch(caught){
+      if(activeToken.current!==token)return;
+      if(caught instanceof ApiRequestError&&caught.details&&typeof caught.details==="object"&&"conflicts" in caught.details&&Array.isArray(caught.details.conflicts))setConflicts(caught.details.conflicts as VenueTimetableConflict[]);
       if(caught instanceof ApiRequestError){
         if(caught.code==="TIMETABLE_EXCEPTION_CONFLICT")setError(t("schedule.specialConflict"));
         else if(caught.code==="TIMETABLE_EXCEPTION_EXISTS")setError(t("schedule.specialDuplicate"));
@@ -162,10 +184,11 @@ export default function TimetableExceptionScreen(){
         else if(caught.code==="TIMETABLE_EXCEPTION_REQUIRES_TIMETABLE")setError(t("schedule.specialRequiresWeekly"));
         else setError(caught.message||t("schedule.exceptionError"));
       }else setError(t("schedule.exceptionError"));
-    }finally{setBusy(false);}
+    }finally{lock.current=false;setBusy(false);}
   }
 
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={500}/></Screen>;
+  if(!token||loadedToken!==token)return <Screen embedded><Card><AppText>{error??t("schedule.loadTimetableError")}</AppText><Button label={t("common.cancel")} onPress={()=>router.back()} variant="secondary"/></Card></Screen>;
 
   return <Screen embedded>
     <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -237,7 +260,16 @@ export default function TimetableExceptionScreen(){
       <TextField label={t("schedule.exceptionNote")} value={note} onChangeText={setNote} maxLength={240} multiline/>
     </Card>
 
-    <Button label={editing?t("schedule.updateException"):t("schedule.saveException")} onPress={()=>void save()} loading={busy}/>
+    {conflicts.length?<Card style={{borderColor:colors.warning}}>
+      <AppText weight="bold">{t("schedule.conflictCount",{count:conflicts.length})}</AppText>
+      {conflicts.slice(0,20).map((item,index)=><View key={`${item.areaId}-${item.startsAt}-${index}`}>
+        <AppText>{item.areaName} · {item.title}</AppText>
+        <AppText variant="caption" forceLtr>{formatCompetitionDateTime(item.startsAt,language)} → {formatCompetitionDateTime(item.endsAt,language)}</AppText>
+      </View>)}
+      <Button label={t("schedule.reviewConflicts")} onPress={()=>router.push({pathname:"/owner/schedule",params:{date:new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(conflicts[0]!.startsAt))}})} variant="secondary"/>
+    </Card>:null}
+    {preview?.token===token?<Card testID="phase28-special-preview"><AppText>{t("schedule.phase28.previewClear")}</AppText><Button label={editing?t("schedule.updateException"):t("schedule.saveException")} onPress={()=>void save()} loading={busy}/><Button label={t("common.cancel")} onPress={()=>setPreview(null)} variant="secondary"/></Card>:null}
+    <Button label={t("schedule.phase28.preview")} onPress={()=>void save(true)} disabled={busy} variant="secondary"/>
   </Screen>;
 }
 
