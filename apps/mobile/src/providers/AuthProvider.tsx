@@ -68,8 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [persist]);
 
   useEffect(() => {
-    setAccountAccessListener((event) => {
-      if (event === "ACCOUNT_SUSPENDED") setAccessState("suspended");
+    setAccountAccessListener((event, accessToken) => {
+      if (event === "ACCOUNT_SUSPENDED" && accessToken && currentSession.current?.accessToken === accessToken) setAccessState("suspended");
     });
     return () => setAccountAccessListener(null);
   }, []);

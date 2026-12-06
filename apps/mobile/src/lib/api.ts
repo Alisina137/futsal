@@ -129,11 +129,14 @@ import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
 import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
+import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
 
 const baseUrl = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
 const REQUEST_TIMEOUT_MS = 12_000;
 const READ_RETRY_DELAY_MS = 300;
 const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
+const startupGate = createStartupGate(probeReady, Date.now, delay);
+const useRenderStartupGate = isRenderApi(baseUrl);
 
 export function resolveMediaImageUrl(value:string|null|undefined){
   if(!value)return null;
@@ -160,9 +163,9 @@ export class ApiRequestError extends Error {
 
 export type AccountAccessEvent = "ACCOUNT_SUSPENDED";
 
-let accountAccessListener: ((event: AccountAccessEvent) => void) | null = null;
+let accountAccessListener: ((event: AccountAccessEvent, accessToken?: string) => void) | null = null;
 
-export function setAccountAccessListener(listener: ((event: AccountAccessEvent) => void) | null) {
+export function setAccountAccessListener(listener: ((event: AccountAccessEvent, accessToken?: string) => void) | null) {
   accountAccessListener = listener;
 }
 
@@ -176,10 +179,19 @@ function delay(ms: number) {
 }
 
 async function networkRequest<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
+  // Wait for actual database readiness before the first request to a sleeping
+  // Render service. Coalesce callers; this never retries an already-sent write.
+  if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
+  if (useRenderStartupGate && path !== "/health" && path !== "/ready") {
+    const ready = await waitForGate(startupGate.wait(), init.signal);
+    if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
+    if (!ready) throw new ApiRequestError("TIMEOUT","The server is taking longer than expected to start. Try again.",null,null,true);
+  }
   const safeRead = isSafeRead(init);
   const maxAttempts = safeRead ? 2 : 1;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
     const controller = new AbortController();
     const externalAbort=()=>controller.abort();
     if(init.signal?.aborted)externalAbort();
@@ -198,8 +210,20 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
       });
 
       const requestId = response.headers.get("X-Request-Id");
-      if (response.status === 204) return undefined as T;
+      if (response.status === 204) {
+        startupGate.noteReady();
+        return undefined as T;
+      }
       const body = await response.json().catch(() => null) as T | ApiErrorBody | null;
+      if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
+      // A hosting interstitial or malformed 200 is not a successful API result.
+      if (response.ok && body === null) {
+        if (safeRead && attempt + 1 < maxAttempts) {
+          await delay(READ_RETRY_DELAY_MS);
+          continue;
+        }
+        throw new ApiRequestError("INVALID_API_RESPONSE","The server returned an invalid response.",response.status,requestId,true);
+      }
       if (!response.ok) {
         const errorBody = body as ApiErrorBody | null;
         const error = new ApiRequestError(
@@ -211,7 +235,7 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
           errorBody?.error?.details,
         );
         if (error.code === "ACCOUNT_SUSPENDED") {
-          accountAccessListener?.("ACCOUNT_SUSPENDED");
+          accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
         }
         if (safeRead && error.retryable && attempt + 1 < maxAttempts) {
           await delay(READ_RETRY_DELAY_MS);
@@ -219,6 +243,7 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
         }
         throw error;
       }
+      if (path !== "/health") startupGate.noteReady();
       return body as T;
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
@@ -250,7 +275,7 @@ async function request<T>(path: string, init: RequestInit = {}, accessToken?: st
   if (isSafeRead(init)) {
     // Sensitive live administration must never be served from the app's offline
     // cache, and stale page queries must obey the caller's abort signal.
-    if(path.startsWith("/api/v1/admin/")||path.startsWith("/api/v1/venues/search?")||path.startsWith("/api/v1/competitions/discover")||path.endsWith("/participation"))
+    if(init.signal||path.startsWith("/api/v1/admin/")||path.startsWith("/api/v1/venues/search?")||path.startsWith("/api/v1/competitions/discover")||path.endsWith("/participation"))
       return networkRequest<T>(path,init,accessToken);
     return cachedApiRead(path, accessToken, () => networkRequest<T>(path, init, accessToken));
   }
@@ -280,6 +305,21 @@ async function probeApi(timeoutMs = API_PROBE_TIMEOUT_MS) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function probeReady(timeoutMs: number): Promise<boolean> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${baseUrl}/ready`, {
+      method: "GET", signal: controller.signal, cache: "no-store",
+      headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+    });
+    if (!response.ok) return false;
+    const body = await response.json().catch(() => null);
+    return body?.service === "futsal-api" && body?.status === "ready";
+  } catch { return false; }
+  finally { clearTimeout(timeout); }
 }
 
 export type LocalMediaUpload = {

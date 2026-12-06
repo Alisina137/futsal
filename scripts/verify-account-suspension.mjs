@@ -17,7 +17,7 @@ const commercialTest = readFileSync("apps/api/test/commercial.test.ts", "utf8");
 assert(tokenService.includes('"ACCOUNT_SUSPENDED"'), "Token validation must return ACCOUNT_SUSPENDED.");
 assert(server.includes("?.status ?? null"), "Runtime access validation must use live account status.");
 assert(!commercialRepo.includes(".update(sessions)"), "Suspending an account must not revoke its refresh session.");
-assert(api.includes('accountAccessListener?.("ACCOUNT_SUSPENDED")'), "API client must broadcast suspended-account responses.");
+assert(api.includes('accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken)'), "API client must broadcast suspended-account responses.");
 assert(authProvider.includes("ACCOUNT_CHECK_INTERVAL_MS = 10_000"), "Authenticated accounts must be checked periodically.");
 assert(authProvider.includes('nextState === "active"'), "Account state must be rechecked when the app returns to foreground.");
 assert(authProvider.includes('setAccessState("suspended")'), "Auth state must preserve a suspended state.");
