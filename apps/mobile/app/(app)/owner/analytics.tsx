@@ -7,9 +7,10 @@ import type {
   OwnerAnalyticsWeekdayPoint,
 } from "@leaguekick/contracts";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useFocusEffect } from "expo-router";
+import {router, useFocusEffect } from "expo-router";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ownerApi } from "../../../src/lib/api";
+import {phase32Text} from "../../../src/lib/phase32-customer-text";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
 import { Card } from "../../../src/components/ui/Card";
@@ -324,7 +325,9 @@ function BookingsSection({data,t,number,language,isRTL}:{
 function CustomersSection({data,t,number}:{
   data:OwnerAnalyticsResponse;t:(key:any,params?:Record<string,string|number>)=>string;number:Intl.NumberFormat;
 }){
+  const {language}=useLocale();
   return <View style={styles.sectionStack}>
+    <Button label={phase32Text[language].open} variant="secondary" onPress={()=>router.push("/owner/customers")}/>
     <SectionHeading icon="people-outline" title={t("phase7.analytics.customerHealth")} body={t("phase7.analytics.customerHealthBody")}/>
     <View style={styles.metricGrid}>
       <SmallMetric label={t("phase7.analytics.uniqueCustomers")} value={number.format(data.uniqueCustomerCount)}/>

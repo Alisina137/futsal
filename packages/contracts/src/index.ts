@@ -2640,3 +2640,33 @@ export const attendanceSummarySchema=z.object({bookingId:z.string().uuid(),state
 export type AttendanceSummary=z.infer<typeof attendanceSummarySchema>;
 export const ownerAttendanceSchema=attendanceSummarySchema.extend({booking:bookingDtoSchema,history:z.array(attendanceEventSchema),allowed:z.array(attendanceActionSchema),correctionTargets:z.array(attendanceStateSchema)});
 export type OwnerAttendance=z.infer<typeof ownerAttendanceSchema>;
+
+/** Phase 32: venue-scoped booking relationships, not a global user directory. */
+export const ownerCustomerKindSchema=z.enum(["ACCOUNT","MANUAL"]);
+export const ownerCustomerSegmentSchema=z.enum(["PROSPECTIVE","NEW","REPEAT","LOYAL","AT_RISK","LAPSED","MANUAL"]);
+export const ownerCustomerQuerySchema=z.object({
+ page:z.coerce.number().int().min(1).max(1000).default(1),
+ pageSize:z.coerce.number().int().min(1).max(30).default(15),
+ q:z.string().trim().max(100).default(""),
+ segment:ownerCustomerSegmentSchema.optional(),
+ sort:z.enum(["recent","loyalty","retention"]).default("recent"),
+});
+export type OwnerCustomerQuery=z.infer<typeof ownerCustomerQuerySchema>;
+export type OwnerCustomerKind=z.infer<typeof ownerCustomerKindSchema>;
+export type OwnerCustomerSegment=z.infer<typeof ownerCustomerSegmentSchema>;
+export type OwnerCustomerRow={
+ id:string;kind:OwnerCustomerKind;name:string|null;segment:OwnerCustomerSegment;
+ bookingCount:number;qualifyingCount:number;attendedCount:number;noShowCount:number;
+ cancelledCount:number;pendingCount:number;upcomingCount:number;bookingValueAfn:number;
+ firstBookingAt:string;lastBookingAt:string;lastQualifyingAt:string|null;nextBookingAt:string|null;
+};
+export type OwnerCustomerSummary={
+ accounts:number;manualRecords:number;qualifyingAccounts:number;repeatAccounts:number;
+ loyalAccounts:number;atRiskAccounts:number;lapsedAccounts:number;newAccounts:number;
+ prospectiveAccounts:number;upcomingAccounts:number;
+};
+export type OwnerCustomerDirectory={venueId:string;generatedAt:string;items:OwnerCustomerRow[];summary:OwnerCustomerSummary;page:number;pageSize:number;total:number;hasMore:boolean};
+export const ownerCustomerHistoryQuerySchema=z.object({page:z.coerce.number().int().min(1).max(1000).default(1),pageSize:z.coerce.number().int().min(1).max(30).default(15)});
+export type OwnerCustomerHistoryQuery=z.infer<typeof ownerCustomerHistoryQuerySchema>;
+export type OwnerCustomerHistoryItem={id:string;areaName:string;source:BookingSource;status:BookingStatus;startsAt:string;endsAt:string;priceAfn:number;attendance:"UNKNOWN"|"CHECKED_IN"|"COMPLETED"|"NO_SHOW"};
+export type OwnerCustomerDetail={venueId:string;generatedAt:string;customer:OwnerCustomerRow;history:OwnerCustomerHistoryItem[];page:number;pageSize:number;total:number;hasMore:boolean};

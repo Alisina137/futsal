@@ -89,8 +89,12 @@ function mapHour(row: typeof venueOpeningHours.$inferSelect): VenueOpeningHourIn
   };
 }
 
+import {customerDirectory,customerDetail} from "./owner-customers.js";
+
 export class DrizzleBookingRepository implements BookingRepository {
   constructor(private readonly db: Database) {}
+  ownerCustomerDirectory(ownerUserId:string,venueId:string,query:import("@leaguekick/contracts").OwnerCustomerQuery,now:Date){return customerDirectory(this.db,ownerUserId,venueId,query,now);}
+  ownerCustomerDetail(ownerUserId:string,venueId:string,kind:import("@leaguekick/contracts").OwnerCustomerKind,id:string,query:import("@leaguekick/contracts").OwnerCustomerHistoryQuery,now:Date){return customerDetail(this.db,ownerUserId,venueId,kind,id,query,now);}
 
   async ensureAttendanceReady(){
     const result=await this.db.execute(sql`select to_regclass('public.booking_attendance_events') is not null as ready`);

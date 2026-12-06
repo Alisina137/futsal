@@ -15,6 +15,7 @@ import {Screen} from "../../../src/components/ui/Screen";
 import {TextField} from "../../../src/components/ui/TextField";
 import {ownerApi} from "../../../src/lib/api";
 import {recurringText} from "../../../src/lib/recurring-text";
+import {phase32Text} from "../../../src/lib/phase32-customer-text";
 import {OwnerSeriesDirectory} from "../../../src/components/owner/OwnerSeriesDirectory";
 import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import {ownerBookingStatusOptions,ownerBookingStatusScope,ownerBookingDateFilter,
@@ -160,6 +161,7 @@ export default function OwnerBookingsScreen(){
       </View>
       {/* The former four-tab navigation has been replaced by a single,
           searchable booking directory and a clear status filter. */}
+      <Button label={phase32Text[language].open} variant="secondary" onPress={()=>router.push("/owner/customers")} testID="phase32-customer-directory"/>
       <Button label={recurringText[language].directory} variant="secondary" onPress={()=>setShowSeries(true)} testID="phase29-series-directory"/>
       <Card testID="owner-booking-search-filters" style={styles.filters}>
         <Button label={t("attendance.todayQueue")} variant="secondary" onPress={()=>{resetResults();setSearchText("");setQuery("");setSource("ALL");setStatus("ALL");const day=todayKabul();setFrom(day);setTo(day);}}/>

@@ -1,0 +1,75 @@
+/** Phase 32 tests exclusively on disposable PostgreSQL. */
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {createDatabase} from "@leaguekick/database";
+import {ownerCustomerQuerySchema,ownerCustomerHistoryQuerySchema} from "@leaguekick/contracts";
+import {DrizzleBookingRepository} from "../src/modules/booking/booking.repository.js";
+import {BookingService} from "../src/modules/booking/booking.service.js";
+const url=process.env.DATABASE_URL??"",parsed=url?new URL(url):null;
+if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))throw Error("Customer tests require disposable CI database.");
+const {db,pool}=createDatabase(url);
+const one=async(s:string,p:unknown[]=[])=> (await pool.query(s,p)).rows[0];
+const stamp=randomUUID().slice(0,10);
+const user=async(n:string,displayName?:string)=>(await one("insert into users(display_name,username,username_normalized,password_hash,preferred_language) values($1,$2,$2,'CI_ONLY','en') returning id",[displayName??"QA "+n,"qa32"+n+stamp])).id as string;
+try{
+ const [owner,otherOwner,loyal,risk,lapsed,newbie,prospect,foreign,returning]=await Promise.all([user("owner"),user("otherowner"),user("loyal","Literal %_ customer"),user("risk"),user("lapsed"),user("newbie"),user("prospect"),user("foreign"),user("returning")]);
+ const makeVenue=async(actor:string)=>{
+   const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,$2,'0000000000','Kabul','Kabul','CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actor,"QA customers "+actor])).id as string;
+   const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'Court',60,1000,true) returning id",[venue])).id as string;
+   await pool.query("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '1 year')",[venue]);
+   return {venue,area,actor};
+ };
+ const a=await makeVenue(owner),b=await makeVenue(otherOwner);
+ const now=new Date(),hour=3600000;
+ const add=async(v:typeof a,player:string|null,days:number,status:"CONFIRMED"|"PENDING"|"CANCELLED"="CONFIRMED",shift=0)=>{
+   const start=new Date(now.getTime()+days*24*hour+shift*hour),end=new Date(start.getTime()+hour);
+   return (await one("insert into bookings(venue_id,area_id,player_user_id,created_by_user_id,source,status,starts_at,ends_at,price_afn,cancellation_policy_snapshot,customer_name,customer_phone,note) values($1,$2,$3,$4,$5,$6,$7,$8,1000,'CI only',$9,$10,'PRIVATE CI NOTE') returning id",[v.venue,v.area,player,player??v.actor,player?"ONLINE":"MANUAL",status,start,end,player?null:"Same manual name",player?null:"+93700000000"])).id as string;
+ };
+ for(let i=0;i<5;i++)await add(a,loyal,-i-2);
+ await add(a,risk,-40);await add(a,lapsed,-75);await add(a,newbie,-8);
+ await add(a,returning,-15);await add(a,returning,-16);
+ await add(a,prospect,2,"PENDING");await add(a,loyal,3);
+ const noShow=await add(a,loyal,-12);
+ await add(a,loyal,-13,"CANCELLED");
+ const attended=(await one("select id from bookings where venue_id=$1 and player_user_id=$2 and status='CONFIRMED' order by starts_at limit 1 offset 1",[a.venue,loyal])).id as string;
+ const manual1=await add(a,null,-21),manual2=await add(a,null,-22);
+ await add(b,foreign,-1);await add(b,loyal,-2);
+ const repo=new DrizzleBookingRepository(db),service=new BookingService(repo,()=>now);
+ await service.updateOwnerAttendance(owner,noShow,{action:"NO_SHOW",reason:"Absent",expectedRevision:0});
+ await service.updateOwnerAttendance(owner,attended,{action:"COMPLETE",expectedRevision:0});
+ const query=ownerCustomerQuerySchema.parse({});
+ const result=await service.ownerCustomers(owner,query);
+ assert.equal(result.venueId,a.venue);assert.equal(result.summary.accounts,6);assert.equal(result.summary.manualRecords,2);
+ assert.equal(result.summary.qualifyingAccounts,5);assert.equal(result.summary.repeatAccounts,2);assert.equal(result.summary.loyalAccounts,1);
+ assert.equal(result.summary.atRiskAccounts,1);assert.equal(result.summary.lapsedAccounts,1);
+ assert.equal(result.summary.prospectiveAccounts,1);assert.equal(result.summary.upcomingAccounts,1);
+ assert.equal(result.total,8);assert.equal(result.items.find(x=>x.id===loyal)?.segment,"LOYAL");
+ assert.equal(result.items.find(x=>x.id===returning)?.segment,"REPEAT");
+ assert.equal(result.items.find(x=>x.id===newbie)?.segment,"NEW");
+ assert.equal(result.items.find(x=>x.id===risk)?.segment,"AT_RISK");
+ assert.equal(result.items.find(x=>x.id===lapsed)?.segment,"LAPSED");
+ assert.equal(result.items.find(x=>x.id===prospect)?.segment,"PROSPECTIVE");
+ assert.equal(result.items.filter(x=>x.kind==="MANUAL").length,2);
+ const l=result.items.find(x=>x.id===loyal)!;assert.equal(l.bookingCount,8);assert.equal(l.qualifyingCount,5);assert.equal(l.attendedCount,1);assert.equal(l.noShowCount,1);assert.equal(l.cancelledCount,1);assert.equal(l.bookingValueAfn,7000);
+ const history=await service.ownerCustomer(owner,"ACCOUNT",loyal,ownerCustomerHistoryQuerySchema.parse({page:1,pageSize:2}));
+ assert.equal(history.total,8);assert.equal(history.history.length,2);assert.equal(history.hasMore,true);
+ const history2=await service.ownerCustomer(owner,"ACCOUNT",loyal,ownerCustomerHistoryQuerySchema.parse({page:2,pageSize:2}));
+ assert.ok(!history2.history.some(x=>history.history.some(h=>h.id===x.id)));
+ assert.equal((await service.ownerCustomer(owner,"MANUAL",manual1,ownerCustomerHistoryQuerySchema.parse({}))).history.length,1);
+ assert.equal((await service.ownerCustomer(owner,"MANUAL",manual2,ownerCustomerHistoryQuerySchema.parse({}))).history.length,1);
+ assert.equal((await service.ownerCustomers(owner,{...query,q:"%_"})).items[0]?.id,loyal);
+ assert.equal((await service.ownerCustomers(owner,{...query,q:"%_"})).total,1);
+ assert.equal((await service.ownerCustomers(owner,{...query,segment:"AT_RISK"})).items[0]?.id,risk);
+ assert.equal((await service.ownerCustomers(owner,{...query,sort:"retention"})).items[0]?.id,lapsed);
+ assert.equal((await service.ownerCustomers(owner,{...query,pageSize:3})).hasMore,true);
+ assert.equal((await service.ownerCustomers(owner,{...query,page:99})).items.length,0);
+ await assert.rejects(service.ownerCustomer(owner,"ACCOUNT",foreign,ownerCustomerHistoryQuerySchema.parse({})),{code:"CUSTOMER_ACCESS_DENIED"});
+ await assert.rejects(service.ownerCustomer(otherOwner,"MANUAL",manual1,ownerCustomerHistoryQuerySchema.parse({})),{code:"CUSTOMER_ACCESS_DENIED"});
+ assert.equal((await service.ownerCustomer(otherOwner,"ACCOUNT",loyal,ownerCustomerHistoryQuerySchema.parse({}))).total,1);
+ await assert.rejects(service.ownerCustomers(foreign,query),{code:"CUSTOMER_ACCESS_DENIED"});
+ assert.equal((await repo.ownerCustomerDirectory(otherOwner,a.venue,query,now)).total,0);
+ for(const payload of [result,history,history2]){const json=JSON.stringify(payload);assert.ok(!/customerPhone|phoneE164|email|PRIVATE CI NOTE|\+93700000000/.test(json));}
+ await pool.query("update venues set status='SUSPENDED' where id=$1",[a.venue]);
+ await assert.rejects(service.ownerCustomers(owner,query),{code:"CUSTOMER_ACCESS_DENIED"});
+ console.log("Phase 32 PostgreSQL passed: venue isolation, real account grouping, independent manual records, attendance/no-show distinctions, loyalty and recency segments, literal search, pagination, value and privacy.");
+}finally{await pool.end();}
