@@ -34,6 +34,31 @@ try{
  assert.deepEqual((await repo.discoverTeams(a,query({q:stamp+" A%_"}))).teams.map(t=>t.id),[first]);
  assert.equal((await repo.discoverTeams(a,query({q:stamp+" A_"}))).total,0);
  assert.equal((await repo.discoverTeams(a,query({scope:"popular"}))).teams[0]?.id,second);
+ // Phase 38: exercise real transactions, concurrency and role/jersey preservation.
+ await pool.query("update users set email_verified_at=now() where id=any($1::uuid[])",[[a,b]]);
+ const now=new Date();
+ const requests=await Promise.all([repo.createJoinRequest(third,b,now),repo.createJoinRequest(third,b,now)]);
+ assert.equal(requests[0].id,requests[1].id);
+ assert.equal((await repo.cancelJoinRequest(third,b,now))?.status,"CANCELLED");
+ await assert.rejects(()=>repo.createJoinRequest(second,b,now),{code:"TEAM_REQUESTS_DISABLED"});
+ await pool.query("update team_memberships set role='CAPTAIN',shirt_number=7 where team_id=$1 and user_id=$2",[first,a]);
+ await pool.query("update teams set captain_user_id=$2 where id=$1",[first,a]);
+ const stale=await one("insert into team_join_requests(team_id,requester_user_id) values($1,$2) returning id",[first,a]);
+ assert.equal((await repo.respondJoinRequest(first,stale.id,manager,true,now))?.status,"ACCEPTED");
+ assert.equal((await repo.getMembership(first,a))?.role,"CAPTAIN");
+ assert.equal((await repo.getMembership(first,a))?.shirtNumber,7);
+ const invite=await repo.createInvitation({teamId:first,invitedUserId:b,invitedByUserId:manager,role:"PLAYER",shirtNumber:8,expiresAt:new Date(now.getTime()+86400000),now});
+ await pool.query("insert into team_guest_players(team_id,name,shirt_number) values($1,'QA guest',8)",[first]);
+ await assert.rejects(()=>repo.updateMember(first,a,{shirtNumber:8,updatedAt:now},manager),{code:"TEAM_SHIRT_IN_USE"});
+ await assert.rejects(()=>repo.acceptInvitation(invite.id,b,now),{code:"TEAM_SHIRT_IN_USE"});
+ assert.equal(await repo.getMembership(first,b),null);
+ await pool.query("delete from team_guest_players where team_id=$1 and shirt_number=8",[first]);
+ assert.equal((await repo.acceptInvitation(invite.id,b,now))?.status,"ACCEPTED");
+ await assert.rejects(()=>repo.updateMember(first,a,{shirtNumber:8,updatedAt:now},manager),{code:"TEAM_SHIRT_IN_USE"});
+ await assert.rejects(()=>repo.updateMember(first,a,{shirtNumber:9,updatedAt:now},b),{code:"TEAM_MANAGER_REQUIRED"});
+ await repo.removeMember(first,manager,b,now);
+ assert.equal((await repo.getMembership(first,b))?.status,"REMOVED");
+ console.log("Phase 38 PostgreSQL membership concurrency, role preservation, jersey collisions and manager authorization passed.");
  // Phase 37: real privacy transitions must be reflected by the next read.
  await pool.query("update teams set privacy='PUBLIC' where id=$1",[first]);
  await pool.query("insert into player_profiles(user_id,public_display_name,visibility) values($1,'QA public','PUBLIC')", [a]);
