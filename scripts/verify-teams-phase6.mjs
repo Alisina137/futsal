@@ -14,7 +14,7 @@ for(const [ok,label] of [
   [service.includes('getTeam(teamId, team.privacy === "PUBLIC", true)'),"public team filters player visibility"],
   [repo.includes('publicOnly ? eq(playerProfiles.visibility, "PUBLIC")')&&
     repo.includes('getTeam(teamId: string, includeRoster: boolean, publicRoster=false)'),"public/private roster repository separation"],
-  [repo.includes('rosterCount: await this.rosterCount(record.id)')&&
+  [repo.includes('rosterCount: await this.rosterCount(record.id,db)')&&
     fake.includes('rosterCount: allMembers.length'),"public profile privacy does not falsify total roster count"],
   [service.includes("const emailNormalized=value.includes")&&
     repo.includes("eq(users.emailNormalized,input.emailNormalized)")&&
