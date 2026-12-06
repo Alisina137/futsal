@@ -44,6 +44,7 @@ try{
  // Phase 38: exercise real transactions, concurrency and role/jersey preservation.
  await pool.query("update users set email_verified_at=now() where id=any($1::uuid[])",[[a,b]]);
  const now=new Date();
+ await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,$2)",[manager,new Date(now.getTime()+86400000)]);
  const requests=await Promise.all([repo.createJoinRequest(third,b,now),repo.createJoinRequest(third,b,now)]);
  assert.equal(requests[0].id,requests[1].id);
  assert.equal((await repo.cancelJoinRequest(third,b,now))?.status,"CANCELLED");
@@ -223,5 +224,26 @@ try{
  await pool.query("update player_profiles set visibility='PRIVATE' where user_id=$1",[player43]);
  assert.equal((await career43.career(player43)).visibility,"PRIVATE");
  console.log("Phase 43 PostgreSQL lifetime career, current membership, fixture privacy and preference gates passed.");
+ // Phase 44: authorization and entitlement enforcement at the shared repository boundary.
+ await pool.query("update team_memberships set status='ACTIVE',left_at=null where team_id=$1 and user_id=$2",[managed,player43]);
+ assert.ok((await repo.getTeam(managed,true,false,player43))?.members.some(m=>m.userId===player43));
+ await pool.query("update role_subscriptions set active_until=$2 where user_id=$1",[owner39,new Date(now.getTime()-1000)]);
+ await assert.rejects(()=>repo.setCaptain(managed,owner39,player43,now),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await assert.rejects(()=>repo.removeMember(managed,owner39,player43,now),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await assert.rejects(()=>repo.listJoinRequestsForTeam(managed,owner39,now),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await assert.rejects(()=>repo.listInvitationsForTeam(managed,now,owner39),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
+ await pool.query("update role_subscriptions set active_until=$2 where user_id=$1",[owner39,new Date(now.getTime()+86400000)]);
+ await repo.removeMember(managed,owner39,player43,now);
+ await assert.rejects(()=>repo.getTeam(managed,true,false,player43),{code:"TEAM_MEMBER_REQUIRED"});
+ const successor44=await user("successor44"),invitee44=await user("invitee44");
+ await pool.query("update users set email_verified_at=now() where id=any($1::uuid[])",[[successor44,invitee44]]);
+ await pool.query("insert into team_memberships(team_id,user_id,role) values($1,$2,'PLAYER')",[managed,successor44]);
+ await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,$2)",[successor44,new Date(now.getTime()+86400000)]);
+ const stale44=await repo.createInvitation({teamId:managed,invitedUserId:invitee44,invitedByUserId:owner39,role:"CAPTAIN",shirtNumber:null,expiresAt:new Date(now.getTime()+86400000),now});
+ assert.ok(await repo.transferManager(managed,owner39,successor44,now));
+ assert.equal(await repo.acceptInvitation(stale44.id,invitee44,now),null);
+ await assert.rejects(()=>repo.listInvitationsForTeam(managed,now,owner39),{code:"TEAM_MANAGER_REQUIRED"});
+ await assert.rejects(()=>repo.listJoinRequestsForTeam(managed,owner39,now),{code:"TEAM_MANAGER_REQUIRED"});
+ console.log("Phase 44 PostgreSQL live roster authorization, expired subscriptions and transfer revocation passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}
