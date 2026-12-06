@@ -823,6 +823,7 @@ export type TeamOpsActivity=TeamActivityInput&{
 };
 export type TeamOperations={
   competitions:TeamOpsCompetition[];matches:TeamOpsMatch[];activities:TeamOpsActivity[];
+  activeMemberIds?:string[];
 };
 export type TeamMemberActivity=Omit<TeamOpsActivity,"rsvps">&{myAvailability:TeamAvailability|null};
 export const teamOperationsApi={
@@ -835,7 +836,7 @@ export const teamOperationsApi={
     request<{saved:boolean}>(`/api/v1/teams/${teamId}/manager/matches/${matchId}/lineup`,
       {method:"PUT",body:JSON.stringify(input)},token),
   memberActivities:(token:string,teamId:string)=>
-    request<{activities:TeamMemberActivity[]}>(`/api/v1/teams/${teamId}/activities`,{},token),
+    request<{activities:TeamMemberActivity[]}>(`/api/v1/teams/${teamId}/activities`,{cache:"no-store"},token),
   createActivity:(token:string,teamId:string,input:TeamActivityInput)=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/activities`,
       {method:"POST",body:JSON.stringify(input)},token),
