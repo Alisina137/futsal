@@ -210,7 +210,7 @@ export class TeamManagerPhase3Service{
       posts:posts.map(p=>({...p,publishedAt:p.publishedAt.toISOString(),
         likeCount:likeCounts.get(p.id)??0,commentCount:commentCounts.get(p.id)??0})),
       announcements:announcements.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()})),
-      challenges:challenges.map(c=>({...c,status:c.status==="PENDING"&&c.proposedAt<=this.now()?"EXPIRED":c.status,opponentName:byId.get(c.fromTeamId===teamId?c.toTeamId:c.fromTeamId)??"",
+      challenges:challenges.map(c=>({...c,status:(c.status==="PENDING"&&c.proposedAt<=this.now()||c.status==="CANCELLED"&&c.respondedAt!==null&&c.respondedAt>=c.proposedAt)?"EXPIRED":c.status,opponentName:byId.get(c.fromTeamId===teamId?c.toTeamId:c.fromTeamId)??"",
         proposedAt:c.proposedAt.toISOString(),respondedAt:c.respondedAt?.toISOString()??null,
         createdAt:c.createdAt.toISOString()})),
       stats:{...aggregateCompletedMatches(matches,teamId),
@@ -427,8 +427,9 @@ export class TeamManagerPhase3Service{
       await this.activeOpponent(tx,input.toTeamId);
       const pair=or(and(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,input.toTeamId)),
         and(eq(teamFriendlyChallenges.fromTeamId,input.toTeamId),eq(teamFriendlyChallenges.toTeamId,teamId)));
-      // Expire old pending requests before checking the unique pending constraint.
-      await tx.update(teamFriendlyChallenges).set({status:"EXPIRED",respondedAt:this.now()})
+      // The existing database constraint permits CANCELLED, not EXPIRED.
+      // A cancellation recorded at/after the proposed time is presented as expired.
+      await tx.update(teamFriendlyChallenges).set({status:"CANCELLED",respondedAt:this.now()})
         .where(and(pair,eq(teamFriendlyChallenges.status,"PENDING"),lte(teamFriendlyChallenges.proposedAt,this.now())));
       const [pending]=await tx.select({id:teamFriendlyChallenges.id}).from(teamFriendlyChallenges)
         .where(and(pair,eq(teamFriendlyChallenges.status,"PENDING"))).limit(1);
