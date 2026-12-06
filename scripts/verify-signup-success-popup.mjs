@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8").replace(/\r\n/g,"\n");
 const signup=read("apps/mobile/app/(auth)/register.tsx");
 const auth=read("apps/mobile/src/providers/AuthProvider.tsx");
 const locales=read("packages/localization/src/index.ts");
