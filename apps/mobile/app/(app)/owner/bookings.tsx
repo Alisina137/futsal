@@ -15,6 +15,7 @@ import {Screen} from "../../../src/components/ui/Screen";
 import {TextField} from "../../../src/components/ui/TextField";
 import {ownerApi} from "../../../src/lib/api";
 import {recurringText} from "../../../src/lib/recurring-text";
+import {OwnerSeriesDirectory} from "../../../src/components/owner/OwnerSeriesDirectory";
 import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import {ownerBookingStatusOptions,ownerBookingStatusScope,ownerBookingDateFilter,
   ownerBookingStatusThemes,ownerBookingDisplayStatus,ownerBookingRouteFilters,type OwnerBookingStatusFilter}
@@ -33,6 +34,7 @@ export default function OwnerBookingsScreen(){
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken;
   const userId=session?.user.id;
+  const [showSeries,setShowSeries]=useState(false);
   const [searchText,setSearchText]=useState("");
   const [query,setQuery]=useState("");
   const [source,setSource]=useState<SourceFilter>("ALL");
@@ -60,7 +62,7 @@ export default function OwnerBookingsScreen(){
   useEffect(()=>{
     // A role or signed-in account switch must never retain another owner's data.
     generation.current++;
-    setData(null);setLoadedToken(null);
+    setData(null);setLoadedToken(null);setShowSeries(false);
     const route=ownerBookingRouteFilters(params.status,params.date);
     setSearchText("");setQuery("");setSource("ALL");setStatus(route.status);
     setFrom(route.from);setTo(route.to);setPage(1);setError(null);setActionError(null);
@@ -75,7 +77,7 @@ export default function OwnerBookingsScreen(){
   },[searchText]);
 
   const load=useCallback(async()=>{
-    if(actionLock.current)return;
+    if(actionLock.current||showSeries)return;
     const request=++generation.current;
     if(!token||!criteria.valid){
       setData(null);setLoadedToken(null);setLoading(false);return;
@@ -98,7 +100,7 @@ export default function OwnerBookingsScreen(){
     }finally{
       if(request===generation.current)setLoading(false);
     }
-  },[token,scope,criteria.valid,criteria.from,criteria.to,page,query,source,status,t]);
+  },[token,scope,criteria.valid,criteria.from,criteria.to,page,query,source,status,t,showSeries]);
 
   useFocusEffect(useCallback(()=>{
     void load();
@@ -144,6 +146,7 @@ export default function OwnerBookingsScreen(){
   const actionLabel=currentDecision==="approve"?t("schedule.approveBooking"):
     currentDecision==="reject"?t("schedule.requestsReject"):t("owner.phase3.cancelBooking");
 
+  if(showSeries)return <OwnerSeriesDirectory key={userId??"anonymous"} onBack={()=>setShowSeries(false)}/>;
   return <Screen embedded>
     <View testID="owner-phase1-bookings" style={styles.stack}>
       <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -157,6 +160,7 @@ export default function OwnerBookingsScreen(){
       </View>
       {/* The former four-tab navigation has been replaced by a single,
           searchable booking directory and a clear status filter. */}
+      <Button label={recurringText[language].directory} variant="secondary" onPress={()=>setShowSeries(true)} testID="phase29-series-directory"/>
       <Card testID="owner-booking-search-filters" style={styles.filters}>
         <Button label={t("attendance.todayQueue")} variant="secondary" onPress={()=>{resetResults();setSearchText("");setQuery("");setSource("ALL");setStatus("ALL");const day=todayKabul();setFrom(day);setTo(day);}}/>
         <TextField label={t("owner.phase3.search")} value={searchText}

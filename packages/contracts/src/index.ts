@@ -1163,6 +1163,32 @@ export const onlineBookingRequestSchema = z.object({
 });
 export type OnlineBookingRequest = z.infer<typeof onlineBookingRequestSchema>;
 
+export const ownerSeriesDirectoryQuerySchema=z.object({
+  scope:z.enum(["UPCOMING","HISTORY","ALL","PENDING"]).default("UPCOMING"),
+  page:z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize:z.coerce.number().int().min(1).max(30).default(15),
+  q:z.string().trim().max(100).default(""),
+});
+export type OwnerSeriesDirectoryQuery=z.infer<typeof ownerSeriesDirectoryQuerySchema>;
+export const seriesOccurrenceActionSchema=z.object({
+  action:z.enum(["APPROVE","CANCEL"]),
+  occurrences:z.array(z.object({id:z.string().uuid(),expectedStatus:z.enum(["PENDING","CONFIRMED"])}).strict()).min(1).max(30),
+  reason:z.string().trim().max(240).optional(),
+}).strict().superRefine((input,ctx)=>{
+  if(new Set(input.occurrences.map(row=>row.id)).size!==input.occurrences.length)
+    ctx.addIssue({code:"custom",path:["occurrences"],message:"Duplicate occurrence."});
+  if(input.action==="APPROVE"&&input.occurrences.some(row=>row.expectedStatus!=="PENDING"))
+    ctx.addIssue({code:"custom",path:["occurrences"],message:"Only pending occurrences can be approved."});
+});
+export type SeriesOccurrenceAction=z.infer<typeof seriesOccurrenceActionSchema>;
+export type OwnerSeriesSummary={
+  id:string;customerName:string;frequency:"DAILY"|"WEEKLY";endDate:string;
+  firstStartsAt:string;lastStartsAt:string;nextStartsAt:string|null;
+  total:number;pending:number;confirmed:number;cancelled:number;future:number;futurePending:number;
+  nonCancelledValueAfn:number;
+};
+export type OwnerSeriesDirectoryResponse={series:OwnerSeriesSummary[];page:number;pageSize:number;hasMore:boolean;generatedAt:string};
+
 export const recurringBookingPlanSchema=z.object({
   areaId:z.string().uuid(),startsAt:isoDateTimeSchema,
   frequency:z.enum(["DAILY","WEEKLY"]),endDate:dateOnlySchema,
