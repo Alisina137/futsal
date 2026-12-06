@@ -1,7 +1,8 @@
-import { colors, spacing } from "@leaguekick/design-tokens";
+import { colors, layout, spacing } from "@leaguekick/design-tokens";
 import type { Ref } from "react";
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, type ViewProps } from "react-native";
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { pagePadding } from "../../lib/responsive-layout";
 import { AppHeader } from "./AppHeader";
 import { PublicTopNavigation } from "./PublicTopNavigation";
 
@@ -15,6 +16,7 @@ type ScreenProps = ViewProps & {
 };
 
 export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh }: ScreenProps) {
+  const {width}=useWindowDimensions();
   const content = <>
     {!embedded && showHeader ? <AppHeader/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
@@ -24,7 +26,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
         refreshControl={onRefresh?<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]}/>:undefined}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, style]}
+        contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, style]}
       >
         {children}
       </ScrollView>
@@ -33,7 +35,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
 
   if (embedded) return <View style={styles.safe}>{content}</View>;
 
-  return <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+  return <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
     {content}
   </SafeAreaView>;
 }
@@ -48,12 +50,12 @@ const styles = StyleSheet.create({
   },
   content: {
     width: "100%",
-    maxWidth: 720,
+    maxWidth: layout.contentMaxWidth,
     alignSelf: "center",
     paddingHorizontal: spacing.md,
     paddingTop: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
+    paddingBottom: layout.bottomPadding,
+    gap: layout.sectionGap,
     flexGrow: 1,
   },
 });

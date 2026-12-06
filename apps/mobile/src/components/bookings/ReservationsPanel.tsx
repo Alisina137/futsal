@@ -4,6 +4,7 @@ import type {BookingDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useMemo,useState} from "react";
 import {Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {formatSlotStartTime} from "../../lib/slot-display";
@@ -44,6 +45,7 @@ function bookingTime(iso:string){return formatSlotStartTime(iso,"Asia/Kabul");}
 
 export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scopedVenueId}:Props){
   const {t,language,isRTL}=useLocale();
+  const insets=useSafeAreaInsets();
   const {isOnline,apiReachable}=useNetwork();
   const tr=(key:string)=>t(("booking.reserves."+key) as never);
   const [filter,setFilter]=useState<ReservationGroup>("ALL");
@@ -232,11 +234,11 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
     {items.length>0?<AppText variant="caption" muted style={styles.footer}>{tr("footer")}</AppText>:null}
     <Modal animationType="fade" transparent visible={cancelTarget!==null}
       onRequestClose={()=>{if(!cancelBusy)setCancelTarget(null);}}>
-      <View style={styles.modalOverlay}>
+      <View style={[styles.modalOverlay,{paddingTop:insets.top+spacing.md,paddingBottom:insets.bottom+spacing.md}]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button"
           accessibilityLabel={tr("keepBooking")} disabled={cancelBusy}
           onPress={()=>setCancelTarget(null)}/>
-        {cancelTarget?<View style={styles.modalCard}>
+        {cancelTarget?<ScrollView style={styles.modalCard} contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
           <View style={styles.modalIcon}>
             <Ionicons name="warning-outline" size={28} color={colors.danger}/>
           </View>
@@ -260,7 +262,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
             onPress={()=>void confirmCancel()}/>
           <Button label={tr("keepBooking")} variant="secondary"
             disabled={cancelBusy} onPress={()=>setCancelTarget(null)}/>
-        </View>:null}
+        </ScrollView>:null}
       </View>
     </Modal>
   </View>;
@@ -318,8 +320,8 @@ const styles=StyleSheet.create({
   modalOverlay:{flex:1,backgroundColor:"rgba(15,23,42,.66)",padding:spacing.md,
     alignItems:"center",justifyContent:"center"},
   modalCard:{backgroundColor:"#FFF8F8",borderColor:"#FDA4AF",borderWidth:2,
-    borderRadius:radius.lg,padding:spacing.lg,
-    gap:spacing.md,width:"100%",maxWidth:480,maxHeight:"90%"},
+    borderRadius:radius.lg,width:"100%",maxWidth:480,maxHeight:"100%",flexGrow:0},
+  modalContent:{padding:spacing.lg,gap:spacing.md},
   cancelHeading:{color:colors.danger},
   modalIcon:{alignSelf:"center",height:56,width:56,borderRadius:28,backgroundColor:"#FEE2E2",
     alignItems:"center",justifyContent:"center"},

@@ -5,3 +5,6 @@ Preserve approved blue/white identity, logo and semantic booking colors. Improve
 
 ## Phase 15 — Shared components
 FeedbackPanel unifies error, empty, filter-no-match and informational presentation with a typed icon, localized supplied content and real actions. Adopted in ReservationsPanel; SectionHeader adopted in Support. Existing booking cancellation modal, filters, status colors and API calls remain. Additional bespoke screens should migrate progressively rather than duplicate new components. Corrected the form border to meet 3:1 contrast after token check.
+
+## Phase 16 — Responsive layout
+Shared Screen owns all four safe edges; embedded owner screens inherit the owner shell's single safe-area boundary. Adaptive horizontal gutters (12/16/24dp) keep small and large devices readable; scrollable content retains a 720dp max width. Drawer height accounts for both insets. Booking cancellation and time picker content scroll within bounded modal surfaces, with date/time modal bottom clearance. Calendar loading skeleton columns avoid overflowing the narrow viewport. No native configuration changes. Test rotation, keyboard, 320dp, navigation gestures and three-button Android mode physically before acceptance.

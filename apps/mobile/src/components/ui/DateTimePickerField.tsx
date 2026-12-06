@@ -1,3 +1,4 @@
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { useMemo, useState } from "react";
@@ -74,6 +75,7 @@ export function DateTimePickerField({
   label,value,onChange,minimumDate,hint,error,disabled=false,
 }:Props){
   const {language,isRTL,t}=useLocale();
+  const insets=useSafeAreaInsets();
   const locale=localeByLanguage[language];
   const [open,setOpen]=useState(false);
   const initial=useMemo(()=>{
@@ -171,10 +173,10 @@ export function DateTimePickerField({
       :hint?<AppText variant="caption" muted>{hint}</AppText>:null}
 
     <Modal visible={open} transparent animationType="fade" onRequestClose={()=>setOpen(false)} statusBarTranslucent>
-      <View style={styles.modalRoot}>
+      <View style={[styles.modalRoot,{paddingTop:insets.top+spacing.sm}]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={()=>setOpen(false)}/>
         <View style={styles.sheet}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetContent}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.sheetContent,{paddingBottom:insets.bottom+spacing.lg}]}>
             <View style={[styles.sheetHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <View style={{flex:1,alignItems:isRTL?"flex-end":"flex-start"}}>
                 <AppText variant="bodyLarge" weight="bold">{label}</AppText>

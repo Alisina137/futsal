@@ -48,11 +48,11 @@ function CalendarSkeleton(){
   return <View style={styles.calendarSkeleton}>
     <View style={styles.calendarHeader}>
       <Skeleton width={58} height={18}/>
-      {[0,1,2].map((item)=><Skeleton key={item} width="27%" height={34} radiusValue={radius.md}/>)}
+      {[0,1,2].map((item)=><Skeleton key={item} width="23%" height={34} radiusValue={radius.md}/>)}
     </View>
     {[0,1,2,3,4].map((row)=><View key={row} style={styles.calendarRow}>
       <Skeleton width={58} height={18}/>
-      {[0,1,2].map((cell)=><Skeleton key={cell} width="27%" height={54} radiusValue={radius.md}/>)}
+      {[0,1,2].map((cell)=><Skeleton key={cell} width="23%" height={54} radiusValue={radius.md}/>)}
     </View>)}
   </View>;
 }

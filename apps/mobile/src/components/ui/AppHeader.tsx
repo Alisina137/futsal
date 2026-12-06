@@ -5,6 +5,7 @@ import { router, usePathname } from "expo-router";
 import { useMemo, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { drawerMaxHeight } from "../../lib/responsive-layout";
 import { useAuth } from "../../providers/AuthProvider";
 import {availableDashboardRoles} from "../../lib/dashboard-role-options";
 import { useLocale } from "../../providers/LocaleProvider";
@@ -116,7 +117,7 @@ export function AppHeader(){
             {
               marginTop:insets.top+spacing.sm+20,
               marginLeft:spacing.sm,
-              maxHeight:Math.max(240,windowHeight-(insets.top+spacing.lg)),
+              maxHeight:drawerMaxHeight(windowHeight,insets.top,insets.bottom),
             },
           ]}
         >

@@ -1,7 +1,8 @@
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import {useState} from "react";
-import {Modal,Pressable,StyleSheet,View,type StyleProp,type ViewStyle} from "react-native";
+import {Modal,Pressable,ScrollView,StyleSheet,View,type StyleProp,type ViewStyle} from "react-native";
 import {formatClock12From24Hour} from "../../lib/clock-display";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "./AppText";
@@ -34,6 +35,7 @@ export function TimeOfDayPickerField({
   label,value,onChange,disabled=false,error,hint,containerStyle,
 }:Props){
   const {t,isRTL}=useLocale();
+  const insets=useSafeAreaInsets();
   const [open,setOpen]=useState(false);
   const [draft,setDraft]=useState(()=>parse(value));
   const current=/^([01]\d|2[0-3]):([0-5]\d)$/.test(value)
@@ -57,9 +59,9 @@ export function TimeOfDayPickerField({
       :hint?<AppText variant="caption" muted>{hint}</AppText>:null}
     <Modal visible={open} transparent animationType="fade"
       statusBarTranslucent onRequestClose={()=>setOpen(false)}>
-      <View style={styles.overlay}>
+      <View style={[styles.overlay,{paddingTop:insets.top+spacing.sm}]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={()=>setOpen(false)}/>
-        <View style={styles.sheet}>
+        <ScrollView style={styles.sheet} contentContainerStyle={[styles.sheetContent,{paddingBottom:insets.bottom+spacing.lg}]} keyboardShouldPersistTaps="handled">
           <AppText variant="bodyLarge" weight="bold">{label}</AppText>
           <AppText variant="caption" muted>{t("dateTime.time")}</AppText>
           <View style={styles.controls}>
@@ -110,7 +112,7 @@ export function TimeOfDayPickerField({
               onChange(toInternal(draft));setOpen(false);
             }}/>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   </View>;
@@ -127,8 +129,8 @@ const styles=StyleSheet.create({
   errorText:{color:colors.danger},
   overlay:{flex:1,justifyContent:"flex-end",backgroundColor:colors.overlay},
   sheet:{borderTopLeftRadius:radius.lg,borderTopRightRadius:radius.lg,
-    backgroundColor:colors.background,padding:spacing.md,gap:spacing.md,
-    paddingBottom:spacing.xxl},
+    backgroundColor:colors.background,flexGrow:0,maxHeight:"100%",width:"100%",maxWidth:480,alignSelf:"center"},
+  sheetContent:{padding:spacing.md,gap:spacing.md},
   controls:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",alignItems:"center",gap:spacing.xs},
   step:{gap:spacing.sm,alignItems:"center"},
   stepRow:{flexDirection:"row",alignItems:"center",gap:spacing.xs},
