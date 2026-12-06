@@ -1,3 +1,6 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {homeGuideKey} from "../../../src/components/home/HomeQuickActions";
+import {groupCText} from "../../../src/lib/group-c-text";
 import { resolveMediaImageUrl } from "../../../src/lib/api";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -6,7 +9,7 @@ import { router,useFocusEffect } from "expo-router";
 import {setDashboardRole,type DashboardRole} from "../../../src/lib/dashboard-role";
 import {availableDashboardRoles} from "../../../src/lib/dashboard-role-options";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
-import { Image, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Image, Pressable, StyleSheet, View, ScrollView } from "react-native";
 import { LanguagePicker } from "../../../src/components/LanguagePicker";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
@@ -28,6 +31,13 @@ const dashboardIcons:Record<DashboardRole,IconName>={
 export default function ProfileScreen(){
   const {session,signOut,revalidate}=useAuth();
   const {t,isRTL,language}=useLocale();
+  const copy=groupCText[language];
+  const scrollRef=useRef<ScrollView|null>(null);
+  const sectionPositions=useRef<Record<string,number>>({});
+  const [sessionResult,setSessionResult]=useState<"ok"|"deferred"|null>(null);
+  const [signingOut,setSigningOut]=useState(false);
+  const currentUser=useRef(session?.user.id);
+  currentUser.current=session?.user.id;
   // Keep the current callback without re-triggering a network request each
   // time token refresh updates AuthProvider while Profile stays focused.
   const refreshRoleRef=useRef(revalidate);
@@ -63,9 +73,11 @@ export default function ProfileScreen(){
       :t("settings.connectionOffline");
 
   async function refreshSession(){
-    setRefreshing(true);
-    try{await revalidate();}
-    finally{setRefreshing(false);}
+    const actor=currentUser.current;
+    setRefreshing(true);setSessionResult(null);
+    try{const result=await revalidate();if(currentUser.current===actor)setSessionResult(result==="active"||result==="unchanged"?"ok":"deferred");}
+    catch{if(currentUser.current===actor)setSessionResult("deferred");}
+    finally{if(currentUser.current===actor)setRefreshing(false);}
   }
 
   function selectRole(role:PaidRole){
@@ -75,7 +87,7 @@ export default function ProfileScreen(){
 
   const direction={flexDirection:isRTL?"row-reverse":"row"} as const;
 
-  return <Screen showHeader style={styles.profilePage}>
+  return <Screen showHeader style={styles.profilePage} scrollRef={scrollRef}>
 
     <View style={styles.hero}>
       <View style={[styles.heroTop,direction]}>
@@ -141,7 +153,12 @@ export default function ProfileScreen(){
       </View>
     </Card>}
 
-    <SectionHeader icon="person-circle-outline" title={t("settings.account")} subtitle={t("settings.accountSubtitle")} rtl={isRTL}/>
+    <Card>
+      <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
+        {([["account","settings.account"],["roles","settings.roles"],["preferences","settings.preferences"],["security","settings.security"],["app","settings.app"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
+      </View>
+    </Card>
+    <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} subtitle={t("settings.accountSubtitle")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {hasConfiguredDisplayName?<><InfoRow icon="person-outline" label={t("auth.displayName")} value={user?.displayName??""} rtl={isRTL}/><Divider/></>:null}
       {user?.username?<><InfoRow icon="at-outline" label={t("settings.username")} value={`@${user.username}`} rtl={isRTL} ltr/><Divider/></>:null}
@@ -153,7 +170,7 @@ export default function ProfileScreen(){
     </Card>
 
 
-    <SectionHeader icon="layers-outline" title={t("settings.roles")} subtitle={t("settings.rolesBody")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.roles=y;}} icon="layers-outline" title={t("settings.roles")} subtitle={t("settings.rolesBody")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {!emailVerified?<View testID="profile-roles-locked" style={styles.lockedRolesNotice}>
         <View style={[styles.roleRow,direction]}>
@@ -213,7 +230,7 @@ export default function ProfileScreen(){
         </View>
       </Card>
     </>:null}
-    <SectionHeader icon="options-outline" title={t("settings.preferences")} subtitle={t("settings.preferencesSubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.preferences=y;}} icon="options-outline" title={t("settings.preferences")} subtitle={t("settings.preferencesSubtitle")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <View style={{gap:spacing.md}}>
         <View style={[styles.settingLabelRow,direction]}>
@@ -236,7 +253,7 @@ export default function ProfileScreen(){
       />
     </Card>
 
-    <SectionHeader icon="shield-checkmark-outline" title={t("settings.security")} subtitle={t("settings.securitySubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.security=y;}} icon="shield-checkmark-outline" title={t("settings.security")} subtitle={t("settings.securitySubtitle")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <ActionRow icon="key-outline" title={t("security.credentials")}
         subtitle={t("security.credentialsHelp")} rtl={isRTL}
@@ -257,6 +274,7 @@ export default function ProfileScreen(){
         variant="secondary"
         icon={<Ionicons name="refresh-outline" size={19} color={colors.primary}/>}
       />
+      {sessionResult?<AppText variant="caption" accessibilityLiveRegion="polite" muted>{sessionResult==="ok"?copy.refreshOk:copy.refreshDeferred}</AppText>:null}
     </Card>
 
     {admin?<Card style={styles.sectionCard}>
@@ -302,7 +320,7 @@ export default function ProfileScreen(){
       </>}
     </Card>
 
-    <SectionHeader icon="information-circle-outline" title={t("settings.app")} subtitle={t("settings.appSubtitle")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.app=y;}} icon="information-circle-outline" title={t("settings.app")} subtitle={t("settings.appSubtitle")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       <InfoRow icon="football-outline" label={t("settings.product")} value={t("common.appName")} rtl={isRTL}/>
       <Divider/>
@@ -311,6 +329,9 @@ export default function ProfileScreen(){
       <InfoRow icon="cloud-outline" label={t("home.connection")} value={networkLabel} rtl={isRTL}/>
       <Divider/>
       <ActionRow icon="help-buoy-outline" title={t("support.title")} subtitle={t("support.subtitle")} rtl={isRTL} onPress={()=>router.push("/support")}/>
+      <Divider/>
+      <ActionRow icon="shield-outline" title={copy.privacy} subtitle={copy.privacyBody} rtl={isRTL} onPress={()=>router.push("/support")}/>
+      {user&&!admin?<><Divider/><ActionRow icon="book-outline" title={copy.showGuide} subtitle={copy.guideBody} rtl={isRTL} onPress={()=>{void AsyncStorage.removeItem(homeGuideKey(user.id)).then(()=>router.navigate("/home")).catch(()=>Alert.alert(t("common.retry")));}}/></>:null}
     </Card>
 
     <Card style={styles.signOutCard}>
@@ -321,7 +342,8 @@ export default function ProfileScreen(){
       <Button
         variant="danger"
         label={t("common.signOut")}
-        onPress={()=>void signOut()}
+        loading={signingOut}
+        onPress={()=>Alert.alert(t("settings.signOutTitle"),t("settings.signOutBody"),[{text:t("common.cancel"),style:"cancel"},{text:t("common.signOut"),style:"destructive",onPress:()=>{setSigningOut(true);void signOut().finally(()=>setSigningOut(false));}}])}
         icon={<Ionicons name="log-out-outline" size={19} color="#FFFFFF"/>}
       />
     </Card>
@@ -383,8 +405,8 @@ function RoleSelector({
   </View>;
 }
 
-function SectionHeader({icon,title,subtitle,rtl}:{icon:IconName;title:string;subtitle:string;rtl:boolean}){
-  return <View style={[styles.sectionHeader,{flexDirection:rtl?"row-reverse":"row"}]}>
+function SectionHeader({icon,title,subtitle,rtl,onLayout}:{icon:IconName;title:string;subtitle:string;rtl:boolean;onLayout?:(y:number)=>void}){
+  return <View onLayout={event=>onLayout?.(event.nativeEvent.layout.y)} style={[styles.sectionHeader,{flexDirection:rtl?"row-reverse":"row"}]}>
     <IconBox name={icon}/>
     <View style={{flex:1,gap:2}}>
       <AppText variant="bodyLarge" weight="bold">{title}</AppText>
