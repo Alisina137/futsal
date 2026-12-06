@@ -324,13 +324,14 @@ export class TeamManagerPhase2Service{
     await this.notifyActivity(userId,teamId,id,"A team activity was cancelled",null,"delete");
     return {deleted:true};
   }
-  async rsvp(userId:string,teamId:string,id:string,availability:"AVAILABLE"|"UNAVAILABLE"|"UNSURE"){
+  async rsvp(userId:string,teamId:string,id:string,availability:"AVAILABLE"|"UNAVAILABLE"|"UNSURE",expectedUpdatedAt?:string){
     z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(availability);
     return this.db.transaction(async tx=>{
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
       await this.access(userId,teamId,false,true,tx);
       const activity=await this.activity(teamId,id,tx);
       if(activity.startsAt<=this.now())throw errors.conflict("ACTIVITY_STARTED","Availability closed once an activity starts.");
+      if(expectedUpdatedAt&&Date.parse(expectedUpdatedAt)!==activity.updatedAt.getTime())throw errors.conflict("ACTIVITY_CHANGED","This activity changed. Refresh before responding.");
       await tx.insert(teamActivityResponses).values({activityId:id,userId,availability,updatedAt:this.now()})
         .onConflictDoUpdate({target:[teamActivityResponses.activityId,teamActivityResponses.userId],
           set:{availability,updatedAt:this.now()}});
@@ -360,6 +361,6 @@ export function createTeamManagerPhase2Router(service:TeamManagerPhase2Service,t
     action((u,t,r)=>service.deleteActivity(u,t,uuid.parse(r.params.activityId))));
   router.post("/teams/:teamId/activities/:activityId/availability",auth,limiter,
     action((u,t,r)=>service.rsvp(u,t,uuid.parse(r.params.activityId),
-      z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(r.body?.availability))));
+      z.enum(["AVAILABLE","UNAVAILABLE","UNSURE"]).parse(r.body?.availability),iso.optional().parse(r.body?.expectedUpdatedAt))));
   return router;
 }
