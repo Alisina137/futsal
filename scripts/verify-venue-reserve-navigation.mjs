@@ -50,7 +50,7 @@ for(const marker of [
   'testID={"my-reservations-filter-"+group}',
   'accessibilityState={{selected:filter===group}}',
   'onPress={()=>chooseGroup(group)}',
-  'onPress={()=>chooseGroup("ALL")}',
+  'onPress:()=>chooseGroup("ALL")',
   'filterChip:{minHeight:44',
 ]){
   assert.ok(booking.includes(marker),"My Reserves focus missing: "+marker);

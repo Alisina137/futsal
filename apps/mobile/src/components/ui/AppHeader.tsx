@@ -2,7 +2,7 @@ import { resolveMediaImageUrl } from "../../lib/api";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { router, usePathname } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { drawerMaxHeight } from "../../lib/responsive-layout";
@@ -21,6 +21,7 @@ export function AppHeader(){
   const {height:windowHeight}=useWindowDimensions();
   const pathname=usePathname();
   const [menuOpen,setMenuOpen]=useState(false);
+  useEffect(()=>setMenuOpen(false),[pathname,session?.user.id]);
   const user=session?.user;
   const isPlatformAdmin=user?.roles.includes("PLATFORM_ADMIN")??false;
   // Do not offer a role dashboard to basic users without an assigned role.
@@ -57,7 +58,7 @@ export function AppHeader(){
 
   function navigate(href:string){
     setMenuOpen(false);
-    router.navigate(href as never);
+    if(pathname!==href)router.navigate(href as never);
   }
 
   return <>

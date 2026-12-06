@@ -1,12 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, spacing } from "@leaguekick/design-tokens";
+import { colors, layout, spacing, typography } from "@leaguekick/design-tokens";
 import { router, useFocusEffect, usePathname } from "expo-router";
 import { useCallback, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { notificationApi } from "../../lib/api";
 import { onNotificationUnreadChange, publishNotificationUnread } from "../../lib/notification-events";
 import { useAuth } from "../../providers/AuthProvider";
 import { useLocale } from "../../providers/LocaleProvider";
+import {useVisibleTab} from "../../hooks/useVisibleTab";
+import {selectedPublicDestination,publicTabMinimumWidth} from "../../lib/public-navigation";
 import { AppText } from "./AppText";
 
 type NavItem={
@@ -26,20 +28,24 @@ export function PublicTopNavigation(){
   const {session}=useAuth();
   const {t,isRTL}=useLocale();
   const pathname=usePathname();
-  const [unread,setUnread]=useState(0);
+  const [badgeState,setBadgeState]=useState<{token:string;count:number}|null>(null);
+  const {fontScale}=useWindowDimensions();
+  const selected=selectedPublicDestination(pathname);
+  const tabNav=useVisibleTab<string>(selected??"");
 
   const isPlatformAdmin=session?.user.roles.includes("PLATFORM_ADMIN")??false;
   const token=!isPlatformAdmin?session?.accessToken:undefined;
+  const unread=badgeState?.token===token?badgeState?.count??0:0;
 
   useFocusEffect(useCallback(()=>{
-    if(!token){setUnread(0);return;}
+    if(!token){setBadgeState(null);return;}
     let active=true;
     const unsubscribe=onNotificationUnreadChange((source,count)=>{
-      if(active&&source===token)setUnread(count);
+      if(active&&source===token)setBadgeState({token,count});
     });
     const reload=()=>{
       notificationApi.unreadCount(token).then(({unreadCount})=>{
-        if(active){setUnread(unreadCount);publishNotificationUnread(token,unreadCount);}
+        if(active){setBadgeState({token,count:unreadCount});publishNotificationUnread(token,unreadCount);}
       }).catch(()=>{
         // Keep the last confirmed badge while offline; never show a fabricated zero.
       });
@@ -62,10 +68,9 @@ export function PublicTopNavigation(){
   ];
 
   return <View style={styles.container}>
-    <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <ScrollView horizontal ref={tabNav.scrollRef} showsHorizontalScrollIndicator={false} onLayout={tabNav.onViewport} onContentSizeChange={tabNav.onContentSize} contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {items.map(item=>{
-        const active=pathname===item.href||pathname.startsWith(item.href+"/")||
-          (item.key==="home"&&!items.some(nav=>pathname===nav.href||pathname.startsWith(nav.href+"/")));
+        const active=selected===item.href;
         const badge=item.key==="notifications"&&unread>0;
         const accessibilityLabel=badge?`${item.label}, ${unread} ${t("notifications.unread")}`:item.label;
         return <Pressable
@@ -74,8 +79,9 @@ export function PublicTopNavigation(){
           accessibilityRole="tab"
           accessibilityLabel={accessibilityLabel}
           accessibilityState={{selected:active}}
-          onPress={()=>{if(!active)router.navigate(item.href);}}
-          style={({pressed})=>[styles.tab,pressed&&styles.pressed]}
+          onPress={()=>{if(pathname!==item.href)router.navigate(item.href);}}
+          onLayout={event=>tabNav.cellLayout(item.href,event)}
+          style={({pressed})=>[styles.tab,{minWidth:publicTabMinimumWidth(fontScale)},pressed&&styles.pressed]}
         >
           <View style={styles.iconArea}>
             <Ionicons name={active?item.selectedIcon:item.icon} size={23} color={active?colors.primary:colors.textMuted}/>
@@ -83,23 +89,23 @@ export function PublicTopNavigation(){
               <AppText variant="caption" weight="bold" style={styles.badgeText} forceLtr>{unread>99?"99+":String(unread)}</AppText>
             </View>:null}
           </View>
-          <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+          <AppText numberOfLines={2}
             variant="caption" weight={active?"bold":"medium"}
             style={[styles.label,active&&styles.labelActive]}>{item.label}</AppText>
           <View style={[styles.indicator,active&&styles.indicatorActive]}/>
         </Pressable>;
       })}
-    </View>
+    </ScrollView>
   </View>;
 }
 
 const styles=StyleSheet.create({
-  container:{width:"100%",maxWidth:720,alignSelf:"center",backgroundColor:colors.surface,borderBottomWidth:1,borderBottomColor:colors.border},
-  row:{width:"100%",alignItems:"stretch"},
-  tab:{flex:1,minWidth:0,height:64,alignItems:"center",justifyContent:"flex-end",paddingTop:3,paddingHorizontal:2},
+  container:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",backgroundColor:colors.surface,borderBottomWidth:1,borderBottomColor:colors.border},
+  row:{flexGrow:1,alignItems:"stretch"},
+  tab:{flexGrow:1,flexShrink:0,flexBasis:0,minHeight:layout.navMinHeight,alignItems:"center",justifyContent:"flex-end",paddingTop:spacing.xs,paddingHorizontal:spacing.xs},
   pressed:{backgroundColor:colors.surfaceMuted},
   iconArea:{height:34,minHeight:34,alignItems:"center",justifyContent:"center"},
-  label:{color:colors.textMuted,textAlign:"center",fontSize:10,lineHeight:15,marginBottom:5,width:"100%"},
+  label:{color:colors.textMuted,textAlign:"center",fontSize:typography.size.caption,lineHeight:typography.lineHeight.caption,marginBottom:spacing.xs,width:"100%"},
   labelActive:{color:colors.primary},
   indicator:{height:3,width:"100%",backgroundColor:"transparent",borderTopLeftRadius:4,borderTopRightRadius:4},
   indicatorActive:{backgroundColor:colors.primary},

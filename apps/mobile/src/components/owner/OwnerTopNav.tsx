@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import {router,usePathname} from "expo-router";
 import {useCallback,useEffect,useRef} from "react";
 import {Pressable,ScrollView,StyleSheet,type LayoutChangeEvent} from "react-native";
@@ -104,7 +104,7 @@ const styles=StyleSheet.create({
     borderBottomColor:colors.border,backgroundColor:colors.background},
   navContent:{gap:spacing.sm,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,
     alignItems:"center",flexWrap:"nowrap"},
-  item:{minHeight:44,paddingHorizontal:spacing.md,borderRadius:radius.pill,
+  item:{minHeight:touchTarget,paddingHorizontal:spacing.md,borderRadius:radius.pill,
     borderWidth:1,borderColor:"transparent",backgroundColor:colors.surface,
     flexDirection:"row",alignItems:"center",justifyContent:"center",gap:spacing.xs},
   itemActive:{borderColor:colors.primary,backgroundColor:colors.primarySoft},

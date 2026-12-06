@@ -8,6 +8,7 @@ import {AppText} from "../../src/components/ui/AppText";
 import {Button} from "../../src/components/ui/Button";
 import {Card} from "../../src/components/ui/Card";
 import {Screen} from "../../src/components/ui/Screen";
+import {DataLoadingState} from "../../src/components/ui/DataLoadingState";
 import {useAuth} from "../../src/providers/AuthProvider";
 import {useLocale} from "../../src/providers/LocaleProvider";
 import {TeamManagerDashboard} from "../../src/components/team-manager/TeamManagerDashboard";
@@ -28,7 +29,7 @@ export default function DashboardScreen(){
       .finally(()=>{if(active)setReady(true);});
     return()=>{active=false;};
   },[userId]);
-  if(!ready)return <Screen showHeader><View><AppText muted>{t("rf1.loadingDashboard")}</AppText></View></Screen>;
+  if(!ready)return <Screen showHeader><DataLoadingState variant="dashboard"/></Screen>;
   if(roles.includes("PLATFORM_ADMIN"))return <Redirect href="/admin"/>;
   // Referee access is exclusive: a previously saved PLAYER preference must
   // never re-enable the Player dashboard after a venue appoints a referee.

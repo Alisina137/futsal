@@ -108,6 +108,6 @@ assert.ok(!admin.includes('sessionStorage?.getItem("futsal.admin.section")'),
 const sidebar=read("apps/mobile/src/components/admin/AdminSidebar.tsx");
 assert.ok(sidebar.includes("navRef.current?.scrollTo")&&sidebar.includes("activeGroup"));
 const publicNav=read("apps/mobile/src/components/ui/PublicTopNavigation.tsx");
-assert.ok(publicNav.includes('item.key==="home"'));
+assert.ok(publicNav.includes("selectedPublicDestination(pathname)")&&publicNav.includes("tabNav.cellLayout(item.href,event)"));
 assert.ok(publicNav.includes("accessibilityState={{selected:active}}"));
 console.log("Navigation focus verified: first-tab defaults, RTL active tab scroll for venue/team, existing main dashboard focus, admin sidebar selected row.");

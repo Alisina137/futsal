@@ -1,4 +1,4 @@
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import {router,usePathname} from "expo-router";
 import {useCallback,useEffect,useRef} from "react";
 import {Pressable,ScrollView,StyleSheet,type LayoutChangeEvent} from "react-native";
@@ -56,7 +56,7 @@ export function OwnerManagementSubNav(){
 const styles=StyleSheet.create({
   nav:{flexGrow:0,borderBottomWidth:1,borderBottomColor:colors.border},
   row:{flexGrow:1,paddingVertical:spacing.sm,gap:spacing.sm,alignItems:"center"},
-  item:{minHeight:44,borderRadius:radius.pill,paddingHorizontal:spacing.md,
+  item:{minHeight:touchTarget,borderRadius:radius.pill,paddingHorizontal:spacing.md,
     borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,
     alignItems:"center",justifyContent:"center"},
   selected:{backgroundColor:colors.primarySoft,borderColor:colors.primary},
