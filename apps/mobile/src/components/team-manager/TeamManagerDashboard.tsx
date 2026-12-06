@@ -153,6 +153,9 @@ export function TeamManagerDashboard(){
   const [pendingTeamSwitch,setPendingTeamSwitch]=useState<string|null>(null);
   const [coverPreview,setCoverPreview]=useState<{url:string;uri:string}|null>(null);
   const selectedTeamRef=useRef(selectedId);
+  const actorRef=useRef(userId);actorRef.current=userId;
+  const mutationRef=useRef(false);
+  const [focused,setFocused]=useState(false);
   selectedTeamRef.current=selectedId;
   const [inviteIdentifier,setInviteIdentifier]=useState("");
   const [inviteRole,setInviteRole]=useState<"PLAYER"|"CAPTAIN">("PLAYER");
@@ -211,6 +214,8 @@ export function TeamManagerDashboard(){
   const date=(value:string|null)=>value?formatCompetitionDateTime(value,language):t("tm1.notScheduled");
 
   useFocusEffect(useCallback(()=>{
+    setFocused(true);
+    setLoadedTeamKey(null);setRefresh(value=>value+1);
     let active=true;
     if(!token||!userId){
       setTeams([]);setTeamsActor(null);setLoadingTeams(false);
@@ -237,7 +242,7 @@ export function TeamManagerDashboard(){
       setCapacity(quota.status==="fulfilled"?quota.value:null);
       setMetadataError(offers.status==="rejected"||quota.status==="rejected");
     });
-    return()=>{active=false;};
+    return()=>{active=false;setFocused(false);setLoadedTeamKey(null);};
   },[token,userId,teamListRefresh,t]));
 
   // Prevent previous-account identity, private data and form drafts from leaking.
@@ -250,6 +255,7 @@ export function TeamManagerDashboard(){
     setMetadataError(false);setAttentionError(false);setAttentionKey(null);
     setAttentionLoaded({requests:false,invitations:false,notifications:false});
     setTab("overview");setLastAboutTeamTab("players");setPaymentRef("");
+    mutationRef.current=false;setBusy(false);setSlotBusy(false);setCoverBusy(false);
     setSettingsSection("PROFILE");setSavedTeamDetails(null);setSavedProfile(null);
     setRemoveLogoConfirm(false);setLogoBusy(false);setPendingTeamSwitch(null);
     setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
@@ -280,12 +286,12 @@ export function TeamManagerDashboard(){
 
   useEffect(()=>{
     let active=true;
-    if(!token||!selectedId){
-      setTeam(null);setOverview(null);setLoadedTeamKey(null);setLoading(false);
+    if(!token||!selectedId||!focused){
+      setLoadedTeamKey(null);setLoading(false);
       return()=>{active=false;};
     }
     const key=token+":"+selectedId;
-    setLoading(true);setDetailsError(null);
+    setLoading(true);setDetailsError(null);setLoadedTeamKey(null);
     // Rosters and overview are necessary for the team dashboard. Failure is
     // explicitly recoverable, rather than leaving a permanent loading skeleton.
     void Promise.allSettled([
@@ -299,6 +305,10 @@ export function TeamManagerDashboard(){
         setTeam(null);setOverview(null);setLoadedTeamKey(null);
         setDetailsError({key,message:cause instanceof ApiRequestError?cause.message:t("tm1.loadError")});
         return;
+      }
+      if(roster.value.team.id!==selectedId||roster.value.team.managerUserId!==userId){
+        setTeam(null);setOverview(null);setLoadedTeamKey(null);
+        setDetailsError({key,message:t("tm1.loadError")});return;
       }
       // Keep unsaved form fields across a token renewal, locale switch or
       // unrelated dashboard refresh. Changing teams still resets drafts.
@@ -337,7 +347,7 @@ export function TeamManagerDashboard(){
       setAttentionKey(key);
     });
     return()=>{active=false;};
-  },[token,selectedId,refresh,t]);
+  },[token,selectedId,refresh,t,focused,userId]);
 
   // Overview operations support the action center; failure must not block
   // identity, official record, next-match metadata or roster management.
@@ -364,7 +374,8 @@ export function TeamManagerDashboard(){
   },[showVenues,venueSearch]);
 
   async function respondToPlayerRequest(requestId:string,accept:boolean){
-    if(!token||!team||busy)return;
+    if(!token||!team||busy||!canWrite||mutationRef.current)return;
+    mutationRef.current=true;const actorAtStart=userId;
     setBusy(true);
     setJoinAction({requestId,accept});
     setJoinActionError(null);
@@ -373,45 +384,47 @@ export function TeamManagerDashboard(){
     const teamIdAtStart=team.id;
     try{
       const {request:updated}=await teamApi.respondJoinRequest(token,teamIdAtStart,requestId,accept);
-      if(selectedTeamRef.current!==teamIdAtStart)return;
+      if(selectedTeamRef.current!==teamIdAtStart||actorRef.current!==actorAtStart)return;
       setRequests(current=>current.map(item=>item.id===updated.id?updated:item));
       setMessage(t("tm1.saved"));
       setRefresh(v=>v+1);
     }catch(e){
-      if(selectedTeamRef.current===teamIdAtStart)
+      if(selectedTeamRef.current===teamIdAtStart&&actorRef.current===actorAtStart)
         setJoinActionError({requestId,message:e instanceof ApiRequestError?e.message:t("tm1.actionFailed")});
     }finally{
-      setBusy(false);
-      setJoinAction(null);
+      if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);setJoinAction(null);}
     }
   }
 
   async function perform(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy)return;
+    if(busy||!canWrite||mutationRef.current)return;
+    mutationRef.current=true;const actorAtStart=userId;
     const teamIdAtStart=selectedTeamRef.current;
     setBusy(true);setError(null);setMessage(null);
     try{
       await fn();
-      if(selectedTeamRef.current!==teamIdAtStart)return;
+      if(selectedTeamRef.current!==teamIdAtStart||actorRef.current!==actorAtStart)return;
       after?.();setMessage(t("tm1.saved"));setRefresh(value=>value+1);
     }catch(e){
-      if(selectedTeamRef.current===teamIdAtStart)
+      if(selectedTeamRef.current===teamIdAtStart&&actorRef.current===actorAtStart)
         setError(e instanceof ApiRequestError?e.message:t("tm1.actionFailed"));
-    }finally{setBusy(false);}
+    }finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function requestSlot(slotId?:string){
     if(!token||slotBusy)return;
+    const actorAtStart=userId;
     setSlotBusy(true);setError(null);
     try{
       await teamApi.requestSlot(token,paymentRef.trim(),slotId);
-      setMessage(t("tmBilling.requestSent"));
-      setCapacity(await teamApi.capacity(token));
-    }catch(e){setError(e instanceof ApiRequestError?e.message:t("tmBilling.requestError"));}
-    finally{setSlotBusy(false);}
+      const nextCapacity=await teamApi.capacity(token);
+      if(actorRef.current!==actorAtStart)return;
+      setMessage(t("tmBilling.requestSent"));setCapacity(nextCapacity);
+    }catch(e){if(actorRef.current===actorAtStart)setError(e instanceof ApiRequestError?e.message:t("tmBilling.requestError"));}
+    finally{if(actorRef.current===actorAtStart)setSlotBusy(false);}
   }
   // The team-scoped server license is authoritative, even if billing read fails.
   const teamKey=token&&selectedId?token+":"+selectedId:null;
-  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true;
+  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&focused&&!loading;
   const visibleTeams=teamsActor===token?teams:[];
   const attentionReady=attentionKey===teamKey;
   const pending=requests.filter(item=>item.status==="PENDING");
@@ -450,7 +463,7 @@ export function TeamManagerDashboard(){
   const toggleSettings=(section:SettingsSection)=>
     setSettingsSection(value=>value===section?null:section);
   const switchTeam=(nextId:string)=>{
-    if(nextId===selectedId)return;
+    if(nextId===selectedId||busy||logoBusy||coverBusy||mutationRef.current)return;
     if(teamDirty||profileDirty){
       setPendingTeamSwitch(nextId);return;
     }
@@ -458,35 +471,36 @@ export function TeamManagerDashboard(){
   };
   async function chooseCover(){
     if(!token||!selectedId||!canWrite||coverBusy)return;
-    const teamIdAtStart=selectedId;
-    setError(null);
+    const teamIdAtStart=selectedId,actorAtStart=userId;
+    setCoverBusy(true);setError(null);
     try{
       const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if(!permission.granted){setError(t("teams.phase3.coverPermission"));return;}
+      if(!permission.granted){if(actorRef.current===actorAtStart)setError(t("teams.phase3.coverPermission"));return;}
       const picked=await ImagePicker.launchImageLibraryAsync({
         mediaTypes:["images"],allowsEditing:true,aspect:[16,6],
         quality:.82,selectionLimit:1,
       });
-      if(picked.canceled||!picked.assets[0])return;
+      if(picked.canceled||!picked.assets[0]||actorRef.current!==actorAtStart||selectedTeamRef.current!==teamIdAtStart)return;
       setCoverBusy(true);
       const asset=picked.assets[0];
       const result=await marketingApi.uploadUserPostImage(token,{
         uri:asset.uri,mimeType:asset.mimeType??"image/jpeg",
         ...(asset.fileSize!==undefined?{size:asset.fileSize}:{}),
       });
-      if(selectedTeamRef.current!==teamIdAtStart)return;
+      if(selectedTeamRef.current!==teamIdAtStart||actorRef.current!==actorAtStart)return;
       setProfile(previous=>({...previous,coverImageUrl:result.imageUrl}));
       setCoverPreview({url:result.imageUrl,uri:asset.uri});
     }catch(cause){
-      if(selectedTeamRef.current===teamIdAtStart)setError(cause instanceof ApiRequestError?
+      if(selectedTeamRef.current===teamIdAtStart&&actorRef.current===actorAtStart)setError(cause instanceof ApiRequestError?
         cause.message:t("teams.phase3.coverError"));
-    }finally{setCoverBusy(false);}
+    }finally{if(actorRef.current===actorAtStart&&selectedTeamRef.current===teamIdAtStart)setCoverBusy(false);}
   }
   // Identity and profile are independent API writes. Never report a combined
   // success when only one persisted, or refetch away unrelated unsaved edits.
   async function saveTeamDetails(){
     if(!token||!selectedId||!canWrite||busy||!logoUrlOk)return;
-    const target=selectedId;
+    const target=selectedId,actorAtStart=userId;
+    if(mutationRef.current)return;mutationRef.current=true;
     setBusy(true);setError(null);setMessage(null);
     try{
       const {team:updated}=await teamApi.update(token,target,{
@@ -494,40 +508,42 @@ export function TeamManagerDashboard(){
         // Locally uploaded logos are saved via the licensed logo endpoint.
         ...(isManagedImage(logoUrl)?{}:{logoUrl:logoUrl.trim()}),
       });
-      if(selectedTeamRef.current!==target)return;
+      if(selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
+      if(updated.id!==target||updated.managerUserId!==actorAtStart)throw new Error("Team response mismatch");
       setTeam(updated);
       setTeams(list=>list.map(item=>item.id===target?
-        {...item,name:updated.name,logoUrl:updated.logoUrl,city:updated.city}:item));
+        {...item,name:updated.name,logoUrl:updated.logoUrl,city:updated.city,privacy:updated.privacy}:item));
       setSavedTeamDetails({name:updated.name,city:updated.city,logoUrl:updated.logoUrl??"",
         privacy:updated.privacy});
       setMessage(t("tm8.teamSaved"));
-    }catch(e){if(selectedTeamRef.current===target)
+    }catch(e){if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)
       setError(e instanceof ApiRequestError?e.message:t("tm1.actionFailed"));}
-    finally{if(selectedTeamRef.current===target)setBusy(false);}
+    finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function saveProfileSettings(){
     if(!token||!selectedId||!canWrite||busy||!foundedOk||
       !colorOk(profile.primaryColor)||!colorOk(profile.secondaryColor)||!whatsappOk)return;
-    const target=selectedId,draft=profile;
+    const target=selectedId,draft=profile,actorAtStart=userId;
+    if(mutationRef.current)return;mutationRef.current=true;
     setBusy(true);setError(null);setMessage(null);
     try{
       const {profile:updated}=await teamManagerApi.updateProfile(token,target,draft);
-      if(selectedTeamRef.current!==target)return;
+      if(selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
       setSavedProfile(updated);
       setProfile(previous=>JSON.stringify(previous)===JSON.stringify(draft)?updated:previous);
       setOverview(previous=>previous?{...previous,profile:updated}:previous);
       setMessage(t("tm8.profileSaved"));
-    }catch(e){if(selectedTeamRef.current===target)
+    }catch(e){if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)
       setError(e instanceof ApiRequestError?e.message:t("tm1.actionFailed"));}
-    finally{if(selectedTeamRef.current===target)setBusy(false);}
+    finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function persistLogo(imageUrl:string|null){
     if(!token||!selectedId||!canWrite||logoBusy||busy)return;
-    const target=selectedId;
+    const target=selectedId,actorAtStart=userId;
     setLogoBusy(true);setError(null);setMessage(null);
     try{
       const result=await teamManagerApi.updateLogo(token,target,imageUrl);
-      if(selectedTeamRef.current!==target)return;
+      if(selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
       setLogoUrl(result.logoUrl??"");
       setSavedTeamDetails(previous=>previous?{...previous,logoUrl:result.logoUrl??""}:previous);
       setTeam(previous=>previous?{...previous,logoUrl:result.logoUrl}:previous);
@@ -535,18 +551,19 @@ export function TeamManagerDashboard(){
         {...item,logoUrl:result.logoUrl}:item));
       setRemoveLogoConfirm(false);
       setMessage(t("tm8.logoSaved"));
-    }catch(e){if(selectedTeamRef.current===target)
+    }catch(e){if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)
       setError(e instanceof ApiRequestError?e.message:t("tm8.logoError"));}
-    finally{if(selectedTeamRef.current===target)setLogoBusy(false);}
+    finally{if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)setLogoBusy(false);}
   }
   async function chooseLogo(source:"GALLERY"|"FILES"){
     if(!token||!selectedId||!canWrite||logoBusy||busy)return;
-    const target=selectedId;
+    const target=selectedId,actorAtStart=userId;
+    setLogoBusy(true);
     try{
       let asset:{uri:string;mimeType?:string|null;size?:number}|null=null;
       if(source==="GALLERY"){
         const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if(!permission.granted){if(selectedTeamRef.current===target)
+        if(!permission.granted){if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)
           setError(t("teams.phase3.coverPermission"));return;}
         const picked=await ImagePicker.launchImageLibraryAsync({
           mediaTypes:["images"],allowsEditing:true,aspect:[1,1],quality:.8,selectionLimit:1,
@@ -564,15 +581,15 @@ export function TeamManagerDashboard(){
             ...(picked.assets[0].mimeType?{mimeType:picked.assets[0].mimeType}:{}),
             ...(picked.assets[0].size!==undefined?{size:picked.assets[0].size}:{})};
       }
-      if(!asset||selectedTeamRef.current!==target)return;
+      if(!asset||selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
       setLogoBusy(true);setError(null);
       const image=await marketingApi.uploadUserPostImage(token,{
         uri:asset.uri,mimeType:asset.mimeType??"image/jpeg",
         ...(asset.size!==undefined?{size:asset.size}:{}),
       });
-      if(selectedTeamRef.current!==target)return;
+      if(selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
       const result=await teamManagerApi.updateLogo(token,target,image.imageUrl);
-      if(selectedTeamRef.current!==target)return;
+      if(selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
       setLogoUrl(result.logoUrl??"");
       setSavedTeamDetails(previous=>previous?{...previous,logoUrl:result.logoUrl??""}:previous);
       setTeam(previous=>previous?{...previous,logoUrl:result.logoUrl}:previous);
@@ -580,9 +597,9 @@ export function TeamManagerDashboard(){
         {...item,logoUrl:result.logoUrl}:item));
       setRemoveLogoConfirm(false);
       setMessage(t("tm8.logoSaved"));
-    }catch(e){if(selectedTeamRef.current===target)setError(
+    }catch(e){if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)setError(
       e instanceof ApiRequestError?e.message:t("tm8.logoError"));}
-    finally{if(selectedTeamRef.current===target)setLogoBusy(false);}
+    finally{if(selectedTeamRef.current===target&&actorRef.current===actorAtStart)setLogoBusy(false);}
   }
   const saveGuest=()=>perform(async()=>{
     const input={name:guestName.trim(),position:guestPosition,shirtNumber:parsedJersey};
