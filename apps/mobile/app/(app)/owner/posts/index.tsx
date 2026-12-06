@@ -4,6 +4,7 @@ import type { VenueMediaPageDto, VenuePostDto, VenuePostVisibility } from "@leag
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, View } from "react-native";
+import {MarketingSummary} from "../../../../src/components/owner/media/MarketingSummary";
 import { MediaImagePicker } from "../../../../src/components/owner/media/MediaImagePicker";
 import { AppText } from "../../../../src/components/ui/AppText";
 import { Button } from "../../../../src/components/ui/Button";
@@ -208,6 +209,7 @@ export default function OwnerPostsScreen(){
   const initials=page?.name.trim().slice(0,2).toUpperCase()||"FT";
 
   return <Screen embedded style={styles.screen}>
+    <MarketingSummary/>
     <Card testID="owner-media-create-entry" style={styles.createEntry}>
       <View style={[styles.sectionTitle,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.sectionIcon}>

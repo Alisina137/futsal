@@ -1493,11 +1493,20 @@ export const promotionCreateRequestSchema = z.object({
   areaId: z.string().uuid(),
   startsAt: isoDateTimeSchema,
   discountedPriceAfn: z.number().int().min(0).max(1_000_000),
+  expectedOriginalPriceAfn:z.number().int().min(0).max(1_000_000).optional(),
+  expectedEndsAt:isoDateTimeSchema.optional(),
   title: z.string().trim().min(2).max(120),
   note: z.string().trim().max(500).optional().or(z.literal("")),
   notifyFollowers: z.boolean().default(true),
 });
 export type PromotionCreateRequest = z.infer<typeof promotionCreateRequestSchema>;
+export type OwnerMarketingSummary={
+  venueId:string;generatedAt:string;followers:number;
+  posts:number;publishedPosts:number;pendingActions:number;
+  likes:number;comments:number;
+  promotions:number;activePromotions:number;bookedClosures:number;expiredPromotions:number;
+  otherClosedPromotions:number;
+};
 
 export const promotionDtoSchema = z.object({
   id: z.string().uuid(),

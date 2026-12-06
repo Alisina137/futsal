@@ -48,7 +48,7 @@ export default function OwnerPromotionsScreen(){
       if(request!==requestId.current)return;
       setItems(response.promotions);setLoadedToken(token);setNow(Date.now());
     }catch{
-      if(request===requestId.current)setError(t("ownerMarketing.loadPromotionsError"));
+      if(request===requestId.current){setLoadedToken(null);setItems([]);setConfirm(null);setError(t("ownerMarketing.loadPromotionsError"));}
     }finally{if(request===requestId.current)setLoading(false);}
   },[token,t]);
 
@@ -56,7 +56,7 @@ export default function OwnerPromotionsScreen(){
     setConfirm(null);setView("ALL");setQuery("");
     void load();
     const timer=setInterval(()=>{
-      if(AppState.currentState==="active")void load();
+      if(AppState.currentState==="active"&&!writing.current)void load();
     },60_000);
     return()=>{requestId.current++;clearInterval(timer);};
   },[load]));
@@ -66,7 +66,7 @@ export default function OwnerPromotionsScreen(){
   const counts=ownerPromotionCounts(safeItems,now);
   async function close(){
     const promotion=confirm;
-    if(!token||!promotion||writing.current===token)return;
+    if(!token||!promotion||writing.current===token||loadedToken!==token||!safeItems.some(item=>item.id===promotion.id&&item.status==="ACTIVE"))return;
     writing.current=token;setBusyToken(token);setError(null);
     const actorToken=token;
     try{

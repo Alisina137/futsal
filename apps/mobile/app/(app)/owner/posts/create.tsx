@@ -10,7 +10,7 @@ import type {
   VenuePostVisibility,
 } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { ApiRequestError, competitionApi, ownerApi } from "../../../../src/lib/api";
 import { AppText } from "../../../../src/components/ui/AppText";
@@ -23,18 +23,22 @@ import { Screen } from "../../../../src/components/ui/Screen";
 import { TextField } from "../../../../src/components/ui/TextField";
 import { useAuth } from "../../../../src/providers/AuthProvider";
 import { useLocale } from "../../../../src/providers/LocaleProvider";
+import {useNetwork} from "../../../../src/providers/NetworkProvider";
+import {phase30Text} from "../../../../src/lib/phase30-marketing-text";
 
 type PublishMode="NOW"|"DRAFT"|"SCHEDULED";
 type LocalSchedule={id:string;action:VenuePostScheduledAction;executeAt:string};
 
-export default function CreatePostScreen(){
+export default function CreatePostScreen(){const {session}=useAuth();const p=useLocalSearchParams<{postId?:string}>();return <ComposerContent key={(session?.user.id??"anonymous")+":"+(p.postId??"new")}/>;}
+function ComposerContent(){
   const params=useLocalSearchParams<{postId?:string;type?:string}>();
   const postId=typeof params.postId==="string"?params.postId:null;
   const editing=Boolean(postId);
   const presetTypes:VenuePostType[]=["GENERAL","ANNOUNCEMENT","PROMOTION","COMPETITION","RESULT"];
   const presetType=presetTypes.includes(params.type as VenuePostType)?params.type as VenuePostType:"GENERAL";
   const {session}=useAuth();
-  const {t,isRTL}=useLocale();
+  const {t,isRTL,language}=useLocale();const c=phase30Text[language];
+  const {isOnline}=useNetwork();const lock=useRef(false);const actor=useRef(session?.accessToken);actor.current=session?.accessToken;
 
   const [body,setBody]=useState("");
   const [imageUrl,setImageUrl]=useState("");
@@ -133,6 +137,7 @@ export default function CreatePostScreen(){
   function addLocalSchedule(){
     if(!scheduleAt){setError(t("media.scheduleTimeRequired"));return;}
     if(new Date(scheduleAt).getTime()<=Date.now()){setError(t("media.schedulePast"));return;}
+    if(localSchedules.length>=8||localSchedules.some(s=>Date.parse(s.executeAt)===Date.parse(scheduleAt))||(publishMode==="SCHEDULED"&&Date.parse(publishAt)===Date.parse(scheduleAt))){setError(c.schedule);return;}
     const next:LocalSchedule={id:`${Date.now()}-${localSchedules.length}`,action:scheduleAction,executeAt:scheduleAt};
     setLocalSchedules((current)=>[...current,next].sort((a,b)=>a.executeAt.localeCompare(b.executeAt)));
     setScheduleAt("");
@@ -140,28 +145,27 @@ export default function CreatePostScreen(){
   }
 
   async function addExistingSchedule(){
-    if(!session||!postId||!scheduleAt)return;
+    if(!session||!postId||!scheduleAt||!existing||!isOnline||lock.current)return;
     if(new Date(scheduleAt).getTime()<=Date.now()){setError(t("media.schedulePast"));return;}
-    setScheduleBusy(true);setError(null);
+    lock.current=true;setScheduleBusy(true);setError(null);
     try{
       await ownerApi.addPostSchedule(session.accessToken,postId,{action:scheduleAction,executeAt:scheduleAt});
       const refreshed=(await ownerApi.posts(session.accessToken)).posts.find((item)=>item.id===postId)??null;
-      setExisting(refreshed);
-      setScheduleAt("");
+      if(actor.current===session.accessToken){setExisting(refreshed);setScheduleAt("");}
     }catch(cause){
       setError(cause instanceof ApiRequestError&&cause.code==="MEDIA_SCHEDULE_IN_PAST"?t("media.schedulePast"):t("media.scheduleError"));
-    }finally{setScheduleBusy(false);}
+    }finally{lock.current=false;setScheduleBusy(false);}
   }
 
   async function cancelExistingSchedule(scheduleId:string){
-    if(!session||!postId)return;
-    setScheduleBusy(true);setError(null);
+    if(!session||!postId||!existing||!isOnline||lock.current)return;
+    lock.current=true;setScheduleBusy(true);setError(null);
     try{
       await ownerApi.cancelPostSchedule(session.accessToken,postId,scheduleId);
       const refreshed=(await ownerApi.posts(session.accessToken)).posts.find((item)=>item.id===postId)??null;
-      setExisting(refreshed);
+      if(actor.current===session.accessToken)setExisting(refreshed);
     }catch{setError(t("media.scheduleCancelError"));}
-    finally{setScheduleBusy(false);}
+    finally{lock.current=false;setScheduleBusy(false);}
   }
 
   function cta(){
@@ -171,12 +175,13 @@ export default function CreatePostScreen(){
   }
 
   async function submit(){
-    if(!session||!body.trim())return;
+    if(!session||!body.trim()||!isOnline||lock.current||(editing&&!existing))return;
     if(postType==="PROMOTION"&&!promotionId){setError(t("media.choosePromotionError"));return;}
     if((postType==="COMPETITION"||postType==="RESULT")&&!competitionId){setError(t("media.chooseCompetitionError"));return;}
     if(!editing&&publishMode==="SCHEDULED"&&!publishAt){setError(t("media.publishTimeRequired"));return;}
 
-    setBusy(true);setError(null);
+    if(!editing&&publishMode==="SCHEDULED"&&localSchedules.some(s=>Date.parse(s.executeAt)===Date.parse(publishAt))){setError(c.schedule);return;}
+    lock.current=true;setBusy(true);setError(null);
     try{
       const target=cta();
       if(postId){
@@ -201,13 +206,14 @@ export default function CreatePostScreen(){
           ...target,
         });
       }
-      router.replace("/owner/posts");
+      if(actor.current===session.accessToken)router.replace("/owner/posts");
     }catch(cause){
       if(cause instanceof ApiRequestError&&cause.code==="INVALID_POST_CTA")setError(t("media.invalidCta"));
+      else if(cause instanceof ApiRequestError&&cause.code==="MEDIA_SCHEDULE_CONFLICT")setError(c.schedule);
       else if(cause instanceof ApiRequestError&&cause.code==="MEDIA_SCHEDULE_IN_PAST")setError(t("media.schedulePast"));
       else if(cause instanceof ApiRequestError&&cause.code==="SUBSCRIPTION_REQUIRED")setError(t("ownerMarketing.entitlementRequired"));
       else setError(t("media.saveError"));
-    }finally{setBusy(false);}
+    }finally{lock.current=false;setBusy(false);}
   }
 
   function useResult(match:CompetitionDto["matches"][number]){
@@ -227,7 +233,7 @@ export default function CreatePostScreen(){
     &&(postType!=="PROMOTION"||promotionId!==null)
     &&((postType!=="COMPETITION"&&postType!=="RESULT")||competitionId!==null)
     &&(editing||publishMode!=="SCHEDULED"||Boolean(publishAt))
-    &&!busy;
+    &&!busy&&!scheduleBusy&&isOnline&&(!editing||Boolean(existing));
 
   return <Screen embedded>
     <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -367,7 +373,7 @@ export default function CreatePostScreen(){
         label={t("media.addAutomation")}
         onPress={editing?()=>void addExistingSchedule():addLocalSchedule}
         loading={scheduleBusy}
-        disabled={!scheduleAt}
+        disabled={!scheduleAt||busy||scheduleBusy||!isOnline||(editing&&!existing)}
         variant="secondary"
       />
 

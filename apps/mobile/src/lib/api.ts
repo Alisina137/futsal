@@ -472,6 +472,7 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  marketingSummary:(token:string)=>networkRequest<import("@leaguekick/contracts").OwnerMarketingSummary>("/api/v1/owner/marketing-summary",{cache:"no-store"},token),
   seriesDirectory:(token:string,query:import("@leaguekick/contracts").OwnerSeriesDirectoryQuery)=>networkRequest<import("@leaguekick/contracts").OwnerSeriesDirectoryResponse>(`/api/v1/owner/bookings/series?scope=${query.scope}&page=${query.page}&pageSize=${query.pageSize}&q=${encodeURIComponent(query.q)}`,{cache:"no-store"},token),
   attendance:(token:string,id:string)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{cache:"no-store"},token),
   updateAttendance:(token:string,id:string,input:import("@leaguekick/contracts").AttendanceUpdate)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{method:"POST",body:JSON.stringify(input)},token),
@@ -481,7 +482,7 @@ export const ownerApi = {
   updateSettings: (accessToken:string,input:OwnerVenueSettingsUpdateRequest) =>
     request<{settings:OwnerVenueSettingsDto}>("/api/v1/owner/settings",{method:"PATCH",body:JSON.stringify(input)},accessToken),
   mediaPage: (accessToken:string) =>
-    request<{page:VenueMediaPageDto}>("/api/v1/owner/media-page",{},accessToken),
+    networkRequest<{page:VenueMediaPageDto}>("/api/v1/owner/media-page",{cache:"no-store"},accessToken),
   updateMediaPage: (accessToken:string,input:VenueMediaPageUpdateRequest) =>
     request<{page:VenueMediaPageDto}>("/api/v1/owner/media-page",{method:"PATCH",body:JSON.stringify(input)},accessToken),
   uploadMediaAsset: (accessToken:string,purpose:VenueMediaAssetPurpose,source:LocalMediaUpload) =>
@@ -561,13 +562,13 @@ export const ownerApi = {
   cancelBooking: (accessToken: string, bookingId: string, reason?: string) =>
     request<{ booking: BookingDto }>(`/api/v1/owner/bookings/${bookingId}/cancel`, { method: "POST", body: JSON.stringify({ reason: reason ?? "" }) }, accessToken),
   promotions: (accessToken: string) =>
-    request<{ promotions: PromotionDto[]; generatedAt: string }>("/api/v1/owner/promotions", {}, accessToken),
+    networkRequest<{ promotions: PromotionDto[]; generatedAt: string }>("/api/v1/owner/promotions",{cache:"no-store"},accessToken),
   createPromotion: (accessToken: string, input: PromotionCreateRequest) =>
     request<{ promotion: PromotionDto }>("/api/v1/owner/promotions", { method: "POST", body: JSON.stringify(input) }, accessToken),
   closePromotion: (accessToken: string, promotionId: string) =>
     request<{ promotion: PromotionDto }>(`/api/v1/owner/promotions/${promotionId}/close`, { method: "POST" }, accessToken),
   posts: (accessToken: string) =>
-    request<{ posts: VenuePostDto[]; generatedAt: string }>("/api/v1/owner/posts", {}, accessToken),
+    networkRequest<{ posts: VenuePostDto[]; generatedAt: string }>("/api/v1/owner/posts",{cache:"no-store"},accessToken),
   createPost: (accessToken: string, input: VenuePostCreateRequest) =>
     request<{ post: VenuePostDto }>("/api/v1/owner/posts", { method: "POST", body: JSON.stringify(input) }, accessToken),
   updatePost: (accessToken: string, postId: string, input: import("@leaguekick/contracts").VenuePostUpdateRequest) =>

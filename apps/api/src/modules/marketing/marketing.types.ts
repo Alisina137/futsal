@@ -43,6 +43,7 @@ export type MarketingSocialEntityRecord = {
 };
 
 export interface MarketingRepository {
+  ownerMarketingSummary?(venueId:string,now:Date):Promise<import("@leaguekick/contracts").OwnerMarketingSummary>;
   getOwnerVenue(ownerUserId: string): Promise<MarketingVenueRecord | null>;
   getVenue(venueId: string): Promise<MarketingVenueRecord | null>;
   createPromotion(input: {

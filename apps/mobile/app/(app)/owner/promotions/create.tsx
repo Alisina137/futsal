@@ -1,8 +1,8 @@
 import { colors, spacing } from "@leaguekick/design-tokens";
 import type { AvailabilitySlotDto } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, Switch, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Pressable, Switch, View } from "react-native";
 import { ApiRequestError, ownerApi, venueApi } from "../../../../src/lib/api";
 import { AppText } from "../../../../src/components/ui/AppText";
 import { Button } from "../../../../src/components/ui/Button";
@@ -12,16 +12,24 @@ import { Screen } from "../../../../src/components/ui/Screen";
 import { TextField } from "../../../../src/components/ui/TextField";
 import { useAuth } from "../../../../src/providers/AuthProvider";
 import { useLocale } from "../../../../src/providers/LocaleProvider";
+import {useNetwork} from "../../../../src/providers/NetworkProvider";
+import {phase30Text} from "../../../../src/lib/phase30-marketing-text";
+import {normalizeLocalizedDigits,validTimetablePrice} from "../../../../src/lib/timetable-editor";
 import {formatCompetitionDateTime} from "../../../../src/lib/date-time";
 
 function todayKabul(){
   return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
 }
 
-export default function CreatePromotionScreen(){
+export default function CreatePromotionScreen(){const {session}=useAuth();return <PromotionContent key={session?.user.id??"anonymous"}/>;}
+function PromotionContent(){
   const params=useLocalSearchParams<{areaId?:string;date?:string;start?:string}>();
   const {session}=useAuth();
-  const {t,language}=useLocale();
+  const {t,language}=useLocale();const c=phase30Text[language];
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
+  const token=session?.accessToken;const actor=useRef(token);actor.current=token;
+  const generation=useRef(0);const lock=useRef(false);
+  const [loadedKey,setLoadedKey]=useState("");
   const [date,setDate]=useState(typeof params.date==="string"?params.date:todayKabul());
   const [slots,setSlots]=useState<AvailabilitySlotDto[]>([]);
   const [selected,setSelected]=useState<AvailabilitySlotDto|null>(null);
@@ -34,13 +42,17 @@ export default function CreatePromotionScreen(){
   const [error,setError]=useState<string|null>(null);
 
   const load=useCallback(async()=>{
-    if(!session)return;
-    setLoading(true);setError(null);setSelected(null);
+    const id=++generation.current;setLoadedKey("");setSlots([]);setSelected(null);
+    if(!session||!isOnline){setLoading(false);return;}
+    setLoading(true);setError(null);
     try{
       const status=await ownerApi.getStatus(session.accessToken);
       if(!status.venue)throw new Error("VENUE_REQUIRED");
-      const response=await venueApi.availability(status.venue.id,date);
-      const nextSlots=response.slots.filter((slot)=>!slot.promotionId);
+      const response=await venueApi.availabilityLive(status.venue.id,date);
+      if(id!==generation.current||actor.current!==session.accessToken)return;
+      if(response.date!==date||response.venue.id!==status.venue.id)throw Error("SLOT_SCOPE_MISMATCH");
+      const nextSlots=response.slots.filter((slot)=>!slot.promotionId&&Date.parse(slot.startsAt)>Date.now());
+      setLoadedKey(JSON.stringify([session.accessToken,date]));
       setSlots(nextSlots);
       const requestedArea=typeof params.areaId==="string"?params.areaId:"";
       const requestedStart=typeof params.start==="string"?params.start:"";
@@ -53,37 +65,43 @@ export default function CreatePromotionScreen(){
         setTitle((current)=>current.trim()?current:t("ownerMarketing.defaultPromotionTitle"));
       }
     }catch(cause){
+      if(id!==generation.current||actor.current!==session.accessToken)return;
       if(cause instanceof ApiRequestError&&cause.code==="VENUE_NOT_BOOKABLE")setError(t("ownerMarketing.entitlementRequired"));
       else setError(t("ownerMarketing.loadSlotsError"));
       setSlots([]);
-    }finally{setLoading(false);}
-  },[date,params.areaId,params.start,session,t]);
+    }finally{if(id===generation.current)setLoading(false);}
+  },[date,params.areaId,params.start,session,t,isOnline]);
 
-  useEffect(()=>{void load();},[load]);
+  useEffect(()=>{void load();return()=>{generation.current++;};},[load,reconnectVersion,apiReconnectVersion]);
 
-  const discountedPrice=Number(price);
-  const validPrice=selected!==null&&price.trim()!==""&&Number.isFinite(discountedPrice)&&discountedPrice>=0&&discountedPrice<selected.priceAfn;
-  const canSubmit=Boolean(selected&&title.trim().length>=2&&validPrice&&!busy);
+  const live=loadedKey===JSON.stringify([token,date])&&isOnline;
+  const discountedPrice=Number(normalizeLocalizedDigits(price));
+  const validPrice=selected!==null&&validTimetablePrice(price)&&discountedPrice<selected.priceAfn;
+  const canSubmit=Boolean(live&&selected&&Date.parse(selected.startsAt)>Date.now()&&title.trim().length>=2&&validPrice&&!busy);
 
   async function submit(){
-    if(!session||!selected||!canSubmit)return;
-    setBusy(true);setError(null);
+    if(!session||!selected||!canSubmit||lock.current||actor.current!==session.accessToken)return;
+    lock.current=true;setBusy(true);setError(null);
     try{
       await ownerApi.createPromotion(session.accessToken,{
         areaId:selected.areaId,
         startsAt:selected.startsAt,
         discountedPriceAfn:discountedPrice,
+        expectedOriginalPriceAfn:selected.priceAfn,expectedEndsAt:selected.endsAt,
         title:title.trim(),
         note,
         notifyFollowers,
       });
-      router.replace("/owner/promotions");
+      if(actor.current===session.accessToken)router.replace("/owner/promotions");
     }catch(cause){
-      if(cause instanceof ApiRequestError&&cause.code==="SLOT_UNAVAILABLE")setError(t("ownerMarketing.slotNoLongerAvailable"));
+      if(actor.current!==session.accessToken)return;
+      setLoadedKey("");setSelected(null);
+      if(cause instanceof ApiRequestError&&cause.code==="PROMOTION_QUOTE_CHANGED")setError(c.quote);
+      else if(cause instanceof ApiRequestError&&cause.code==="SLOT_UNAVAILABLE")setError(t("ownerMarketing.slotNoLongerAvailable"));
       else if(cause instanceof ApiRequestError&&cause.code==="PROMOTION_EXISTS")setError(t("ownerMarketing.promotionExists"));
       else if(cause instanceof ApiRequestError&&cause.code==="SUBSCRIPTION_REQUIRED")setError(t("ownerMarketing.entitlementRequired"));
-      else setError(t("ownerMarketing.createPromotionError"));
-    }finally{setBusy(false);}
+      else setError(c.saving);
+    }finally{lock.current=false;setBusy(false);}
   }
 
   const selectedLabel=useMemo(()=>selected?`${selected.priceAfn} AFN`:null,[selected]);
@@ -98,7 +116,8 @@ export default function CreatePromotionScreen(){
     <Button label={t("ownerMarketing.refreshSlots")} onPress={()=>void load()} loading={loading} variant="secondary"/>
 
     {!loading&&slots.length===0?<Card><AppText>{t("ownerMarketing.noPromotableSlots")}</AppText></Card>:null}
-    {slots.map((slot)=><Pressable key={`${slot.areaId}-${slot.startsAt}`} onPress={()=>{
+    {!isOnline?<AppText muted>{c.unavailable}</AppText>:null}
+    {(live?slots:[]).map((slot)=><Pressable key={`${slot.areaId}-${slot.startsAt}`} onPress={()=>{
       setSelected(slot);
       if(!title.trim())setTitle(t("ownerMarketing.defaultPromotionTitle"));
     }}>
@@ -127,7 +146,8 @@ export default function CreatePromotionScreen(){
     </Card>
 
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
-    <Button label={t("ownerMarketing.publishPromotion")} onPress={()=>void submit()} loading={busy} disabled={!canSubmit}/>
+    {selected&&live&&validPrice?<Card><AppText weight="bold">{c.review}</AppText><AppText>{c.original}: {selected.priceAfn} AFN</AppText><AppText>{c.final}: {discountedPrice} AFN</AppText><AppText>{c.discount}: {Math.round((1-discountedPrice/selected.priceAfn)*100)}%</AppText><AppText muted>{notifyFollowers?c.notify:c.noNotify}</AppText></Card>:null}
+    <Button label={t("ownerMarketing.publishPromotion")} onPress={()=>{if(canSubmit&&selected)Alert.alert(c.review,`${title.trim()} · ${discountedPrice} AFN`,[{text:t("common.cancel"),style:"cancel"},{text:t("ownerMarketing.publishPromotion"),onPress:()=>void submit()}]);}} loading={busy} disabled={!canSubmit}/>
     <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
   </Screen>;
 }

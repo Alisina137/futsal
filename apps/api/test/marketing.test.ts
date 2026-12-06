@@ -586,6 +586,8 @@ describe("Phase 4 marketing API", () => {
       .set("Content-Type", "text/plain")
       .send("not-an-image");
     expect(invalid.status).toBeGreaterThanOrEqual(400);
+    const spoof=await request(app).post("/api/v1/owner/media-assets?purpose=POST").set("Authorization",`Bearer ${owner.body.accessToken}`).set("Content-Type","image/png").send(Buffer.from("not a png"));
+    expect(spoof.status).toBe(400);expect(spoof.body.error.code).toBe("MEDIA_INVALID_IMAGE");
   });
 
 });
