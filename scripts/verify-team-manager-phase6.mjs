@@ -45,7 +45,7 @@ for(const key of ["mediaTitle","mediaHelp","resumeDraft","discardDraft","draftDe
   assert.equal(locale.split('"tm6.'+key+'"').length-1,3,
     "Missing English, Dari or Pashto translation for "+key);
 }
-required(route,["lockTeams(tx","CHALLENGE_ALREADY_PENDING",'status:"EXPIRED"',"CHALLENGE_TIME_CONFLICT","repeatable read"],"Phase 42 concurrency and privacy");
+required(route,["lockTeams(tx","CHALLENGE_ALREADY_PENDING",'c.respondedAt>=c.proposedAt',"CHALLENGE_TIME_CONFLICT","repeatable read"],"Phase 42 concurrency and privacy");
 required(panel,["mutationRef.current","uploadRef.current",'c.status==="EXPIRED"'],"Phase 42 UI guards");
 assert.equal(locale.split('"tm3.status.EXPIRED"').length-1,3);
 console.log("Team Manager Phase 6 verified: Media composer, device-only drafts, files/gallery, real engagement totals, post search, private announcements, account isolation and locales.");
