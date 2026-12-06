@@ -34,5 +34,21 @@ try{
  assert.deepEqual((await repo.discoverTeams(a,query({q:stamp+" A%_"}))).teams.map(t=>t.id),[first]);
  assert.equal((await repo.discoverTeams(a,query({q:stamp+" A_"}))).total,0);
  assert.equal((await repo.discoverTeams(a,query({scope:"popular"}))).teams[0]?.id,second);
+ // Phase 37: real privacy transitions must be reflected by the next read.
+ await pool.query("update teams set privacy='PUBLIC' where id=$1",[first]);
+ await pool.query("insert into player_profiles(user_id,public_display_name,visibility) values($1,'QA public','PUBLIC')", [a]);
+ assert.equal((await repo.getPublicPlayerProfile(a))?.teams[0]?.id,first);
+ assert.equal((await repo.getTeam(first,true,true))?.members[0]?.userId,a);
+ await pool.query("update player_profiles set visibility='PRIVATE' where user_id=$1",[a]);
+ assert.equal(await repo.getPublicPlayerProfile(a),null);
+ assert.equal((await repo.getTeam(first,true,true))?.members.length,0);
+ await pool.query("update player_profiles set visibility='PUBLIC' where user_id=$1",[a]);
+ await pool.query("update teams set privacy='PRIVATE' where id=$1",[first]);
+ assert.equal((await repo.getPublicPlayerProfile(a))?.teams.length,0);
+ assert.equal((await repo.getTeam(first,true,true))?.members.length,0);
+ assert.equal((await repo.getTeam(first,true,false))?.members[0]?.userId,a);
+ await pool.query("update teams set status='ARCHIVED' where id=$1",[first]);
+ assert.equal(await repo.getTeam(first,true,true),null);
+ console.log("Phase 37 PostgreSQL privacy revocation and private roster boundaries passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}
