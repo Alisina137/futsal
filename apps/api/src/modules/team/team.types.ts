@@ -69,7 +69,7 @@ export interface TeamRepository {
     now: Date;
   }): Promise<TeamDto>;
   getTeamRecord(teamId: string): Promise<TeamRecord | null>;
-  getTeam(teamId: string, includeRoster: boolean, publicRoster?: boolean): Promise<TeamDto | null>;
+  getTeam(teamId: string, includeRoster: boolean, publicRoster?: boolean,viewerUserId?:string): Promise<TeamDto | null>;
   listDirectoryTeams(userId: string): Promise<TeamDirectoryItemDto[]>;
   discoverTeams(userId:string,filters:TeamDiscoveryQuery):Promise<TeamDiscoveryResponse>;
   listUserTeams(userId: string): Promise<TeamListItemDto[]>;
@@ -77,7 +77,7 @@ export interface TeamRepository {
   getJoinRequest(teamId: string, requesterUserId: string): Promise<TeamJoinRequestDto | null>;
   createJoinRequest(teamId: string, requesterUserId: string, now: Date): Promise<TeamJoinRequestDto>;
   cancelJoinRequest(teamId: string, requesterUserId: string, now: Date, requestId?: string): Promise<TeamJoinRequestDto | null>;
-  listJoinRequestsForTeam(teamId: string): Promise<TeamJoinRequestDto[]>;
+  listJoinRequestsForTeam(teamId: string,managerUserId?:string,now?:Date): Promise<TeamJoinRequestDto[]>;
   respondJoinRequest(teamId: string, requestId: string, managerUserId: string, accept: boolean, now: Date): Promise<TeamJoinRequestDto | null>;
   getMembership(teamId: string, userId: string): Promise<TeamMembershipRecord | null>;
   updateTeam(teamId: string, input: {
@@ -108,7 +108,7 @@ export interface TeamRepository {
     now: Date;
   }): Promise<TeamInvitationDto>;
   listInvitationsForUser(userId: string, now: Date): Promise<TeamInvitationDto[]>;
-  listInvitationsForTeam(teamId: string, now: Date): Promise<TeamInvitationDto[]>;
+  listInvitationsForTeam(teamId: string, now: Date,managerUserId?:string): Promise<TeamInvitationDto[]>;
   acceptInvitation(invitationId: string, invitedUserId: string, now: Date): Promise<TeamInvitationDto | null>;
   declineInvitation(invitationId: string, invitedUserId: string, now: Date): Promise<TeamInvitationDto | null>;
   revokeInvitation(teamId: string, managerUserId: string, invitationId: string, now: Date): Promise<TeamInvitationDto | null>;
