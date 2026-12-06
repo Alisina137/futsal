@@ -56,8 +56,8 @@ function teamRecord(row: typeof teams.$inferSelect): TeamRecord {
 export class DrizzleTeamRepository implements TeamRepository {
   constructor(private readonly db: Database) {}
 
-  async getUserIdentity(userId: string): Promise<TeamIdentityUser | null> {
-    const [row] = await this.db.select({
+  async getUserIdentity(userId: string,db:Pick<Database,"select">=this.db,now:Date=new Date()): Promise<TeamIdentityUser | null> {
+    const [row] = await db.select({
       id: users.id,
       displayName: users.displayName,
       username: users.username,
@@ -65,13 +65,13 @@ export class DrizzleTeamRepository implements TeamRepository {
     }).from(users).where(and(eq(users.id, userId), eq(users.status, "ACTIVE"))).limit(1);
     if (!row) return null;
     const [roles, subscriptions] = await Promise.all([
-      this.db.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, userId)),
-      this.db.select({ role: roleSubscriptions.role, status: roleSubscriptions.status, activeUntil: roleSubscriptions.activeUntil })
+      db.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, userId)),
+      db.select({ role: roleSubscriptions.role, status: roleSubscriptions.status, activeUntil: roleSubscriptions.activeUntil })
         .from(roleSubscriptions)
         .where(eq(roleSubscriptions.userId, userId)),
     ]);
     const activePaid = new Set(subscriptions
-      .filter((item) => item.status === "ACTIVE" && item.activeUntil && item.activeUntil.getTime() > Date.now())
+      .filter((item) => item.status === "ACTIVE" && item.activeUntil && item.activeUntil.getTime() > now.getTime())
       .map((item) => item.role));
     return {
       id:row.id,displayName:row.displayName,username:row.username,
@@ -272,8 +272,8 @@ export class DrizzleTeamRepository implements TeamRepository {
   }
 
   private async rosterCount(teamId: string,db:Pick<Database,"select">=this.db) {
-    const [row] = await db.select({ value: count() }).from(teamMemberships)
-      .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "ACTIVE")));
+    const [row] = await db.select({ value: count() }).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
+      .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.status, "ACTIVE"),eq(users.status,"ACTIVE")));
     return Number(row?.value ?? 0);
   }
 
@@ -352,10 +352,15 @@ export class DrizzleTeamRepository implements TeamRepository {
     return row ? teamRecord(row) : null;
   }
 
-  async getTeam(teamId: string, includeRoster: boolean, publicRoster=false): Promise<TeamDto | null> {
+  async getTeam(teamId: string, includeRoster: boolean, publicRoster=false,viewerUserId?:string): Promise<TeamDto | null> {
     const read=async(db:Pick<Database,"select">):Promise<TeamDto|null>=>{
     const record = await this.getTeamRecord(teamId,db);
-    if (!record || (publicRoster&&(record.status!=="ACTIVE"||(record.offlineVenueId&&!record.claimedAt)))) return null;
+    if (!record || ((publicRoster||viewerUserId)&&(record.status!=="ACTIVE"||(record.offlineVenueId&&!record.claimedAt)))) return null;
+    if(viewerUserId){
+      const [member]=await db.select({id:teamMemberships.userId}).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
+        .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.userId,viewerUserId),eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE"))).limit(1);
+      if(!member)throw errors.forbidden("TEAM_MEMBER_REQUIRED","Only active team members can view this roster.");
+    }
     return {
       id: record.id,
       name: record.name,
@@ -370,11 +375,11 @@ export class DrizzleTeamRepository implements TeamRepository {
       createdAt: record.createdAt.toISOString(),
     };
     };
-    return publicRoster?this.db.transaction(read,{isolationLevel:"repeatable read",accessMode:"read only"}):read(this.db);
+    return publicRoster||viewerUserId?this.db.transaction(read,{isolationLevel:"repeatable read",accessMode:"read only"}):read(this.db);
   }
 
-  private async joinRequestDto(requestId: string): Promise<TeamJoinRequestDto | null> {
-    const [row] = await this.db.select({
+  private async joinRequestDto(requestId: string,db:Pick<Database,"select">=this.db): Promise<TeamJoinRequestDto | null> {
+    const [row] = await db.select({
       id: teamJoinRequests.id,
       teamId: teamJoinRequests.teamId,
       teamName: teams.name,
@@ -435,7 +440,7 @@ export class DrizzleTeamRepository implements TeamRepository {
     const memberCounts=tx.select({
       teamId:teamMemberships.teamId,
       count:sql<number>`count(*)::int`.as("member_count"),
-    }).from(teamMemberships).where(eq(teamMemberships.status,"ACTIVE"))
+    }).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId)).where(and(eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE")))
       .groupBy(teamMemberships.teamId).as("discovery_member_count");
     const followCounts=tx.select({
       teamId:socialFollows.entityId,
@@ -564,6 +569,9 @@ export class DrizzleTeamRepository implements TeamRepository {
       const [team]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
       if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
         throw errors.badRequest("TEAM_NOT_FOUND","Team not found.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${requesterUserId}))`);
+      const identity=await this.getUserIdentity(requesterUserId,tx,now);
+      if(identity?.roles.length)throw errors.forbidden("TEAM_JOIN_BASIC_ACCOUNT_REQUIRED","Only verified basic accounts without an assigned role can request to join a team.");
       const [candidate]=await tx.select({status:users.status,verified:users.emailVerifiedAt}).from(users)
         .where(eq(users.id,requesterUserId)).limit(1);
       if(candidate?.status!=="ACTIVE"||!candidate.verified)
@@ -606,16 +614,19 @@ export class DrizzleTeamRepository implements TeamRepository {
     return cancelledId ? this.joinRequestDto(cancelledId) : null;
   }
 
-  async listJoinRequestsForTeam(teamId: string): Promise<TeamJoinRequestDto[]> {
-    const rows = await this.db.select({ id: teamJoinRequests.id }).from(teamJoinRequests)
+  async listJoinRequestsForTeam(teamId: string,managerUserId?:string,now:Date=new Date()): Promise<TeamJoinRequestDto[]> {
+    return this.db.transaction(async tx=>{
+    if(managerUserId)await this.assertManagerWrite(tx,teamId,managerUserId,now);
+    const rows = await tx.select({ id: teamJoinRequests.id }).from(teamJoinRequests)
       .where(eq(teamJoinRequests.teamId, teamId))
       .orderBy(desc(teamJoinRequests.createdAt));
     const result: TeamJoinRequestDto[] = [];
     for (const row of rows) {
-      const dto = await this.joinRequestDto(row.id);
+      const dto = await this.joinRequestDto(row.id,tx);
       if (dto) result.push(dto);
     }
     return result;
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async respondJoinRequest(
@@ -629,6 +640,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
       const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
       if (!team || team.status !== "ACTIVE" || team.managerUserId !== managerUserId || (team.offlineVenueId&&!team.claimedAt)) return false;
+      await this.assertManagerWrite(tx,teamId,managerUserId,now);
 
       const [request] = await tx.select().from(teamJoinRequests).where(and(
         eq(teamJoinRequests.id, requestId),
@@ -736,7 +748,7 @@ export class DrizzleTeamRepository implements TeamRepository {
     if(!current||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))return false;
     if(managerUserId){
       if(current.managerUserId!==managerUserId)throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
-      await requireTeamLicense(tx,managerUserId,teamId,input.updatedAt);
+      await this.assertManagerWrite(tx,teamId,managerUserId,input.updatedAt);
     }
     const patch: Partial<typeof teams.$inferInsert> = { updatedAt: input.updatedAt };
     if (input.name !== undefined) patch.name = input.name;
@@ -747,6 +759,14 @@ export class DrizzleTeamRepository implements TeamRepository {
     return true;
     });
     return changed?this.getTeam(teamId,true):null;
+  }
+
+  private async assertManagerWrite(db:Pick<Database,"select">,teamId:string,userId:string,now:Date){
+    const team=await this.getTeamRecord(teamId,db);
+    const [account]=await db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+    if(!team||team.managerUserId!==userId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt)||account?.status!=="ACTIVE")
+      throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await requireTeamLicense(db,userId,teamId,now);
   }
 
   private async assertShirtAvailable(db:Pick<Database,"select">,teamId:string,number:number,excludeUserId:string){
@@ -773,6 +793,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       const [team]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
       if(!team||team.managerUserId!==managerUserId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
         throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+      await this.assertManagerWrite(tx,teamId,managerUserId,input.updatedAt);
       const [member]=await tx.select({status:teamMemberships.status}).from(teamMemberships).where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.userId,userId))).limit(1);
       if(member?.status!=="ACTIVE")throw errors.badRequest("TEAM_MEMBER_NOT_FOUND","That user is not an active member of this team.");
     }
@@ -794,6 +815,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
       const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
       if (!team || team.managerUserId !== currentManagerUserId || team.status !== "ACTIVE") return false;
+      await this.assertManagerWrite(tx,teamId,currentManagerUserId,now);
 
       const [nextMembership] = await tx.select().from(teamMemberships).where(and(
         eq(teamMemberships.teamId, teamId),
@@ -820,6 +842,8 @@ export class DrizzleTeamRepository implements TeamRepository {
       await tx.update(teamExtraSubscriptions).set({teamId:null,updatedAt:now})
         .where(and(eq(teamExtraSubscriptions.userId,currentManagerUserId),
           eq(teamExtraSubscriptions.teamId,teamId)));
+      await tx.update(teamInvitations).set({status:"REVOKED",respondedAt:now,updatedAt:now})
+        .where(and(eq(teamInvitations.teamId,teamId),eq(teamInvitations.status,"PENDING")));
       await tx.update(teams).set({ managerUserId: nextManagerUserId, updatedAt: now }).where(eq(teams.id, teamId));
       await tx.update(teamMemberships).set({ role: "MANAGER", updatedAt: now }).where(and(
         eq(teamMemberships.teamId, teamId),
@@ -843,6 +867,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
       const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
       if (!team || team.managerUserId !== managerUserId || team.status !== "ACTIVE") return false;
+      await this.assertManagerWrite(tx,teamId,managerUserId,now);
 
       if (captainUserId) {
         const [membership] = await tx.select().from(teamMemberships).where(and(
@@ -881,6 +906,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
       const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
       if (!team || team.managerUserId !== managerUserId || team.status !== "ACTIVE") return false;
+      await this.assertManagerWrite(tx,teamId,managerUserId,now);
       if (memberUserId === managerUserId) return false;
 
       const [membership] = await tx.select().from(teamMemberships).where(and(
@@ -904,8 +930,8 @@ export class DrizzleTeamRepository implements TeamRepository {
     return changed ? this.getTeam(teamId, true) : null;
   }
 
-  private async invitationDto(invitationId: string): Promise<TeamInvitationDto | null> {
-    const [row] = await this.db.select({
+  private async invitationDto(invitationId: string,db:Pick<Database,"select">=this.db): Promise<TeamInvitationDto | null> {
+    const [row] = await db.select({
       id: teamInvitations.id,
       teamId: teamInvitations.teamId,
       teamName: teams.name,
@@ -973,6 +999,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       const [team]=await tx.select().from(teams).where(eq(teams.id,input.teamId)).limit(1);
       if(!team||team.managerUserId!==input.invitedByUserId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
         throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+      await this.assertManagerWrite(tx,input.teamId,input.invitedByUserId,input.now);
       const [candidate]=await tx.select({status:users.status}).from(users).where(eq(users.id,input.invitedUserId)).limit(1);
       if(candidate?.status!=="ACTIVE")throw errors.badRequest("INVITEE_NOT_FOUND","No active account matches.");
       const [member]=await tx.select({status:teamMemberships.status}).from(teamMemberships).where(and(eq(teamMemberships.teamId,input.teamId),eq(teamMemberships.userId,input.invitedUserId))).limit(1);
@@ -1016,17 +1043,19 @@ export class DrizzleTeamRepository implements TeamRepository {
     return result;
   }
 
-  async listInvitationsForTeam(teamId: string, now: Date) {
-    await this.expireInvitations(now, { teamId });
-    const rows = await this.db.select({ id: teamInvitations.id }).from(teamInvitations)
+  async listInvitationsForTeam(teamId: string, now: Date,managerUserId?:string) {
+    return this.db.transaction(async tx=>{
+    if(managerUserId)await this.assertManagerWrite(tx,teamId,managerUserId,now);
+    const rows = await tx.select({ id: teamInvitations.id }).from(teamInvitations)
       .where(eq(teamInvitations.teamId, teamId))
       .orderBy(desc(teamInvitations.createdAt));
     const result: TeamInvitationDto[] = [];
     for (const row of rows) {
-      const dto = await this.invitationDto(row.id);
-      if (dto) result.push(dto);
+      const dto = await this.invitationDto(row.id,tx);
+      if(dto)result.push(dto.status==="PENDING"&&Date.parse(dto.expiresAt)<=now.getTime()?{...dto,status:"EXPIRED"}:dto);
     }
     return result;
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async acceptInvitation(invitationId: string, invitedUserId: string, now: Date) {
@@ -1057,6 +1086,9 @@ export class DrizzleTeamRepository implements TeamRepository {
         return false;
       }
 
+      if(invite.invitedByUserId!==team.managerUserId){
+        await tx.update(teamInvitations).set({status:"REVOKED",respondedAt:now,updatedAt:now}).where(eq(teamInvitations.id,invitationId));return false;
+      }
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${invitedUserId}))`);
       const [referee,refereeRole]=await Promise.all([
         tx.select({id:venueReferees.venueId}).from(venueReferees)
@@ -1154,6 +1186,7 @@ export class DrizzleTeamRepository implements TeamRepository {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
     const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).limit(1);
     if (!team || team.managerUserId !== managerUserId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt)) return null;
+      await this.assertManagerWrite(tx,teamId,managerUserId,now);
     const [updated] = await tx.update(teamInvitations).set({
       status: "REVOKED",
       respondedAt: now,
