@@ -4,13 +4,19 @@
  * A route change can briefly congest the Expo development tunnel while several
  * data reads run. A timed-out health probe alone does not establish an outage.
  * This pure state machine requires repeated failures spanning a real grace
- * period; successes reset the failure history. It never treats an HTTP error
- * from another endpoint as an API health failure.
+ * period; successes reset the failure history. Initial connection gets extra
+ * grace because free hosted servers can wake slowly after inactivity. A
+ * healthy previously connected server still uses the short outage threshold.
+ * It never treats an HTTP error from another endpoint as an API health failure.
  */
 export const API_PROBE_INTERVAL_MS = 6_000;
 export const API_PROBE_TIMEOUT_MS = 5_000;
 export const API_FAILURE_THRESHOLD = 3;
 export const API_FAILURE_GRACE_MS = 12_000;
+// Do not report a cold-starting server as down while Render's free instance wakes.
+export const API_INITIAL_CONNECTION_GRACE_MS = 75_000;
+// An informational notice is more accurate than a premature offline warning.
+export const API_CONNECTING_NOTICE_DELAY_MS = 8_000;
 export const API_RECOVERY_THRESHOLD = 2;
 
 export type ApiProbeState = {
@@ -45,8 +51,14 @@ export function advanceApiProbe(
 
   const failures=Math.min(API_FAILURE_THRESHOLD,previous.failures+1);
   const firstFailureAt=previous.firstFailureAt??now;
+  // A not-yet-confirmed first connection is not an outage. Render Free may need
+  // about a minute to wake; ongoing outages after a successful connection
+  // retain the existing much shorter grace period.
+  const graceMs=previous.reachable===null
+    ?API_INITIAL_CONNECTION_GRACE_MS
+    :API_FAILURE_GRACE_MS;
   const isConfirmed=failures>=API_FAILURE_THRESHOLD &&
-    now-firstFailureAt>=API_FAILURE_GRACE_MS;
+    now-firstFailureAt>=graceMs;
 
   // Remain on the last confirmed status until enough evidence of an outage:
   // false is a *confirmed* outage, null is unresolved, true is healthy.

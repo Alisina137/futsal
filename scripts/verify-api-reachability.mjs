@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {
   API_PROBE_INTERVAL_MS,API_PROBE_TIMEOUT_MS,API_FAILURE_GRACE_MS,
+  API_INITIAL_CONNECTION_GRACE_MS,API_CONNECTING_NOTICE_DELAY_MS,
   advanceApiProbe,initialApiProbeState,
 } from "../apps/mobile/src/lib/api-reachability.ts";
 
@@ -14,6 +15,8 @@ const step=(s,ok,at)=>advanceApiProbe(s,ok,at);
 assert.equal(API_PROBE_INTERVAL_MS,6000);
 assert.equal(API_PROBE_TIMEOUT_MS,5000);
 assert.equal(API_FAILURE_GRACE_MS,12000);
+assert.equal(API_INITIAL_CONNECTION_GRACE_MS,75000);
+assert.equal(API_CONNECTING_NOTICE_DELAY_MS,8000);
 assert.deepEqual(start,{reachable:null,failures:0,firstFailureAt:null,recoveries:0});
 
 // Rapid navigation / multiple fetches cannot manufacture a confirmed outage.
@@ -46,8 +49,24 @@ startup=step(startup,false,0).state;
 startup=step(startup,false,6000).state;
 assert.equal(startup.reachable,null,"Startup should not prematurely claim no server.");
 startup=step(startup,false,12000).state;
-assert.equal(startup.reachable,false,"Persistent startup server outage must appear.");
-assert.equal(step(startup,true,18000).recovered,false);
+startup=step(startup,false,24000).state;
+startup=step(startup,false,36000).state;
+startup=step(startup,false,60000).state;
+assert.equal(startup.reachable,null,
+  "A sleeping Render API must not be reported offline during its initial warmup.");
+startup=step(startup,true,65000).state;
+assert.equal(startup.reachable,true,"First successful response clears all startup failures.");
+assert.equal(startup.failures,0);
+
+// A genuinely unreachable server must still be reported after the grace period.
+let unavailable=initialApiProbeState();
+for(const at of [0,6000,12000,30000,60000,74999]) unavailable=step(unavailable,false,at).state;
+assert.equal(unavailable.reachable,null,"First-connection grace must last for its full duration.");
+unavailable=step(unavailable,false,75000).state;
+assert.equal(unavailable.reachable,false,"Persistent first-connection failures are eventually confirmed.");
+assert.equal(step(unavailable,true,81000).recovered,false);
+const initialRecovered=step(step(unavailable,true,81000).state,true,87000);
+assert.equal(initialRecovered.recovered,true,"Confirmed outages recover only after two successful probes.");
 
 for(const marker of [
   "if (probing.current) return apiReachableRef.current",
@@ -62,4 +81,8 @@ for(const marker of [
 assert.ok(api.includes("probeApi(timeoutMs = API_PROBE_TIMEOUT_MS)"));
 assert.ok(banner.includes('apiHasResolved && apiReachable === false'),
   "Show server down only if the provider confirms an outage.");
-console.log("API health regression verified: burst navigation does not trigger a false offline/reconnected banner; sustained outages and recovery still report correctly.");
+assert.ok(banner.includes('apiReachable === null && showConnecting'),
+  "Initial warmup must present a connecting state rather than an outage.");
+assert.ok(banner.includes('backgroundColor = colors.info'),
+  "Connecting state must use a neutral informational color.");
+console.log("API health regression verified: slow free-hosting startup stays connecting, real outages still alert, and recovery is confirmed.");

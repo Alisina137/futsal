@@ -193,3 +193,19 @@ For a more reliable alternative, the repository contains a **manual-only** GitHu
 4. When the GitHub Action shows success, that only means the EAS build request was accepted; the build may still be running at https://expo.dev/accounts/alisina137/projects/leaguekick/builds. Open the successful **preview Android APK** build and install the APK on your phone.
 
 The build workflow is intentionally manual to avoid unnecessary builds or charges. It uses the existing remote signing keystore, existing preview EAS environment variables, existing `apps/mobile/eas.json` profile and `apps/mobile/app.config.js` project link. It requires the `EXPO_TOKEN` secret before first use. The Expo website's separate *Build from GitHub* feature has additional prerequisites and is not required for this GitHub Actions workaround.
+
+## Slow initial connection on a Free Render instance
+
+The Render API is on a **free** web-service plan. Render spins the instance down after about 15 minutes with no requests, and the next request can take roughly a minute to wake it. This is expected infrastructure latency, not proof that the phone has lost internet.
+
+The installed mobile app previously used three 5-second health probes with a 12-second failure grace, displaying a misleading **Server unavailable** banner after roughly 20 seconds. The mobile monitor now:
+- Distinguishes **initial unresolved connection** from a confirmed outage.
+- Shows an informational **Connecting to Futsal** notice after 8 seconds of unresolved online startup.
+- Allows 75 seconds of confirmed initial failed-probe history before reporting a real first-connection outage.
+- Preserves the 12-second detection grace for failures after the API was already confirmed reachable.
+- Automatically clears the notice when the API responds; it does not invent a disconnect/reconnect notification for the first successful probe.
+- Keeps real device-internet offline warnings immediate.
+
+This corrects the misleading banner, **not** the actual cold-start delay; login and live data may still wait for the Render Free server to boot. To remove the sleep/wake delay reliably, upgrade the existing Render API service to a paid always-on plan in its Dashboard (do not create a second API). Do not add aggressive keepalive pings or expose secrets.
+
+The changes are JS/translations only, so an existing compatible **preview APK** can receive them over EAS Update. Verify that GitHub Actions **Futsal Android EAS OTA Update** published successfully after this commit. If it skipped because `EXPO_TOKEN` is missing, publish manually from `apps/mobile`: `npx eas-cli@latest update --channel preview --environment preview --message "Fix startup connectivity notice"`. Reopen the app after the update is downloaded, then test both warm and cold server startup.

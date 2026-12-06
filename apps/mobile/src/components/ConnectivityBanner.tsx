@@ -4,6 +4,7 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocale } from "../providers/LocaleProvider";
 import { useNetwork } from "../providers/NetworkProvider";
+import { API_CONNECTING_NOTICE_DELAY_MS } from "../lib/api-reachability";
 import { AppText } from "./ui/AppText";
 
 export function ConnectivityBanner() {
@@ -19,6 +20,7 @@ export function ConnectivityBanner() {
   const insets = useSafeAreaInsets();
   const [showBackOnline, setShowBackOnline] = useState(false);
   const [showServerBack, setShowServerBack] = useState(false);
+  const [showConnecting, setShowConnecting] = useState(false);
   const mountedNetwork = useRef(false);
   const mountedApi = useRef(false);
 
@@ -46,6 +48,17 @@ export function ConnectivityBanner() {
     }
   }, [apiReconnectVersion]);
 
+  useEffect(() => {
+    if (!hasResolved || !isOnline || apiReachable !== null) {
+      setShowConnecting(false);
+      return;
+    }
+    // A free hosted API may be waking from sleep. Show a calm progress notice
+    // instead of calling it disconnected while the first health check settles.
+    const id = setTimeout(() => setShowConnecting(true), API_CONNECTING_NOTICE_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [hasResolved, isOnline, apiReachable]);
+
   if (!hasResolved) return null;
 
   let title: string | null = null;
@@ -60,6 +73,10 @@ export function ConnectivityBanner() {
     title = t("network.serverUnavailableTitle");
     body = t("network.serverUnavailableBody");
     backgroundColor = colors.warning;
+  } else if (apiReachable === null && showConnecting) {
+    title = t("network.serverConnectingTitle");
+    body = t("network.serverConnectingBody");
+    backgroundColor = colors.info;
   } else if (showServerBack) {
     title = t("network.serverBackOnline");
     backgroundColor = colors.success;
