@@ -70,6 +70,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/invitations", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try { response.json(await teams.listMyInvitations(request.auth!.userId)); }
     catch (error) { next(error); }
   });
@@ -124,6 +125,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/:teamId/join-requests", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try {
       const teamId = routeIdSchema.parse(request.params.teamId);
       response.json(await teams.listTeamJoinRequests(request.auth!.userId, teamId));
@@ -153,6 +155,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/:teamId/invitations", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try {
       const teamId = routeIdSchema.parse(request.params.teamId);
       response.json(await teams.listTeamInvitations(request.auth!.userId, teamId));

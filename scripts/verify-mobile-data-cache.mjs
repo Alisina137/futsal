@@ -45,7 +45,7 @@ requireText(
 requireText(
   cache,
   'pathname === "/api/v1/teams/mine" || pathname.includes("/invitations")',
-  "Private team reads must remain memory-only",
+  "Private team reads must remain live-only",
 );
 requireText(cache, "if (existing) return existing;", "Duplicate in-flight GET requests must be deduplicated");
 requireText(cache, "cacheEpoch", "Cache invalidation must guard against stale in-flight responses");

@@ -68,9 +68,7 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   // Public visibility and membership can be revoked by another account.
   if (/^\/api\/v1\/players\/[^/]+$/.test(pathname)) return null;
   if (pathname === "/api/v1/teams/mine") return null;
-  if (pathname === "/api/v1/teams/mine" || pathname.includes("/invitations")) {
-    return { ttlMs: 20_000, persist: false };
-  }
+  if (pathname === "/api/v1/teams/mine" || pathname.includes("/invitations")) return null;
   if (/^\/api\/v1\/teams\/[^/]+$/.test(pathname)) return null;
   if (pathname === "/api/v1/teams") {
     return { ttlMs: 60_000, persist: true };

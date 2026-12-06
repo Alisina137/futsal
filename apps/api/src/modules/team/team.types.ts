@@ -93,7 +93,7 @@ export interface TeamRepository {
     status?: "ACTIVE" | "REMOVED";
     leftAt?: Date | null;
     updatedAt: Date;
-  }): Promise<void>;
+  },managerUserId?:string): Promise<void>;
   transferManager(teamId: string, currentManagerUserId: string, nextManagerUserId: string, now: Date): Promise<TeamDto | null>;
   setCaptain(teamId: string, managerUserId: string, captainUserId: string | null, now: Date): Promise<TeamDto | null>;
   removeMember(teamId: string, managerUserId: string, memberUserId: string, now: Date): Promise<TeamDto | null>;
