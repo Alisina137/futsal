@@ -49,6 +49,10 @@ export function createPublicTeamRouter(teams: TeamService) {
 export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenService) {
   const router = Router();
   const auth = requireAuth(tokens);
+  router.use((request,response,next)=>{
+    if(request.path.startsWith("/teams")||request.path==="/players/me")response.set("Cache-Control","no-store");
+    next();
+  });
 
   const writeLimiter = rateLimit({
     windowMs: 60_000,
