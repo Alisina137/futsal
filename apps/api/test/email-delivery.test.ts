@@ -5,7 +5,7 @@ function fakeFetch(responseStatus = 200) {
   const calls: Array<{ url: string; options: RequestInit | undefined }> = [];
   const send: typeof fetch = async (input, options) => {
     calls.push({ url: String(input), options });
-    return new Response("{}", { status: responseStatus });
+    return new Response(JSON.stringify({id:"test-provider-id"}), { status: responseStatus });
   };
   return { send, calls };
 }
@@ -93,4 +93,13 @@ describe("Futsal Resend email delivery", () => {
     expect(() => createEmailCodeSender({ resendApiKey: "re_only" }))
       .toThrow("Resend sender (EMAIL_FROM) is not configured.");
   });
+});
+
+it("rejects malformed accepted responses and reports only privacy-safe delivery metadata",async()=>{
+  const events:unknown[]=[];
+  const sender=createEmailCodeSender({resendApiKey:"re_private",emailFrom:"test@example.com",onDeliveryEvent:event=>events.push(event)},
+    async()=>new Response("{}",{status:200}));
+  await expect(sender!("user@example.com","123456","verify")).rejects.toThrow("Email delivery provider failed.");
+  expect(events).toEqual([{provider:"resend",purpose:"verify",outcome:"invalid_response",httpStatus:200}]);
+  expect(JSON.stringify(events)).not.toMatch(/123456|user@example|re_private/);
 });

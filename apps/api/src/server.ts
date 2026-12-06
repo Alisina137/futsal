@@ -47,6 +47,7 @@ const deliverEmailCode = createEmailCodeSender({
   emailFrom: env.EMAIL_FROM,
   webhookUrl: env.EMAIL_AUTH_WEBHOOK_URL,
   webhookToken: env.EMAIL_AUTH_WEBHOOK_TOKEN,
+  onDeliveryEvent: event => console.log(JSON.stringify({event:"auth_email_delivery",...event})),
 });
 
 const auth = new AuthService(authRepository, tokens, {
@@ -63,18 +64,18 @@ const notificationRepository = new DrizzleNotificationRepository(db);
 const notificationService = new NotificationService(notificationRepository);
 const pushDispatcher=new PushDispatcher(new DrizzlePushDeliveryStore(db));
 let pushTickBusy=false;
-const pushTimer=setInterval(()=>{
-  if(pushTickBusy)return;
+let activePushTick:Promise<void>|null=null;
+const dispatchPush=()=>{
+  if(env.PUSH_DISPATCH_MODE!=="embedded"||pushTickBusy)return;
   pushTickBusy=true;
-  void pushDispatcher.run().catch(error=>console.error(JSON.stringify({
-    event:"push_dispatch_failed",message:error instanceof Error?error.message:String(error),
-  }))).finally(()=>{pushTickBusy=false;});
-},30_000);
+  activePushTick=pushDispatcher.run().then(count=>{
+    if(count>0)console.log(JSON.stringify({event:"push_batch_processed",count}));
+  }).catch(()=>console.error(JSON.stringify({event:"push_dispatch_failed"})))
+    .finally(()=>{pushTickBusy=false;activePushTick=null;});
+};
+const pushTimer=setInterval(dispatchPush,30_000);
 pushTimer.unref();
-// Dispatch on boot too, so pending notifications survive application restarts.
-void pushDispatcher.run().catch(error=>console.error(JSON.stringify({
-  event:"push_dispatch_startup_failed",message:error instanceof Error?error.message:String(error),
-})));
+dispatchPush();
 
 const timetableRepository = new DrizzleTimetableRepository(db);
 const timetable = new TimetableService(timetableRepository);
@@ -163,6 +164,7 @@ let shuttingDown = false;
 async function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
+  clearInterval(pushTimer);
   clearInterval(mediaLifecycleTimer);
   clearInterval(trustTimer);
   console.log(JSON.stringify({ event: "api_shutdown_started", signal }));
@@ -175,6 +177,7 @@ async function shutdown(signal: string) {
 
   server.close(async () => {
     clearTimeout(forceTimer);
+    await activePushTick;
     await pool.end();
     console.log(JSON.stringify({ event: "api_shutdown_complete", signal }));
     process.exit(0);

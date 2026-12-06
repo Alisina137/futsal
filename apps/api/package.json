@@ -8,7 +8,8 @@
     "start": "node dist/server.js",
     "build": "tsup --config tsup.config.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "start:push-worker": "node dist/push-worker.js"
   },
   "dependencies": {
     "@leaguekick/contracts": "workspace:*",

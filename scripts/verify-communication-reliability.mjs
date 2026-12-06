@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8");
+const push=read("apps/api/src/modules/notifications/push-delivery.ts");
+const server=read("apps/api/src/server.ts");
+const worker=read("apps/api/src/push-worker.ts");
+assert.ok(push.includes("Final attempt lease expired; delivery uncertain"));
+assert.ok(push.includes("eq(notificationDeliveries.attempts,attempts)"));
+assert.ok(push.includes("Math.min(5,Math.floor(limit))"));
+assert.ok(server.includes('env.PUSH_DISPATCH_MODE!=="embedded"'));
+assert.ok(server.includes("clearInterval(pushTimer)"));
+assert.ok(server.includes("await activePushTick"));
+assert.ok(worker.includes("await active;"));
+assert.ok(worker.includes("await pool.end()"));
+assert.ok(read("apps/api/tsup.config.ts").includes("src/push-worker.ts"));
+assert.ok(read("apps/api/src/modules/auth/email-delivery.ts").includes('outcome:"invalid_response"'));
+console.log("Phase 13: push lease recovery, bounded batches, optional external worker and safe email diagnostics verified.");

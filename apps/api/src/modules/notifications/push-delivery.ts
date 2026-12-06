@@ -10,7 +10,7 @@ export type PushReceipt={status:"ok"|"error";id?:string;details?:{error?:string}
 export interface PushDeliveryStore{
   claim(now:Date,limit:number):Promise<PendingPush[]>;
   eligibleTokens(userId:string):Promise<string[]>;
-  settle(notificationId:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null):Promise<void>;
+  settle(notificationId:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null,attempts:number):Promise<void>;
   disableToken(token:string):Promise<void>;
 }
 
@@ -22,6 +22,13 @@ export interface PushDeliveryStore{
 export class DrizzlePushDeliveryStore implements PushDeliveryStore{
   constructor(private readonly db:Database){}
   async claim(now:Date,limit:number):Promise<PendingPush[]>{
+    // A crash after the last attempt must not leave PENDING forever.
+    await this.db.execute(sql`
+      UPDATE notification_deliveries
+      SET status='FAILED',error='Final attempt lease expired; delivery uncertain'
+      WHERE channel='PUSH' AND status='PENDING' AND attempts>=3
+        AND last_attempt_at < ${new Date(now.getTime()-120000)}
+    `);
     const rows=await this.db.execute(sql`
       WITH claimed AS (
         SELECT d.notification_id
@@ -52,10 +59,13 @@ export class DrizzlePushDeliveryStore implements PushDeliveryStore{
       .limit(50);
     return rows.map(x=>x.token).filter(x=>/^(Expo|Exponent)PushToken\[[\w-]+\]$/.test(x));
   }
-  async settle(notificationId:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null){
+  async settle(notificationId:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null,attempts:number){
+    // Ignore completion from a superseded attempt.
     await this.db.update(notificationDeliveries).set({status,error:error?.slice(0,500)??null})
       .where(and(eq(notificationDeliveries.notificationId,notificationId),
-        eq(notificationDeliveries.channel,"PUSH")));
+        eq(notificationDeliveries.channel,"PUSH"),
+        eq(notificationDeliveries.status,"PENDING"),
+        eq(notificationDeliveries.attempts,attempts)));
   }
   async disableToken(token:string){
     await this.db.update(pushDevices).set({active:false})
@@ -90,13 +100,14 @@ export class PushDispatcher{
   constructor(private readonly store:PushDeliveryStore,
     private readonly send:PushTransport=expoPushTransport,
     private readonly now:()=>Date=()=>new Date()){}
-  async run(limit=20):Promise<number>{
-    const jobs=await this.store.claim(this.now(),limit);
+  async run(limit=5):Promise<number>{
+    const batch = Number.isFinite(limit) ? Math.max(1,Math.min(5,Math.floor(limit))) : 5;
+    const jobs=await this.store.claim(this.now(),batch);
     for(const job of jobs){
       try{
         const tokens=await this.store.eligibleTokens(job.userId);
         if(!tokens.length){
-          await this.store.settle(job.notificationId,"SKIPPED","No eligible device or push permission disabled");
+          await this.store.settle(job.notificationId,"SKIPPED","No eligible device or push permission disabled",job.attempts);
           continue;
         }
         const tickets=await this.send(tokens.map(to=>({
@@ -108,19 +119,19 @@ export class PushDispatcher{
         for(let index=0;index<tokens.length;index++){
           const ticket=tickets[index];
           if(ticket?.status==="ok"){accepted++;continue;}
-          const code=ticket?.details?.error??"GATEWAY_REJECTED";
+          const raw=ticket?.details?.error;
+          const code=raw && ["DeviceNotRegistered","MessageTooBig","MessageRateExceeded","MismatchSenderId","InvalidCredentials"].includes(raw)?raw:"GATEWAY_REJECTED";
           if(code==="DeviceNotRegistered")await this.store.disableToken(tokens[index]!);
           failures.push(code);
         }
         if(accepted>0)await this.store.settle(job.notificationId,"SENT",
-          failures.length?("Other device tickets rejected: "+failures.join(",")):null);
+          failures.length?("Other device tickets rejected: "+failures.join(",")):null,job.attempts);
         else if(failures.every(x=>x==="DeviceNotRegistered"))
-          await this.store.settle(job.notificationId,"SKIPPED","All device tokens expired");
+          await this.store.settle(job.notificationId,"SKIPPED","All device tokens expired",job.attempts);
         else await this.store.settle(job.notificationId,job.attempts>=3?"FAILED":"PENDING",
-          failures.join(","));
-      }catch(e){
-        const message=e instanceof Error?e.message:String(e);
-        await this.store.settle(job.notificationId,job.attempts>=3?"FAILED":"PENDING",message);
+          failures.join(","),job.attempts);
+      }catch{
+        await this.store.settle(job.notificationId,job.attempts>=3?"FAILED":"PENDING","Push transport or processing failed",job.attempts);
       }
     }
     return jobs.length;

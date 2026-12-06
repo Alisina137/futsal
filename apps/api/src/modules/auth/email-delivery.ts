@@ -9,7 +9,9 @@
  */
 export type EmailPurpose = "verify" | "reset";
 
+export type EmailDeliveryEvent = {provider:"resend"|"webhook";purpose:EmailPurpose;outcome:"accepted"|"rejected"|"transport_failed"|"invalid_response";httpStatus?:number};
 export type EmailSenderConfig = {
+  onDeliveryEvent?: ((event:EmailDeliveryEvent)=>void) | undefined;
   resendApiKey?: string | undefined;
   emailFrom?: string | undefined;
   webhookUrl?: string | undefined;
@@ -23,6 +25,26 @@ export function createEmailCodeSender(
   const resendApiKey = config.resendApiKey?.trim();
   const sender = config.emailFrom?.trim();
   const webhookUrl = config.webhookUrl?.trim();
+  const report = (event:EmailDeliveryEvent) => {
+    try { config.onDeliveryEvent?.(event); } catch { /* Diagnostics cannot break authentication. */ }
+  };
+  async function sendSafely(provider:"resend"|"webhook",purpose:EmailPurpose,url:string,init:RequestInit) {
+    let response:Response;
+    try { response=await sendRequest(url,init); }
+    catch { report({provider,purpose,outcome:"transport_failed"});throw new Error("Email delivery provider failed."); }
+    if(!response.ok){
+      report({provider,purpose,outcome:"rejected",httpStatus:response.status});
+      throw new Error("Email delivery provider failed.");
+    }
+    if(provider==="resend"){
+      const payload=await response.json().catch(()=>null) as {id?:unknown}|null;
+      if(typeof payload?.id!=="string" || !payload.id.trim()){
+        report({provider,purpose,outcome:"invalid_response",httpStatus:response.status});
+        throw new Error("Email delivery provider failed.");
+      }
+    }
+    report({provider,purpose,outcome:"accepted",httpStatus:response.status});
+  }
 
   if (resendApiKey) {
     if (!sender) throw new Error("Resend sender (EMAIL_FROM) is not configured.");
@@ -31,7 +53,7 @@ export function createEmailCodeSender(
       const subject = purpose === "verify" ? "Verify your Futsal email" : "Reset your Futsal credentials";
       const text = `Your Futsal ${purpose === "verify" ? "email verification" : "password recovery"} code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`;
 
-      const response = await sendRequest("https://api.resend.com/emails", {
+      await sendSafely("resend",purpose,"https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${resendApiKey}`,
@@ -40,13 +62,12 @@ export function createEmailCodeSender(
         body: JSON.stringify({ from: sender, to: [email], subject, text }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error("Email delivery provider failed.");
     };
   }
 
   if (webhookUrl) {
     return async (email, code, purpose) => {
-      const response = await sendRequest(webhookUrl, {
+      await sendSafely("webhook",purpose,webhookUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -59,7 +80,6 @@ export function createEmailCodeSender(
         }),
         signal: AbortSignal.timeout(10_000),
       });
-      if (!response.ok) throw new Error("Email delivery provider failed.");
     };
   }
 

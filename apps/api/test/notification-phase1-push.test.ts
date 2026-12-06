@@ -83,9 +83,12 @@ class FakeStore implements PushDeliveryStore{
   tokens=new Map<string,string[]>();
   results:Array<{id:string;status:string;error:string|null}>=[];
   disabled:string[]=[];
-  async claim(_at:Date,limit:number){return this.jobs.splice(0,limit);}
+  async claim(_at:Date,limit:number){this.claimedLimits.push(limit);return this.jobs.splice(0,limit);}
   async eligibleTokens(userId:string){return this.tokens.get(userId)??[];}
-  async settle(id:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null){
+  settledAttempts:number[]=[];
+  claimedLimits:number[]=[];
+  async settle(id:string,status:"PENDING"|"SENT"|"FAILED"|"SKIPPED",error:string|null,attempts:number){
+    this.settledAttempts.push(attempts);
     this.results.push({id,status,error});
   }
   async disableToken(token:string){this.disabled.push(token);}
@@ -120,7 +123,8 @@ describe("Notifications Phase 1 — Expo push dispatcher",()=>{
     const d=new PushDispatcher(repo,async()=>{throw Error("Expo timeout");});
     await d.run();
     expect(repo.results.map(r=>r.status)).toEqual(["PENDING","FAILED"]);
-    expect(repo.results.every(r=>r.error?.includes("Expo timeout"))).toBe(true);
+    expect(repo.results.every(r=>r.error==="Push transport or processing failed")).toBe(true);
+    expect(repo.settledAttempts).toEqual([1,3]);
   });
   it("disables invalid device tokens while allowing other devices through",async()=>{
     const repo=new FakeStore(),event=job();
@@ -134,4 +138,15 @@ describe("Notifications Phase 1 — Expo push dispatcher",()=>{
     expect(repo.disabled).toEqual(["ExpoPushToken[OLD]"]);
     expect(repo.results).toMatchObject([{status:"SENT"}]);
   });
+});
+
+it("limits each leased push batch and passes attempt ownership into settlement",async()=>{
+  const repo=new FakeStore();
+  repo.jobs.push(...Array.from({length:8},()=>({notificationId:randomUUID(),userId:randomUUID(),
+    title:"Update",body:"A match update",deepLink:"/dashboard",attempts:2})));
+  const dispatcher=new PushDispatcher(repo,async()=>{throw Error("must not send without a device");});
+  expect(await dispatcher.run(100)).toBe(5);
+  expect(repo.claimedLimits).toEqual([5]);
+  expect(repo.settledAttempts).toEqual([2,2,2,2,2]);
+  expect(repo.jobs).toHaveLength(3);
 });
