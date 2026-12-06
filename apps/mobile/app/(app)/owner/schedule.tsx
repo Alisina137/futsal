@@ -29,7 +29,7 @@ import { softenSlotColor } from "../../../src/lib/slot-color";
 import { formatSlotStartTime,formatSlotTilePrice } from "../../../src/lib/slot-display";
 import {formatClock12From24Hour} from "../../../src/lib/clock-display";
 import {ownerCalendarClock,missingWeekCellKind} from "../../../src/lib/owner-week-grid";
-import {filteredOwnerCalendarDays,validOwnerScheduleDate,ownerCalendarSelectionMatches,type OwnerCalendarSelection} from "../../../src/lib/owner-schedule-management";
+import {filteredOwnerCalendarDays,validOwnerScheduleDate,ownerCalendarSelectionMatches,type OwnerCalendarSelection,focusedOwnerEvent} from "../../../src/lib/owner-schedule-management";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
 
@@ -113,7 +113,7 @@ function SlotCornerMarker({
 }
 
 export default function OwnerScheduleScreen(){
-  const params=useLocalSearchParams<{date?:string}>();
+  const params=useLocalSearchParams<{date?:string;focusEvent?:string;requestKey?:string}>();
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken;
@@ -140,6 +140,7 @@ export default function OwnerScheduleScreen(){
   const focusedWeekKey=useRef<string|null>(null);
   const todayDate=useMemo(()=>todayKabul(),[]);
   const [busy,setBusy]=useState<string|null>(null);
+  const handledFocus=useRef<string|null>(null);
   const [selectedSlot,setSelectedSlot]=useState<{event:VenueCalendarEvent;date:string}|null>(null);
   const [pendingAction,setPendingAction]=useState<{kind:"cancel"|"unblock";id:string}|null>(null);
   const onSelectSlot=useCallback((event:VenueCalendarEvent,date:string)=>setSelectedSlot({event,date}),[]);
@@ -216,6 +217,16 @@ export default function OwnerScheduleScreen(){
       setLoadedSelection(requestedSelection);
       setRenderedView(requestedView);
       setRenderedAnchorDate(requestedAnchorDate);
+      // Consume the requested event only after a successful, scoped network read.
+      if(requestedView==="DAY"&&requestedAnchorDate===params.date&&selectedAreaId===null&&params.focusEvent){
+        const key=token+":"+params.date+":"+params.focusEvent+":"+params.requestKey;
+        if(handledFocus.current!==key){
+          handledFocus.current=key;
+          const target=focusedOwnerEvent(next.days,requestedAnchorDate,params.focusEvent);
+          if(target)setSelectedSlot(target);
+          else setError(t("owner.phase26.eventUnavailable"));
+        }
+      }
     }catch{
       // Failures from a previous account or superseded court/day request
       // must not overwrite the current owner's error state.
@@ -224,7 +235,7 @@ export default function OwnerScheduleScreen(){
     }finally{
       if(requestId===calendarRequestId.current)setCalendarLoading(false);
     }
-  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t]);
+  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t,params.date,params.focusEvent,params.requestKey]);
 
   useEffect(()=>{
     setLoading(false);
@@ -248,6 +259,13 @@ export default function OwnerScheduleScreen(){
     void loadCalendar();
     return ()=>{calendarRequestId.current+=1;setSelectedSlot(null);setPendingAction(null);};
   },[loadCalendar,t]));
+
+  useEffect(()=>{
+    if(typeof params.date!=="string"||!validOwnerScheduleDate(params.date))return;
+    setSelectedAreaId(null);setSelectedType("ALL");setSelectedSlot(null);
+    setAnchorDate(params.date);setView("DAY");
+  },[params.date,params.focusEvent,params.requestKey]);
+
 
   const onTodayRowLayout=useCallback((y:number)=>{
     todayWeekRowY.current=y;

@@ -40,3 +40,10 @@ export function ownerBookingDateFilter(from:string,to:string):{
   if((a&&!validBookingDay(a))||(b&&!validBookingDay(b))||(a&&b&&a>b))return{valid:false};
   return{valid:true,...(a?{from:a}:{}),...(b?{to:b}:{})};
 }
+
+/** Dashboard deep links select a real filter; arbitrary route values are ignored. */
+export function ownerBookingRouteFilters(status:unknown,date:unknown){
+  const selected:OwnerBookingStatusFilter=status==="PENDING"?"PENDING":"ALL";
+  const day=typeof date==="string"&&validBookingDay(date)?date:"";
+  return {status:selected,from:day,to:day};
+}

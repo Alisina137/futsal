@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,OwnerBookingListResponse,BookingSource} from "@leaguekick/contracts";
-import {router,useFocusEffect} from "expo-router";
+import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AppState,Modal,Pressable,StyleSheet,View} from "react-native";
 import {OwnerBookingDatePicker} from "../../../src/components/owner/OwnerBookingDatePicker";
@@ -15,7 +15,7 @@ import {ownerApi} from "../../../src/lib/api";
 import {recurringText} from "../../../src/lib/recurring-text";
 import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import {ownerBookingStatusOptions,ownerBookingStatusScope,ownerBookingDateFilter,
-  ownerBookingStatusThemes,ownerBookingDisplayStatus,type OwnerBookingStatusFilter}
+  ownerBookingStatusThemes,ownerBookingDisplayStatus,ownerBookingRouteFilters,type OwnerBookingStatusFilter}
   from "../../../src/lib/owner-bookings";
 import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
@@ -26,6 +26,7 @@ const sourceOptions:SourceFilter[]=["ALL","ONLINE","MANUAL"];
 const PAGE_SIZE=15;
 
 export default function OwnerBookingsScreen(){
+  const params=useLocalSearchParams<{status?:string;date?:string}>();
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken;
@@ -56,10 +57,11 @@ export default function OwnerBookingsScreen(){
     // A role or signed-in account switch must never retain another owner's data.
     generation.current++;
     setData(null);setLoadedToken(null);
-    setSearchText("");setQuery("");setSource("ALL");setStatus("ALL");
-    setFrom("");setTo("");setPage(1);setError(null);setActionError(null);
+    const route=ownerBookingRouteFilters(params.status,params.date);
+    setSearchText("");setQuery("");setSource("ALL");setStatus(route.status);
+    setFrom(route.from);setTo(route.to);setPage(1);setError(null);setActionError(null);
     setDecision(null);
-  },[userId,token]);
+  },[userId,token,params.status,params.date]);
 
   useEffect(()=>{
     const timer=setTimeout(()=>{

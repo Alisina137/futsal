@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
   computeOwnerOverview,ownerAttentionItems,ownerPerformance,percentage,overviewTabs,
+  ownerOverviewCalendarDay,ownerOverviewAnalytics,ownerQuickSlotParams,ownerOverviewCanCreate,ownerOverviewAllClear,
 } from "../../apps/mobile/src/lib/owner-dashboard-overview.ts";
 
 const day="2026-10-15";
@@ -110,4 +111,50 @@ test("performance uses authoritative analytics values and distinguishes booking 
 });
 test("subtab defaults and ordering remain Today > Action Center > Performance",()=>{
   assert.deepEqual(overviewTabs,["today","actions","performance"]);
+});
+
+test("Phase 26 pending queue is unique, chronological and flags starts within two hours",()=>{
+ const result=compute(snapshot({pending:[booking("later",14),booking("urgent",9),booking("urgent",9),booking("past",6),booking("cancelled",9,"CANCELLED"),booking("boundary",10)]}));
+ assert.deepEqual(result.pendingQueue.map(item=>item.id),["urgent","boundary","later"]);
+ assert.equal(result.pendingCount,3);
+ assert.equal(result.urgentPendingCount,2);
+ assert.equal(compute(snapshot({pending:null})).urgentPendingCount,null);
+});
+test("Phase 26 distinguishes next confirmed booking and match, unknown prices and duplicate events",()=>{
+ const b=event("next","ONLINE_BOOKING",9,"CONFIRMED",null);
+ const m=event("match","COMPETITION",10);
+ const result=compute(snapshot({day:calendar([m,b,b,m])}));
+ assert.equal(result.nextBooking.id,"next");
+ assert.equal(result.nextMatch.id,"match");
+ assert.equal(result.upcoming.length,2);
+ assert.equal(result.confirmedBookingValueToday,null);
+});
+test("Phase 26 rejects mismatched calendar windows and analytics periods",()=>{
+ const value={from:day,to:day,areaId:null,days:[calendar([])]};
+ assert.equal(ownerOverviewCalendarDay(value,day).date,day);
+ assert.equal(ownerOverviewCalendarDay({...value,areaId:"other"},day),null);
+ assert.equal(ownerOverviewCalendarDay({...value,to:"2026-10-16"},day),null);
+ assert.equal(ownerOverviewCalendarDay({...value,days:[]},day),null);
+ const period={from:"2026-10-09",to:day};
+ assert.equal(ownerOverviewAnalytics(period,period.from,day),period);
+ assert.equal(ownerOverviewAnalytics(period,day,day),null);
+});
+test("Phase 26 prefill only a valid future available slot",()=>{
+ const free={...event("free","AVAILABLE",12),areaId:"court"};
+ assert.deepEqual(ownerQuickSlotParams(free,day,now),{areaId:"court",date:day,start:"12:00",end:"13:00",price:"500"});
+ for(const invalid of [null,{...free,type:"PROMOTION"},{...free,startsAt:iso(7)},{...free,startsAt:"invalid"},{...free,endsAt:iso(11)},{...free,areaId:null}])assert.equal(ownerQuickSlotParams(invalid,day,now),null);
+ assert.equal(ownerQuickSlotParams(free,"2026-10-16",now),null);
+});
+test("Phase 26 setup, entitlement and known task data gate actions",()=>{
+ const ready={...status(),setupComplete:true,subscription:{...status().subscription,canCreateBookableInventory:true}};
+ assert.equal(ownerOverviewCanCreate(ready),true);
+ assert.equal(ownerOverviewCanCreate({...ready,setupComplete:false}),false);
+ assert.equal(ownerOverviewCanCreate({...ready,subscription:{...ready.subscription,canCreateBookableInventory:false}}),false);
+ assert.equal(ownerOverviewCanCreate(null),false);
+ const clear=snapshot({pending:[],competitions:[]});
+ assert.equal(ownerOverviewAllClear(compute(clear,ready)),true);
+ assert.equal(ownerOverviewAllClear(compute({...clear,pending:null},ready)),false);
+ assert.equal(ownerOverviewAllClear(compute(clear,{...ready,setupComplete:false})),false);
+ const trial={...ready,subscription:{...ready.subscription,state:"TRIAL",trialEndsAt:iso(24)}};
+ assert.equal(compute(clear,trial).subscriptionDeadline,iso(24));
 });

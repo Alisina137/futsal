@@ -52,7 +52,11 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   // An in-memory 20s cache here hid newly requested slots from the owner.
   if(pathname==="/api/v1/owner/bookings/pending"
     ||pathname==="/api/v1/owner/timetable-calendar"
-    ||pathname==="/api/v1/owner/schedule")return null;
+    ||pathname==="/api/v1/owner/schedule"
+    ||pathname==="/api/v1/owner/onboarding"
+    ||pathname==="/api/v1/owner/analytics"
+    ||pathname==="/api/v1/owner/competitions"
+    ||pathname==="/api/v1/owner/bookings")return null;
 
   // Public/read-mostly data can survive app restarts.
   if (pathname === "/api/v1/venues") return { ttlMs: 5 * 60_000, persist: true };
