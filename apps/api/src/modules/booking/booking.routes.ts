@@ -7,7 +7,7 @@ import {
   dateOnlySchema,
   manualBookingRequestSchema,
   onlineBookingRequestSchema,
-  recurringBookingPlanSchema,recurringBookingCreateSchema,
+  recurringBookingPlanSchema,recurringBookingCreateSchema,seriesOccurrenceActionSchema,
   ownerBookingListQuerySchema,ownerSeriesDirectoryQuerySchema,
   venueBlockRequestSchema,
   venueDirectoryFiltersSchema,
@@ -178,6 +178,9 @@ export function createPlayerBookingRouter(booking: BookingService, tokens: Token
     response.set("Cache-Control","no-store");
     try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id)));}catch(e){next(e);}
   });
+  router.post("/series/:id/occurrences",writeLimiter,async(request,response,next)=>{
+    try{response.json(await booking.actOnSeriesOccurrences(request.auth!.userId,routeIdSchema.parse(request.params.id),false,seriesOccurrenceActionSchema.parse(request.body)));}catch(e){next(e);}
+  });
   router.post("/series/:id/cancel",writeLimiter,async(request,response,next)=>{
     try{response.json(await booking.cancelRecurring(request.auth!.userId,routeIdSchema.parse(request.params.id),false,bookingCancelRequestSchema.parse(request.body??{}).reason));}catch(e){next(e);}
   });
@@ -230,6 +233,9 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
   router.get("/bookings/series/:id",async(request,response,next)=>{
     response.set("Cache-Control","no-store");
     try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id),true));}catch(e){next(e);}
+  });
+  router.post("/bookings/series/:id/occurrences",writeLimiter,async(request,response,next)=>{
+    try{response.json(await booking.actOnSeriesOccurrences(request.auth!.userId,routeIdSchema.parse(request.params.id),true,seriesOccurrenceActionSchema.parse(request.body)));}catch(e){next(e);}
   });
   router.post("/bookings/series/:id/cancel",writeLimiter,async(request,response,next)=>{
     try{response.json(await booking.cancelRecurring(request.auth!.userId,routeIdSchema.parse(request.params.id),true,bookingCancelRequestSchema.parse(request.body??{}).reason));}catch(e){next(e);}

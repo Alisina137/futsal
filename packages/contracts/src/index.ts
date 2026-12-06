@@ -1170,6 +1170,17 @@ export const ownerSeriesDirectoryQuerySchema=z.object({
   q:z.string().trim().max(100).default(""),
 });
 export type OwnerSeriesDirectoryQuery=z.infer<typeof ownerSeriesDirectoryQuerySchema>;
+export const seriesOccurrenceActionSchema=z.object({
+  action:z.enum(["APPROVE","CANCEL"]),
+  occurrences:z.array(z.object({id:z.string().uuid(),expectedStatus:z.enum(["PENDING","CONFIRMED"])}).strict()).min(1).max(30),
+  reason:z.string().trim().max(240).optional(),
+}).strict().superRefine((input,ctx)=>{
+  if(new Set(input.occurrences.map(row=>row.id)).size!==input.occurrences.length)
+    ctx.addIssue({code:"custom",path:["occurrences"],message:"Duplicate occurrence."});
+  if(input.action==="APPROVE"&&input.occurrences.some(row=>row.expectedStatus!=="PENDING"))
+    ctx.addIssue({code:"custom",path:["occurrences"],message:"Only pending occurrences can be approved."});
+});
+export type SeriesOccurrenceAction=z.infer<typeof seriesOccurrenceActionSchema>;
 export type OwnerSeriesSummary={
   id:string;customerName:string;frequency:"DAILY"|"WEEKLY";endDate:string;
   firstStartsAt:string;lastStartsAt:string;nextStartsAt:string|null;

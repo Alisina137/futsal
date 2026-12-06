@@ -47,6 +47,21 @@ try{
  await assert.rejects(service.ownerSeriesDirectory(b,{scope:"ALL",q:"",page:1,pageSize:15}),{code:"VENUE_REQUIRED"});
  await service.confirmOwnerBooking(owner,retry[0]!.bookings[0]!.id);
  assert.equal((await repo.getBooking(retry[0]!.bookings[0]!.id))?.status,"CONFIRMED");
+ const [occA,occB,occC]=retry[0]!.bookings;
+ assert.ok(occA&&occB&&occC);
+ const selectedSeries=retry[0]!.series.id;
+ const expectedPending={id:occB.id,expectedStatus:"PENDING" as const};
+ await assert.rejects(service.actOnSeriesOccurrences(a,selectedSeries,false,{action:"APPROVE",occurrences:[expectedPending]}),{code:"BOOKING_ACCESS_DENIED"});
+ await assert.rejects(service.actOnSeriesOccurrences(b,selectedSeries,false,{action:"CANCEL",occurrences:[expectedPending]}),{code:"BOOKING_ACCESS_DENIED"});
+ await assert.rejects(service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"CANCEL",occurrences:[expectedPending,{id:occA.id,expectedStatus:"PENDING"}]}),{code:"SERIES_SELECTION_CHANGED"});
+ assert.equal((await repo.getBooking(occB.id))?.status,"PENDING","Stale batch must roll back completely");
+ const approved=await service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"APPROVE",occurrences:[expectedPending,{id:occC.id,expectedStatus:"PENDING"}]});
+ assert.ok(approved.bookings.every(x=>x.status==="CONFIRMED"));
+ const changed=await service.actOnSeriesOccurrences(a,selectedSeries,false,{action:"CANCEL",occurrences:[{id:occC.id,expectedStatus:"CONFIRMED"}],reason:"Selected cancellation"});
+ assert.equal(changed.bookings.find(x=>x.id===occC.id)?.cancellationReason,"Selected cancellation");
+ assert.equal(changed.bookings.find(x=>x.id===occB.id)?.status,"CONFIRMED");
+ await assert.rejects(service.actOnSeriesOccurrences(owner,selectedSeries,true,{action:"CANCEL",occurrences:[{id:occC.id,expectedStatus:"CONFIRMED"}],reason:"Do not overwrite"}),{code:"SERIES_SELECTION_CHANGED"});
+ assert.equal((await repo.getBooking(occC.id))?.cancellationReason,"Selected cancellation");
  const competing={...plan,startsAt:second.startsAt};
  const preview2=await service.previewRecurring(competing);assert.equal(preview2.canBook,true);
  const race=await Promise.allSettled([

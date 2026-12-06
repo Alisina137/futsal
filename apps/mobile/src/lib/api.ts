@@ -655,6 +655,7 @@ export const bookingApi = {
   previewSeries:(token:string,input:import("@leaguekick/contracts").RecurringBookingPlan)=>networkRequest<import("@leaguekick/contracts").RecurringBookingPreview>("/api/v1/bookings/series/preview",{method:"POST",body:JSON.stringify(input)},token),
   createSeries:(token:string,input:import("@leaguekick/contracts").RecurringBookingCreate)=>request<BookingSeriesDetail>("/api/v1/bookings/series",{method:"POST",body:JSON.stringify(input)},token),
   series:(token:string,id:string,owner=false)=>networkRequest<BookingSeriesDetail>(`/api/v1/${owner?"owner/bookings":"bookings"}/series/${encodeURIComponent(id)}`,{cache:"no-store"},token),
+  actOnSeriesOccurrences:(token:string,id:string,owner:boolean,input:import("@leaguekick/contracts").SeriesOccurrenceAction)=>request<BookingSeriesDetail>(`/api/v1/${owner?"owner/bookings":"bookings"}/series/${encodeURIComponent(id)}/occurrences`,{method:"POST",body:JSON.stringify(input)},token),
   cancelSeries:(token:string,id:string,owner=false,reason?:string)=>request<BookingSeriesDetail>(`/api/v1/${owner?"owner/bookings":"bookings"}/series/${encodeURIComponent(id)}/cancel`,{method:"POST",body:JSON.stringify(reason?{reason}:{})},token),
   myVenueReviews:(token:string,venueId:string)=>networkRequest<MyVenueReviews>(
     `/api/v1/bookings/reviews/mine?venueId=${encodeURIComponent(venueId)}`,

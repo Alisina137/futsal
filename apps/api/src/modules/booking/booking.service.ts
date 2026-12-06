@@ -502,6 +502,22 @@ export class BookingService {
     const {requestHash:_hash,idempotencyKey:_key,...safe}=series;
     return {series:safe,bookings:await this.repository.listSeriesBookings(id)};
   }
+  async actOnSeriesOccurrences(actor:string,id:string,owner:boolean,request:import("@leaguekick/contracts").SeriesOccurrenceAction){
+    await this.authorizedSeries(actor,id,owner);
+    if(request.action==="APPROVE"&&!owner)throw errors.forbidden("BOOKING_ACCESS_DENIED","Only the venue owner can approve reservations.");
+    if(!this.repository.actOnSeriesOccurrencesAtomic)throw errors.badRequest("SERIES_NOT_READY","Selected occurrence actions are unavailable.");
+    const changed=await this.repository.actOnSeriesOccurrencesAtomic({id,actor,owner,request,now:this.now()});
+    for(const item of changed){
+      try{
+        if(item.playerUserId){
+          if(request.action==="APPROVE")await this.notifications?.bookingConfirmed({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName,startsAt:item.startsAt});
+          else await this.notifications?.bookingCancelled({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName});
+        }
+      }catch{/* The committed mutation is authoritative. */}
+      if(request.action==="CANCEL"){try{await this.announceReopenedSlot(item);}catch{/* committed */}}
+    }
+    return this.seriesDetail(actor,id,owner);
+  }
   async cancelRecurring(actor:string,id:string,owner=false,reason?:string){
     const series=await this.authorizedSeries(actor,id,owner);
     const cancelled=await this.repository.cancelSeriesAtomic({id,actor,...(owner?{venueId:series.venueId}:{playerUserId:actor}),now:this.now(),reason:reason?.trim()||null});
