@@ -253,25 +253,26 @@ export class TeamManagerPhase3Service{
   // Public profile snapshot: only published material and confirmed public fixtures.
   // This endpoint never returns member contact, invitations, private announcements,
   // team activities, unpublished competitions, or unclaimed offline-team details.
-  async publicHighlights(teamId:string){
-    const [team]=await this.db.select({id:teams.id,status:teams.status,
+  async publicHighlights(teamId:string,playerId?:string){
+    return this.db.transaction(async tx=>{
+    const [team]=await tx.select({id:teams.id,status:teams.status,
       privacy:teams.privacy,offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt})
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","This team is not available.");
 
     const [posts,registered,matches,statsGames,playerScores]=await Promise.all([
-      this.db.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
+      tx.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
         publishedAt:socialPosts.publishedAt}).from(socialPosts)
         .where(and(eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),
           eq(socialPosts.status,"PUBLISHED"),eq(socialPosts.visibility,"PUBLIC")))
         .orderBy(desc(socialPosts.publishedAt),desc(socialPosts.id)).limit(50),
-      this.db.select({id:competitions.id,name:competitions.name,status:competitions.status,
+      tx.select({id:competitions.id,name:competitions.name,status:competitions.status,
         format:competitions.format,startsAt:competitions.startsAt,endsAt:competitions.endsAt})
         .from(competitionTeams).innerJoin(competitions,eq(competitionTeams.competitionId,competitions.id))
         .where(and(eq(competitionTeams.teamId,teamId),eq(competitionTeams.status,"ACCEPTED"),
           eq(competitions.published,true))).orderBy(desc(competitions.createdAt)).limit(50),
-      this.db.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
+      tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         competitionName:competitions.name,homeTeamId:competitionMatches.homeTeamId,
         awayTeamId:competitionMatches.awayTeamId,status:competitionMatches.status,
         stage:competitionMatches.stage,startsAt:competitionMatches.startsAt,
@@ -283,7 +284,7 @@ export class TeamManagerPhase3Service{
           or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))))
         .orderBy(desc(competitionMatches.startsAt)).limit(100),
       // Stats must cover ALL completed public games, not just the last 100 fixtures.
-      this.db.select({homeTeamId:competitionMatches.homeTeamId,
+      tx.select({homeTeamId:competitionMatches.homeTeamId,
         awayTeamId:competitionMatches.awayTeamId,status:competitionMatches.status,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
         .from(competitionMatches).innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
@@ -293,7 +294,7 @@ export class TeamManagerPhase3Service{
           inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
           or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId)))),
       team.privacy==="PUBLIC"?
-        this.db.select({userId:playerMatchStats.playerUserId,
+        tx.select({userId:playerMatchStats.playerUserId,
           displayName:playerProfiles.publicDisplayName,visibility:playerProfiles.visibility,
           goals:playerMatchStats.goals,assists:playerMatchStats.assists,
           appeared:playerMatchStats.appeared,matchStatus:competitionMatches.status})
@@ -307,6 +308,7 @@ export class TeamManagerPhase3Service{
           .innerJoin(teamMemberships,and(eq(teamMemberships.teamId,teamId),
             eq(teamMemberships.userId,playerMatchStats.playerUserId)))
           .where(and(eq(playerMatchStats.teamId,teamId),eq(competitions.published,true),
+            playerId?eq(playerMatchStats.playerUserId,playerId):undefined,
             inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
             or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId)),
             eq(playerProfiles.visibility,"PUBLIC"),eq(teamMemberships.status,"ACTIVE"),
@@ -317,7 +319,7 @@ export class TeamManagerPhase3Service{
     // Public team name/logo come from active team rows only; no private
     // membership details are included in the fixture response.
     const matchTeamIds=[...new Set([...opponents,teamId])];
-    const matchTeamRows=await this.db.select({
+    const matchTeamRows=await tx.select({
       id:teams.id,name:teams.name,logoUrl:teams.logoUrl,
     }).from(teams).where(and(inArray(teams.id,matchTeamIds),eq(teams.status,"ACTIVE")));
     const matchTeams=new Map(matchTeamRows.map(row=>[row.id,row]));
@@ -335,6 +337,7 @@ export class TeamManagerPhase3Service{
       stats:{...aggregateCompletedMatches(statsGames,teamId),
         players:aggregatePublicPlayerStats(playerScores)},
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async createPost(userId:string,teamId:string,input:z.infer<typeof postInput>){
@@ -433,6 +436,7 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
       catch(error){next(error);}
     };
   router.get("/teams/:teamId/public-posts",async(req,res,next)=>{
+    res.set("Cache-Control","no-store");
     try{
       const teamId=uuid.parse(req.params.teamId);
       const query=z.object({offset:z.coerce.number().int().min(0).max(1000).default(0),
@@ -441,7 +445,9 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
     }catch(error){next(error);}
   });
   router.get("/teams/:teamId/public-highlights",async(req,res,next)=>{
-    try{res.json(await service.publicHighlights(uuid.parse(req.params.teamId)));}
+    res.set("Cache-Control","no-store");
+    try{const query=z.object({playerId:uuid.optional()}).parse(req.query);
+      res.json(await service.publicHighlights(uuid.parse(req.params.teamId),query.playerId));}
     catch(error){next(error);}
   });
   router.get("/teams/:teamId/manager/growth",auth,respond((u,t)=>service.workspace(u,t)));
