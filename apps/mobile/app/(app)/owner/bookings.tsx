@@ -150,7 +150,6 @@ export default function OwnerBookingsScreen(){
   if(showSeries)return <OwnerSeriesDirectory key={userId??"anonymous"} onBack={()=>setShowSeries(false)}/>;
   return <Screen embedded>
     <View testID="owner-phase1-bookings" style={styles.stack}>
-      <Button label={phase32Text[language].open} variant="secondary" onPress={()=>router.push("/owner/customers")}/>
       <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.headingIcon}>
           <Ionicons name="receipt-outline" size={24} color={colors.primary}/>
@@ -162,6 +161,7 @@ export default function OwnerBookingsScreen(){
       </View>
       {/* The former four-tab navigation has been replaced by a single,
           searchable booking directory and a clear status filter. */}
+      <Button label={phase32Text[language].open} variant="secondary" onPress={()=>router.push("/owner/customers")} testID="phase32-customer-directory"/>
       <Button label={recurringText[language].directory} variant="secondary" onPress={()=>setShowSeries(true)} testID="phase29-series-directory"/>
       <Card testID="owner-booking-search-filters" style={styles.filters}>
         <Button label={t("attendance.todayQueue")} variant="secondary" onPress={()=>{resetResults();setSearchText("");setQuery("");setSource("ALL");setStatus("ALL");const day=todayKabul();setFrom(day);setTo(day);}}/>

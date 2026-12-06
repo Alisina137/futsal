@@ -1,6 +1,6 @@
 import {useCallback,useRef,useState} from "react";
 import {router,useFocusEffect} from "expo-router";
-import {View,StyleSheet} from "react-native";
+import {AppState,View,StyleSheet} from "react-native";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import type {OwnerCustomerDirectory,OwnerCustomerDetail,OwnerCustomerKind,OwnerCustomerQuery,OwnerCustomerRow,OwnerCustomerSegment} from "@leaguekick/contracts";
 import {ownerApi} from "../../../src/lib/api";
@@ -45,7 +45,7 @@ function CustomerContent(){
        setDirectory({token,key,data});}
    }catch{if(current())setError(true);}finally{if(current())setBusy(false);}
  },[token,isOnline,key,query,selected,historyPage]);
- useFocusEffect(useCallback(()=>{void load();return()=>{generation.current++;};},[load,reconnectVersion,apiReconnectVersion]));
+ useFocusEffect(useCallback(()=>{void load();const sub=AppState.addEventListener("change",state=>{if(state==="active")void load();});return()=>{generation.current++;sub.remove();};},[load,reconnectVersion,apiReconnectVersion]));
  const date=(d:string|null)=>d?formatCompetitionDateTime(d,language):"—";
  const stat=(label:string,value:string|number)=><View key={label} style={styles.stat}><AppText variant="caption" muted>{label}</AppText><AppText weight="bold">{typeof value==="number"?number.format(value):value}</AppText></View>;
  const metrics=(r:OwnerCustomerRow)=><View style={styles.grid}>{stat(c.bookings,r.bookingCount)}{stat(c.qualifying,r.qualifyingCount)}{stat(c.attended,r.attendedCount)}{stat(c.upcoming,r.upcomingCount)}{stat(c.pending,r.pendingCount)}{stat(c.cancelled,r.cancelledCount)}{stat(c.noShow,r.noShowCount)}{stat(c.value,number.format(r.bookingValueAfn)+" AFN")}</View>;
@@ -64,7 +64,7 @@ function CustomerContent(){
      {pagination(profile.page,profile.hasMore,setHistoryPage)}</>:null}
    </>:<>
      {list?<Card style={styles.stack}><View style={styles.grid}>{stat(c.accounts,list.summary.accounts)}{stat(c.manual,list.summary.manualRecords)}{stat(c.repeat,list.summary.repeatAccounts)}{stat(c.loyal,list.summary.loyalAccounts)}{stat(c.risk,list.summary.atRiskAccounts)}{stat(c.lapsed,list.summary.lapsedAccounts)}{stat(c.upcoming,list.summary.upcomingAccounts)}{stat(c.repeatRate,list.summary.qualifyingAccounts?number.format(Math.round(100*list.summary.repeatAccounts/list.summary.qualifyingAccounts))+"%":"—")}</View><AppText variant="caption" muted>{c.repeatHint}</AppText><AppText variant="caption" muted>{c.asOf}: {date(list.generatedAt)}</AppText></Card>:null}
-     <Card style={styles.stack}><TextField label={c.search} value={search} onChangeText={setSearch} maxLength={100}/><Button label={t("common.search")} onPress={()=>setQuery(q=>({...q,page:1,q:search.trim()}))}/><View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}><Button label={c.all} variant={!query.segment?"primary":"secondary"} onPress={()=>setSegment()}/>{segments.map(s=><Button key={s} label={c[s]} variant={query.segment===s?"primary":"secondary"} onPress={()=>setSegment(s)}/>)}</View><View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}>{(["recent","loyalty","retention"] as const).map(s=><Button key={s} label={c[s]} variant={query.sort===s?"primary":"secondary"} onPress={()=>setQuery(q=>({...q,sort:s,page:1}))}/>)}</View></Card>
+     <Card style={styles.stack}><TextField label={c.search} value={search} onChangeText={setSearch} maxLength={100}/><Button label={c.search} onPress={()=>setQuery(q=>({...q,page:1,q:search.trim()}))}/><View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}><Button label={c.all} variant={!query.segment?"primary":"secondary"} onPress={()=>setSegment()}/>{segments.map(s=><Button key={s} label={c[s]} variant={query.segment===s?"primary":"secondary"} onPress={()=>setSegment(s)}/>)}</View><View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}>{(["recent","loyalty","retention"] as const).map(s=><Button key={s} label={c[s]} variant={query.sort===s?"primary":"secondary"} onPress={()=>setQuery(q=>({...q,sort:s,page:1}))}/>)}</View></Card>
      {list?<><AppText variant="bodyLarge" weight="bold">{c.open} · {number.format(list.total)}</AppText>{list.items.length?list.items.map(row):<Card><AppText muted>{c.noResults}</AppText></Card>}{pagination(list.page,list.hasMore,p=>setQuery(q=>({...q,page:p})))}</>:null}
    </>}
    {busy&&isOnline?<DataLoadingState variant="list" minHeight={180}/>:null}

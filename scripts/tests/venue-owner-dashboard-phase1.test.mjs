@@ -77,3 +77,10 @@ test("prefix-matching never confuses look-alike or unrelated routes",()=>{
   assert.equal(ownerSecondaryRoute("/owner/manual-teams-extra"),null);
   assert.equal(ownerSecondaryRoute("/owner/competitions-copy"),null);
 });
+
+test("customer management is a real booking workspace with safe tab memory",()=>{
+  assert.equal(ownerSectionForPath("/owner/customers"),"bookings");
+  assert.equal(ownerRememberableSectionRoute("/owner/customers"),"/owner/customers");
+  assert.equal(ownerRememberableSectionRoute("/owner/customers/private"),null);
+  assert.equal(ownerSectionForPath("/owner/customers-copy"),"overview");
+});
