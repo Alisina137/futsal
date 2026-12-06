@@ -862,7 +862,7 @@ export type TeamPublicHighlights={
 };
 export const teamPublicApi={
   highlights:(teamId:string,playerId?:string,signal?:AbortSignal)=>request<TeamPublicHighlights>(
-    `/api/v1/teams/${teamId}/public-highlights`+(playerId?"?"+new URLSearchParams({playerId}).toString():""),{cache:"no-store",signal}),
+    `/api/v1/teams/${teamId}/public-highlights`+(playerId?"?"+new URLSearchParams({playerId}).toString():""),{cache:"no-store",...(signal?{signal}:{})}),
   posts:(teamId:string,offset:number,limit=20)=>
     request<{posts:TeamPublicPost[];hasMore:boolean}>(
       `/api/v1/teams/${teamId}/public-posts?`+new URLSearchParams({
@@ -1067,7 +1067,7 @@ export const teamApi = {
   updateMyProfile: (accessToken: string, input: PlayerProfileUpdateRequest) =>
     request<{ player: OwnPlayerProfileDto }>("/api/v1/players/me", { method: "PATCH", body: JSON.stringify(input) }, accessToken),
   publicPlayer: (playerId: string, signal?:AbortSignal) =>
-    request<{ player: PublicPlayerProfileDto }>(`/api/v1/players/${playerId}`,{cache:"no-store",signal}),
+    request<{ player: PublicPlayerProfileDto }>(`/api/v1/players/${playerId}`,{cache:"no-store",...(signal?{signal}:{})}),
   discover:(token:string,input:import("@leaguekick/contracts").TeamDiscoveryQuery,signal?:AbortSignal)=>
     networkRequest<import("@leaguekick/contracts").TeamDiscoveryResponse>(
       "/api/v1/teams/discover?"+new URLSearchParams({
@@ -1095,7 +1095,7 @@ export const teamApi = {
   create: (accessToken: string, input: TeamCreateRequest) =>
     request<{ team: TeamDto }>("/api/v1/teams", { method: "POST", body: JSON.stringify(input) }, accessToken),
   publicTeam: (teamId: string,signal?:AbortSignal) =>
-    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}`,{cache:"no-store",signal}),
+    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}`,{cache:"no-store",...(signal?{signal}:{})}),
   roster: (accessToken: string, teamId: string) =>
     request<{ team: TeamDto }>(`/api/v1/teams/${teamId}/roster`, {cache:"no-store"}, accessToken),
   update: (accessToken: string, teamId: string, input: TeamUpdateRequest) =>
