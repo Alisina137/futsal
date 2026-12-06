@@ -1,0 +1,55 @@
+name: Phase 29 Android preview release
+# Explicit one-time release marker, not a general per-commit OTA workflow.
+on:
+  push:
+    branches: [main]
+    paths: [".github/release-requests/phase-29-preview.json"]
+permissions:
+  contents: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify exact one-time release authorization
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test -n "$EXPO_TOKEN"
+          marker=.github/release-requests/phase-29-preview.json
+          test "$(git diff --name-status "$BEFORE" "$GITHUB_SHA")" = "$(printf 'A\t%s\nA\t%s' "$marker" .github/workflows/phase-29-preview-once.yml)"
+          node --input-type=module -e 'import fs from "node:fs";const m=JSON.parse(fs.readFileSync(".github/release-requests/phase-29-preview.json","utf8"));if(m.channel!=="preview"||m.platform!=="android"||m.releaseCommit!==process.env.BEFORE||m.phase!==29||m.migration!=="0046")process.exit(1)'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/verify-eas-update-config.mjs
+      - run: pnpm verify
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify preview EAS API environment
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-group-c-preview-env.mjs" --non-interactive
+      - name: Verify deployed API and migration immediately before publishing
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          node --input-type=module -e 'const allowed=[process.env.BEFORE.slice(0,12),process.env.GITHUB_SHA.slice(0,12)];for(let i=0;i<12;i++){try{const r=await fetch("https://futsal-api-u8qu.onrender.com/release/group-d",{signal:AbortSignal.timeout(20000),cache:"no-store"});const d=await r.json();if(r.ok&&d.service==="futsal-api"&&d.status==="ready"&&d.migration==="0046"&&allowed.includes(d.version)){console.log("Phase 29 deployment gate passed",d.version);process.exit(0)}console.log("Deployment gate not yet ready",r.status,d.version)}catch(e){console.log("Deployment gate retry",e.message)}if(i<11)await new Promise(r=>setTimeout(r,15000))}throw Error("Phase 29 deployment gate failed")'
+          pnpm check:render
+      - name: Publish authorized Phase 29 preview update
+        working-directory: apps/mobile
+        run: eas update --channel preview --platform android --environment preview --message "Phase 29 verified release ($GITHUB_SHA)" --non-interactive
