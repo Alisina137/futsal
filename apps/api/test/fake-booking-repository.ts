@@ -174,6 +174,7 @@ export class FakeBookingRepository implements BookingRepository {
   }
 
   series=new Map<string,BookingSeriesRecord>();
+  async ensureSeriesReady(){}
   async getSeriesByKey(playerUserId:string,key:string){return [...this.series.values()].find(s=>s.playerUserId===playerUserId&&s.idempotencyKey===key)??null;}
   async getSeries(id:string){return this.series.get(id)??null;}
   async listSeriesBookings(id:string){return [...this.bookings.values()].filter(b=>b.seriesId===id).sort((a,b)=>a.startsAt.localeCompare(b.startsAt));}

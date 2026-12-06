@@ -407,6 +407,7 @@ export class BookingService {
   }
 
   async previewRecurring(input:RecurringBookingPlan):Promise<RecurringBookingPreview>{
+    await this.repository.ensureSeriesReady();
     const venue=await this.repository.getVenueRecordByAreaId(input.areaId);
     const now=this.now();
     assertBookableVenue(venue,now);
@@ -428,17 +429,21 @@ export class BookingService {
     }
     if(dates.length<2)throw errors.badRequest("SERIES_TOO_SHORT","Choose at least two occurrences.");
     const occurrences:RecurringBookingPreview["occurrences"]=[];
-    for(const date of dates){
-      const startsAt=localDateTimeToUtc(date,localTime,venue.timezone).toISOString();
-      const allowed=Date.parse(startsAt)<=now.getTime()+venue.maximumAdvanceBookingDays*86400000;
-      const availability=allowed?await this.getAvailability(venue.id,date):null;
-      const slot=availability?.slots.find(s=>s.areaId===input.areaId&&s.startsAt===startsAt);
-      occurrences.push({date,startsAt,endsAt:slot?.endsAt??null,priceAfn:slot?.priceAfn??null,available:Boolean(slot)});
+    for(let offset=0;offset<dates.length;offset+=4){
+      const chunk=await Promise.all(dates.slice(offset,offset+4).map(async date=>{
+        const startsAt=localDateTimeToUtc(date,localTime,venue.timezone).toISOString();
+        const allowed=Date.parse(startsAt)<=now.getTime()+venue.maximumAdvanceBookingDays*86400000;
+        const availability=allowed?await this.getAvailability(venue.id,date):null;
+        const slot=availability?.slots.find(s=>s.areaId===input.areaId&&s.startsAt===startsAt);
+        return {date,startsAt,endsAt:slot?.endsAt??null,priceAfn:slot?.priceAfn??null,available:Boolean(slot)};
+      }));
+      occurrences.push(...chunk);
     }
     const canBook=occurrences.every(s=>s.available);
     return {venueId:venue.id,venueName:venue.name,timeZone:venue.timezone,frequency:input.frequency,bookingMode:venue.bookingMode,canBook,totalAfn:canBook?occurrences.reduce((n,s)=>n+(s.priceAfn??0),0):null,occurrences};
   }
   async createRecurring(playerUserId:string,input:RecurringBookingCreate){
+    await this.repository.ensureSeriesReady();
     const requestHash=createHash("sha256").update(JSON.stringify({
       areaId:input.areaId,startsAt:new Date(input.startsAt).toISOString(),frequency:input.frequency,endDate:input.endDate,
       note:input.note?.trim()??"",quotes:input.quotes.map(q=>[new Date(q.startsAt).toISOString(),new Date(q.endsAt).toISOString(),q.priceAfn])
@@ -475,6 +480,7 @@ export class BookingService {
     return {series:result.series,bookings:result.bookings};
   }
   private async authorizedSeries(actor:string,id:string,owner:boolean){
+    await this.repository.ensureSeriesReady();
     const series=await this.repository.getSeries(id);
     const venue=owner?await this.repository.getOwnerVenueRecord(actor):null;
     if(!series||(owner?venue?.id!==series.venueId:series.playerUserId!==actor))
@@ -497,6 +503,7 @@ export class BookingService {
   }
 
   async createOnlineBooking(playerUserId: string, input: OnlineBookingRequest): Promise<BookingDto> {
+    if(input.idempotencyKey.startsWith("series-v1:"))throw errors.badRequest("INVALID_BOOKING_KEY","Reserved booking key.");
     const replay = await this.repository.getBookingByIdempotency(playerUserId, input.idempotencyKey);
     if (replay) return replay;
 

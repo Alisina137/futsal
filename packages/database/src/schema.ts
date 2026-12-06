@@ -604,7 +604,6 @@ export const bookings = pgTable(
   "bookings",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    seriesId:uuid("series_id").references(()=>bookingSeries.id,{onDelete:"restrict"}),
     venueId: uuid("venue_id").notNull().references(() => venues.id, { onDelete: "restrict" }),
     areaId: uuid("area_id").notNull().references(() => venueAreas.id, { onDelete: "restrict" }),
     playerUserId: uuid("player_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -632,10 +631,14 @@ export const bookings = pgTable(
     index("bookings_venue_time_idx").on(table.venueId, table.startsAt),
     index("bookings_player_time_idx").on(table.playerUserId, table.startsAt),
     index("bookings_status_idx").on(table.status),
-    index("bookings_series_idx").on(table.seriesId,table.startsAt),
   ],
 );
 
+
+export const bookingSeriesEntries=pgTable("booking_series_entries",{
+  bookingId:uuid("booking_id").primaryKey().references(()=>bookings.id,{onDelete:"restrict"}),
+  seriesId:uuid("series_id").notNull().references(()=>bookingSeries.id,{onDelete:"restrict"}),
+},table=>[index("booking_series_entries_series_idx").on(table.seriesId)]);
 
 export const venuePromotions = pgTable(
   "venue_promotions",

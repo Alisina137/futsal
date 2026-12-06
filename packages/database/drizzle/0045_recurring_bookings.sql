@@ -14,6 +14,9 @@ CREATE UNIQUE INDEX "booking_series_actor_key_uq" ON "booking_series" ("player_u
 --> statement-breakpoint
 CREATE INDEX "booking_series_venue_idx" ON "booking_series" ("venue_id");
 --> statement-breakpoint
-ALTER TABLE "bookings" ADD COLUMN "series_id" uuid REFERENCES "booking_series"("id") ON DELETE RESTRICT;
+CREATE TABLE "booking_series_entries" (
+  "booking_id" uuid PRIMARY KEY REFERENCES "bookings"("id") ON DELETE RESTRICT,
+  "series_id" uuid NOT NULL REFERENCES "booking_series"("id") ON DELETE RESTRICT
+);
 --> statement-breakpoint
-CREATE INDEX "bookings_series_idx" ON "bookings" ("series_id","starts_at");
+CREATE INDEX "booking_series_entries_series_idx" ON "booking_series_entries" ("series_id");
