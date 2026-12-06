@@ -12,6 +12,7 @@ import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {TextField} from "../../../src/components/ui/TextField";
 import {ownerApi} from "../../../src/lib/api";
+import {recurringText} from "../../../src/lib/recurring-text";
 import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import {ownerBookingStatusOptions,ownerBookingStatusScope,ownerBookingDateFilter,
   ownerBookingStatusThemes,ownerBookingDisplayStatus,type OwnerBookingStatusFilter}
@@ -317,6 +318,7 @@ function BookingCard({booking,onApprove,onReject,onCancel,nowMs}:{
         {new Intl.NumberFormat(language).format(booking.priceAfn)} AFN
       </AppText>
     </View>
+    {booking.seriesId?<Button variant="secondary" label={recurringText[language].view} onPress={()=>router.push({pathname:"/booking/series",params:{id:booking.seriesId!,owner:"1"}})}/>:null}
     {booking.customerPhone?<AppText variant="caption" muted forceLtr>
       {booking.customerPhone}
     </AppText>:null}

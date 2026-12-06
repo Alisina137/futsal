@@ -316,6 +316,13 @@
       "when": 1792233600000,
       "tag": "0044_referee_settings_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1792237200000,
+      "tag": "0045_recurring_bookings",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import {useRef,useState} from "react";
 import {ActivityIndicator,Pressable,StyleSheet,View} from "react-native";
 import type {BookingDto} from "@leaguekick/contracts";
 import {groupCText} from "../../../src/lib/group-c-text";
+import {recurringText} from "../../../src/lib/recurring-text";
 import {FeedbackPanel} from "../../../src/components/ui/FeedbackPanel";
 import {ApiRequestError,bookingApi} from "../../../src/lib/api";
 import {formatBookingPrice,formatBookingSlot} from "../../../src/lib/booking-confirm-display";
@@ -210,6 +211,7 @@ export default function BookingConfirmScreen(){
         </View>
       </Pressable>
       {uncertain?<Button variant="secondary" label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")} disabled={busy}/>:null}
+      {!uncertain&&!quoteChanged?<Button label={recurringText[language].title} variant="secondary" disabled={!canConfirm} onPress={()=>router.push({pathname:"/booking/recurring",params:{areaId:params.areaId,startsAt:params.startsAt,timeZone:params.timeZone,venueName:params.venueName}})}/>:null}
       <Button label={t("booking.backToVenue")} onPress={()=>router.back()}
         variant="secondary" disabled={busy}/>
     </View>

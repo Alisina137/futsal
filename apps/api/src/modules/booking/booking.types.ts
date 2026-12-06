@@ -94,7 +94,15 @@ export type OwnerBookingDirectoryPage={
   bookings:BookingDto[];page:number;pageSize:number;total:number;hasMore:boolean;
 };
 
+export type BookingSeriesRecord={id:string;playerUserId:string;venueId:string;areaId:string;frequency:"DAILY"|"WEEKLY";endDate:string;idempotencyKey:string;requestHash:string};
+export type CreateBookingSeriesInput=Omit<BookingSeriesRecord,"id"> & {occurrences:CreateBookingRecordInput[]};
 export interface BookingRepository {
+  ensureSeriesReady():Promise<void>;
+  getSeriesByKey(playerUserId:string,key:string):Promise<BookingSeriesRecord|null>;
+  getSeries(id:string):Promise<BookingSeriesRecord|null>;
+  listSeriesBookings(id:string):Promise<BookingDto[]>;
+  createSeriesAtomic(input:CreateBookingSeriesInput):Promise<{series:BookingSeriesRecord;bookings:BookingDto[];created:boolean}>;
+  cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}):Promise<BookingDto[]>;
   /** Private review ownership, used only by the authenticated player. */
   listReviewedBookingIds(userId:string,venueId:string):Promise<string[]>;
   listVerifiedReviews(venueId:string,limit:number,page?:number,sort?:import("@leaguekick/contracts").VenueReviewSort):Promise<{

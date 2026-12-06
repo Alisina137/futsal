@@ -587,6 +587,19 @@ export const venueBlocks = pgTable(
   ],
 );
 
+export const bookingSeries=pgTable("booking_series",{
+  id:uuid("id").defaultRandom().primaryKey(),
+  playerUserId:uuid("player_user_id").notNull().references(()=>users.id,{onDelete:"restrict"}),
+  venueId:uuid("venue_id").notNull().references(()=>venues.id,{onDelete:"restrict"}),
+  areaId:uuid("area_id").notNull().references(()=>venueAreas.id,{onDelete:"restrict"}),
+  frequency:varchar("frequency",{length:8}).notNull(),
+  endDate:varchar("end_date",{length:10}).notNull(),
+  idempotencyKey:varchar("idempotency_key",{length:80}).notNull(),
+  requestHash:varchar("request_hash",{length:64}).notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},table=>[uniqueIndex("booking_series_actor_key_uq").on(table.playerUserId,table.idempotencyKey),
+  index("booking_series_venue_idx").on(table.venueId)]);
+
 export const bookings = pgTable(
   "bookings",
   {
@@ -621,6 +634,11 @@ export const bookings = pgTable(
   ],
 );
 
+
+export const bookingSeriesEntries=pgTable("booking_series_entries",{
+  bookingId:uuid("booking_id").primaryKey().references(()=>bookings.id,{onDelete:"restrict"}),
+  seriesId:uuid("series_id").notNull().references(()=>bookingSeries.id,{onDelete:"restrict"}),
+},table=>[index("booking_series_entries_series_idx").on(table.seriesId)]);
 
 export const venuePromotions = pgTable(
   "venue_promotions",
