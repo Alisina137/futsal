@@ -13,7 +13,7 @@ export function createTeamSlotRouter(service:TeamSlotsService,tokens:TokenServic
   const router=Router(),auth=requireAuth(tokens);
   const writeLimit=rateLimit({windowMs:60_000,limit:10,standardHeaders:"draft-8",legacyHeaders:false});
   router.get("/teams/manager/capacity",auth,async(req:Request,res:Response,next:NextFunction)=>{
-    try{res.json(await service.capacity(req.auth!.userId));}catch(e){next(e);}
+    try{res.set("Cache-Control","no-store");res.json(await service.capacity(req.auth!.userId));}catch(e){next(e);}
   });
   router.post("/teams/manager/slots/request",auth,writeLimit,
     async(req:Request,res:Response,next:NextFunction)=>{
