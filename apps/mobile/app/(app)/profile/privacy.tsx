@@ -1,6 +1,6 @@
-import {useEffect,useRef,useState} from "react";
-import {Alert,Share,View} from "react-native";
-import {router} from "expo-router";
+import {useCallback,useEffect,useRef,useState} from "react";
+import {Alert,AppState,Share,View} from "react-native";
+import {router,useFocusEffect} from "expo-router";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {AppText} from "../../../src/components/ui/AppText";
 import {Button} from "../../../src/components/ui/Button";
@@ -29,24 +29,39 @@ function PrivacyContent(){
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
  const [data,setData]=useState("");
- const mounted=useRef(true);
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ const focused=useRef(false),epoch=useRef(0),loadSerial=useRef(0),lock=useRef(false);
  const token=session?.accessToken;
- async function load(){
-   if(!token)return;
-   try{const result=await privacyApi.status(token);if(mounted.current)setStatus(result);}
-   catch{if(mounted.current)setError(c.error);}
- }
- useEffect(()=>{void load();},[token]);
+ const clearSensitive=useCallback(()=>{
+   epoch.current++;loadSerial.current++;setPassword("");setData("");setNotice("");setStatus(null);
+ },[]);
+ const load=useCallback(async()=>{
+   if(!token||!focused.current)return;
+   const serial=++loadSerial.current,attempt=epoch.current;
+   try{const result=await privacyApi.status(token);if(focused.current&&epoch.current===attempt&&serial===loadSerial.current)setStatus(result);}
+   catch{if(focused.current&&epoch.current===attempt&&serial===loadSerial.current)setError(c.error);}
+ },[token,c.error]);
+ useFocusEffect(useCallback(()=>{
+   focused.current=true;setError("");void load();
+   return()=>{focused.current=false;clearSensitive();};
+ },[load,clearSensitive]));
+ useEffect(()=>{
+   const subscription=AppState.addEventListener("change",state=>{
+     if(state!=="active"){clearSensitive();}else if(focused.current)void load();
+   });
+   return()=>subscription.remove();
+ },[clearSensitive,load]);
  async function run(kind:"export"|"delete"|"revoke"){
-   if(!token||!password||busy)return;
-   setBusy(true);setError("");setNotice("");setData("");
+   if(!token||!password||lock.current||!focused.current||AppState.currentState!=="active")return;
+   const attempt=epoch.current;
+   const visible=()=>focused.current&&epoch.current===attempt;
+   lock.current=true;setBusy(true);setError("");setNotice("");setData("");
+   const secret=password;setPassword("");
    try{
-     if(kind==="export"){const result=await privacyApi.export(token,password);if(mounted.current){setData(JSON.stringify(result,null,2));setNotice(c.exportReady);}}
-     if(kind==="delete"){await privacyApi.deletion(token,password);if(mounted.current){setNotice(c.success);await load();}}
-     if(kind==="revoke"){await privacyApi.revoke(token,password);if(mounted.current)await signOut();}
-   }catch(e){if(mounted.current){setError(e instanceof ApiRequestError&&e.code==="PRIVACY_PASSWORD_INVALID"?c.passwordError:c.error);if(kind==="delete")await load();}}
-   finally{if(mounted.current){setPassword("");setBusy(false);}}
+     if(kind==="export"){const result=await privacyApi.export(token,secret);if(visible()){setData(JSON.stringify(result,null,2));setNotice(c.exportReady);}}
+     if(kind==="delete"){await privacyApi.deletion(token,secret);if(visible()){setNotice(c.success);await load();}}
+     if(kind==="revoke"){await privacyApi.revoke(token,secret);if(visible())await signOut();}
+   }catch(e){if(visible()){setError(e instanceof ApiRequestError&&e.code==="PRIVACY_PASSWORD_INVALID"?c.passwordError:c.error);if(kind==="delete")await load();}}
+   finally{lock.current=false;setBusy(false);}
  }
  function confirm(kind:"delete"|"revoke"){Alert.alert(kind==="delete"?c.confirm:c.revoke,kind==="delete"?c.confirmBody:c.revokeBody,[{text:c.cancel,style:"cancel"},{text:kind==="delete"?c.confirm:c.revoke,style:"destructive",onPress:()=>void run(kind)}]);}
  return <Screen showHeader>
@@ -60,7 +75,7 @@ function PrivacyContent(){
    <TextField label={c.password} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" editable={!busy}/>
    <AppText weight="bold">{c.export}</AppText><AppText muted>{c.exportHint}</AppText>
    <Button label={c.export} disabled={!password||busy} onPress={()=>void run("export")}/>
-   {data?<View style={{gap:spacing.sm}}><Button label={c.share} onPress={()=>void Share.share({message:data}).catch(()=>setError(c.error))}/><AppText selectable forceLtr>{data}</AppText></View>:null}
+   {data?<View style={{gap:spacing.sm}}><Button label={c.share} onPress={()=>void Share.share({message:data}).catch(()=>{if(focused.current)setError(c.error);})}/><AppText selectable forceLtr>{data.length>12000?data.slice(0,12000)+"\n…":data}</AppText>{data.length>12000?<AppText variant="caption" muted>{c.exportHint}</AppText>:null}</View>:null}
   </Card>
   <Card style={{gap:spacing.sm}}>
    <AppText weight="bold">{c.sessions}</AppText>

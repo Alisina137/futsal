@@ -22,6 +22,7 @@ const privacyDeletion=privacyPassword.extend({confirm:z.literal(true)}).strict()
 export function createUserTrustRouter(service:AdminTrustService,tokens:TokenService,auth:AuthService){
   const r=Router();
   r.use(requireAuth(tokens));
+  r.use("/privacy",(_req,res,next)=>{res.set("Cache-Control","no-store");next();});
   // Account-scoped password-attempt limit is independent of ordinary support actions.
   const privacyLimiter=rateLimit({windowMs:10*60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false,keyGenerator:req=>req.auth!.userId});
   r.get("/privacy",async(req,res,next)=>{

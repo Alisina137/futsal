@@ -1,5 +1,6 @@
 import { colors, spacing } from "@leaguekick/design-tokens";
 import { useCallback, useEffect, useState } from "react";
+import {useFocusEffect} from "expo-router";
 import { View } from "react-native";
 import { ApiRequestError, systemApi, trustApi, type AdminTrustRecord, type AdminSupportEvent } from "../../src/lib/api";
 import { APP_VERSION } from "../../src/lib/release";
@@ -17,6 +18,10 @@ import { useNetwork } from "../../src/providers/NetworkProvider";
 type ApiState = "checking" | "online" | "unavailable";
 
 export default function SupportScreen(){
+  const {session}=useAuth();
+  return <SupportExperience key={session?.user.id??"anonymous"}/>;
+}
+function SupportExperience(){
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const {isOnline,hasResolved}=useNetwork();
@@ -53,7 +58,7 @@ export default function SupportScreen(){
     try{setTickets((await trustApi.myTickets(session.accessToken)).items);}
     catch(e){setFeedback(e instanceof ApiRequestError?e.message:t("support.apiUnavailable"));}
   },[session?.accessToken,t]);
-  useEffect(()=>{void loadTickets();},[loadTickets]);
+  useFocusEffect(useCallback(()=>{void loadTickets();},[loadTickets]));
   async function createTicket(){
     if(!session?.accessToken||working)return;
     setWorking(true);setFeedback("");
