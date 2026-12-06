@@ -65,11 +65,14 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   if (pathname === "/api/v1/competitions" || pathname.startsWith("/api/v1/competitions/")) {
     return { ttlMs: 60_000, persist: true };
   }
-  if (/^\/api\/v1\/players\/[^/]+$/.test(pathname)) return { ttlMs: 2 * 60_000, persist: true };
+  // Public visibility and membership can be revoked by another account.
+  if (/^\/api\/v1\/players\/[^/]+$/.test(pathname)) return null;
+  if (pathname === "/api/v1/teams/mine") return null;
   if (pathname === "/api/v1/teams/mine" || pathname.includes("/invitations")) {
     return { ttlMs: 20_000, persist: false };
   }
-  if (pathname === "/api/v1/teams" || /^\/api\/v1\/teams\/[^/]+$/.test(pathname)) {
+  if (/^\/api\/v1\/teams\/[^/]+$/.test(pathname)) return null;
+  if (pathname === "/api/v1/teams") {
     return { ttlMs: 60_000, persist: true };
   }
   if (pathname === "/api/v1/feed" || pathname === "/api/v1/feed/following") {

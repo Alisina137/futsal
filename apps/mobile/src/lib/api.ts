@@ -861,13 +861,13 @@ export type TeamPublicHighlights={
     players:Array<{userId:string;displayName:string;appearances:number;goals:number;assists:number}>};
 };
 export const teamPublicApi={
-  highlights:(teamId:string)=>request<TeamPublicHighlights>(
-    `/api/v1/teams/${teamId}/public-highlights`),
+  highlights:(teamId:string,playerId?:string,signal?:AbortSignal)=>request<TeamPublicHighlights>(
+    `/api/v1/teams/${teamId}/public-highlights`+(playerId?"?"+new URLSearchParams({playerId}).toString():""),{cache:"no-store",...(signal?{signal}:{})}),
   posts:(teamId:string,offset:number,limit=20)=>
     request<{posts:TeamPublicPost[];hasMore:boolean}>(
       `/api/v1/teams/${teamId}/public-posts?`+new URLSearchParams({
         offset:String(offset),limit:String(limit),
-      }).toString()),
+      }).toString(),{cache:"no-store"}),
 };
 
 export type TeamGrowthPost={id:string;body:string;imageUrl:string|null;publishedAt:string;
@@ -939,7 +939,7 @@ export type TeamManagerOverview={
 export const teamManagerApi={
   overview:(token:string,teamId:string)=>
     request<TeamManagerOverview>(`/api/v1/teams/${teamId}/manager/overview`,{},token),
-  publicDetails:(teamId:string)=>request<{profile:Omit<TeamManagerProfileDetails,"allowJoinRequests"|"whatsappGroupUrl">}>(`/api/v1/teams/${teamId}/profile-details`),
+  publicDetails:(teamId:string)=>request<{profile:Omit<TeamManagerProfileDetails,"allowJoinRequests"|"whatsappGroupUrl">}>(`/api/v1/teams/${teamId}/profile-details`,{cache:"no-store"}),
   updateLogo:(token:string,teamId:string,imageUrl:string|null)=>
     request<{logoUrl:string|null}>(`/api/v1/teams/${teamId}/manager/logo`,
       {method:"PUT",body:JSON.stringify({imageUrl})},token),
@@ -1066,8 +1066,8 @@ export const teamApi = {
     request<{ player: OwnPlayerProfileDto }>("/api/v1/players/me", {}, accessToken),
   updateMyProfile: (accessToken: string, input: PlayerProfileUpdateRequest) =>
     request<{ player: OwnPlayerProfileDto }>("/api/v1/players/me", { method: "PATCH", body: JSON.stringify(input) }, accessToken),
-  publicPlayer: (playerId: string) =>
-    request<{ player: PublicPlayerProfileDto }>(`/api/v1/players/${playerId}`),
+  publicPlayer: (playerId: string, signal?:AbortSignal) =>
+    request<{ player: PublicPlayerProfileDto }>(`/api/v1/players/${playerId}`,{cache:"no-store",...(signal?{signal}:{})}),
   discover:(token:string,input:import("@leaguekick/contracts").TeamDiscoveryQuery,signal?:AbortSignal)=>
     networkRequest<import("@leaguekick/contracts").TeamDiscoveryResponse>(
       "/api/v1/teams/discover?"+new URLSearchParams({
@@ -1078,26 +1078,26 @@ export const teamApi = {
   directory: (accessToken: string) =>
     request<{ teams: TeamDirectoryItemDto[] }>("/api/v1/teams", {}, accessToken),
   mine: (accessToken: string) =>
-    request<{ teams: TeamListItemDto[] }>("/api/v1/teams/mine", {}, accessToken),
+    request<{ teams: TeamListItemDto[] }>("/api/v1/teams/mine", {cache:"no-store"}, accessToken),
   joinRequests:(token:string,teamId:string)=>
     request<{requests:TeamJoinRequestDto[]}>(`/api/v1/teams/${teamId}/join-requests`,{},token),
   respondJoinRequest:(token:string,teamId:string,requestId:string,accept:boolean)=>
     request<{request:TeamJoinRequestDto}>(`/api/v1/teams/${teamId}/join-requests/${requestId}`,
       {method:"PATCH",body:JSON.stringify({accept})},token),
   joinRequest: (accessToken: string, teamId: string) =>
-    request<{ request: TeamJoinRequestDto | null }>(`/api/v1/teams/${teamId}/join-request`, {}, accessToken),
+    request<{ request: TeamJoinRequestDto | null }>(`/api/v1/teams/${teamId}/join-request`, {cache:"no-store"}, accessToken),
   requestJoin: (accessToken: string, teamId: string) =>
     request<{ request: TeamJoinRequestDto }>(`/api/v1/teams/${teamId}/join-request`, { method: "POST" }, accessToken),
   cancelJoin: (accessToken: string, teamId: string) =>
     request<{ request: TeamJoinRequestDto }>(`/api/v1/teams/${teamId}/join-request`, { method: "DELETE" }, accessToken),
   publicJoinPolicy: (teamId: string) =>
-    request<{ allowJoinRequests: boolean }>(`/api/v1/teams/${teamId}/join-policy`),
+    request<{ allowJoinRequests: boolean }>(`/api/v1/teams/${teamId}/join-policy`,{cache:"no-store"}),
   create: (accessToken: string, input: TeamCreateRequest) =>
     request<{ team: TeamDto }>("/api/v1/teams", { method: "POST", body: JSON.stringify(input) }, accessToken),
-  publicTeam: (teamId: string) =>
-    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}`),
+  publicTeam: (teamId: string,signal?:AbortSignal) =>
+    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}`,{cache:"no-store",...(signal?{signal}:{})}),
   roster: (accessToken: string, teamId: string) =>
-    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}/roster`, {}, accessToken),
+    request<{ team: TeamDto }>(`/api/v1/teams/${teamId}/roster`, {cache:"no-store"}, accessToken),
   update: (accessToken: string, teamId: string, input: TeamUpdateRequest) =>
     request<{ team: TeamDto }>(`/api/v1/teams/${teamId}`, { method: "PATCH", body: JSON.stringify(input) }, accessToken),
   updateMember: (accessToken: string, teamId: string, userId: string, input: TeamMemberUpdateRequest) =>

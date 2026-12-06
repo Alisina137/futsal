@@ -20,6 +20,7 @@ const routeIdSchema = z.string().uuid();
 export function createPublicTeamRouter(teams: TeamService) {
   const router = Router();
   router.use(rateLimit({ windowMs: 60_000, limit: 180, standardHeaders: "draft-8", legacyHeaders: false }));
+  router.use((_request,response,next)=>{response.set("Cache-Control","no-store");next();});
 
   router.get("/teams/:teamId/join-policy", async (request, response, next) => {
     try {
@@ -101,6 +102,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/:teamId/join-request", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try {
       const teamId = routeIdSchema.parse(request.params.teamId);
       response.json(await teams.getMyJoinRequest(request.auth!.userId, teamId));
@@ -138,6 +140,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/mine", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try { response.json(await teams.listMyTeams(request.auth!.userId)); }
     catch (error) { next(error); }
   });
@@ -173,6 +176,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/:teamId/roster", auth, async (request, response, next) => {
+    response.set("Cache-Control","no-store");
     try {
       const teamId = routeIdSchema.parse(request.params.teamId);
       response.json({ team: await teams.getRoster(request.auth!.userId, teamId) });

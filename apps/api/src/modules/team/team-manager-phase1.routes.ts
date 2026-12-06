@@ -232,6 +232,7 @@ export function createTeamManagerPhase1Router(service:TeamManagerPhase1Service,t
   router.delete("/teams/:teamId/manager/guests/:guestId",auth,limiter,
     handle((u,t,req)=>service.removeGuest(u,t,id.parse(req.params.guestId))));
   router.get("/teams/:teamId/profile-details",async(req,res,next)=>{
+    res.set("Cache-Control","no-store");
     try{res.json(await service.publicDetails(id.parse(req.params.teamId)));}
     catch(e){next(e);}
   });

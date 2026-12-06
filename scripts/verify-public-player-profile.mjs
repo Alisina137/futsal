@@ -30,12 +30,12 @@ includes(profile,[
   'setPlayer(null);setLoading(true);setError(null)',
   'if(result.player.userId!==id)throw',
   'if(generation.current!==request)return',
-  'return()=>{generation.current++;}',
-  'teamApi.publicPlayer(id)',
-  'teamPublicApi.highlights(team.id)',
+  'return()=>{generation.current++;controller.abort();}',
+  'teamApi.publicPlayer(id,controller.signal)',
+  'teamPublicApi.highlights(team.id,id,controller.signal)',
   'Promise.allSettled(',
   'publicPlayerVerifiedStats(result.player,ok)',
-  'setStatsError(ok.length===0)',
+  'setStatsError(ok.length!==settled.length)',
   'verified.total?',
   't("publicPlayer.statsUnavailable")',
   't("publicPlayer.statsEmpty")',
@@ -52,7 +52,7 @@ includes(source,[
   'if(!permitted.has(item.teamId)||seen.has(item.teamId))continue',
 ], "Verified aggregation privacy");
 includes(repo,['async getPublicPlayerProfile(','eq(playerProfiles.visibility, "PUBLIC")',
-  'eq(users.status, "ACTIVE")','teams: await this.listPlayerTeams(userId, true)'],
+  'eq(users.status, "ACTIVE")','teams: await this.listPlayerTeams(userId, true, tx)'],
 "Existing public profile privacy contract");
 includes(server,[
   'team.privacy==="PUBLIC"?','eq(competitions.published,true)',
@@ -61,18 +61,24 @@ includes(server,[
   'eq(teamMemberships.status,"ACTIVE")',
   'eq(users.status,"ACTIVE")',
 ], "Public team statistics backend evidence");
-includes(client,['publicPlayer: (playerId: string)', 'teamPublicApi={',
-  'highlights:(teamId:string)'], "Public-only APIs");
+includes(client,['publicPlayer: (playerId: string, signal?:AbortSignal)', 'teamPublicApi={',
+  'highlights:(teamId:string,playerId?:string,signal?:AbortSignal)'], "Public-only APIs");
 includes(teamDetail,['pathname:"/players/[playerId]"',
   'mayOpenPublicPlayer(player.userId,publicPlayerIds)'],"Team Squad secure entry point");
 for(const key of [
   "title","represents","verifiedStats","appearances","goals","assists",
   "statsEmpty","statsUnavailable","statsLoading","statsExplanation",
-  "unavailable","teamStats",
+  "unavailable","teamStats","statsPartial",
 ])assert.equal(locale.split('"publicPlayer.'+key+'"').length-1,3,
   "Missing English/Dari/Pashto player text: "+key);
 assert.ok(pkg.scripts["verify:public-player-profile"]?.includes("public-player-profile.test.mjs"));
 assert.ok(pkg.scripts.verify.includes("pnpm verify:public-player-profile"));
 assert.ok(!profile.includes("fakeStats")&&!profile.includes("dummyPlayer"),
   "Do not render invented player records.");
+assert.ok(client.includes('new URLSearchParams({playerId})'));
+assert.ok(server.includes('playerId?eq(playerMatchStats.playerUserId,playerId):undefined'));
+assert.ok(repo.includes('!publicRoster||record.privacy==="PUBLIC"'));
+assert.ok(profile.includes('controller.abort()')&&profile.includes('publicPlayer.statsPartial'));
+const cache=read("apps/mobile/src/lib/api-cache.ts");
+assert.ok(cache.includes('if (pathname === "/api/v1/teams/mine") return null;'));
 console.log("Public player profile verified: modern hero, resolved images, current-team cards, verified-only stats, safe fallback/retry, locale, revalidation and privacy.");

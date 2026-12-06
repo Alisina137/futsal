@@ -36,7 +36,7 @@ strictAll(screen,[
   'setJoinStatus(null);setJoinAllowed(false);setPhoto(null);',
   'postsGeneration.current++;setHighlights(null);setOlderPosts([]);',
   'if(loadGeneration.current!==generation)return;',
-  'return()=>{loadGeneration.current++;postsGeneration.current++;};',
+  'return()=>{loadGeneration.current++;postsGeneration.current++;profileController.current?.abort();};',
   'if(lastActorIdentity.current!==actorIdentity||(team&&team.id!==id))',
   'mayOpenPublicPlayer(player.userId,publicPlayerIds)',
   'mayOpenTeamMemberArea({member,isManager:role==="MANAGER"})',

@@ -337,6 +337,7 @@ export default function TeamDetailExperience(){
   }
   const lastId=useRef(id);
   const loadGeneration=useRef(0);
+  const profileController=useRef<AbortController|null>(null);
   const followActionSequence=useRef(0);
   const joinActionSequence=useRef(0);
   const actorIdentity=id+"|"+(session?.user.id??"anonymous")+"|"+(session?.accessToken??"");
@@ -369,7 +370,9 @@ export default function TeamDetailExperience(){
   },[id,requestedTab,requestedSub]);
 
   const load=useCallback(async()=>{
-    if(!id)return;
+    if(!id){setTeam(null);setLoading(false);return;}
+    profileController.current?.abort();
+    const controller=new AbortController();profileController.current=controller;
     const generation=++loadGeneration.current;
     // Phase 8: revalidate on every focus/manual retry *before* exposing member-only
     // roster and navigation. Access may have been revoked while this page was away.
@@ -381,9 +384,10 @@ export default function TeamDetailExperience(){
     setPublicBusy(false);
     try{
       const [result,details,policy]=await Promise.all([
-        teamApi.publicTeam(id),teamManagerApi.publicDetails(id).catch(()=>null),
+        teamApi.publicTeam(id,controller.signal),teamManagerApi.publicDetails(id).catch(()=>null),
         teamApi.publicJoinPolicy(id).catch(()=>({allowJoinRequests:false})),
       ]);
+      if(result.team.id!==id)throw new Error("Team response mismatch");
       let next=result.team;
       const publicIds=result.team.privacy==="PUBLIC"?
         result.team.members.map(player=>player.userId):[];
@@ -391,17 +395,19 @@ export default function TeamDetailExperience(){
       if(session){
         try{
           const mine=await teamApi.mine(session.accessToken);
-          isMember=mine.teams.some(item=>item.id===id);
-          if(isMember||next.managerUserId===session.user.id){
-            next=(await teamApi.roster(session.accessToken,id)).team;
+          const listed=mine.teams.some(item=>item.id===id);
+          if(listed||next.managerUserId===session.user.id){
+            const roster=(await teamApi.roster(session.accessToken,id)).team;
+            if(roster.id!==id)throw new Error("Roster response mismatch");
+            next=roster;isMember=listed;
           }else{
             request=(await teamApi.joinRequest(session.accessToken,id)).request?.status??null;
           }
         }catch{/* Public team details remain usable when private reads fail. */}
       }
       if(loadGeneration.current!==generation)return;
-      setPublicPlayerIds(publicIds);
-      setTeam(next);setProfile(details?.profile??null);
+      setPublicPlayerIds(next.privacy==="PUBLIC"?publicIds:[]);
+      setTeam(next);setProfile(next.privacy==="PUBLIC"?details?.profile??null:null);
       setMember(isMember);setJoinStatus(request);setJoinAllowed(policy.allowJoinRequests);
     }catch{
       if(loadGeneration.current===generation)setError(t("teams.publicTeamLoadError"));
@@ -412,7 +418,7 @@ export default function TeamDetailExperience(){
   useFocusEffect(useCallback(()=>{
     // load() invalidates all private/public snapshots before issuing fresh reads.
     void load();
-    return()=>{loadGeneration.current++;postsGeneration.current++;};
+    return()=>{loadGeneration.current++;postsGeneration.current++;profileController.current?.abort();};
   },[load]));
   useFocusEffect(useCallback(()=>{
     if(!session||!id){setFollowState(null);return;}
@@ -424,14 +430,15 @@ export default function TeamDetailExperience(){
   useEffect(()=>{
     if(!team||team.id!==id||highlights||tab==="squad"||tab==="about")return;
     let live=true;
+    const controller=new AbortController(),generation=loadGeneration.current;
     setPublicBusy(true);
-    void teamPublicApi.highlights(id).then(result=>{
-      if(live){setHighlights(result);setOlderPosts([]);setMorePostsAvailable(result.posts.length===50);
+    void teamPublicApi.highlights(id,undefined,controller.signal).then(result=>{
+      if(live&&loadGeneration.current===generation){setHighlights(result);setOlderPosts([]);setMorePostsAvailable(result.posts.length===50);
         setMorePostsError(null);postsGeneration.current++;}
     }).catch(()=>{/* Error state shown through missing highlights. */})
-      .finally(()=>{if(live)setPublicBusy(false);});
-    return()=>{live=false;};
-  },[id,team?.id,tab,highlights,retryCounter]);
+      .finally(()=>{if(live&&loadGeneration.current===generation)setPublicBusy(false);});
+    return()=>{live=false;controller.abort();};
+  },[id,team?.id,tab,highlights,retryCounter,actorIdentity]);
 
   async function loadMorePosts(){
     if(!id||!highlights||morePostsBusy||!morePostsAvailable)return;

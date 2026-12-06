@@ -45,29 +45,30 @@ export default function PublicPlayerProfileScreen(){
 
   useFocusEffect(useCallback(()=>{
     const request=++generation.current;
+    const controller=new AbortController();
     setPlayer(null);setLoading(true);setError(null);
     setStatsLoading(false);setStatsError(false);setVerified({total:null,teams:[]});
     if(!id){
       setError(t("teams.publicPlayerLoadError"));setLoading(false);
-      return()=>{generation.current++;};
+      return()=>{generation.current++;controller.abort();};
     }
     void (async()=>{
       try{
-        const result=await teamApi.publicPlayer(id);
+        const result=await teamApi.publicPlayer(id,controller.signal);
         if(generation.current!==request)return;
         if(result.player.userId!==id)throw new Error("Public player response mismatch");
         setPlayer(result.player);setLoading(false);
         if(result.player.teams.length===0)return;
         setStatsLoading(true);
         const settled=await Promise.allSettled(result.player.teams.map(async team=>({
-          teamId:team.id,stats:(await teamPublicApi.highlights(team.id)).stats,
+          teamId:team.id,stats:(await teamPublicApi.highlights(team.id,id,controller.signal)).stats,
         })));
         if(generation.current!==request)return;
         const ok=settled.filter((item):item is PromiseFulfilledResult<{
           teamId:string;stats:Awaited<ReturnType<typeof teamPublicApi.highlights>>["stats"];
         }>=>item.status==="fulfilled").map(item=>item.value);
         setVerified(publicPlayerVerifiedStats(result.player,ok));
-        setStatsError(ok.length===0);
+        setStatsError(ok.length!==settled.length);
         setStatsLoading(false);
       }catch{
         if(generation.current===request){
@@ -76,7 +77,7 @@ export default function PublicPlayerProfileScreen(){
         }
       }
     })();
-    return()=>{generation.current++;};
+    return()=>{generation.current++;controller.abort();};
   },[id,t,retry]));
 
   if(loading)return <Screen showHeader><DataLoadingState variant="detail" minHeight={460}/></Screen>;
@@ -171,6 +172,8 @@ export default function PublicPlayerProfileScreen(){
             statsError?t("publicPlayer.statsUnavailable"):t("publicPlayer.statsEmpty")}
         </AppText>
       </Card>}
+      {statsError&&verified.total?<AppText variant="caption" muted>{t("publicPlayer.statsPartial")}</AppText>:null}
+      {statsError?<Button label={t("common.retry")} onPress={()=>setRetry(value=>value+1)}/>:null}
       <AppText variant="caption" muted>{t("publicPlayer.statsExplanation")}</AppText>
     </View>
 
