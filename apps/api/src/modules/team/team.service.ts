@@ -211,7 +211,7 @@ export class TeamService {
       ...(input.logoUrl !== undefined ? { logoUrl: input.logoUrl.trim() || null } : {}),
       ...(input.privacy !== undefined ? { privacy: input.privacy } : {}),
       updatedAt: this.now(),
-    });
+    },userId);
     if (!updated) throw errors.badRequest("TEAM_NOT_FOUND", "Team not found.");
     return updated;
   }
