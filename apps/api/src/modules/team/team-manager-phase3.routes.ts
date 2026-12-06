@@ -1,7 +1,7 @@
 import { Router,type Request,type Response,type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { and,count,desc,eq,inArray,isNull,or } from "drizzle-orm";
+import { and,count,desc,eq,inArray,isNull,or,sql,lte,gt } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitions,competitionMatches,competitionTeams,playerMatchStats,playerProfiles,roleSubscriptions,
@@ -76,21 +76,23 @@ export class TeamManagerPhase3Service{
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date(),
     private readonly notifications?:NotificationPublisher){}
 
-  private async access(userId:string,teamId:string,mode:"MANAGER"|"WRITE"|"MEMBER"="MANAGER"){
-    const [record]=await this.db.select({id:teams.id,name:teams.name,managerUserId:teams.managerUserId,
+  private async access(userId:string,teamId:string,mode:"MANAGER"|"WRITE"|"MEMBER"="MANAGER",db:Pick<Database,"select">=this.db){
+    const [record]=await db.select({id:teams.id,name:teams.name,managerUserId:teams.managerUserId,
       status:teams.status,privacy:teams.privacy,offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt})
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!record||record.status!=="ACTIVE"||(record.offlineVenueId&&!record.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","This team is not available.");
+    const [account]=await db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+    if(account?.status!=="ACTIVE")throw errors.forbidden("TEAM_MEMBER_REQUIRED","An active account is required.");
     const manager=record.managerUserId===userId;
     if(!manager){
       if(mode!=="MEMBER")throw errors.forbidden("TEAM_MANAGER_REQUIRED","Only the team manager can access this page.");
-      const [membership]=await this.db.select({id:teamMemberships.userId}).from(teamMemberships)
+      const [membership]=await db.select({id:teamMemberships.userId}).from(teamMemberships)
         .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE"))).limit(1);
       if(!membership)throw errors.forbidden("TEAM_MEMBER_REQUIRED","This information is for team members only.");
     }
     if(mode==="WRITE"){
-      await requireTeamLicense(this.db,userId,teamId,this.now());
+      await requireTeamLicense(db,userId,teamId,this.now());
     }
     return record;
   }
@@ -99,8 +101,8 @@ export class TeamManagerPhase3Service{
     if(!this.notifications)return;
     try{
       const [team]=await this.db.select({name:teams.name}).from(teams).where(eq(teams.id,teamId)).limit(1);
-      const members=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships)
-        .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE")));
+      const members=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
+        .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE")));
       const userIds=members.map(v=>v.userId).filter(id=>id!==actorId);
       if(kind==="announcement")await this.notifications.teamAnnouncement({
         teamId,announcementId:recordId,teamName:team?.name??"Team",title,userIds,
@@ -117,41 +119,42 @@ export class TeamManagerPhase3Service{
       });
     }catch{/* Delivery is best-effort. */}
   }
-  private async ownedImage(userId:string,imageUrl:string|null){
+  private async ownedImage(userId:string,imageUrl:string|null,db:Pick<Database,"select">=this.db){
     if(!imageUrl)return;
     const match=safeImage.exec(imageUrl);
     if(!match)throw errors.badRequest("POST_IMAGE_INVALID","Choose a photo uploaded through the app.");
-    const [image]=await this.db.select({id:socialUserPostImages.id}).from(socialUserPostImages)
+    const [image]=await db.select({id:socialUserPostImages.id}).from(socialUserPostImages)
       .where(and(eq(socialUserPostImages.id,match[1]!),eq(socialUserPostImages.publicToken,match[2]!),
         eq(socialUserPostImages.ownerUserId,userId))).limit(1);
     if(!image)throw errors.forbidden("POST_IMAGE_NOT_OWNED","The photo was uploaded by another account.");
   }
-  private async postRecord(teamId:string,postId:string){
-    const [post]=await this.db.select({id:socialPosts.id}).from(socialPosts)
+  private async postRecord(teamId:string,postId:string,db:Pick<Database,"select">=this.db){
+    const [post]=await db.select({id:socialPosts.id,imageUrl:socialPosts.imageUrl}).from(socialPosts)
       .where(and(eq(socialPosts.id,postId),eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),
         eq(socialPosts.status,"PUBLISHED"))).limit(1);
     if(!post)throw errors.badRequest("TEAM_POST_NOT_FOUND","The team post was not found.");
     return post;
   }
   async workspace(userId:string,teamId:string){
-    await this.access(userId,teamId);
+    return this.db.transaction(async tx=>{
+    await this.access(userId,teamId,"MANAGER",tx);
     const [posts,announcements,challenges,matches,playerStats,competitionsHistory]=await Promise.all([
-      this.db.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
+      tx.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
         publishedAt:socialPosts.publishedAt}).from(socialPosts)
         .where(and(eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),eq(socialPosts.status,"PUBLISHED")))
         .orderBy(desc(socialPosts.publishedAt)).limit(60),
-      this.db.select().from(teamAnnouncements).where(eq(teamAnnouncements.teamId,teamId))
+      tx.select().from(teamAnnouncements).where(eq(teamAnnouncements.teamId,teamId))
         .orderBy(desc(teamAnnouncements.createdAt)).limit(60),
-      this.db.select().from(teamFriendlyChallenges)
+      tx.select().from(teamFriendlyChallenges)
         .where(or(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,teamId)))
         .orderBy(desc(teamFriendlyChallenges.createdAt)).limit(75),
-      this.db.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
+      tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         status:competitionMatches.status,startsAt:competitionMatches.startsAt,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore,
         stage:competitionMatches.stage,roundNumber:competitionMatches.roundNumber,winnerTeamId:competitionMatches.winnerTeamId})
         .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
-      this.db.select({matchId:competitionMatches.id,competitionId:competitionMatches.competitionId,
+      tx.select({matchId:competitionMatches.id,competitionId:competitionMatches.competitionId,
         startsAt:competitionMatches.startsAt,userId:playerMatchStats.playerUserId,
         goals:playerMatchStats.goals,assists:playerMatchStats.assists,
         yellowCards:playerMatchStats.yellowCards,redCards:playerMatchStats.redCards,
@@ -161,14 +164,14 @@ export class TeamManagerPhase3Service{
         .from(playerMatchStats).innerJoin(competitionMatches,eq(playerMatchStats.matchId,competitionMatches.id))
         .leftJoin(playerProfiles,eq(playerMatchStats.playerUserId,playerProfiles.userId))
         .where(eq(playerMatchStats.teamId,teamId)),
-      this.db.select({id:competitions.id,name:competitions.name,status:competitions.status,
+      tx.select({id:competitions.id,name:competitions.name,status:competitions.status,
         format:competitions.format,startsAt:competitions.startsAt,endsAt:competitions.endsAt,
         rewards:competitions.rewards,registrationStatus:competitionTeams.status})
         .from(competitionTeams).innerJoin(competitions,eq(competitionTeams.competitionId,competitions.id))
         .where(eq(competitionTeams.teamId,teamId)).orderBy(desc(competitions.createdAt)),
     ]);
     const opponentIds=[...new Set(challenges.flatMap(c=>[c.fromTeamId,c.toTeamId]).filter(id=>id!==teamId))];
-    const opponents=opponentIds.length?await this.db.select({id:teams.id,name:teams.name}).from(teams)
+    const opponents=opponentIds.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
       .where(inArray(teams.id,opponentIds)):[];
     const byId=new Map(opponents.map(x=>[x.id,x.name]));
     const players=new Map<string,{userId:string;displayName:string;matches:number;goals:number;assists:number;
@@ -194,10 +197,10 @@ export class TeamManagerPhase3Service{
     // Actual aggregate counts; hidden comments must not contribute.
     const postIds=posts.map(p=>p.id);
     const [likes,comments]=postIds.length?await Promise.all([
-      this.db.select({postId:socialPostLikes.postId,total:count()})
+      tx.select({postId:socialPostLikes.postId,total:count()})
         .from(socialPostLikes).where(inArray(socialPostLikes.postId,postIds))
         .groupBy(socialPostLikes.postId),
-      this.db.select({postId:socialPostComments.postId,total:count()})
+      tx.select({postId:socialPostComments.postId,total:count()})
         .from(socialPostComments).where(and(inArray(socialPostComments.postId,postIds),
           isNull(socialPostComments.hiddenAt))).groupBy(socialPostComments.postId),
     ]):[[],[]];
@@ -207,7 +210,7 @@ export class TeamManagerPhase3Service{
       posts:posts.map(p=>({...p,publishedAt:p.publishedAt.toISOString(),
         likeCount:likeCounts.get(p.id)??0,commentCount:commentCounts.get(p.id)??0})),
       announcements:announcements.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()})),
-      challenges:challenges.map(c=>({...c,opponentName:byId.get(c.fromTeamId===teamId?c.toTeamId:c.fromTeamId)??"",
+      challenges:challenges.map(c=>({...c,status:c.status==="PENDING"&&c.proposedAt<=this.now()?"EXPIRED":c.status,opponentName:byId.get(c.fromTeamId===teamId?c.toTeamId:c.fromTeamId)??"",
         proposedAt:c.proposedAt.toISOString(),respondedAt:c.respondedAt?.toISOString()??null,
         createdAt:c.createdAt.toISOString()})),
       stats:{...aggregateCompletedMatches(matches,teamId),
@@ -231,16 +234,18 @@ export class TeamManagerPhase3Service{
               cleanSheet:p.cleanSheet,playerOfMatch:p.playerOfMatch})),
         }},
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   // Public feed pages share the same gate as highlights and cannot reveal draft
   // or non-public team posts. Offset is bounded by the validated route schema.
   async publicPosts(teamId:string,offset:number,limit:number){
-    const [team]=await this.db.select({status:teams.status,offlineVenueId:teams.offlineVenueId,
+    return this.db.transaction(async tx=>{
+    const [team]=await tx.select({status:teams.status,offlineVenueId:teams.offlineVenueId,
       claimedAt:teams.claimedAt}).from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","This team is not available.");
-    const rows=await this.db.select({id:socialPosts.id,body:socialPosts.body,
+    const rows=await tx.select({id:socialPosts.id,body:socialPosts.body,
       imageUrl:socialPosts.imageUrl,publishedAt:socialPosts.publishedAt}).from(socialPosts)
       .where(and(eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),
         eq(socialPosts.status,"PUBLISHED"),eq(socialPosts.visibility,"PUBLIC")))
@@ -248,6 +253,7 @@ export class TeamManagerPhase3Service{
       .offset(offset).limit(limit+1);
     return {posts:rows.slice(0,limit).map(p=>({...p,publishedAt:p.publishedAt.toISOString()})),
       hasMore:rows.length>limit};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   // Public profile snapshot: only published material and confirmed public fixtures.
@@ -340,90 +346,145 @@ export class TeamManagerPhase3Service{
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
-  async createPost(userId:string,teamId:string,input:z.infer<typeof postInput>){
-    await this.access(userId,teamId,"WRITE");await this.ownedImage(userId,input.imageUrl);
-    const [post]=await this.db.insert(socialPosts).values({
-      entityType:"TEAM",entityId:teamId,createdByUserId:userId,body:input.body,
-      imageUrl:input.imageUrl,visibility:"PUBLIC",status:"PUBLISHED",postType:"GENERAL",
-      publishedAt:this.now(),createdAt:this.now(),updatedAt:this.now(),
-    }).returning({id:socialPosts.id});
-    return {id:post!.id};
+  private async lockTeams(tx:Pick<Database,"execute">,ids:string[]){
+    for(const id of [...new Set(ids)].sort())await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
   }
-  async updatePost(userId:string,teamId:string,postId:string,input:z.infer<typeof postInput>){
-    await this.access(userId,teamId,"WRITE");await this.postRecord(teamId,postId);
-    await this.ownedImage(userId,input.imageUrl);
-    await this.db.update(socialPosts).set({body:input.body,imageUrl:input.imageUrl,updatedAt:this.now()})
-      .where(and(eq(socialPosts.id,postId),eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId)));
-    return {updated:true};
-  }
-  async deletePost(userId:string,teamId:string,postId:string){
-    await this.access(userId,teamId,"WRITE");await this.postRecord(teamId,postId);
-    await this.db.update(socialPosts).set({status:"UNPUBLISHED",unpublishedAt:this.now(),updatedAt:this.now()})
-      .where(and(eq(socialPosts.id,postId),eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId)));
-    return {deleted:true};
-  }
-  async memberAnnouncements(userId:string,teamId:string){
-    await this.access(userId,teamId,"MEMBER");
-    const list=await this.db.select().from(teamAnnouncements).where(eq(teamAnnouncements.teamId,teamId))
-      .orderBy(desc(teamAnnouncements.createdAt)).limit(70);
-    return {announcements:list.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()}))};
-  }
-  async createAnnouncement(userId:string,teamId:string,input:z.infer<typeof announcementInput>){
-    await this.access(userId,teamId,"WRITE");
-    const [row]=await this.db.insert(teamAnnouncements).values({teamId,authorId:userId,...input})
-      .returning({id:teamAnnouncements.id});
-    await this.announceToMembers(userId,teamId,input.title,"announcement",row!.id);
-    return {id:row!.id};
-  }
-  async deleteAnnouncement(userId:string,teamId:string,id:string){
-    await this.access(userId,teamId,"WRITE");
-    const [row]=await this.db.delete(teamAnnouncements)
-      .where(and(eq(teamAnnouncements.id,id),eq(teamAnnouncements.teamId,teamId)))
-      .returning({id:teamAnnouncements.id});
-    if(!row)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
-    return {deleted:true};
-  }
-  async createChallenge(userId:string,teamId:string,input:z.infer<typeof challengeInput>){
-    await this.access(userId,teamId,"WRITE");
-    assertFriendlyChallengeAllowed(teamId,input.toTeamId,new Date(input.proposedAt),this.now());
-    const [other]=await this.db.select({id:teams.id,status:teams.status,offlineVenueId:teams.offlineVenueId,
-      claimedAt:teams.claimedAt}).from(teams).where(eq(teams.id,input.toTeamId)).limit(1);
+  private async activeOpponent(db:Pick<Database,"select">,id:string){
+    const [other]=await db.select({id:teams.id,status:teams.status,offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt})
+      .from(teams).innerJoin(users,eq(users.id,teams.managerUserId)).where(and(eq(teams.id,id),eq(users.status,"ACTIVE"))).limit(1);
     if(!other||other.status!=="ACTIVE"||(other.offlineVenueId&&!other.claimedAt))
       throw errors.badRequest("CHALLENGE_TEAM_NOT_FOUND","Choose a registered active opponent.");
-    const pending=await this.db.select({id:teamFriendlyChallenges.id}).from(teamFriendlyChallenges)
-      .where(and(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,input.toTeamId),
-        eq(teamFriendlyChallenges.status,"PENDING"))).limit(1);
-    if(pending.length)throw errors.conflict("CHALLENGE_ALREADY_PENDING","A challenge to this team is already pending.");
-    const [created]=await this.db.insert(teamFriendlyChallenges).values({
-      fromTeamId:teamId,toTeamId:input.toTeamId,proposedAt:new Date(input.proposedAt),
-      venueName:input.venueName,message:input.message,
-    }).returning({id:teamFriendlyChallenges.id});
-    await this.notifyChallenge(input.toTeamId,created!.id,userId,"New friendly match challenge");
-    return {id:created!.id};
+  }
+  async createPost(userId:string,teamId:string,input:z.infer<typeof postInput>){
+    input=postInput.parse(input);
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);await this.ownedImage(userId,input.imageUrl,tx);
+      const [post]=await tx.insert(socialPosts).values({
+        entityType:"TEAM",entityId:teamId,createdByUserId:userId,body:input.body,
+        imageUrl:input.imageUrl,visibility:"PUBLIC",status:"PUBLISHED",postType:"GENERAL",
+        publishedAt:this.now(),createdAt:this.now(),updatedAt:this.now(),
+      }).returning({id:socialPosts.id});
+      return {id:post!.id};
+    });
+  }
+  async updatePost(userId:string,teamId:string,postId:string,input:z.infer<typeof postInput>){
+    input=postInput.parse(input);
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const post=await this.postRecord(teamId,postId,tx);
+      // A successor can keep an existing team image; replacement must be their own upload.
+      if(input.imageUrl!==post.imageUrl)await this.ownedImage(userId,input.imageUrl,tx);
+      const [updated]=await tx.update(socialPosts).set({body:input.body,imageUrl:input.imageUrl,updatedAt:this.now()})
+        .where(and(eq(socialPosts.id,postId),eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),eq(socialPosts.status,"PUBLISHED"))).returning({id:socialPosts.id});
+      if(!updated)throw errors.conflict("TEAM_POST_NOT_FOUND","The team post is no longer published.");
+      return {updated:true};
+    });
+  }
+  async deletePost(userId:string,teamId:string,postId:string){
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);await this.postRecord(teamId,postId,tx);
+      const [updated]=await tx.update(socialPosts).set({status:"UNPUBLISHED",unpublishedAt:this.now(),updatedAt:this.now()})
+        .where(and(eq(socialPosts.id,postId),eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),eq(socialPosts.status,"PUBLISHED"))).returning({id:socialPosts.id});
+      if(!updated)throw errors.conflict("TEAM_POST_NOT_FOUND","The team post is no longer published.");
+      return {deleted:true};
+    });
+  }
+  async memberAnnouncements(userId:string,teamId:string){
+    return this.db.transaction(async tx=>{
+      await this.access(userId,teamId,"MEMBER",tx);
+      const list=await tx.select().from(teamAnnouncements).where(eq(teamAnnouncements.teamId,teamId))
+        .orderBy(desc(teamAnnouncements.createdAt),desc(teamAnnouncements.id)).limit(70);
+      return {announcements:list.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()}))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  async createAnnouncement(userId:string,teamId:string,input:z.infer<typeof announcementInput>){
+    input=announcementInput.parse(input);
+    const id=await this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const [row]=await tx.insert(teamAnnouncements).values({teamId,authorId:userId,...input})
+        .returning({id:teamAnnouncements.id});
+      return row!.id;
+    });
+    await this.announceToMembers(userId,teamId,input.title,"announcement",id);
+    return {id};
+  }
+  async deleteAnnouncement(userId:string,teamId:string,id:string){
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const [row]=await tx.delete(teamAnnouncements)
+        .where(and(eq(teamAnnouncements.id,id),eq(teamAnnouncements.teamId,teamId)))
+        .returning({id:teamAnnouncements.id});
+      if(!row)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
+      return {deleted:true};
+    });
+  }
+  async createChallenge(userId:string,teamId:string,input:z.infer<typeof challengeInput>){
+    input=challengeInput.parse(input);
+    const id=await this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId,input.toTeamId]);
+      await this.access(userId,teamId,"WRITE",tx);
+      assertFriendlyChallengeAllowed(teamId,input.toTeamId,new Date(input.proposedAt),this.now());
+      await this.activeOpponent(tx,input.toTeamId);
+      const pair=or(and(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,input.toTeamId)),
+        and(eq(teamFriendlyChallenges.fromTeamId,input.toTeamId),eq(teamFriendlyChallenges.toTeamId,teamId)));
+      // Expire old pending requests before checking the unique pending constraint.
+      await tx.update(teamFriendlyChallenges).set({status:"EXPIRED",respondedAt:this.now()})
+        .where(and(pair,eq(teamFriendlyChallenges.status,"PENDING"),lte(teamFriendlyChallenges.proposedAt,this.now())));
+      const [pending]=await tx.select({id:teamFriendlyChallenges.id}).from(teamFriendlyChallenges)
+        .where(and(pair,eq(teamFriendlyChallenges.status,"PENDING"))).limit(1);
+      if(pending)throw errors.conflict("CHALLENGE_ALREADY_PENDING","A challenge between these teams is already pending.");
+      const [created]=await tx.insert(teamFriendlyChallenges).values({
+        fromTeamId:teamId,toTeamId:input.toTeamId,proposedAt:new Date(input.proposedAt),
+        venueName:input.venueName,message:input.message,
+      }).returning({id:teamFriendlyChallenges.id});
+      return created!.id;
+    });
+    await this.notifyChallenge(input.toTeamId,id,userId,"New friendly match challenge");
+    return {id};
   }
   async answerChallenge(userId:string,teamId:string,id:string,decision:"ACCEPTED"|"DECLINED"){
+    z.enum(["ACCEPTED","DECLINED"]).parse(decision);
     await this.access(userId,teamId,"WRITE");
-    const [item]=await this.db.select().from(teamFriendlyChallenges)
-      .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId))).limit(1);
-    if(!item||item.status!=="PENDING"||item.proposedAt<=this.now())
-      throw errors.conflict("CHALLENGE_UNAVAILABLE","Challenge is expired or already decided.");
-    const [updated]=await this.db.update(teamFriendlyChallenges).set({status:decision,respondedAt:this.now()})
-      .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId),
-        eq(teamFriendlyChallenges.status,"PENDING"))).returning({id:teamFriendlyChallenges.id});
-    if(!updated)throw errors.conflict("CHALLENGE_UNAVAILABLE","Challenge already handled.");
-    await this.notifyChallenge(item.fromTeamId,id,userId,decision==="ACCEPTED"?
-      "Friendly match challenge accepted":"Friendly match challenge declined");
+    const [initial]=await this.db.select().from(teamFriendlyChallenges).where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId))).limit(1);
+    if(!initial)throw errors.conflict("CHALLENGE_UNAVAILABLE","Challenge is not available.");
+    const from=await this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId,initial.fromTeamId]);await this.access(userId,teamId,"WRITE",tx);
+      const [item]=await tx.select().from(teamFriendlyChallenges)
+        .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId))).limit(1);
+      if(!item||item.status!=="PENDING"||item.proposedAt<=this.now())
+        throw errors.conflict("CHALLENGE_UNAVAILABLE","Challenge is expired or already decided.");
+      if(decision==="ACCEPTED"){
+        await this.activeOpponent(tx,item.fromTeamId);
+        const [conflict]=await tx.select({id:teamFriendlyChallenges.id}).from(teamFriendlyChallenges)
+          .where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),eq(teamFriendlyChallenges.proposedAt,item.proposedAt),
+            or(inArray(teamFriendlyChallenges.fromTeamId,[teamId,item.fromTeamId]),inArray(teamFriendlyChallenges.toTeamId,[teamId,item.fromTeamId])))).limit(1);
+        if(conflict)throw errors.conflict("CHALLENGE_TIME_CONFLICT","One of the teams already has an accepted friendly at that time.");
+      }
+      const [updated]=await tx.update(teamFriendlyChallenges).set({status:decision,respondedAt:this.now()})
+        .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId),
+          eq(teamFriendlyChallenges.status,"PENDING"),gt(teamFriendlyChallenges.proposedAt,this.now()))).returning({id:teamFriendlyChallenges.id});
+      if(!updated)throw errors.conflict("CHALLENGE_UNAVAILABLE","Challenge already handled.");
+      return item.fromTeamId;
+    });
+    await this.notifyChallenge(from,id,userId,decision==="ACCEPTED"?"Friendly match challenge accepted":"Friendly match challenge declined");
     return {status:decision};
   }
   async cancelChallenge(userId:string,teamId:string,id:string){
     await this.access(userId,teamId,"WRITE");
-    const [item]=await this.db.update(teamFriendlyChallenges)
-      .set({status:"CANCELLED",respondedAt:this.now()})
-      .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.fromTeamId,teamId),
-        inArray(teamFriendlyChallenges.status,["PENDING","ACCEPTED"])))
-      .returning({id:teamFriendlyChallenges.id,toTeamId:teamFriendlyChallenges.toTeamId});
-    if(!item)throw errors.conflict("CHALLENGE_UNAVAILABLE","This challenge cannot be cancelled.");
-    await this.notifyChallenge(item.toTeamId,id,userId,"Friendly match challenge cancelled");
+    const [initial]=await this.db.select().from(teamFriendlyChallenges).where(and(eq(teamFriendlyChallenges.id,id),
+      or(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,teamId)))).limit(1);
+    if(!initial)throw errors.conflict("CHALLENGE_UNAVAILABLE","This challenge cannot be cancelled.");
+    const other=initial.fromTeamId===teamId?initial.toTeamId:initial.fromTeamId;
+    await this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId,other]);await this.access(userId,teamId,"WRITE",tx);
+      const [item]=await tx.update(teamFriendlyChallenges).set({status:"CANCELLED",respondedAt:this.now()})
+        .where(and(eq(teamFriendlyChallenges.id,id),gt(teamFriendlyChallenges.proposedAt,this.now()),
+          or(and(eq(teamFriendlyChallenges.fromTeamId,teamId),inArray(teamFriendlyChallenges.status,["PENDING","ACCEPTED"])),
+             and(eq(teamFriendlyChallenges.toTeamId,teamId),eq(teamFriendlyChallenges.status,"ACCEPTED")))))
+        .returning({id:teamFriendlyChallenges.id});
+      if(!item)throw errors.conflict("CHALLENGE_UNAVAILABLE","This challenge cannot be cancelled.");
+    });
+    await this.notifyChallenge(other,id,userId,"Friendly match challenge cancelled");
     return {status:"CANCELLED"};
   }
 }
@@ -432,7 +493,7 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
   const limit=rateLimit({windowMs:60_000,limit:35,standardHeaders:"draft-8",legacyHeaders:false});
   const respond=(fn:(userId:string,teamId:string,req:Request)=>Promise<unknown>,status=200)=>
     async(req:Request,res:Response,next:NextFunction)=>{
-      try{res.status(status).json(await fn(req.auth!.userId,uuid.parse(req.params.teamId),req));}
+      try{res.set("Cache-Control","no-store");res.status(status).json(await fn(req.auth!.userId,uuid.parse(req.params.teamId),req));}
       catch(error){next(error);}
     };
   router.get("/teams/:teamId/public-posts",async(req,res,next)=>{
