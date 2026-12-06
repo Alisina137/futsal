@@ -164,6 +164,17 @@ const app = createApp({
   requestLogging: env.REQUEST_LOGGING,
   groupCReadiness:async()=>verifyGroupCRelease(pool,env.DATABASE_URL),
   groupDReadiness:async()=>verifyAttendanceRelease(pool,env.DATABASE_URL),
+  // Read-only schema probe. Never run migrations or write production data.
+  groupEReadiness:async()=>{
+    const required=["teams","team_memberships","team_invitations","team_join_requests","team_manager_profiles",
+      "team_guest_players","team_competition_roster","team_match_lineups","team_activities","team_activity_responses",
+      "team_announcements","team_friendly_challenges","player_profiles","player_dashboard_preferences","player_match_stats",
+      "team_extra_subscriptions","role_subscriptions","social_posts"];
+    const result=await pool.query<{ready:boolean}>("select bool_and(to_regclass('public.'||name) is not null) as ready from unnest($1::text[]) as t(name)",[required]);
+    if(result.rows[0]?.ready!==true)throw Error("Group E schema incomplete");
+    await pool.query("select updated_at from team_activities limit 0");
+    await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
+  },
   reputationReadiness:async()=>verifyReputationRelease(pool,env.DATABASE_URL),
   readinessCheck: async () => {
     await pool.query("select 1");
