@@ -810,6 +810,7 @@ export type TeamOpsMatch={
   competitionName:string;opponentName:string|null;status:string;stage:string;round:number;
   startsAt:string|null;endsAt:string|null;homeScore:number|null;awayScore:number|null;
   lineup:{matchId:string;starters:string[];substitutes:string[];captainUserId:string|null}|null;
+  lineupLocked?:boolean;lineupReady?:boolean;
 };
 export type TeamAvailability="AVAILABLE"|"UNAVAILABLE"|"UNSURE";
 export type TeamActivityInput={
@@ -826,7 +827,7 @@ export type TeamOperations={
 export type TeamMemberActivity=Omit<TeamOpsActivity,"rsvps">&{myAvailability:TeamAvailability|null};
 export const teamOperationsApi={
   list:(token:string,teamId:string)=>
-    request<TeamOperations>(`/api/v1/teams/${teamId}/manager/operations`,{},token),
+    request<TeamOperations>(`/api/v1/teams/${teamId}/manager/operations`,{cache:"no-store"},token),
   roster:(token:string,teamId:string,competitionId:string,playerUserIds:string[])=>
     request<{playerUserIds:string[]}>(`/api/v1/teams/${teamId}/manager/competitions/${competitionId}/roster`,
       {method:"PUT",body:JSON.stringify({playerUserIds})},token),
