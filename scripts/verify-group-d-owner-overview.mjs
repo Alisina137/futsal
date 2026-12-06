@@ -13,7 +13,7 @@ assert.equal(focusedOwnerEvent(days,"2026-12-06","wrong"),null);
 const dashboard=read("apps/mobile/src/components/owner/OwnerDashboard.tsx");
 for(const marker of ["ownerOverviewCalendarDay(","ownerOverviewAnalytics(","ownerOverviewCanCreate(status)","ownerOverviewAllClear(summary)","booking.venueId===status.venue!.id","apiReconnectVersion","foreground.remove()","owner-phase26-urgent","owner-phase26-next","owner-phase26-pending-queue","owner-phase26-operations",'pathname:"/owner/bookings",params:{status:"PENDING"}','focusEvent:id','pathname:"/owner/manual-booking"','pathname:"/owner/block-time"','pathname:"/owner/promotions/create"','owner.phase26.offline','owner.phase26.lastChecked'])assert.ok(dashboard.includes(marker),marker);
 const schedule=read("apps/mobile/app/(app)/owner/schedule.tsx");
-assert.ok(schedule.includes("focusedOwnerEvent(displayedCalendar.days,anchorDate,params.focusEvent)")&&schedule.includes("handledFocus.current===key")&&schedule.includes("ownerCalendarSelectionMatches(loadedSelection,requestedSelection)"));
+assert.ok(schedule.includes("focusedOwnerEvent(next.days,requestedAnchorDate,params.focusEvent)")&&schedule.includes("handledFocus.current!==key")&&schedule.includes("ownerCalendarSelectionMatches(loadedSelection,requestedSelection)"));
 const bookings=read("apps/mobile/app/(app)/owner/bookings.tsx");
 assert.ok(bookings.includes("ownerBookingRouteFilters(params.status,params.date)")&&bookings.includes("setStatus(route.status)"));
 const cache=read("apps/mobile/src/lib/api-cache.ts");

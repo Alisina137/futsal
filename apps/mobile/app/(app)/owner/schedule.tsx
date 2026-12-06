@@ -217,6 +217,16 @@ export default function OwnerScheduleScreen(){
       setLoadedSelection(requestedSelection);
       setRenderedView(requestedView);
       setRenderedAnchorDate(requestedAnchorDate);
+      // Consume the requested event only after a successful, scoped network read.
+      if(requestedView==="DAY"&&requestedAnchorDate===params.date&&selectedAreaId===null&&params.focusEvent){
+        const key=token+":"+params.date+":"+params.focusEvent+":"+params.requestKey;
+        if(handledFocus.current!==key){
+          handledFocus.current=key;
+          const target=focusedOwnerEvent(next.days,requestedAnchorDate,params.focusEvent);
+          if(target)setSelectedSlot(target);
+          else setError(t("owner.phase26.eventUnavailable"));
+        }
+      }
     }catch{
       // Failures from a previous account or superseded court/day request
       // must not overwrite the current owner's error state.
@@ -225,7 +235,7 @@ export default function OwnerScheduleScreen(){
     }finally{
       if(requestId===calendarRequestId.current)setCalendarLoading(false);
     }
-  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t]);
+  },[anchorDate,range.from,range.to,token,view,selectedAreaId,t,params.date,params.focusEvent,params.requestKey]);
 
   useEffect(()=>{
     setLoading(false);
@@ -255,15 +265,7 @@ export default function OwnerScheduleScreen(){
     setSelectedAreaId(null);setSelectedType("ALL");setSelectedSlot(null);
     setAnchorDate(params.date);setView("DAY");
   },[params.date,params.focusEvent,params.requestKey]);
-  useEffect(()=>{
-    if(!displayedCalendar||calendarLoading||error||!token||view!=="DAY"||anchorDate!==params.date||!params.focusEvent)return;
-    const key=token+":"+params.date+":"+params.focusEvent+":"+params.requestKey;
-    if(handledFocus.current===key)return;
-    handledFocus.current=key;
-    const target=focusedOwnerEvent(displayedCalendar.days,anchorDate,params.focusEvent);
-    if(target)setSelectedSlot(target);
-    else setError(t("owner.phase26.eventUnavailable"));
-  },[displayedCalendar,calendarLoading,error,token,view,anchorDate,params.date,params.focusEvent,params.requestKey]);
+
 
   const onTodayRowLayout=useCallback((y:number)=>{
     todayWeekRowY.current=y;
