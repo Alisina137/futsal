@@ -30,12 +30,12 @@ includes(profile,[
   'setPlayer(null);setLoading(true);setError(null)',
   'if(result.player.userId!==id)throw',
   'if(generation.current!==request)return',
-  'return()=>{generation.current++;}',
-  'teamApi.publicPlayer(id)',
-  'teamPublicApi.highlights(team.id)',
+  'return()=>{generation.current++;controller.abort();}',
+  'teamApi.publicPlayer(id,controller.signal)',
+  'teamPublicApi.highlights(team.id,id,controller.signal)',
   'Promise.allSettled(',
   'publicPlayerVerifiedStats(result.player,ok)',
-  'setStatsError(ok.length===0)',
+  'setStatsError(ok.length!==settled.length)',
   'verified.total?',
   't("publicPlayer.statsUnavailable")',
   't("publicPlayer.statsEmpty")',
@@ -61,8 +61,8 @@ includes(server,[
   'eq(teamMemberships.status,"ACTIVE")',
   'eq(users.status,"ACTIVE")',
 ], "Public team statistics backend evidence");
-includes(client,['publicPlayer: (playerId: string)', 'teamPublicApi={',
-  'highlights:(teamId:string)'], "Public-only APIs");
+includes(client,['publicPlayer: (playerId: string, signal?:AbortSignal)', 'teamPublicApi={',
+  'highlights:(teamId:string,playerId?:string,signal?:AbortSignal)'], "Public-only APIs");
 includes(teamDetail,['pathname:"/players/[playerId]"',
   'mayOpenPublicPlayer(player.userId,publicPlayerIds)'],"Team Squad secure entry point");
 for(const key of [
