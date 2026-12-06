@@ -29,7 +29,7 @@ for(const marker of ['teamApi.acceptInvitation','teamApi.declineInvitation',
 // 8.4 — Official activity/fixtures, personal booking/RSVP & Solar calendar.
 for(const marker of ['tab==="competitions"','tab==="matches"','tab==="schedule"',
   'tab==="bookings"','actualScheduleConflicts(events)',
-  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability)',
+  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability,activity.updatedAt)',
   'bookingApi.cancel(token,b.id)','confirmCancel===b.id',
   'careerPeriod(day+"T12:00:00Z","fa-AF")',
   'moveCalendarCursor(previous,view,direction,isRTL)',
