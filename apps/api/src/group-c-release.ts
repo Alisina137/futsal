@@ -1,0 +1,88 @@
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import type {createDatabase} from "@leaguekick/database";
+
+type Pool=ReturnType<typeof createDatabase>["pool"];
+type Client=Pick<Pool,"query">;
+type Target={host:string;database:string;role:string};
+export const groupCRenderTarget:Target={
+ host:"dpg-dca5a959el5s7388t4s0-a",database:"futsal_db_ys46",role:"futsal_db_ys46_user"
+};
+const folder=new URL("../../../packages/database/drizzle/",import.meta.url);
+const latest="0045_recurring_bookings";
+const expected=()=>{
+ const entries=JSON.parse(readFileSync(new URL("meta/_journal.json",folder),"utf8")).entries as Array<{tag:string;when:number}>;
+ if(entries.length!==46||entries.at(-1)?.tag!==latest)throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
+ return entries.map(entry=>({...entry,hash:createHash("sha256").update(readFileSync(new URL(entry.tag+".sql",folder))).digest("hex")}));
+};
+function assertTarget(url:string,target:Target){
+ const parsed=new URL(url);
+ if(!["postgres:","postgresql:"].includes(parsed.protocol)||(parsed.hostname!==target.host&&!(target===groupCRenderTarget&&parsed.hostname.startsWith(target.host+".")&&parsed.hostname.endsWith(".render.com")))||
+    decodeURIComponent(parsed.pathname.slice(1))!==target.database||decodeURIComponent(parsed.username)!==target.role)
+   throw new Error("GROUP_C_TARGET_MISMATCH");
+}
+async function checkIdentity(client:Client,target:Target){
+ const {rows}=await client.query("select current_database() as database,current_user as role");
+ if(rows[0]?.database!==target.database||rows[0]?.role!==target.role)throw new Error("GROUP_C_TARGET_MISMATCH");
+}
+async function history(client:Client){
+ const {rows}=await client.query("select created_at,hash from drizzle.__drizzle_migrations order by created_at,id");
+ const wanted=expected();
+ if(![45,46].includes(rows.length)||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||r.hash!==wanted[i]?.hash))
+   throw new Error("GROUP_C_HISTORY_MISMATCH");
+ return {count:rows.length,last:wanted[45]!};
+}
+async function schema(client:Client){
+ const {rows}=await client.query(`select
+ to_regclass('public.booking_series') is not null as series,
+ to_regclass('public.booking_series_entries') is not null as entries,
+ to_regclass('public.booking_series_actor_key_uq') is not null as actor_index,
+ to_regclass('public.booking_series_venue_idx') is not null as venue_index,
+ to_regclass('public.booking_series_entries_series_idx') is not null as entries_index,
+ (select count(*)::int from information_schema.columns where table_schema='public' and table_name='booking_series')=9 as series_columns,
+ (select count(*)::int from information_schema.columns where table_schema='public' and table_name='booking_series_entries')=2 as entry_columns`);
+ return rows[0]!;
+}
+function requireComplete(s:Record<string,unknown>){
+ if(!Object.values(s).every(v=>v===true))throw new Error("GROUP_C_SCHEMA_MISMATCH");
+}
+/** Explicit, fixed-target, additive-only migration; never general auto-migrate. */
+export async function applyGroupCMigration(pool:Pool,url:string,target=groupCRenderTarget){
+ assertTarget(url,target);
+ const client=await pool.connect();
+ try{
+   await client.query("begin");
+   await client.query("set local lock_timeout='5s'");
+   await client.query("set local statement_timeout='20s'");
+   await client.query("set local search_path=public");
+   await checkIdentity(client,target);
+   await client.query("lock table drizzle.__drizzle_migrations in share row exclusive mode");
+   const h=await history(client);
+   const before=await schema(client);
+   if(h.count===46){
+     requireComplete(before);await client.query("commit");return "already_applied" as const;
+   }
+   if(before.series||before.entries||before.actor_index||before.venue_index||before.entries_index)
+     throw new Error("GROUP_C_SCHEMA_MISMATCH");
+   const sql=readFileSync(new URL(latest+".sql",folder),"utf8");
+   if(createHash("sha256").update(sql).digest("hex")!==h.last.hash)throw new Error("GROUP_C_HISTORY_MISMATCH");
+   for(const statement of sql.split("--> statement-breakpoint"))if(statement.trim())await client.query(statement);
+   await client.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[h.last.hash,h.last.when]);
+   requireComplete(await schema(client));
+   if((await history(client)).count!==46)throw new Error("GROUP_C_HISTORY_MISMATCH");
+   await client.query("commit");return "applied" as const;
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
+ finally{client.release();}
+}
+export async function verifyGroupCRelease(pool:Pool,url:string,target=groupCRenderTarget){
+ assertTarget(url,target);
+ const client=await pool.connect();
+ try{
+  await client.query("begin read only");
+  await client.query("set local statement_timeout='5s'");
+  await checkIdentity(client,target);
+  if((await history(client)).count!==46)throw new Error("GROUP_C_MIGRATION_PENDING");
+  requireComplete(await schema(client));await client.query("commit");
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}
+ finally{client.release();}
+}
