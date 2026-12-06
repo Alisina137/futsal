@@ -17,7 +17,7 @@ const expected=()=>{
 };
 function assertTarget(url:string,target:Target){
  const parsed=new URL(url);
- if(!["postgres:","postgresql:"].includes(parsed.protocol)||parsed.hostname.split(".")[0]!==target.host||
+ if(!["postgres:","postgresql:"].includes(parsed.protocol)||(parsed.hostname!==target.host&&!(target===groupCRenderTarget&&parsed.hostname.startsWith(target.host+".")&&parsed.hostname.endsWith(".render.com")))||
     decodeURIComponent(parsed.pathname.slice(1))!==target.database||decodeURIComponent(parsed.username)!==target.role)
    throw new Error("GROUP_C_TARGET_MISMATCH");
 }
