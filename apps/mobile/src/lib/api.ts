@@ -938,7 +938,7 @@ export type TeamManagerOverview={
 };
 export const teamManagerApi={
   overview:(token:string,teamId:string)=>
-    request<TeamManagerOverview>(`/api/v1/teams/${teamId}/manager/overview`,{},token),
+    request<TeamManagerOverview>(`/api/v1/teams/${teamId}/manager/overview`,{cache:"no-store"},token),
   publicDetails:(teamId:string)=>request<{profile:Omit<TeamManagerProfileDetails,"allowJoinRequests"|"whatsappGroupUrl">}>(`/api/v1/teams/${teamId}/profile-details`,{cache:"no-store"}),
   updateLogo:(token:string,teamId:string,imageUrl:string|null)=>
     request<{logoUrl:string|null}>(`/api/v1/teams/${teamId}/manager/logo`,
