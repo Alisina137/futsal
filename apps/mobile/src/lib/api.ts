@@ -1080,7 +1080,7 @@ export const teamApi = {
   mine: (accessToken: string) =>
     request<{ teams: TeamListItemDto[] }>("/api/v1/teams/mine", {cache:"no-store"}, accessToken),
   joinRequests:(token:string,teamId:string)=>
-    request<{requests:TeamJoinRequestDto[]}>(`/api/v1/teams/${teamId}/join-requests`,{},token),
+    request<{requests:TeamJoinRequestDto[]}>(`/api/v1/teams/${teamId}/join-requests`,{cache:"no-store"},token),
   respondJoinRequest:(token:string,teamId:string,requestId:string,accept:boolean)=>
     request<{request:TeamJoinRequestDto}>(`/api/v1/teams/${teamId}/join-requests/${requestId}`,
       {method:"PATCH",body:JSON.stringify({accept})},token),
@@ -1109,9 +1109,9 @@ export const teamApi = {
   transferManager: (accessToken: string, teamId: string, userId: string) =>
     request<{ team: TeamDto }>(`/api/v1/teams/${teamId}/manager`, { method: "POST", body: JSON.stringify({ userId }) }, accessToken),
   invitations: (accessToken: string) =>
-    request<{ invitations: TeamInvitationDto[] }>("/api/v1/teams/invitations", {}, accessToken),
+    request<{ invitations: TeamInvitationDto[] }>("/api/v1/teams/invitations", {cache:"no-store"}, accessToken),
   teamInvitations: (accessToken: string, teamId: string) =>
-    request<{ invitations: TeamInvitationDto[] }>(`/api/v1/teams/${teamId}/invitations`, {}, accessToken),
+    request<{ invitations: TeamInvitationDto[] }>(`/api/v1/teams/${teamId}/invitations`, {cache:"no-store"}, accessToken),
   invite: (accessToken: string, teamId: string, input: TeamInviteRequest) =>
     request<{ invitation: TeamInvitationDto }>(`/api/v1/teams/${teamId}/invitations`, { method: "POST", body: JSON.stringify(input) }, accessToken),
   acceptInvitation: (accessToken: string, invitationId: string) =>
