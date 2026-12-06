@@ -22,43 +22,56 @@ export default function TeamInvitationsScreen(){
   const [feedback,setFeedback]=useState<string|null>(null);
   const [busyId,setBusyId]=useState<string|null>(null);
   const loadGeneration=useRef(0);
+  const actionGeneration=useRef(0),actionBusy=useRef(false);
+  const actor=session?.user.id??null;
+  const actorRef=useRef(actor);actorRef.current=actor;
+  const [loadedActor,setLoadedActor]=useState<string|null>(null);
 
   const load=useCallback(async()=>{
     const generation=++loadGeneration.current;
     if(!session){setItems([]);setLoading(false);return;}
-    setLoading(true);setError(null);
+    setLoading(true);setError(null);setItems([]);setLoadedActor(null);
     try{
       const response=await teamApi.invitations(session.accessToken);
-      if(loadGeneration.current===generation)setItems(response.invitations);
+      if(loadGeneration.current===generation&&actorRef.current===actor){setItems(response.invitations);setLoadedActor(actor);}
     }catch{
       if(loadGeneration.current===generation)setError(t("teams.invitationLoadError"));
     }finally{
       if(loadGeneration.current===generation)setLoading(false);
     }
-  },[session?.accessToken,t]);
+  },[session?.accessToken,actor,t]);
 
   useFocusEffect(useCallback(()=>{
+    actionGeneration.current++;actionBusy.current=false;setBusyId(null);setFeedback(null);
     void load();
-    return()=>{loadGeneration.current++;};
+    return()=>{loadGeneration.current++;actionGeneration.current++;actionBusy.current=false;};
   },[load]));
 
   async function respond(invitationId:string,accept:boolean){
     if(!session||busyId)return;
+    if(actionBusy.current||loadedActor!==actor)return;
+    actionBusy.current=true;const action=++actionGeneration.current;
     setBusyId(invitationId);setError(null);setFeedback(null);
     try{
       if(accept)await teamApi.acceptInvitation(session.accessToken,invitationId);
       else await teamApi.declineInvitation(session.accessToken,invitationId);
+      if(action!==actionGeneration.current||actorRef.current!==actor)return;
       if(accept)await revalidate().catch(()=>{});
+      if(action!==actionGeneration.current||actorRef.current!==actor)return;
       await load();
+      if(action!==actionGeneration.current||actorRef.current!==actor)return;
       setFeedback(t(accept?"teams.phase4.invitationAccepted":"teams.phase4.invitationDeclined"));
     }catch{
-      setError(t("teams.invitationActionError"));
+      if(action===actionGeneration.current&&actorRef.current===actor){
+        await load();
+        if(action===actionGeneration.current&&actorRef.current===actor)setError(t("teams.invitationActionError"));
+      }
     }finally{
-      setBusyId(null);
+      if(action===actionGeneration.current){actionBusy.current=false;setBusyId(null);}
     }
   }
 
-  const pending=items.filter((item)=>item.status==="PENDING");
+  const pending=loadedActor===actor?items.filter((item)=>item.status==="PENDING"&&Date.parse(item.expiresAt)>Date.now()):[];
 
   if(loading)return <Screen showHeader><DataLoadingState variant="list" minHeight={500}/></Screen>;
 
@@ -73,7 +86,7 @@ export default function TeamInvitationsScreen(){
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     {feedback?<Card><AppText style={{color:colors.primary}}>{feedback}</AppText></Card>:null}
 
-    {!loading&&pending.length===0?<Card>
+    {!loading&&!error&&loadedActor===actor&&pending.length===0?<Card>
       <AppText>{t("teams.noPendingInvitations")}</AppText>
     </Card>:null}
 
