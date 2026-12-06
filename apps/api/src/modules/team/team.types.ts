@@ -86,7 +86,7 @@ export interface TeamRepository {
     city?: string;
     privacy?: "PUBLIC" | "PRIVATE";
     updatedAt: Date;
-  }): Promise<TeamDto | null>;
+  },managerUserId?:string): Promise<TeamDto | null>;
   updateMember(teamId: string, userId: string, input: {
     role?: TeamMemberRole;
     shirtNumber?: number | null;
