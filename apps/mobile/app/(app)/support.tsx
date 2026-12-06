@@ -9,6 +9,7 @@ import { Button } from "../../src/components/ui/Button";
 import { Card } from "../../src/components/ui/Card";
 import { DataLoadingState } from "../../src/components/ui/DataLoadingState";
 import { Screen } from "../../src/components/ui/Screen";
+import { SectionHeader } from "../../src/components/ui/SectionHeader";
 import { useAuth } from "../../src/providers/AuthProvider";
 import { useLocale } from "../../src/providers/LocaleProvider";
 import { useNetwork } from "../../src/providers/NetworkProvider";
@@ -114,10 +115,7 @@ export default function SupportScreen(){
   if(busy)return <Screen showHeader><DataLoadingState variant="detail" minHeight={460}/></Screen>;
 
   return <Screen showHeader>
-    <View style={{gap:spacing.xs}}>
-      <AppText variant="title" weight="bold">{t("support.title")}</AppText>
-      <AppText muted>{t("support.subtitle")}</AppText>
-    </View>
+    <SectionHeader level="page" title={t("support.title")} description={t("support.subtitle")}/>
 
     <Card>
       <DiagnosticRow label={t("support.appVersion")} value={APP_VERSION} rtl={isRTL} ltr/>

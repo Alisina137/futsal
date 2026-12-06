@@ -10,7 +10,7 @@ export const colors = {
   primaryBorder: "#B9CEF8",
   onPrimary: "#FFFFFF",
   fieldFocused: "#FBFDFF",
-  controlBorder: "#8999AF",
+  controlBorder: "#7B8CA4",
   successSoft: "#EAF7EF",
   warningSoft: "#FFF7E5",
   dangerSoft: "#FDEDEC",

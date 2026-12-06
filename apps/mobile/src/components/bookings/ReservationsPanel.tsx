@@ -15,6 +15,7 @@ import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {DataLoadingState} from "../ui/DataLoadingState";
+import {FeedbackPanel} from "../ui/FeedbackPanel";
 
 type Props={
   items:readonly BookingDto[];
@@ -138,26 +139,12 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
       <Ionicons name="cloud-offline-outline" size={20} color={colors.warning}/>
       <AppText style={styles.noticeText} variant="caption">{tr("offline")}</AppText>
     </Card>:null}
-    {error?<Card style={styles.errorCard}>
-      <Ionicons name="alert-circle-outline" size={23} color={colors.danger}/>
-      <AppText style={styles.errorText}>{error}</AppText>
-      <Button label={tr("retry")} variant="secondary" onPress={onRefresh}/>
-    </Card>:null}
+    {error?<FeedbackPanel tone="error" title={error} compact action={{label:tr("retry"),onPress:onRefresh}}/>:null}
     {loading&&items.length===0?<DataLoadingState variant="list" minHeight={310}/>:null}
-    {!loading&&!error&&items.length===0?<Card style={styles.empty}>
-      <View style={styles.emptyIcon}>
-        <Ionicons name="calendar-outline" size={35} color={colors.primary}/>
-      </View>
-      <AppText variant="bodyLarge" weight="bold" style={styles.centerText}>{tr("emptyTitle")}</AppText>
-      <AppText variant="caption" muted style={styles.centerText}>{tr("emptyBody")}</AppText>
-      <Button label={tr("explore")} icon={<Ionicons name="search-outline" size={18} color="#FFFFFF"/>}
-        onPress={()=>router.push("/venues")}/>
-    </Card>:null}
-    {!loading&&items.length>0&&visible.length===0?<Card style={styles.empty}>
-      <Ionicons name="filter-outline" color={colors.textMuted} size={28}/>
-      <AppText weight="semibold" style={styles.centerText}>{tr("noMatches")}</AppText>
-      <Button variant="secondary" label={tr("showAll")} onPress={()=>chooseGroup("ALL")}/>
-    </Card>:null}
+    {!loading&&!error&&items.length===0?<FeedbackPanel title={tr("emptyTitle")} description={tr("emptyBody")}
+      icon="calendar-outline" action={{label:tr("explore"),onPress:()=>router.push("/venues")}}/>:null}
+    {!loading&&!error&&items.length>0&&visible.length===0?<FeedbackPanel title={tr("noMatches")} tone="info"
+      icon="filter-outline" compact action={{label:tr("showAll"),onPress:()=>chooseGroup("ALL")}}/>:null}
     {visible.map(item=>{
       const group=reservationGroup(item,now);
       const palette=statePalette[group];
