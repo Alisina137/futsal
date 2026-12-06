@@ -135,3 +135,37 @@ describe("Phase 8 release readiness", () => {
     expect(parsed.REQUEST_LOGGING).toBe(true);
   });
 });
+
+// Phase 34: security boundary and production gate regressions.
+describe("Group D integration release boundary",()=>{
+  it("rejects malformed JSON without reflecting submitted private content",async()=>{
+    const r=await request(app()).post("/api/v1/owner/bookings")
+      .set("Content-Type","application/json").send('{"private":"sensitive test fixture",');
+    expect(r.status).toBe(400);expect(r.body.error.code).toBe("INVALID_JSON");
+    expect(r.headers["cache-control"]).toBe("no-store");
+    expect(r.body.error.requestId).toBe(r.headers["x-request-id"]);
+    expect(JSON.stringify(r.body)).not.toContain("sensitive test fixture");
+  });
+  it("never announces Group D readiness if any required subsystem is missing",async()=>{
+    const r=await request(app({readinessCheck:async()=>{}})).get("/release/phase-34");
+    expect(r.status).toBe(503);expect(r.body).toEqual({service:"futsal-api",status:"not_ready",version:"1.0.0-test"});
+    expect(r.headers["cache-control"]).toBe("no-store");
+  });
+  it("removes revoked venue access immediately and never elevates an old token",async()=>{
+    const tokens=new TokenService("test-secret-that-is-longer-than-thirty-two-characters","test","test-mobile");
+    const issued=await tokens.createAccessToken("owner",["VENUE_OWNER"]);
+    tokens.setAdminRoleValidator(async()=>["PLATFORM_ADMIN"]);
+    expect((await tokens.verifyAccessToken(issued.token)).roles).toEqual([]);
+    const auth=new AuthService(new FakeAuthRepository(),tokens);
+    // A missing method deliberately fails if the protected handler is ever reached.
+    const ownerService={} as NonNullable<import("../src/app.js").AppDependencies["ownerService"]>;
+    const api=createApp({authService:auth,tokenService:tokens,ownerService});
+    for(const path of ["/settings","/customers","/analytics","/reviews","/bookings","/marketing-summary","/timetables"]){
+      const unauthenticated=await request(api).get("/api/v1/owner"+path);
+      expect(unauthenticated.status).toBe(401);
+      const revoked=await request(api).get("/api/v1/owner"+path).set("Authorization","Bearer "+issued.token);
+      expect(revoked.status).toBe(403);expect(revoked.body.error.code).toBe("ROLE_REQUIRED");
+      expect(revoked.headers["cache-control"]).toBe("no-store");
+    }
+  });
+});

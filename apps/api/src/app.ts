@@ -150,17 +150,19 @@ export function createApp(deps: AppDependencies) {
     },
     exposedHeaders: ["X-Request-Id"],
   }));
-  app.use(express.json({ limit: "100kb" }));
   app.use("/api/v1", (_request, response, next) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("Pragma", "no-cache");
     next();
   });
+  app.use(express.json({ limit: "100kb" }));
 
   app.get("/health", (_request, response) => {
+    response.setHeader("Cache-Control","no-store");
     response.json({ status: "ok", service: "futsal-api", version: appVersion });
   });
   app.get("/ready", async (_request, response) => {
+    response.setHeader("Cache-Control","no-store");
     try {
       await deps.readinessCheck?.();
       response.json({ status: "ready", service: "futsal-api", version: appVersion });
@@ -175,6 +177,14 @@ export function createApp(deps: AppDependencies) {
   });
 
   // Public deployment gate: fixed boolean status only, no data or credentials.
+  app.get("/release/phase-34",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.readinessCheck||!deps.reputationReadiness||!deps.ownerService||!deps.bookingService||!deps.timetableService||!deps.marketingService||!deps.commercialService||!deps.adminTrustService||!deps.notificationService||!deps.competitionService)throw Error("Unavailable");
+      await deps.readinessCheck();await deps.reputationReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,migration:"0047"});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion});}
+  });
   app.get("/release/phase-31",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{if(!deps.reputationReadiness)throw Error("Unavailable");await deps.readinessCheck?.();await deps.reputationReadiness();response.json({service:"futsal-api",status:"ready",version:appVersion,migration:"0047"});}
@@ -305,6 +315,10 @@ export function createApp(deps: AppDependencies) {
   });
 
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
+    if ((error as { type?: string } | null)?.type === "entity.parse.failed") {
+      sendError(response,400,"INVALID_JSON","The request body must contain valid JSON.");
+      return;
+    }
     if ((error as { type?: string } | null)?.type === "entity.too.large") {
       sendError(response, 413, "MEDIA_TOO_LARGE", "Images must be 6 MB or smaller.");
       return;

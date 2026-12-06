@@ -21,7 +21,9 @@ import {
 import { and, asc, desc, eq, gt, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import {nextAttendanceEvent,type AttendanceWrite} from "./attendance.js";
 import { AppError, errors } from "../../lib/errors.js";
-import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
+import { recheckPublishedSchedule,DrizzleTimetableRepository } from "../timetable/timetable.repository.js";
+import {TimetableService} from "../timetable/timetable.service.js";
+import {BookingService} from "./booking.service.js";
 import type {
   BookingRepository,
   BookingVenueRecord,
@@ -556,7 +558,31 @@ export class DrizzleBookingRepository implements BookingRepository {
     const rows=await this.bookingProjectionQuery().where(inArray(bookings.id,this.db.select({id:bookingSeriesEntries.bookingId}).from(bookingSeriesEntries).where(eq(bookingSeriesEntries.seriesId,id)))).orderBy(asc(bookings.startsAt));
     return rows.map(bookingDto);
   }
-  async createSeriesAtomic(input:CreateBookingSeriesInput){
+  /** Recalculate online availability and price after acquiring the court lock.
+   * The service clock is injectable for deterministic tests; use a fresh instant per transaction. */
+  private async recheckOnlineQuotes(db:Database,slots:CreateBookingRecordInput[],now:Date){
+    const scoped=new DrizzleBookingRepository(db);
+    const service=new BookingService(scoped,()=>now,undefined,new TimetableService(new DrizzleTimetableRepository(db)));
+    const first=slots[0];
+    if(!first)return;
+    const venue=await scoped.getVenueRecord(first.venueId);
+    if(!venue||!venue.onlineBookingEnabled||venue.status!=="ACTIVE")throw errors.conflict("BOOKING_QUOTE_CHANGED","Booking rules changed. Review the current slot.");
+    const days=new Map<string,Awaited<ReturnType<BookingService["getAvailability"]>>>();
+    for(const slot of slots){
+      if(slot.source!=="ONLINE")continue;
+      if(slot.venueId!==venue.id||slot.status!==(venue.bookingMode==="APPROVAL"?"PENDING":"CONFIRMED")||slot.cancellationPolicySnapshot!==venue.cancellationPolicy)
+        throw errors.conflict("BOOKING_QUOTE_CHANGED","Booking rules changed. Review the current slot.");
+      const parts=new Intl.DateTimeFormat("en-CA",{timeZone:venue.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(slot.startsAt);
+      const date=["year","month","day"].map(k=>parts.find(p=>p.type===k)?.value).join("-");
+      let availability=days.get(date);
+      if(!availability){availability=await service.getAvailability(venue.id,date);days.set(date,availability);}
+      const actual=availability.slots.find(s=>s.areaId===slot.areaId&&s.startsAt===slot.startsAt.toISOString());
+      if(!actual)throw errors.conflict("SLOT_UNAVAILABLE","That slot is no longer available.");
+      if(actual.endsAt!==slot.endsAt.toISOString()||actual.priceAfn!==slot.priceAfn)
+        throw errors.conflict("BOOKING_QUOTE_CHANGED","The price or duration changed. Review the current slot.");
+    }
+  }
+  async createSeriesAtomic(input:CreateBookingSeriesInput,clock:()=>Date=()=>new Date()){
     const result=await this.db.transaction(async tx=>{
       // Serialize retries for the same account/key, then use the very same
       // area lock as single bookings, blocks and competition scheduling.
@@ -572,6 +598,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         if(await this.overlapExists(tx,slot.areaId,slot.startsAt,slot.endsAt))
           throw errors.conflict("SERIES_SLOT_UNAVAILABLE","A recurring slot is no longer available.",{startsAt:slot.startsAt.toISOString()});
       }
+      await this.recheckOnlineQuotes(tx as unknown as Database,input.occurrences,clock());
       const {occurrences,...seriesInput}=input;
       const [series]=await tx.insert(bookingSeries).values(seriesInput).returning();
       if(!series)throw new Error("Series could not be created.");
@@ -642,16 +669,17 @@ export class DrizzleBookingRepository implements BookingRepository {
     return Promise.all(ids.map(row=>this.projectBooking(row.id)));
   }
 
-  async createBookingAtomic(input: CreateBookingRecordInput): Promise<BookingDto> {
+  async createBookingAtomic(input: CreateBookingRecordInput,clock:()=>Date=()=>new Date()): Promise<BookingDto> {
     const bookingId = await this.db.transaction(async (tx) => {
+      if(input.idempotencyKey)await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"booking-key:"+input.createdByUserId+":"+input.idempotencyKey}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
 
       if (input.idempotencyKey) {
-        const [existing] = await tx.select({ id: bookings.id }).from(bookings).where(and(
+        const [existing] = await tx.select({ id: bookings.id,areaId:bookings.areaId,startsAt:bookings.startsAt }).from(bookings).where(and(
           eq(bookings.createdByUserId, input.createdByUserId),
           eq(bookings.idempotencyKey, input.idempotencyKey),
         )).limit(1);
-        if (existing) return existing.id;
+        if (existing){if(existing.areaId!==input.areaId||existing.startsAt.getTime()!==input.startsAt.getTime())throw errors.conflict("BOOKING_KEY_REUSED","This request key already belongs to a different booking.");return existing.id;}
       }
 
       await recheckPublishedSchedule(tx as unknown as Database,input);
@@ -659,6 +687,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         throw errors.conflict("SLOT_UNAVAILABLE", "That time is no longer available.");
       }
 
+      if(input.source==="ONLINE")await this.recheckOnlineQuotes(tx as unknown as Database,[input],clock());
       const [created] = await tx.insert(bookings).values({
         venueId: input.venueId,
         areaId: input.areaId,

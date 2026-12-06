@@ -39,8 +39,8 @@ for (const marker of [
 
 requireText(
   cache,
-  'if (pathname.startsWith("/api/v1/owner/")) return { ttlMs: 20_000, persist: false };',
-  "Owner operational data must remain memory-only",
+  'if (pathname.startsWith("/api/v1/owner/")) return null;',
+  "Owner operational data must bypass stale fallback",
 );
 requireText(
   cache,

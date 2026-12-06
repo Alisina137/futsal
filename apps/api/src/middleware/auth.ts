@@ -3,12 +3,18 @@ import type { NextFunction, Request, Response } from "express";
 import { errors } from "../lib/errors.js";
 import type { TokenService } from "../modules/auth/token.service.js";
 
+// Owner routes are mounted in several routers. Verify once per request, never across requests.
+const verified=new WeakMap<Request,{tokens:TokenService;header:string}>();
 export function requireAuth(tokens: TokenService) {
   return async (request: Request, _response: Response, next: NextFunction) => {
     try {
       const header = request.headers.authorization;
       if (!header?.startsWith("Bearer ")) throw errors.unauthorized();
-      request.auth = await tokens.verifyAccessToken(header.slice(7));
+      const prior=verified.get(request);
+      if(prior?.tokens!==tokens||prior.header!==header||!request.auth){
+        request.auth = await tokens.verifyAccessToken(header.slice(7));
+        verified.set(request,{tokens,header});
+      }
       next();
     } catch (error) {
       next(error);

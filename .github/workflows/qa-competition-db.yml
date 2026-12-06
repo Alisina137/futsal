@@ -18,6 +18,10 @@ on:
       - "apps/api/scripts/reputation-phase31-db.ts"
       - "apps/api/scripts/customers-phase32-db.ts"
       - "apps/api/scripts/analytics-settings-phase33-db.ts"
+      - "apps/api/scripts/group-d-integration-phase34-db.ts"
+      - "apps/api/src/app.ts"
+      - "apps/api/src/middleware/**"
+      - "apps/api/src/modules/timetable/**"
       - "apps/api/src/modules/owner/**"
       - "apps/api/src/modules/commercial/**"
       - "packages/database/drizzle/0047_venue_review_reputation.sql"
@@ -48,6 +52,10 @@ on:
       - "apps/api/scripts/reputation-phase31-db.ts"
       - "apps/api/scripts/customers-phase32-db.ts"
       - "apps/api/scripts/analytics-settings-phase33-db.ts"
+      - "apps/api/scripts/group-d-integration-phase34-db.ts"
+      - "apps/api/src/app.ts"
+      - "apps/api/src/middleware/**"
+      - "apps/api/src/modules/timetable/**"
       - "apps/api/src/modules/owner/**"
       - "apps/api/src/modules/commercial/**"
       - "packages/database/drizzle/0047_venue_review_reputation.sql"
@@ -115,3 +123,5 @@ jobs:
       - run: pnpm --filter @leaguekick/api exec tsx scripts/customers-phase32-db.ts
 
       - run: pnpm --filter @leaguekick/api exec tsx scripts/analytics-settings-phase33-db.ts
+
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/group-d-integration-phase34-db.ts

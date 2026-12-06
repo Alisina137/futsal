@@ -82,7 +82,7 @@ const auth = new AuthService(authRepository, tokens, {
 });
 tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
 tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));
-// Reject a revoked PLATFORM_ADMIN on the next request, not when the old JWT expires.
+// Revalidate privileged owner/admin roles on the next request, not when the JWT expires.
 tokens.setAdminRoleValidator(async(userId)=>(await authRepository.getUserById(userId))?.roles??[]);
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
 const notificationRepository = new DrizzleNotificationRepository(db);

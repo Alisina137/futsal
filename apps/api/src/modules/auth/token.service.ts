@@ -40,7 +40,7 @@ export class TokenService {
     let payloadAuthTimeMs: number | null = null;
 
     try {
-      const { payload } = await jwtVerify(token, this.key, { issuer: this.issuer, audience: this.audience });
+      const { payload } = await jwtVerify(token, this.key, { issuer: this.issuer, audience: this.audience, algorithms:["HS256"], requiredClaims:["sub","iat","exp"] });
       if (!payload.sub) throw new Error("missing sub");
       const parsedRoles = userRoleSchema.array().safeParse(payload.roles);
       if (!parsedRoles.success) throw new Error("invalid roles");
@@ -68,12 +68,13 @@ export class TokenService {
         throw errors.unauthorized("SESSION_REVOKED", "Your sessions have been revoked. Sign in again.");
     }
 
-    if(roles.includes("PLATFORM_ADMIN")&&this.currentAdminRoles){
+    if((roles.includes("PLATFORM_ADMIN")||roles.includes("VENUE_OWNER"))&&this.currentAdminRoles){
       const liveRoles=await this.currentAdminRoles(userId);
-      if(!liveRoles.includes("PLATFORM_ADMIN"))
+      if(roles.includes("PLATFORM_ADMIN")&&!liveRoles.includes("PLATFORM_ADMIN"))
         throw errors.forbidden("ADMIN_ACCESS_REVOKED",
           "Administrator privileges have been revoked. Sign in again.");
-      roles=liveRoles;
+      // Live checks may remove a role but must never elevate an older token.
+      roles=roles.filter(role=>liveRoles.includes(role));
     }
 
     return { userId, roles };
