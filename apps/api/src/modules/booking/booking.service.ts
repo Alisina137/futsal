@@ -13,6 +13,7 @@ import type {
   VenueBlockRequest,
 } from "@leaguekick/contracts";
 import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
+import {attendanceSummary,attendanceOptions} from "./attendance.js";
 import { errors } from "../../lib/errors.js";
 import type { BookingRepository, BookingVenueRecord } from "./booking.types.js";
 import { toPublicVenueDto } from "./booking.types.js";
@@ -772,6 +773,30 @@ export class BookingService {
     if (!(await this.repository.deleteBlock(ownerUserId, blockId))) {
       throw errors.badRequest("BLOCK_NOT_FOUND", "The block was not found.");
     }
+  }
+
+  async ownerAttendance(ownerUserId:string,bookingId:string):Promise<import("@leaguekick/contracts").OwnerAttendance>{
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    const booking=await this.repository.getBooking(bookingId);
+    if(!venue||!booking||booking.venueId!==venue.id)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this booking.");
+    await this.repository.ensureAttendanceReady();
+    const history=await this.repository.attendanceHistory(bookingId);
+    const options=venue.status==="SUSPENDED"?{allowed:[],correctionTargets:[]}:attendanceOptions(booking,history,this.now());
+    return {...attendanceSummary(bookingId,history),booking,history,...options};
+  }
+  async updateOwnerAttendance(ownerUserId:string,bookingId:string,input:import("@leaguekick/contracts").AttendanceUpdate){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this booking.");
+    if(venue.status==="SUSPENDED")throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
+    // Continuity: existing confirmed reservations may be serviced after subscription expiry.
+    await this.repository.recordAttendance({bookingId,venueId:venue.id,actorUserId:ownerUserId,input,now:this.now()});
+    return this.ownerAttendance(ownerUserId,bookingId);
+  }
+  async playerAttendance(playerUserId:string,bookingId:string){
+    const booking=await this.repository.getBooking(bookingId);
+    if(!booking||booking.playerUserId!==playerUserId)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot view this booking.");
+    await this.repository.ensureAttendanceReady();
+    return attendanceSummary(bookingId,await this.repository.attendanceHistory(bookingId));
   }
 
   async confirmOwnerBooking(ownerUserId:string,bookingId:string){

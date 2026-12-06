@@ -2561,3 +2561,28 @@ export function partitionRefereeReplay<T extends {id:string}>(
   return {acknowledged:pending.filter(item=>ids.has(item.id)),
     toReplay:pending.filter(item=>!ids.has(item.id))};
 }
+
+/** Attendance is independent of reservation status and never inferred from elapsed time. */
+export const attendanceStateSchema=z.enum(["UNKNOWN","CHECKED_IN","COMPLETED","NO_SHOW"]);
+export type AttendanceState=z.infer<typeof attendanceStateSchema>;
+export const attendanceActionSchema=z.enum(["CHECK_IN","COMPLETE","NO_SHOW","CORRECT"]);
+export type AttendanceAction=z.infer<typeof attendanceActionSchema>;
+export const attendanceUpdateSchema=z.object({
+ action:attendanceActionSchema,
+ expectedRevision:z.number().int().min(0).max(100),
+ target:attendanceStateSchema.optional(),
+ reason:z.string().trim().max(240).optional(),
+}).strict().superRefine((v,ctx)=>{
+ if((v.action==="CORRECT"||v.action==="NO_SHOW")&&(!v.reason||v.reason.length<3))ctx.addIssue({code:"custom",path:["reason"],message:"A reason is required."});
+ if((v.action==="CORRECT")!==Boolean(v.target))ctx.addIssue({code:"custom",path:["target"],message:"Target is required only for corrections."});
+});
+export type AttendanceUpdate=z.infer<typeof attendanceUpdateSchema>;
+export const attendanceEventSchema=z.object({
+ revision:z.number().int().positive(),action:attendanceActionSchema,previous:attendanceStateSchema,state:attendanceStateSchema,
+ reason:z.string().nullable(),recordedAt:isoDateTimeSchema,actorUserId:z.string().uuid().nullable(),
+});
+export type AttendanceEvent=z.infer<typeof attendanceEventSchema>;
+export const attendanceSummarySchema=z.object({bookingId:z.string().uuid(),state:attendanceStateSchema,revision:z.number().int().nonnegative(),recordedAt:isoDateTimeSchema.nullable()});
+export type AttendanceSummary=z.infer<typeof attendanceSummarySchema>;
+export const ownerAttendanceSchema=attendanceSummarySchema.extend({booking:bookingDtoSchema,history:z.array(attendanceEventSchema),allowed:z.array(attendanceActionSchema),correctionTargets:z.array(attendanceStateSchema)});
+export type OwnerAttendance=z.infer<typeof ownerAttendanceSchema>;

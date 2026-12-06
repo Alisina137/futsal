@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { BookingDto, VenueBlockDto } from "@leaguekick/contracts";
+import {nextAttendanceEvent,type AttendanceWrite} from "../src/modules/booking/attendance.js";
 import { errors } from "../src/lib/errors.js";
 import type {
   BookingRepository,
@@ -16,6 +17,17 @@ function overlap(aStart: Date, aEnd: Date, bStart: Date, bEnd: Date) {
 }
 
 export class FakeBookingRepository implements BookingRepository {
+  attendance=new Map<string,import("@leaguekick/contracts").AttendanceEvent[]>();
+  async ensureAttendanceReady(){}
+  async attendanceHistory(id:string){return this.attendance.get(id)??[];}
+  async recordAttendance(input:AttendanceWrite){
+    await this.exclusive(()=>{
+      const booking=this.bookings.get(input.bookingId);
+      if(!booking||booking.venueId!==input.venueId)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this booking.");
+      const history=this.attendance.get(booking.id)??[];
+      this.attendance.set(booking.id,[...history,nextAttendanceEvent(booking,history,input)]);
+    });
+  }
   venues = new Map<string, BookingVenueRecord>();
   bookings = new Map<string, BookingDto>();
   blocks = new Map<string, VenueBlockDto>();
