@@ -173,7 +173,8 @@ try{
  const race42=await Promise.allSettled([growth42.createChallenge(owner39,managed,draft42),growth42.createChallenge(owner42,rival42,{...draft42,toTeamId:managed})]);
  assert.equal(race42.filter(x=>x.status==="fulfilled").length,1);
  assert.equal(race42.filter(x=>x.status==="rejected"&&(x.reason as {code?:string}).code==="CHALLENGE_ALREADY_PENDING").length,1);
- assert.equal((await one("select status from team_friendly_challenges where id=$1",[expired42])).status,"EXPIRED");
+ assert.equal((await one("select status from team_friendly_challenges where id=$1",[expired42])).status,"CANCELLED");
+ assert.equal((await growth42.workspace(owner39,managed)).challenges.find(x=>x.id===expired42)?.status,"EXPIRED");
  const pending42=await one("select id,from_team_id,to_team_id from team_friendly_challenges where status='PENDING' and ((from_team_id=$1 and to_team_id=$2) or (from_team_id=$2 and to_team_id=$1))",[managed,rival42]);
  const receiver42=pending42.to_team_id===managed?owner39:owner42;
  const sender42=pending42.from_team_id===managed?owner39:owner42;
