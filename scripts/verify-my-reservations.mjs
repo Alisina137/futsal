@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {reservationGroup,reservationCounts,displayReservations,reservationDateKey}
+import {reservationGroup,reservationCounts,displayReservations,reservationDateKey,reservationGroups}
   from "../apps/mobile/src/lib/reservation-view.ts";
 
 const read=path=>fs.readFileSync(new URL("../"+path,import.meta.url),"utf8");
@@ -31,7 +31,13 @@ assert.deepEqual(reservationCounts(items,now),{
 });
 assert.deepEqual(displayReservations(items,"ALL",now).map(x=>x.id),
  ["future2","future1","pending","completed","cancelled"]);
+assert.deepEqual(reservationGroups,["UPCOMING","PENDING","COMPLETED","CANCELLED"]);
+assert.deepEqual(displayReservations(items,"UPCOMING",now).map(x=>x.id),["future2","future1"]);
 assert.deepEqual(displayReservations(items,"PENDING",now).map(x=>x.id),["pending"]);
+assert.deepEqual(displayReservations(items,"COMPLETED",now).map(x=>x.id),["completed"]);
+assert.deepEqual(displayReservations(items,"CANCELLED",now).map(x=>x.id),["cancelled"]);
+assert.ok(!component.includes('chooseGroup("ALL")')&&!component.includes('tr("showAll")'));
+assert.ok(component.includes("reservationGroups.map(group=>"));
 assert.equal(reservationDateKey("2026-10-11T22:30:00.000Z"),"2026-10-12");
 for(const marker of [
  'useFocusEffect','requestId.current','response.bookings.filter(item=>item.playerUserId===userId)',
@@ -49,7 +55,7 @@ for(const marker of [
  'disabled={!canNetwork}','cancellationPolicySnapshot',
  'router.push({pathname:"/venues/[venueId]"','focusAvailability:"1"',
  'bookingDate(item.startsAt,language)','bookingTime(item.startsAt)',
- 'setCancelTarget(item)','chooseGroup("ALL")','filterNav.focus(next,true)',
+ 'setCancelTarget(item)','useState<ReservationStatusGroup>("UPCOMING")','filterNav.focus(next,true)',
 ]){
  assert.ok(component.includes(marker),"My Reserves UX invariant missing: "+marker);
 }

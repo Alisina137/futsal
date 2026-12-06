@@ -1,8 +1,9 @@
 import type {BookingDto} from "@leaguekick/contracts";
 
 export type ReservationGroup="ALL"|"UPCOMING"|"PENDING"|"COMPLETED"|"CANCELLED";
-export const reservationGroups:readonly ReservationGroup[]=[
-  "ALL","UPCOMING","PENDING","COMPLETED","CANCELLED",
+export type ReservationStatusGroup=Exclude<ReservationGroup,"ALL">;
+export const reservationGroups:readonly ReservationStatusGroup[]=[
+  "UPCOMING","PENDING","COMPLETED","CANCELLED",
 ];
 
 export function reservationGroup(item:BookingDto,nowMs=Date.now()):Exclude<ReservationGroup,"ALL">{

@@ -9,7 +9,7 @@ import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {formatSlotStartTime} from "../../lib/slot-display";
 import {displayReservations,reservationCounts,reservationDateKey,
-  reservationGroup,reservationGroups,type ReservationGroup} from "../../lib/reservation-view";
+  reservationGroup,reservationGroups,type ReservationStatusGroup} from "../../lib/reservation-view";
 import {groupCText} from "../../lib/group-c-text";
 import {recurringText} from "../../lib/recurring-text";
 import {nextWeeklyOccurrence,googleCalendarUrl} from "../../lib/booking-follow-up";
@@ -53,9 +53,9 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
   const insets=useSafeAreaInsets();
   const {isOnline,apiReachable}=useNetwork();
   const tr=(key:string)=>t(("booking.reserves."+key) as never);
-  const [filter,setFilter]=useState<ReservationGroup>("ALL");
-  const filterNav=useVisibleTab<ReservationGroup>(filter);
-  function chooseGroup(next:ReservationGroup){
+  const [filter,setFilter]=useState<ReservationStatusGroup>("UPCOMING");
+  const filterNav=useVisibleTab<ReservationStatusGroup>(filter);
+  function chooseGroup(next:ReservationStatusGroup){
     setFilter(next);
     filterNav.focus(next,true);
   }
@@ -162,7 +162,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
     {!loading&&!error&&items.length===0?<FeedbackPanel title={tr("emptyTitle")} description={tr("emptyBody")}
       icon="calendar-outline" action={{label:tr("explore"),onPress:()=>router.push("/venues")}}/>:null}
     {!loading&&!error&&items.length>0&&visible.length===0?<FeedbackPanel title={tr("noMatches")} tone="info"
-      icon="filter-outline" compact action={{label:tr("showAll"),onPress:()=>chooseGroup("ALL")}}/>:null}
+      icon="filter-outline" compact/>:null}
     {shareError?<AppText variant="caption" accessibilityLiveRegion="polite" style={{color:colors.danger}}>{copy.shareFailed}</AppText>:null}
     {visible.map(item=>{
       const group=reservationGroup(item,now);
