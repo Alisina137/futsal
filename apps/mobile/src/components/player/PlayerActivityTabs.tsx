@@ -7,6 +7,7 @@ import {Pressable,ScrollView,StyleSheet,View} from "react-native";
 import {ApiRequestError,bookingApi,playerActivityApi,teamOperationsApi,
   type PlayerActivities,type PlayerTeamEvent,type TeamAvailability} from "../../lib/api";
 import {careerCalendarDate,careerDateTime,careerMonthShift,careerPeriod} from "../../lib/player-career-view";
+import {overlapsCalendarPeriod} from "../../lib/team-manager-schedule";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
@@ -112,11 +113,12 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const [view,setView]=useState<ViewMode>("WEEK");
   const [cursor,setCursor]=useState(()=>kabulDay(new Date().toISOString()));
   const [confirmCancel,setConfirmCancel]=useState<string|null>(null);
+  const actionRef=useRef(false);
   const activeTokenRef=useRef(token);
   activeTokenRef.current=token;
   // Changing accounts must clear the previous player's filters and pending actions.
   useEffect(()=>{
-    setBusy(null);setSuccess(null);setActivityError(null);setBookingError(null);
+    setBusy(null);actionRef.current=false;setSuccess(null);setActivityError(null);setBookingError(null);
     setConfirmCancel(null);setTeamFilter("ALL");setCompetitionFilter("ALL");
     setRosterFilter("ALL");setMatchFilter("UPCOMING");setScheduleFilter("ALL");
     setBookingFilter("UPCOMING");setView("WEEK");
@@ -125,7 +127,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
 
   useFocusEffect(useCallback(()=>{
     let active=true;
-    setLoading(true);setBookingLoading(true);
+    setLoading(true);setBookingLoading(true);setActivityActor(null);setBookingActor(null);
     setActivityError(null);setBookingError(null);
     // Independent requests: venue booking failures must not erase official
     // fixtures or team activities; activity failures must not hide bookings.
@@ -207,7 +209,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const upcomingConflictCount=events.filter(a=>conflicts.has(a.key)&&
     Date.parse(a.startsAt)>=now).length;
   const visibleEvents=events
-    .filter(a=>inCalendarPeriod(kabulDay(a.startsAt),cursor,view,isRTL))
+    .filter(a=>overlapsCalendarPeriod(a.startsAt,a.endsAt,cursor+"T12:00:00Z",view,language))
     .filter(a=>scheduleFilter==="ALL"||
       (scheduleFilter==="RESPONSE"&&needsResponse(a))||
       (scheduleFilter==="CONFLICTS"&&conflicts.has(a.key)))
@@ -215,7 +217,8 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const moved=(direction:number)=>
     setCursor(previous=>moveCalendarCursor(previous,view,direction,isRTL));
   async function action(key:string,fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy)return;
+    if(busy||actionRef.current||(tab==="bookings"?bookingLoading||bookingActor!==token:loading||activityActor!==token))return;
+    actionRef.current=true;
     const requestToken=token;
     const stillCurrent=()=>activeTokenRef.current===requestToken;
     setBusy(key);setActivityError(null);setBookingError(null);setSuccess(null);
@@ -226,10 +229,10 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
     }catch(e){
       if(stillCurrent())(tab==="bookings"?setBookingError:setActivityError)(
         e instanceof ApiRequestError?e.message:t("pd2.actionFailed"));
-    }finally{if(stillCurrent())setBusy(null);}
+    }finally{if(stillCurrent()){actionRef.current=false;setBusy(null);}}
   }
   const rsvp=(activity:PlayerTeamEvent,availability:TeamAvailability)=>
-    action(activity.id,()=>teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability));
+    action(activity.id,()=>teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability,activity.updatedAt));
   const teamOptions=[{id:"ALL",label:tr("allTeams")},...teams.map(x=>({id:x.id,label:x.name}))];
   const pageError=tab==="bookings"?bookingError:activityError;
   const pageLoading=tab==="bookings"
