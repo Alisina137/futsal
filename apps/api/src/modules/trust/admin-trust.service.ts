@@ -4,14 +4,14 @@ import {
   auditLogs,communityReports,notificationDeliveries,notifications,
   platformAnnouncements,platformAnnouncementRecipients,
   socialPostComments,socialPosts,supportTicketEvents,supportTickets,
-  userRoles,users,venuePosts,venuePromotions,venues,
+  userRoles,users,venuePosts,venuePromotions,venues,venueReviews,venueReviewDetails,
   bookings,teams,roleSubscriptions,teamExtraSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
 } from "@leaguekick/database";
 import type {AdminPhase6Page,UserDto} from "@leaguekick/contracts";
 import {errors} from "../../lib/errors.js";
 
-type ModerationKind="POST"|"COMMENT"|"PROMOTION"|"USER";
-type ReportTarget="USER"|"VENUE"|"POST"|"COMMENT"|"PROMOTION";
+type ModerationKind="POST"|"COMMENT"|"PROMOTION"|"REVIEW"|"USER";
+type ReportTarget="USER"|"VENUE"|"POST"|"COMMENT"|"PROMOTION"|"REVIEW";
 type ReportStatus="OPEN"|"REVIEWING"|"RESOLVED"|"DISMISSED";
 type TicketState="OPEN"|"IN_PROGRESS"|"WAITING_FOR_USER"|"RESOLVED"|"CLOSED";
 type TicketPriority="LOW"|"NORMAL"|"HIGH"|"URGENT";
@@ -33,7 +33,8 @@ export class AdminTrustService{
   /** Bounded moderation inventory: image URLs, post body, comments and discounts.
    * Private content stays exclusively in this PLATFORM_ADMIN-guarded endpoint. */
   async moderation(p:AdminPhase6Page){
-    if(p.kind)okType(p.kind,["POST","COMMENT","PROMOTION"]);
+    if(p.kind)okType(p.kind,["POST","COMMENT","PROMOTION","REVIEW"]);
+    const ready=(await this.db.execute(sql`select to_regclass('public.venue_review_details') is not null as ready`)).rows[0]?.ready===true;
     if(p.status)okType(p.status,["PUBLISHED","UNPUBLISHED","HIDDEN","ACTIVE","CLOSED","EXPIRED"]);
     const condition=sql.join([
       sql`true`,p.kind?sql`kind=${p.kind}`:sql`true`,
@@ -54,6 +55,7 @@ export class AdminTrustService{
       SELECT pr.id,'PROMOTION',pr.title::text, NULL::text,pr.status::text,
         v.name::text,pr.created_by_user_id,pr.created_at
       FROM venue_promotions pr INNER JOIN venues v ON v.id=pr.venue_id
+      ${ready?sql`UNION ALL SELECT r.id,'REVIEW',concat(r.rating,'/5 · ',r.body,case when d.owner_reply is not null then concat(' · Owner reply: ',d.owner_reply) else '' end),NULL::text,case when d.hidden_at is null then 'PUBLISHED' else 'HIDDEN' end,u.display_name,r.user_id,r.created_at FROM venue_reviews r INNER JOIN users u ON u.id=r.user_id LEFT JOIN venue_review_details d ON d.review_id=r.id`:sql``}
     )`;
     const [rows,totals]=await Promise.all([
       this.db.execute(sql`${base} SELECT * FROM moderation_items WHERE ${condition}
@@ -96,6 +98,12 @@ export class AdminTrustService{
         if(!comment)throw errors.badRequest("COMMENT_NOT_FOUND","Comment not found.");
         if(comment.hiddenAt)throw errors.conflict("ALREADY_HIDDEN","Comment is hidden.");
         await tx.update(socialPostComments).set({hiddenAt:now}).where(eq(socialPostComments.id,id));
+      }else if(kind==="REVIEW"&&action==="HIDE"){
+        const [review]=await tx.select().from(venueReviews).where(eq(venueReviews.id,id)).for("update").limit(1);
+        if(!review)throw errors.badRequest("REVIEW_NOT_FOUND","Review not found.");
+        const [detail]=await tx.select().from(venueReviewDetails).where(eq(venueReviewDetails.reviewId,id));
+        if(detail?.hiddenAt)throw errors.conflict("ALREADY_HIDDEN","Review is hidden.");
+        await tx.insert(venueReviewDetails).values({reviewId:id,hiddenAt:now}).onConflictDoUpdate({target:venueReviewDetails.reviewId,set:{hiddenAt:now}});
       }else if(kind==="PROMOTION"&&action==="CLOSE"){
         const [promotion]=await tx.select().from(venuePromotions)
           .where(eq(venuePromotions.id,id)).for("update").limit(1);
@@ -110,6 +118,7 @@ export class AdminTrustService{
     });
   }
   private async targetExists(kind:ReportTarget,id:string){
+    if(kind==="REVIEW")return (await this.db.select({id:venueReviews.id}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(and(eq(venueReviews.id,id),isNull(venueReviewDetails.hiddenAt))).limit(1)).length>0;
     if(kind==="USER")return (await this.db.select({id:users.id}).from(users).where(eq(users.id,id)).limit(1)).length>0;
     if(kind==="VENUE")return (await this.db.select({id:venues.id}).from(venues).where(eq(venues.id,id)).limit(1)).length>0;
     if(kind==="POST")return (await this.db.select({id:socialPosts.id}).from(socialPosts).where(eq(socialPosts.id,id)).limit(1)).length>0;
@@ -128,7 +137,7 @@ export class AdminTrustService{
   }
   async reports(p:AdminPhase6Page){
     if(p.status)okType(p.status,["OPEN","REVIEWING","RESOLVED","DISMISSED"]);
-    if(p.kind)okType(p.kind,["USER","VENUE","POST","COMMENT","PROMOTION"]);
+    if(p.kind)okType(p.kind,["USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"]);
     const where=and(p.status?eq(communityReports.status,p.status):undefined,
       p.kind?eq(communityReports.targetType,p.kind):undefined);
     const [rows,totals]=await Promise.all([

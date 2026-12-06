@@ -65,8 +65,8 @@ const labels={
   },
 };
 const choices:Record<TrustSection,string[]>={
- moderation:["ALL","POST","COMMENT","PROMOTION"],
- reports:["ALL","USER","VENUE","POST","COMMENT","PROMOTION"],
+ moderation:["ALL","POST","COMMENT","PROMOTION","REVIEW"],
+ reports:["ALL","USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"],
  support:["ALL"],announcements:["ALL"],deliveries:["ALL","IN_APP","PUSH"],
 };
 const states:Record<TrustSection,string[]>={

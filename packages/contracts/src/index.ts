@@ -618,8 +618,8 @@ export const adminBillingSummarySchema=z.object({
 export type AdminBillingSummary=z.infer<typeof adminBillingSummarySchema>;
 
 // Phase 6: moderation, safety reports, support, announcements and notification health.
-export const adminModerationKindSchema=z.enum(["POST","COMMENT","PROMOTION"]);
-export const adminReportTargetSchema=z.enum(["USER","VENUE","POST","COMMENT","PROMOTION"]);
+export const adminModerationKindSchema=z.enum(["POST","COMMENT","PROMOTION","REVIEW"]);
+export const adminReportTargetSchema=z.enum(["USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"]);
 export const adminReportCategorySchema=z.enum(["INAPPROPRIATE_CONTENT","HARASSMENT","SPAM","FRAUD","FAKE_VENUE","OTHER"]);
 export const adminReportCreateSchema=z.object({
   targetType:adminReportTargetSchema,targetId:z.string().uuid(),

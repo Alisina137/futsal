@@ -472,6 +472,8 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  reviews:(token:string,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent",rating?:number,unanswered=false)=>networkRequest<import("@leaguekick/contracts").VenueReviewSummary>(`/api/v1/owner/reviews?page=${page}&sort=${sort}&unanswered=${unanswered?"1":"0"}${rating?`&rating=${rating}`:""}`,{cache:"no-store"},token),
+  replyReview:(token:string,id:string,input:import("@leaguekick/contracts").VenueReviewReply)=>request<{review:VenueReviewDto}>(`/api/v1/owner/reviews/${encodeURIComponent(id)}/reply`,{method:"PUT",body:JSON.stringify(input)},token),
   marketingSummary:(token:string)=>networkRequest<import("@leaguekick/contracts").OwnerMarketingSummary>("/api/v1/owner/marketing-summary",{cache:"no-store"},token),
   seriesDirectory:(token:string,query:import("@leaguekick/contracts").OwnerSeriesDirectoryQuery)=>networkRequest<import("@leaguekick/contracts").OwnerSeriesDirectoryResponse>(`/api/v1/owner/bookings/series?scope=${query.scope}&page=${query.page}&pageSize=${query.pageSize}&q=${encodeURIComponent(query.q)}`,{cache:"no-store"},token),
   attendance:(token:string,id:string)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{cache:"no-store"},token),
@@ -599,9 +601,9 @@ export const venueApi = {
     networkRequest<import("@leaguekick/contracts").PublicVenueScheduleChangesResponse>(
       `/api/v1/venues/${encodeURIComponent(venueId)}/schedule-changes?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
       {cache:"no-store"}),
-  reviews:(venueId:string,page=1,sort:"recent"|"highest"|"lowest"="recent")=>
+  reviews:(venueId:string,page=1,sort:"recent"|"highest"|"lowest"="recent",rating?:number)=>
     networkRequest<VenueReviewSummary>(
-      `/api/v1/venues/${encodeURIComponent(venueId)}/reviews?page=${page}&sort=${sort}`),
+      `/api/v1/venues/${encodeURIComponent(venueId)}/reviews?page=${page}&sort=${sort}${rating?`&rating=${rating}`:""}`,{cache:"no-store"}),
   search: (filters:VenueDirectoryFilters)=>{
     const params=new URLSearchParams();
     params.set("date",filters.date);
@@ -661,6 +663,7 @@ export const bookingApi = {
   myVenueReviews:(token:string,venueId:string)=>networkRequest<MyVenueReviews>(
     `/api/v1/bookings/reviews/mine?venueId=${encodeURIComponent(venueId)}`,
     {cache:"no-store"},token),
+  editReview:(token:string,id:string,input:import("@leaguekick/contracts").VenueReviewEdit)=>request<{review:VenueReviewDto}>(`/api/v1/bookings/reviews/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify(input)},token),
   review:(token:string,input:VenueReviewCreate)=>request<{review:VenueReviewDto}>(
     "/api/v1/bookings/reviews",{method:"POST",body:JSON.stringify(input)},token),
   savedVenueTime:(token:string,venueId:string)=>request<{venueId:string;preferredStart:string|null}>(
