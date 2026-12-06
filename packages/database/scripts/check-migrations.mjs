@@ -14,10 +14,11 @@ try {
   if (!["postgres:","postgresql:"].includes(url.protocol)) throw new Error("Invalid PostgreSQL connection.");
   if (["prefer","require","verify-ca"].includes(url.searchParams.get("sslmode"))) url.searchParams.set("sslmode","verify-full");
   pool = new pg.Pool({connectionString:url.toString(),connectionTimeoutMillis:5000,statement_timeout:10000,max:1});
-  const expected = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json",import.meta.url),"utf8")).entries.map(entry => ({
-    tag:entry.tag, when:entry.when,
-    hash:createHash("sha256").update(readFileSync(new URL("../drizzle/"+entry.tag+".sql",import.meta.url),"utf8")).digest("hex"),
-  }));
+  const expected = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json",import.meta.url),"utf8")).entries.map((entry,index) => {
+    const bytes=readFileSync(new URL("../drizzle/"+entry.tag+".sql",import.meta.url));
+    return {tag:entry.tag,when:entry.when,hash:createHash("sha256").update(bytes).digest("hex"),
+      windowsHash:index>=6&&index<=44?createHash("sha256").update(bytes.toString("utf8").replace(/\r\n/g,"\n").replace(/\n/g,"\r\n")).digest("hex"):undefined};
+  });
   const exists=await pool.query("select to_regclass('drizzle.__drizzle_migrations') is not null as present");
   if(!exists.rows[0]?.present)throw new Error("Migration journal missing. Verify target and use the migration runbook.");
   const actual=await pool.query("select created_at, hash from drizzle.__drizzle_migrations order by created_at");

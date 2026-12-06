@@ -16,7 +16,15 @@ const latest="0045_recurring_bookings";
 const expected=()=>{
  const entries=JSON.parse(readFileSync(new URL("meta/_journal.json",folder),"utf8")).entries as Array<{tag:string;when:number}>;
  if(entries.length!==46||entries.at(-1)?.tag!==latest)throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
- return entries.map(entry=>({...entry,hash:createHash("sha256").update(readFileSync(new URL(entry.tag+".sql",folder))).digest("hex")}));
+ return entries.map((entry,index)=>{
+   const bytes=readFileSync(new URL(entry.tag+".sql",folder));
+   const hash=createHash("sha256").update(bytes).digest("hex");
+   // Independently confirmed: the production journal for 0006–0044 uses
+   // the same committed SQL bytes with Windows CRLF newlines. No arbitrary
+   // legacy hash exceptions and no journal rewrites; 0045 must be exact.
+   const windowsHash=index>=6&&index<=44?createHash("sha256").update(bytes.toString("utf8").replace(/\r\n/g,"\n").replace(/\n/g,"\r\n")).digest("hex"):null;
+   return {...entry,hash,windowsHash};
+ });
 };
 function assertTarget(url:string,target:Target){
  const parsed=new URL(url);
@@ -37,7 +45,7 @@ async function checkIdentity(client:Client,target:Target){
 async function history(client:Client){
  const {rows}=await client.query("select created_at,hash from drizzle.__drizzle_migrations order by created_at,id");
  const wanted=expected();
- if(![45,46].includes(rows.length)||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||r.hash!==wanted[i]?.hash))
+ if(![45,46].includes(rows.length)||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
    throw new Error("GROUP_C_HISTORY_MISMATCH");
  return {count:rows.length,last:wanted[45]!};
 }

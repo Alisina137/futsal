@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {createDatabase} from "@leaguekick/database";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget} from "../src/group-c-release.js";
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
@@ -25,8 +27,13 @@ try{
  await pool.query("update drizzle.__drizzle_migrations set hash='wrong' where created_at=1792233600000");
  await assert.rejects(applyGroupCMigration(pool,url,target),/GROUP_C_HISTORY_MISMATCH/);
  assert.equal((await pool.query("select to_regclass('public.booking_series') as found")).rows[0].found,null);
- await pool.query("update drizzle.__drizzle_migrations set hash=$1 where created_at=1792233600000",[previous]);
+ const sql=readFileSync(new URL("../../../packages/database/drizzle/0044_referee_settings_availability.sql",import.meta.url),"utf8");
+ const windowsHash=createHash("sha256").update(sql.replace(/\r\n/g,"\n").replace(/\n/g,"\r\n")).digest("hex");
+ assert.notEqual(windowsHash,previous);
+ await pool.query("update drizzle.__drizzle_migrations set hash=$1 where created_at=1792233600000",[windowsHash]);
  assert.equal(await applyGroupCMigration(pool,url,target),"applied");
+ assert.equal((await pool.query("select hash from drizzle.__drizzle_migrations where created_at=1792233600000")).rows[0].hash,windowsHash);
+ await pool.query("update drizzle.__drizzle_migrations set hash=$1 where created_at=1792233600000",[previous]);
  await verifyGroupCRelease(pool,url,target);
  assert.equal(await applyGroupCMigration(pool,url,target),"already_applied");
  console.log("Group C migration passed: wrong-target rejection, history mismatch rollback, exact 0045 upgrade, verified journal and idempotency.");
