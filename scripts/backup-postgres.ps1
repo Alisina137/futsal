@@ -32,5 +32,11 @@ if ($LASTEXITCODE -ne 0) {
   throw "pg_dump failed with exit code $LASTEXITCODE."
 }
 
-Write-Host "Backup created: $OutputFile"
+$PgRestore = Get-Command pg_restore -ErrorAction SilentlyContinue
+if (-not $PgRestore) { throw "Backup created but archive verification requires pg_restore. Do not treat it as validated." }
+& $PgRestore.Source "--list" $OutputFile | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Backup archive verification failed." }
+Get-FileHash -LiteralPath $OutputFile -Algorithm SHA256 | Select-Object -ExpandProperty Hash | Set-Content -LiteralPath "$OutputFile.sha256"
+Write-Host "Backup created and archive readable: $OutputFile"
+Write-Host "A separate isolated restore exercise is still required."
 Write-Host "Store this file in an access-controlled backup location. It is ignored by Git."

@@ -36,6 +36,8 @@ import { TimetableService } from "./modules/timetable/timetable.service.js";
 import { ManualTeamService } from "./modules/manual-team/manual-team.service.js";
 
 const { db, pool } = createDatabase(env.DATABASE_URL);
+const deployedVersion = env.APP_VERSION === "dev" && process.env.RENDER_GIT_COMMIT
+  ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : env.APP_VERSION;
 const authRepository = new DrizzleAuthRepository(db);
 const tokens = new TokenService(env.ACCESS_TOKEN_SECRET, env.ACCESS_TOKEN_ISSUER, env.ACCESS_TOKEN_AUDIENCE);
 
@@ -132,10 +134,16 @@ const app = createApp({
   manualTeamService: new ManualTeamService(db),
   trustProxyHops: env.TRUST_PROXY_HOPS,
   corsOrigin: env.CORS_ORIGIN,
-  appVersion: env.APP_VERSION,
+  appVersion: deployedVersion,
   requestLogging: env.REQUEST_LOGGING,
   readinessCheck: async () => {
     await pool.query("select 1");
+    if (env.NODE_ENV === "production") {
+      const result = await pool.query<{ schema_ready: boolean }>(
+        "select to_regclass('public.users') is not null and to_regclass('public.sessions') is not null and to_regclass('public.venues') is not null and to_regclass('public.bookings') is not null and to_regclass('public.competitions') is not null and to_regclass('public.notifications') is not null as schema_ready",
+      );
+      if (result.rows[0]?.schema_ready !== true) throw new Error("Required application tables are missing.");
+    }
   },
 });
 
@@ -143,7 +151,7 @@ const server = app.listen(env.API_PORT, "0.0.0.0", () => {
   console.log(JSON.stringify({
     event: "api_started",
     port: env.API_PORT,
-    version: env.APP_VERSION,
+    version: deployedVersion,
     environment: env.NODE_ENV,
   }));
 });

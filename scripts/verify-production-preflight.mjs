@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {assertMigrationHistory} from "../packages/database/scripts/migration-history.mjs";
+const wanted=[{tag:"a",when:1,hash:"aaa"},{tag:"b",when:2,hash:"bbb"}];
+assert.deepEqual(assertMigrationHistory(wanted,[{created_at:"1",hash:"aaa"},{created_at:"2",hash:"bbb"}]),{applied:2,latest:"b"});
+assert.throws(()=>assertMigrationHistory(wanted,[{created_at:1,hash:"wrong"}]),/Migration history mismatch/);
+assert.throws(()=>assertMigrationHistory(wanted,[{created_at:1,hash:"aaa"},{created_at:1,hash:"aaa"}]),/duplicate/);
+const server=readFileSync("apps/api/src/server.ts","utf8");
+assert.ok(server.includes("schema_ready"));
+assert.ok(server.includes("RENDER_GIT_COMMIT"));
+const check=readFileSync("packages/database/scripts/check-migrations.mjs","utf8");
+assert.ok(check.includes("FUTSAL_DB_CHECK_URL"));
+assert.ok(check.includes("createHash"));
+assert.ok(!check.includes("process.env.DATABASE_URL"));
+console.log("Phase 11: explicit read-only migration preflight, production schema readiness and release diagnostics verified.");

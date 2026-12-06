@@ -12,7 +12,7 @@ function normalizeTlsMode(databaseUrl: string) {
 }
 
 export function createDatabase(databaseUrl: string) {
-  const pool = new Pool({ connectionString: normalizeTlsMode(databaseUrl) });
+  const pool = new Pool({ connectionString: normalizeTlsMode(databaseUrl), connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
   return { db: drizzle({ client: pool, schema }), pool };
 }
 

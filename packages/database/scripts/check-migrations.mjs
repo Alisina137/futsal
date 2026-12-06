@@ -1,0 +1,33 @@
+import pg from "pg";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {assertMigrationHistory} from "./migration-history.mjs";
+
+const raw = process.env.FUTSAL_DB_CHECK_URL;
+if (!raw) {
+  console.error("Set FUTSAL_DB_CHECK_URL explicitly to the intended database. No .env fallback.");
+  process.exit(1);
+}
+let pool;
+try {
+  const url = new URL(raw);
+  if (!["postgres:","postgresql:"].includes(url.protocol)) throw new Error("Invalid PostgreSQL connection.");
+  if (["prefer","require","verify-ca"].includes(url.searchParams.get("sslmode"))) url.searchParams.set("sslmode","verify-full");
+  pool = new pg.Pool({connectionString:url.toString(),connectionTimeoutMillis:5000,statement_timeout:10000,max:1});
+  const expected = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json",import.meta.url),"utf8")).entries.map(entry => ({
+    tag:entry.tag, when:entry.when,
+    hash:createHash("sha256").update(readFileSync(new URL("../drizzle/"+entry.tag+".sql",import.meta.url),"utf8")).digest("hex"),
+  }));
+  const exists=await pool.query("select to_regclass('drizzle.__drizzle_migrations') is not null as present");
+  if(!exists.rows[0]?.present)throw new Error("Migration journal missing. Verify target and use the migration runbook.");
+  const actual=await pool.query("select created_at, hash from drizzle.__drizzle_migrations order by created_at");
+  const result=assertMigrationHistory(expected,actual.rows);
+  const schema=await pool.query("select to_regclass('public.users') is not null and to_regclass('public.bookings') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='referee_profiles' and column_name='accepting_assignments') as present");
+  if(!schema.rows[0]?.present)throw new Error("Required schema check failed.");
+  console.log(JSON.stringify({status:"verified",applied:result.applied,latest:result.latest},null,2));
+} catch(error) {
+  // Never log driver errors, connection strings, database names or user data.
+  if(error instanceof Error && /^(Migration journal missing|Required schema check failed|Migration history mismatch|Invalid PostgreSQL connection)/.test(error.message)) console.error(error.message);
+  else console.error("Database check failed. Verify network access and the explicit target credentials.");
+  process.exitCode=1;
+} finally { if(pool)await pool.end(); }
