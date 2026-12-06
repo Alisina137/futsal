@@ -1,8 +1,8 @@
 import {Router,type Request,type Response,type NextFunction} from "express";
-import {and,asc,eq,inArray} from "drizzle-orm";
+import {and,asc,eq,inArray,or} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
 import {competitionMatches,competitions,competitionTeams,playerMatchStats,
-  teamCompetitionRoster,teams} from "@leaguekick/database";
+  teamCompetitionRoster,teams,playerProfiles} from "@leaguekick/database";
 import {requireAuth} from "../../middleware/auth.js";
 import type {TokenService} from "../auth/token.service.js";
 import type {TeamService} from "./team.service.js";
@@ -13,9 +13,11 @@ export class PlayerDashboardPhase3Service{
   constructor(private readonly db:Database,private readonly teamService:TeamService){}
   async career(userId:string){
     // Authenticated/self-only: never accept userId from path, query, body, or headers.
-    const profile=await this.teamService.getOwnProfile(userId);
+    await this.teamService.getOwnProfile(userId);
+    return this.db.transaction(async tx=>{
+    const [profile]=await tx.select({visibility:playerProfiles.visibility}).from(playerProfiles).where(eq(playerProfiles.userId,userId)).limit(1);
     const [matches,rosteredChampions]=await Promise.all([
-      this.db.select({
+      tx.select({
         matchId:playerMatchStats.matchId,teamId:playerMatchStats.teamId,teamName:teams.name,
         competitionId:competitionMatches.competitionId,competitionName:competitions.name,
         startsAt:competitionMatches.startsAt,updatedAt:playerMatchStats.updatedAt,
@@ -30,9 +32,10 @@ export class PlayerDashboardPhase3Service{
         .innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
         .where(and(
           eq(playerMatchStats.playerUserId,userId),eq(playerMatchStats.appeared,true),
+          or(eq(playerMatchStats.teamId,competitionMatches.homeTeamId),eq(playerMatchStats.teamId,competitionMatches.awayTeamId)),
           inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
         )).orderBy(asc(competitionMatches.startsAt)),
-      this.db.select({
+      tx.select({
         competitionId:teamCompetitionRoster.competitionId,teamId:teamCompetitionRoster.teamId,
         teamName:teams.name,competitionName:competitions.name,
         status:competitions.status,championTeamId:competitionMatches.winnerTeamId,
@@ -76,16 +79,17 @@ export class PlayerDashboardPhase3Service{
       id:m.competitionId,name:m.competitionName}])).values()]
       .sort((a,b)=>a.name.localeCompare(b.name));
     return {
-      visibility:profile.visibility,
+      visibility:profile?.visibility??"PRIVATE",
       totals:careerTotals(records),records:records.sort((a,b)=>b.recordedAt.localeCompare(a.recordedAt)),
       achievements,teams:teamsList,competitions:competitionList,
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 }
 export function createPlayerDashboardPhase3Router(service:PlayerDashboardPhase3Service,tokens:TokenService){
   const router=Router(),auth=requireAuth(tokens);
   router.get("/player-dashboard/career",auth,async(req:Request,res:Response,next:NextFunction)=>{
-    try{res.json(await service.career(req.auth!.userId));}catch(e){next(e);}
+    try{res.set("Cache-Control","no-store");res.json(await service.career(req.auth!.userId));}catch(e){next(e);}
   });
   return router;
 }
