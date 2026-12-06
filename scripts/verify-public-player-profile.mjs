@@ -68,11 +68,17 @@ includes(teamDetail,['pathname:"/players/[playerId]"',
 for(const key of [
   "title","represents","verifiedStats","appearances","goals","assists",
   "statsEmpty","statsUnavailable","statsLoading","statsExplanation",
-  "unavailable","teamStats",
+  "unavailable","teamStats","statsPartial",
 ])assert.equal(locale.split('"publicPlayer.'+key+'"').length-1,3,
   "Missing English/Dari/Pashto player text: "+key);
 assert.ok(pkg.scripts["verify:public-player-profile"]?.includes("public-player-profile.test.mjs"));
 assert.ok(pkg.scripts.verify.includes("pnpm verify:public-player-profile"));
 assert.ok(!profile.includes("fakeStats")&&!profile.includes("dummyPlayer"),
   "Do not render invented player records.");
+assert.ok(client.includes('new URLSearchParams({playerId})'));
+assert.ok(server.includes('playerId?eq(playerMatchStats.playerUserId,playerId):undefined'));
+assert.ok(repo.includes('!publicRoster||record.privacy==="PUBLIC"'));
+assert.ok(profile.includes('controller.abort()')&&profile.includes('publicPlayer.statsPartial'));
+const cache=read("apps/mobile/src/lib/api-cache.ts");
+assert.ok(cache.includes('if (pathname === "/api/v1/teams/mine") return null;'));
 console.log("Public player profile verified: modern hero, resolved images, current-team cards, verified-only stats, safe fallback/retry, locale, revalidation and privacy.");
