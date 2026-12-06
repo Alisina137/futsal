@@ -172,7 +172,7 @@ export default function PublicPlayerProfileScreen(){
             statsError?t("publicPlayer.statsUnavailable"):t("publicPlayer.statsEmpty")}
         </AppText>
       </Card>}
-      {statsError&&verified.total?<AppText variant="caption" muted>{t("publicPlayer.statsUnavailable")}</AppText>:null}
+      {statsError&&verified.total?<AppText variant="caption" muted>{t("publicPlayer.statsPartial")}</AppText>:null}
       {statsError?<Button label={t("common.retry")} onPress={()=>setRetry(value=>value+1)}/>:null}
       <AppText variant="caption" muted>{t("publicPlayer.statsExplanation")}</AppText>
     </View>
