@@ -185,8 +185,8 @@ export function createApp(deps: AppDependencies) {
         !deps.teamManagerPhase1||!deps.teamManagerPhase2||!deps.teamManagerPhase3||
         !deps.playerDashboardPhase1||!deps.playerDashboardPhase2||!deps.playerDashboardPhase3)throw Error("Unavailable");
       await deps.readinessCheck();await deps.groupEReadiness();
-      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:44});
-    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:44});}
+      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:45});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:45});}
   });
   app.get("/release/phase-34",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
