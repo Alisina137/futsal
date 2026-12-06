@@ -88,6 +88,7 @@ export function createAuthenticatedTeamRouter(teams: TeamService, tokens: TokenS
   });
 
   router.get("/teams/discover",auth,async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
     try{
       const filters=teamDiscoveryQuerySchema.parse(request.query);
       response.json(await teams.discoverTeams(request.auth!.userId,filters));

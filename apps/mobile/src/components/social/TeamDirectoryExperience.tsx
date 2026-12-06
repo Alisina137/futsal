@@ -7,6 +7,8 @@ import {Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-na
 import {teamApi} from "../../lib/api";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
+import {useNetwork} from "../../providers/NetworkProvider";
+import {mergeTeamPage,validTeamPage,phase36Copy} from "../../lib/team-directory-phase36";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -26,7 +28,12 @@ const open=(id:string)=>router.push({pathname:"/teams/[teamId]",params:{teamId:i
 
 export function TeamDirectoryExperience({mode}:{mode:Mode}){
   const {session}=useAuth();
-  const {t,isRTL}=useLocale();
+  return <DirectoryContent key={(session?.user.id??"anonymous")+":"+mode} mode={mode}/>;
+}
+function DirectoryContent({mode}:{mode:Mode}){
+  const {session}=useAuth();
+  const {t,isRTL,language}=useLocale();const c=phase36Copy[language];
+  const {isOnline,hasResolved,reconnectVersion,apiReconnectVersion}=useNetwork();
   const {width:windowWidth}=useWindowDimensions();
   const twoColumns=windowWidth>=720;
   const token=session?.accessToken;
@@ -51,6 +58,10 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
   const [suggestionsOpen,setSuggestionsOpen]=useState(false);
   const applied=useRef<TeamDiscoveryQuery>({...defaults});
   const requestId=useRef(0);
+  const resultsAbort=useRef<AbortController|null>(null),followAbort=useRef<AbortController|null>(null);
+  const writeLock=useRef(false),active=useRef(false);
+  const [railState,setRailState]=useState<"loading"|"ready"|"error">("loading");
+  const [pageError,setPageError]=useState(false),[actionError,setActionError]=useState<string|null>(null);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const modeScope=mode==="popular"?"popular":mode==="following"?"following":
     mode==="mine"?"mine":"all";
@@ -59,41 +70,46 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
   }
 
   const load=useCallback(async(filters:TeamDiscoveryQuery,page=1,append=false)=>{
-    if(!token){setLoading(false);setTeams([]);return;}
+    resultsAbort.current?.abort();
     const id=++requestId.current;
+    if(!token||!isOnline||!hasResolved){setLoading(false);setLoadingMore(false);setTeams([]);setTotal(0);setHasMore(false);return;}
+    const controller=new AbortController();resultsAbort.current=controller;
+    setPageError(false);
     if(append)setLoadingMore(true);
-    else{setLoading(true);setError(null);}
+    else{setLoading(true);setLoadingMore(false);setError(null);setHasMore(false);}
     try{
-      const result=await teamApi.discover(token,{...filters,scope:modeScope,page});
+      const result=await teamApi.discover(token,{...filters,scope:modeScope,page},controller.signal);
       if(requestId.current!==id)return;
-      setTeams(previous=>append?[...previous.filter(team=>
-        !result.teams.some(next=>next.id===team.id)),...result.teams]:result.teams);
+      if(controller.signal.aborted||!validTeamPage(result,page,filters.limit))throw Error("DIRECTORY_PAGE_MISMATCH");
+      setTeams(previous=>append?mergeTeamPage(previous,result.teams):result.teams);
       setTotal(result.total);setHasMore(result.hasMore);setCurrentPage(page);
       setFacets(result.facets);
     }catch{
-      if(requestId.current===id)setError(t("teams.directoryLoadError"));
+      if(requestId.current===id&&!controller.signal.aborted){if(append)setPageError(true);else setError(t("teams.directoryLoadError"));}
     }finally{
       if(requestId.current===id){setLoading(false);setLoadingMore(false);}
     }
-  },[token,modeScope,t]);
+  },[token,modeScope,t,isOnline,hasResolved]);
 
   const loadFollowed=useCallback(async()=>{
-    if(!token){setFollowed([]);setFollowedTotal(0);return;}
+    followAbort.current?.abort();setFollowed([]);setFollowedTotal(0);
+    if(!token||!isOnline||!hasResolved){setRailState("error");return;}
+    const controller=new AbortController();followAbort.current=controller;setRailState("loading");
     try{
-      const response=await teamApi.discover(token,{...defaults,scope:"following",limit:11});
-      setFollowed(response.teams);setFollowedTotal(response.total);
-    }catch{
-      // Keep the directory usable even if the followed-teams rail fails.
-      setFollowed([]);setFollowedTotal(0);
-    }
-  },[token]);
+      const response=await teamApi.discover(token,{...defaults,scope:"following",limit:11},controller.signal);
+      if(controller.signal.aborted)return;
+      if(!validTeamPage(response,1,11))throw Error("DIRECTORY_PAGE_MISMATCH");
+      setFollowed(response.teams);setFollowedTotal(response.total);setRailState("ready");
+    }catch{if(!controller.signal.aborted)setRailState("error");}
+  },[token,isOnline,hasResolved]);
 
   useFocusEffect(useCallback(()=>{
+    active.current=true;
     const activeFilters=applied.current;
     void load(activeFilters,1);
     if(mode==="directory")void loadFollowed();
-    return()=>{clearTimer();++requestId.current;};
-  },[load,loadFollowed,mode,retry]));
+    return()=>{active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
+  },[load,loadFollowed,mode,retry,reconnectVersion,apiReconnectVersion]));
 
   useEffect(()=>()=>{
     clearTimer();
@@ -103,18 +119,18 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
   // Suggestions are also server filtered; their 300 ms debounce is separate
   // from the 2-second results debounce and stale suggestions are ignored.
   useEffect(()=>{
-    if(mode!=="directory"||!token||!suggestionsOpen||!query.trim()){
+    if(mode!=="directory"||!token||!isOnline||!hasResolved||!suggestionsOpen||!query.trim()){
       setSuggestions([]);return;
     }
-    let active=true;
+    const controller=new AbortController();let active=true;
     const work=setTimeout(()=>{
       const filters={...applied.current,q:query.trim(),page:1,limit:8,scope:"all" as const};
-      void teamApi.discover(token,filters).then(response=>{
-        if(active)setSuggestions(response.teams);
+      void teamApi.discover(token,filters,controller.signal).then(response=>{
+        if(active&&validTeamPage(response,1,8))setSuggestions(response.teams);
       }).catch(()=>{if(active)setSuggestions([]);});
     },300);
-    return()=>{active=false;clearTimeout(work);};
-  },[mode,token,query,province,suggestionsOpen]);
+    return()=>{active=false;controller.abort();clearTimeout(work);};
+  },[mode,token,query,province,suggestionsOpen,isOnline,hasResolved]);
 
   function apply(next:TeamDiscoveryQuery){
     clearTimer();setSuggestionsOpen(false);setSuggestions([]);
@@ -129,7 +145,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
     setQuery(text);setSuggestionsOpen(true);setSuggestions([]);
     clearTimer();
     // Old results cannot overwrite a newer input while the debounce runs.
-    ++requestId.current;setLoading(false);setError(null);
+    ++requestId.current;resultsAbort.current?.abort();setLoading(true);setLoadingMore(false);setHasMore(false);setPageError(false);setError(null);
     timer.current=setTimeout(()=>{
       timer.current=null;submit(text);
     },2000);
@@ -147,26 +163,23 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
     apply({...defaults});
   }
   async function cancel(id:string){
-    if(!token||joiningId)return;
-    setJoiningId(id);setError(null);
+    if(!token||!isOnline||!hasResolved||writeLock.current||joiningId)return;
+    writeLock.current=true;setJoiningId(id);setActionError(null);
     try{
       await teamApi.cancelJoin(token,id);
-      setTeams(list=>list.map(x=>x.id===id?{...x,joinRequestStatus:null}:x));
-      setFollowed(list=>list.map(x=>x.id===id?{...x,joinRequestStatus:null}:x));
+      if(active.current){void load(applied.current,1);if(mode==="directory")void loadFollowed();}
     }catch{
-      setError(t("teams.phase4.cancelRequestError"));
-      void load(applied.current,1);
-    }finally{setJoiningId(null);}
+      if(active.current){setActionError(t("teams.phase4.cancelRequestError"));void load(applied.current,1);if(mode==="directory")void loadFollowed();}
+    }finally{writeLock.current=false;setJoiningId(null);}
   }
   async function join(id:string){
-    if(!token||joiningId||!canRequestTeamJoin)return;
-    setJoiningId(id);setError(null);
+    if(!token||!isOnline||!hasResolved||writeLock.current||joiningId||!canRequestTeamJoin)return;
+    writeLock.current=true;setJoiningId(id);setActionError(null);
     try{
       await teamApi.requestJoin(token,id);
-      setTeams(list=>list.map(x=>x.id===id?{...x,joinRequestStatus:"PENDING"}:x));
-      setFollowed(list=>list.map(x=>x.id===id?{...x,joinRequestStatus:"PENDING"}:x));
-    }catch{setError(t("teams.joinRequestError"));}
-    finally{setJoiningId(null);}
+      if(active.current){void load(applied.current,1);if(mode==="directory")void loadFollowed();}
+    }catch{if(active.current){setActionError(t("teams.joinRequestError"));void load(applied.current,1);if(mode==="directory")void loadFollowed();}}
+    finally{writeLock.current=false;setJoiningId(null);}
   }
   function action(team:TeamDiscoveryItem){
     return team.myMembershipRole?{
@@ -191,7 +204,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
     const a=action(team);
     return <View key={team.id} style={[styles.item,twoColumns&&styles.itemGrid]}>
       {mode==="popular"?<AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-        #{(currentPage-1)*applied.current.limit+index+1} · {t("social.followers",{count:team.followerCount})}
+        #{index+1} · {t("social.followers",{count:team.followerCount})}
       </AppText>:null}
       <SocialDirectoryCard id={team.id} name={team.name} kind="TEAM" imageUrl={team.logoUrl}
         detail={[team.city,team.district,team.province].filter(Boolean).join(" · ")}
@@ -199,7 +212,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
         statusLabel={a.status??""} statusTone={a.tone}
         detailsLabel={t("teams.viewTeam")}
         actionLabel={!canRequestTeamJoin&&!team.myMembershipRole&&!team.joinRequestStatus?"":a.label}
-        actionDisabled={a.disabled||!token||joiningId!==null} busy={joiningId===team.id}
+        actionDisabled={a.disabled||!token||!isOnline||!hasResolved||joiningId!==null} busy={joiningId===team.id}
         onDetails={()=>open(team.id)} onAction={()=>void (team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id))}/>
     </View>;
   }
@@ -258,7 +271,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
             <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
           </Pressable>:null}
         </View>
-        {loading?<DataLoadingState variant="list" minHeight={120}/>:followed.length===0?
+        {!isOnline||!hasResolved?<AppText muted>{c.offline}</AppText>:railState==="loading"?<DataLoadingState variant="list" minHeight={120}/>:railState==="error"?<View style={{gap:spacing.sm}}><AppText muted>{c.railError}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void loadFollowed()}/></View>:followed.length===0?
           <AppText variant="caption" muted>{t("teams.followedEmpty")}</AppText>:
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
             testID="teams-followed-carousel"
@@ -268,8 +281,8 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
               return <SocialFollowedTile key={team.id} id={team.id} name={team.name}
                 imageUrl={team.logoUrl} kind="TEAM" detailsLabel={t("teams.viewTeam")}
                 memberCountLabel={t("teams.members",{count:team.rosterCount})}
-                actionLabel={a.label} actionDisabled={a.disabled||joiningId!==null}
-                busy={joiningId===team.id} onDetails={()=>open(team.id)} onAction={()=>void join(team.id)}/>;
+                actionLabel={a.label} actionDisabled={a.disabled||!isOnline||!hasResolved||joiningId!==null}
+                busy={joiningId===team.id} onDetails={()=>open(team.id)} onAction={()=>void (team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id))}/>;
             })}
             {followedTotal>10?<Pressable testID="teams-followed-more" accessibilityRole="button"
               onPress={()=>router.push("/teams/following")} style={styles.more}>
@@ -294,7 +307,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
           returnKeyType="search" onFocus={()=>setSuggestionsOpen(true)}
           onChangeText={typing}
           onSubmitEditing={()=>submit()}/>
-        {suggestionsOpen&&suggestions.length>0?<View style={styles.suggestions}>
+        {isOnline&&hasResolved&&suggestionsOpen&&suggestions.length>0?<View style={styles.suggestions}>
           {suggestions.map(item=><Pressable key={item.id} accessibilityRole="button"
             onPress={()=>{setQuery(item.name);submit(item.name);}} style={styles.suggestion}>
             <AppText numberOfLines={1}>{item.name}</AppText>
@@ -327,11 +340,13 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
     </>:null}
     {mode==="directory"?<View testID="teams-divider-results" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>:null}
     <View testID="teams-results-section" style={styles.resultsSection}>
+      {!isOnline||!hasResolved?<Card><AppText muted>{hasResolved?c.offline:c.checking}</AppText></Card>:null}
+      {actionError?<Card><AppText style={{color:colors.danger}}>{actionError}</AppText></Card>:null}
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.titleCopy}>
           <AppText variant="bodyLarge" weight="bold">{mode==="directory"?
             t("teams.phase1.exploreTeams"):title}</AppText>
-          {!loading&&!error?<AppText variant="caption" muted>
+          {isOnline&&hasResolved&&!loading&&!error?<AppText variant="caption" muted>
             {t("teams.phase1.resultsCount",{count:total})}
           </AppText>:<AppText variant="caption" muted>{t("teams.phase1.browseSubtitle")}</AppText>}
         </View>
@@ -349,18 +364,19 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
         <Button label={t("common.retry")} onPress={()=>setRetry(n=>n+1)}
           variant="secondary"/>
       </Card>:null}
-      {!loading&&!error&&teams.length===0?<Card style={styles.message}>
+      {isOnline&&hasResolved&&!loading&&!error&&teams.length===0?<Card style={styles.message}>
         <Ionicons name="people-outline" size={30} color={colors.primary}/>
         <AppText weight="medium" style={{textAlign:"center"}}>{t("teams.noMatches")}</AppText>
         {mode==="directory"&&(province||search||sort!=="recommended")?<Button
           label={t("teams.phase1.clearFilters")} variant="secondary"
           onPress={clearFilters}/>:null}
       </Card>:null}
-      {!loading&&!error?<View testID="teams-results-grid" style={[styles.resultsGrid,{
+      {isOnline&&hasResolved&&!loading&&!error?<View testID="teams-results-grid" style={[styles.resultsGrid,{
         flexDirection:isRTL?"row-reverse":"row",
       }]}>{teams.map(render)}</View>:null}
-      {!loading&&!error&&hasMore?<View testID="teams-load-more">
-        <Button label={t("teams.phase2.showMore")} variant="secondary"
+      {isOnline&&hasResolved&&!loading&&!error&&hasMore?<View testID="teams-load-more">
+        {pageError?<AppText muted>{c.pageError}</AppText>:null}
+        <Button label={pageError?t("common.retry"):t("teams.phase2.showMore")} variant="secondary"
           disabled={loadingMore} loading={loadingMore}
           onPress={()=>void load(applied.current,currentPage+1,true)}/>
       </View>:null}
