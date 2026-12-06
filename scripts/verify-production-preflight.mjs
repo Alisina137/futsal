@@ -4,6 +4,8 @@ import {assertMigrationHistory} from "../packages/database/scripts/migration-his
 const wanted=[{tag:"a",when:1,hash:"aaa"},{tag:"b",when:2,hash:"bbb"}];
 assert.deepEqual(assertMigrationHistory(wanted,[{created_at:"1",hash:"aaa"},{created_at:"2",hash:"bbb"}]),{applied:2,latest:"b"});
 assert.throws(()=>assertMigrationHistory(wanted,[{created_at:1,hash:"wrong"}]),/Migration history mismatch/);
+assert.deepEqual(assertMigrationHistory([{...wanted[0],windowsHash:"windows-exact"},wanted[1]],[{created_at:1,hash:"windows-exact"},{created_at:2,hash:"bbb"}]),{applied:2,latest:"b"});
+assert.throws(()=>assertMigrationHistory(wanted,[{created_at:1,hash:"windows-exact"},{created_at:2,hash:"bbb"}]),/Migration history mismatch/);
 assert.throws(()=>assertMigrationHistory(wanted,[{created_at:1,hash:"aaa"},{created_at:1,hash:"aaa"}]),/duplicate/);
 const server=readFileSync("apps/api/src/server.ts","utf8");
 assert.ok(server.includes("schema_ready"));
