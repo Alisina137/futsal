@@ -211,7 +211,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       .innerJoin(venueAreas, eq(venuePromotions.areaId, venueAreas.id));
   }
 
-  async createPromotion(input::Promise<PromotionDto> {
+  async createPromotion(input: {
     venueId: string;
     areaId: string;
     startsAt: Date;
@@ -223,7 +223,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     notifyFollowers: boolean;
     createdByUserId: string;
     createdAt: Date;
-  }) {
+  }):Promise<PromotionDto> {
     try {
       if(!this.scoped)return await this.db.transaction(async tx=>{
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
@@ -404,13 +404,13 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return postDto(row, schedules);
   }
 
-  async createPost(input::Promise<VenuePostDto> {
+  async createPost(input: {
     venueId: string;
     createdByUserId: string;
     request: import("@leaguekick/contracts").VenuePostCreateRequest;
     publishedAt: Date;
     initialStatus: "PUBLISHED" | "UNPUBLISHED";
-  }) {
+  }):Promise<VenuePostDto> {
     if(!this.scoped)return this.db.transaction(tx=>new DrizzleMarketingRepository(tx as unknown as Database,true).createPost(input));
     const request=input.request;
     const [created] = await this.db.insert(venuePosts).values({
