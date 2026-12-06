@@ -172,7 +172,7 @@ export class TeamService {
 
   async listTeamJoinRequests(userId: string, teamId: string) {
     await this.manager(teamId, userId);
-    return { requests: await this.repository.listJoinRequestsForTeam(teamId) };
+    return { requests: await this.repository.listJoinRequestsForTeam(teamId,userId,this.now()) };
   }
 
   async respondToJoinRequest(userId: string, teamId: string, requestId: string, accept: boolean) {
@@ -198,7 +198,7 @@ export class TeamService {
     if (!membership || membership.status !== "ACTIVE") {
       throw errors.forbidden("TEAM_MEMBER_REQUIRED", "Only active team members can view this roster.");
     }
-    const team = await this.repository.getTeam(teamId, true);
+    const team = await this.repository.getTeam(teamId, true,false,userId);
     if (!team || team.status !== "ACTIVE") throw errors.badRequest("TEAM_NOT_FOUND", "Team not found.");
     return team;
   }
@@ -315,7 +315,7 @@ export class TeamService {
 
   async listTeamInvitations(userId: string, teamId: string) {
     await this.manager(teamId, userId);
-    return { invitations: await this.repository.listInvitationsForTeam(teamId, this.now()) };
+    return { invitations: await this.repository.listInvitationsForTeam(teamId, this.now(),userId) };
   }
 
   async acceptInvitation(userId: string, invitationId: string) {
