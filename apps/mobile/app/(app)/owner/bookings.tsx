@@ -4,6 +4,8 @@ import type {BookingDto,OwnerBookingListResponse,BookingSource} from "@leaguekic
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AppState,Modal,Pressable,StyleSheet,View} from "react-native";
+import {AttendancePanel} from "../../../src/components/bookings/AttendancePanel";
+import {todayKabul} from "../../../src/lib/timetable-calendar";
 import {OwnerBookingDatePicker} from "../../../src/components/owner/OwnerBookingDatePicker";
 import {AppText} from "../../../src/components/ui/AppText";
 import {Button} from "../../../src/components/ui/Button";
@@ -44,6 +46,8 @@ export default function OwnerBookingsScreen(){
   const [error,setError]=useState<string|null>(null);
   const [decision,setDecision]=useState<OwnerDecision|null>(null);
   const [decisionBusy,setDecisionBusy]=useState(false);
+  const [decisionReason,setDecisionReason]=useState("");
+  const actorRef=useRef(token);actorRef.current=token;
   const [actionError,setActionError]=useState<string|null>(null);
   const generation=useRef(0);
   const actionLock=useRef(false);
@@ -60,7 +64,7 @@ export default function OwnerBookingsScreen(){
     const route=ownerBookingRouteFilters(params.status,params.date);
     setSearchText("");setQuery("");setSource("ALL");setStatus(route.status);
     setFrom(route.from);setTo(route.to);setPage(1);setError(null);setActionError(null);
-    setDecision(null);
+    setDecision(null);setDecisionReason("");
   },[userId,token,params.status,params.date]);
 
   useEffect(()=>{
@@ -71,6 +75,7 @@ export default function OwnerBookingsScreen(){
   },[searchText]);
 
   const load=useCallback(async()=>{
+    if(actionLock.current)return;
     const request=++generation.current;
     if(!token||!criteria.valid){
       setData(null);setLoadedToken(null);setLoading(false);return;
@@ -103,6 +108,7 @@ export default function OwnerBookingsScreen(){
     return()=>{generation.current++;clearInterval(timer);};
   },[load]));
 
+  const latestLoad=useRef(load);latestLoad.current=load;
   const resetResults=()=>{generation.current++;setData(null);setPage(1);setError(null);};
   function clearFilters(){
     resetResults();
@@ -113,26 +119,22 @@ export default function OwnerBookingsScreen(){
     if(!token||!decision||actionLock.current)return;
     actionLock.current=true;setDecisionBusy(true);setActionError(null);
     const target=decision;
-    const request=++generation.current;
+    generation.current++;
     try{
       if(target.kind==="approve"){
         await ownerApi.confirmBooking(token,target.booking.id);
       }else{
         await ownerApi.cancelBooking(token,target.booking.id,
-          t(target.kind==="reject"?"schedule.requestsRejectedReason":"owner.phase3.cancelReason"));
+          decisionReason.trim()||t(target.kind==="reject"?"schedule.requestsRejectedReason":"owner.phase3.cancelReason"));
       }
-      if(request===generation.current){
-        setDecision(null);setData(null);setPage(1);
-        // Reload with current criteria; focus/interval refresh are also safe.
-        await load();
-      }
+      if(actorRef.current===token){setDecision(null);setDecisionReason("");setData(null);setPage(1);}
     }catch{
-      if(request===generation.current){
+      if(actorRef.current===token){
         setDecision(null);setActionError(t(target.kind==="approve"||target.kind==="reject"
           ?"schedule.requestsActionError":"owner.phase3.cancelError"));
-        setData(null);await load();
+        setData(null);
       }
-    }finally{setDecisionBusy(false);actionLock.current=false;}
+    }finally{actionLock.current=false;setDecisionBusy(false);if(actorRef.current===token)void latestLoad.current();}
   }
   const currentDecision=decision?.kind;
   const confirmTitle=currentDecision==="approve"?t("schedule.requestsApproveTitle"):
@@ -156,6 +158,7 @@ export default function OwnerBookingsScreen(){
       {/* The former four-tab navigation has been replaced by a single,
           searchable booking directory and a clear status filter. */}
       <Card testID="owner-booking-search-filters" style={styles.filters}>
+        <Button label={t("attendance.todayQueue")} variant="secondary" onPress={()=>{resetResults();setSearchText("");setQuery("");setSource("ALL");setStatus("ALL");const day=todayKabul();setFrom(day);setTo(day);}}/>
         <TextField label={t("owner.phase3.search")} value={searchText}
           placeholder={t("owner.phase3.searchHint")}
           maxLength={100} onChangeText={value=>{setSearchText(value);resetResults();}}/>
@@ -214,9 +217,9 @@ export default function OwnerBookingsScreen(){
         </Card>:null}
         {safeData?.bookings.map(booking=><BookingCard key={booking.id}
           booking={booking} nowMs={nowMs}
-          onApprove={()=>setDecision({booking,kind:"approve"})}
-          onReject={()=>setDecision({booking,kind:"reject"})}
-          onCancel={()=>setDecision({booking,kind:"cancel"})}/>)}
+          onApprove={()=>{setDecisionReason("");setDecision({booking,kind:"approve"});}}
+          onReject={()=>{setDecisionReason("");setDecision({booking,kind:"reject"});}}
+          onCancel={()=>{setDecisionReason("");setDecision({booking,kind:"cancel"});}}/>)}
         {safeData&&safeData.total>0?<View style={styles.pager}>
           <AppText variant="caption" muted style={{textAlign:"center"}}>
             {t("owner.phase3.page",{page:safeData.page,
@@ -238,6 +241,7 @@ export default function OwnerBookingsScreen(){
           <Card style={styles.dialog}>
             <AppText variant="bodyLarge" weight="bold">{confirmTitle}</AppText>
             <AppText>{confirmDescription}</AppText>
+            {currentDecision&&currentDecision!=="approve"?<TextField label={t("attendance.reason")} value={decisionReason} onChangeText={setDecisionReason} maxLength={240} editable={!decisionBusy}/>:null}
             {decision?<AppText variant="caption" muted>
               {decision.booking.customerName||t("schedule.onlinePlayer")} ·
               {" "}{formatLocalDateTimeParts(decision.booking.startsAt,language).date}
@@ -340,6 +344,7 @@ function BookingCard({booking,onApprove,onReject,onCancel,nowMs}:{
     </AppText>:null}
     {canCancel?<Button variant="secondary" label={t("owner.phase3.cancelBooking")}
       onPress={onCancel}/>:null}
+    <AttendancePanel booking={booking} owner/>
   </Card>;
 }
 
