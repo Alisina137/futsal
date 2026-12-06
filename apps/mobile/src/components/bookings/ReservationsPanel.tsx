@@ -3,13 +3,15 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useMemo,useState} from "react";
-import {Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {Linking,Modal,Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {formatSlotStartTime} from "../../lib/slot-display";
 import {displayReservations,reservationCounts,reservationDateKey,
   reservationGroup,reservationGroups,type ReservationGroup} from "../../lib/reservation-view";
+import {groupCText} from "../../lib/group-c-text";
+import {nextWeeklyOccurrence,googleCalendarUrl} from "../../lib/booking-follow-up";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
 import {AppText} from "../ui/AppText";
@@ -45,6 +47,8 @@ function bookingTime(iso:string){return formatSlotStartTime(iso,"Asia/Kabul");}
 
 export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scopedVenueId}:Props){
   const {t,language,isRTL}=useLocale();
+  const copy=groupCText[language];
+  const [shareError,setShareError]=useState(false);
   const insets=useSafeAreaInsets();
   const {isOnline,apiReachable}=useNetwork();
   const tr=(key:string)=>t(("booking.reserves."+key) as never);
@@ -68,6 +72,17 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
       venueId:item.venueId,...(available?{focusAvailability:"1"}:{}),
     }});
   };
+  function bookAgain(item:BookingDto){
+    const startsAt=nextWeeklyOccurrence(item.startsAt);
+    router.push({pathname:"/venues/[venueId]",params:{venueId:item.venueId,focusAvailability:"1",...(startsAt?{startsAt}:{})}});
+  }
+  async function shareBooking(item:BookingDto){
+    setShareError(false);
+    try{await Share.share({message:[item.venueName,bookingDate(item.startsAt,language),bookingTime(item.startsAt)+" – "+bookingTime(item.endsAt),item.priceAfn+" AFN",tr(reservationGroup(item))].join("\n")});}catch{setShareError(true);}
+  }
+  async function addCalendar(item:BookingDto){
+    const url=googleCalendarUrl(item);if(!url)return;setShareError(false);try{await Linking.openURL(url);}catch{setShareError(true);}
+  }
   function requestCancel(item:BookingDto){
     if(!canNetwork||cancelBusy||item.status==="CANCELLED"||Date.parse(item.startsAt)<=Date.now())return;
     setCancelError(null);
@@ -147,6 +162,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
       icon="calendar-outline" action={{label:tr("explore"),onPress:()=>router.push("/venues")}}/>:null}
     {!loading&&!error&&items.length>0&&visible.length===0?<FeedbackPanel title={tr("noMatches")} tone="info"
       icon="filter-outline" compact action={{label:tr("showAll"),onPress:()=>chooseGroup("ALL")}}/>:null}
+    {shareError?<AppText variant="caption" accessibilityLiveRegion="polite" style={{color:colors.danger}}>{copy.shareFailed}</AppText>:null}
     {visible.map(item=>{
       const group=reservationGroup(item,now);
       const palette=statePalette[group];
@@ -200,6 +216,11 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
             label={canCancel?tr("details"):tr("findSlots")}
             icon={<Ionicons name={canCancel?"receipt-outline":"calendar-outline"} size={17} color={colors.primary}/>}
             onPress={()=>canCancel?setExpandedId(expanded?null:item.id):openVenue(item,true)}/>
+        </View>
+        <View style={[styles.actions,rtlRow]}>
+          {(group==="COMPLETED"||group==="CANCELLED")?<Button style={styles.actionButton} label={copy.bookAgain} onPress={()=>bookAgain(item)}/>:null}
+          {item.status==="CONFIRMED"?<Button style={styles.actionButton} variant="secondary" label={copy.shareBooking} onPress={()=>void shareBooking(item)}/>:null}
+          {item.status==="CONFIRMED"&&Date.parse(item.startsAt)>now?<Button style={styles.actionButton} variant="secondary" label={copy.addCalendar} onPress={()=>void addCalendar(item)}/>:null}
         </View>
         {item.status==="CONFIRMED"&&item.source==="ONLINE"&&
           Date.parse(item.endsAt)<=now?<View testID={"booking-rate-venue-"+item.id}><Button variant="secondary"

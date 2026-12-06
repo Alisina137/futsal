@@ -1155,6 +1155,9 @@ export type VenueAvailabilityResponse = z.infer<typeof venueAvailabilityResponse
 export const onlineBookingRequestSchema = z.object({
   areaId: z.string().uuid(),
   startsAt: isoDateTimeSchema,
+  // Optional for older installed clients; new confirmation screens require them.
+  expectedPriceAfn: z.number().int().min(0).max(1_000_000).optional(),
+  expectedEndsAt: isoDateTimeSchema.optional(),
   idempotencyKey: z.string().trim().min(8).max(80),
   note: z.string().trim().max(500).optional().or(z.literal("")),
 });

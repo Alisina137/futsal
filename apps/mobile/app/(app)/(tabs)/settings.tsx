@@ -75,7 +75,7 @@ export default function ProfileScreen(){
   async function refreshSession(){
     const actor=currentUser.current;
     setRefreshing(true);setSessionResult(null);
-    try{const result=await revalidate();if(currentUser.current===actor)setSessionResult(result==="active"||result==="unchanged"?"ok":"deferred");}
+    try{const result=await revalidate();if(currentUser.current===actor)setSessionResult(result==="active"?"ok":"deferred");}
     catch{if(currentUser.current===actor)setSessionResult("deferred");}
     finally{if(currentUser.current===actor)setRefreshing(false);}
   }

@@ -21,7 +21,7 @@ export function HomeQuickActions(){
    if(userId)void AsyncStorage.getItem(homeGuideKey(userId)).then(value=>{if(active)setShow(value!=="done");}).catch(()=>undefined);
    return()=>{active=false;};
  },[userId]));
- if(!userId||session.user.roles.includes("PLATFORM_ADMIN"))return null;
+ if(!session||!userId||session.user.roles.includes("PLATFORM_ADMIN"))return null;
  return <Card style={{marginHorizontal:spacing.md,gap:spacing.sm}} testID="home-quick-actions">
    {show?<View style={{gap:spacing.sm}}>
      <AppText accessibilityRole="header" weight="bold">{copy.guide}</AppText>

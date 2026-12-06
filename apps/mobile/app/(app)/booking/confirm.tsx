@@ -3,6 +3,9 @@ import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import {router,useLocalSearchParams} from "expo-router";
 import {useRef,useState} from "react";
 import {ActivityIndicator,Pressable,StyleSheet,View} from "react-native";
+import type {BookingDto} from "@leaguekick/contracts";
+import {groupCText} from "../../../src/lib/group-c-text";
+import {FeedbackPanel} from "../../../src/components/ui/FeedbackPanel";
 import {ApiRequestError,bookingApi} from "../../../src/lib/api";
 import {formatBookingPrice,formatBookingSlot} from "../../../src/lib/booking-confirm-display";
 import {AppText} from "../../../src/components/ui/AppText";
@@ -21,6 +24,12 @@ export default function BookingConfirmScreen(){
   }>();
   const {session}=useAuth();
   const {t,language,isRTL}=useLocale();
+  const copy=groupCText[language];
+  const [receipt,setReceipt]=useState<BookingDto|null>(null);
+  const [uncertain,setUncertain]=useState(false);
+  const [quoteChanged,setQuoteChanged]=useState(false);
+  const actorRef=useRef(session?.user.id);actorRef.current=session?.user.id;
+  const firstActor=useRef(session?.user.id);
   const {isOnline}=useNetwork();
   const [note,setNote]=useState("");
   const [busy,setBusy]=useState(false);
@@ -31,8 +40,9 @@ export default function BookingConfirmScreen(){
   const start=formatBookingSlot(params.startsAt,language,params.timeZone);
   const end=formatBookingSlot(params.endsAt,language,params.timeZone);
   const price=formatBookingPrice(params.priceAfn,language);
-  const validSlot=Boolean(params.areaId&&params.startsAt&&start);
-  const canConfirm=Boolean(session&&isOnline&&validSlot&&!busy);
+  const expectedPrice=Number(params.priceAfn);
+  const validSlot=Boolean(params.areaId&&params.startsAt&&start&&end&&price&&Number.isInteger(expectedPrice)&&Date.parse(params.endsAt)>Date.parse(params.startsAt));
+  const canConfirm=Boolean(session&&session.user.id===firstActor.current&&isOnline&&validSlot&&!busy&&!quoteChanged&&!receipt);
   const timeRange=start
     ?end
       ?`${start.time} – ${start.dayKey===end.dayKey?"":end.date+" · "}${end.time}`
@@ -40,29 +50,44 @@ export default function BookingConfirmScreen(){
     :null;
 
   async function confirm(){
-    if(!session||!isOnline||!validSlot||submitting.current)return;
+    if(!session||!canConfirm||submitting.current)return;
+    const actor=session.user.id;
     submitting.current=true;
     setBusy(true);setError(null);
     try{
       // The backend still determines live availability and final price. Never
       // trust the URL-provided price or end time for reservation creation.
-      await bookingApi.create(session.accessToken,{
+      const result=await bookingApi.create(session.accessToken,{
         areaId:params.areaId,startsAt:params.startsAt,
         idempotencyKey:key.current,note:note.trim(),
+        expectedPriceAfn:expectedPrice,expectedEndsAt:params.endsAt,
       });
-      router.replace("/bookings");
+      if(actorRef.current!==actor)return;
+      setUncertain(false);setReceipt(result.booking);
     }catch(cause){
-      if(cause instanceof ApiRequestError&&cause.code==="SLOT_UNAVAILABLE")
-        setError(t("booking.slotTaken"));
-      else if(cause instanceof ApiRequestError&&cause.isNetworkError)
-        setError(t("booking.confirmNeedsInternet"));
-      else setError(t("booking.confirmError"));
+      if(actorRef.current!==actor)return;
+      if(cause instanceof ApiRequestError&&cause.code==="BOOKING_QUOTE_CHANGED"){
+        setQuoteChanged(true);setUncertain(false);setError(copy.reviewPrice);
+      }else if(cause instanceof ApiRequestError&&cause.code==="SLOT_UNAVAILABLE"){
+        setQuoteChanged(true);setUncertain(false);setError(t("booking.slotTaken"));
+      }else if(cause instanceof ApiRequestError&&cause.isTransient){
+        setUncertain(true);setError(copy.ambiguous);
+      }else setError(t("booking.confirmError"));
     }finally{
       submitting.current=false;
       setBusy(false);
     }
   }
 
+  if(receipt&&receipt.playerUserId===session?.user.id){
+    const when=formatBookingSlot(receipt.startsAt,language,params.timeZone);
+    const until=formatBookingSlot(receipt.endsAt,language,params.timeZone);
+    return <Screen style={styles.page}>
+      <FeedbackPanel tone={receipt.status==="CONFIRMED"?"success":"info"} title={copy.bookingReceived} description={receipt.status==="CONFIRMED"?copy.bookingConfirmed:copy.bookingPending}/>
+      <Card><AppText variant="bodyLarge" weight="bold">{receipt.venueName}</AppText><AppText>{when?.date} · {when?.time} – {until?.time}</AppText><AppText weight="bold" forceLtr>{receipt.priceAfn} AFN</AppText><AppText variant="caption" muted>{t("booking.reserves.reference")}: {receipt.id.slice(0,8).toUpperCase()}</AppText></Card>
+      <Button label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")}/>
+    </Screen>;
+  }
   return <Screen style={styles.page}>
     <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <View style={styles.headingIcon}>
@@ -138,6 +163,7 @@ export default function BookingConfirmScreen(){
         placeholder={t("booking.noteOptional")}
         value={note}
         onChangeText={setNote}
+        editable={!busy&&!uncertain&&!quoteChanged}
         maxLength={500}
         multiline
         numberOfLines={3}
@@ -183,6 +209,7 @@ export default function BookingConfirmScreen(){
           </AppText>
         </View>
       </Pressable>
+      {uncertain?<Button variant="secondary" label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")} disabled={busy}/>:null}
       <Button label={t("booking.backToVenue")} onPress={()=>router.back()}
         variant="secondary" disabled={busy}/>
     </View>

@@ -432,6 +432,10 @@ export class BookingService {
     const availability = await this.getAvailability(venue.id, localDateForInstant(startsAt, venue.timezone));
     const liveSlot = availability.slots.find((slot) => slot.areaId === area.id && slot.startsAt === startsAt.toISOString());
     if (!liveSlot) throw errors.conflict("SLOT_UNAVAILABLE", "That slot is no longer available.");
+    if ((input.expectedPriceAfn !== undefined && input.expectedPriceAfn !== liveSlot.priceAfn) ||
+        (input.expectedEndsAt !== undefined && Date.parse(input.expectedEndsAt) !== Date.parse(liveSlot.endsAt))) {
+      throw errors.conflict("BOOKING_QUOTE_CHANGED", "The price or duration changed. Review the current slot before booking.");
+    }
 
     const created = await this.repository.createBookingAtomic({
       venueId: venue.id,

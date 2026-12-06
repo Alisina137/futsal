@@ -935,3 +935,24 @@ describe("Phase 3 availability and booking API", () => {
   });
 
 });
+
+describe("Phase 22 booking quote protection",()=>{
+  it("rejects changed quotes without creating a reservation, and replays a committed request",async()=>{
+    const {app,bookingRepository,authRepository}=setup();
+    const owner=await register(app,authRepository,"VENUE_OWNER","0709980891");
+    const player=await register(app,authRepository,"PLAYER","0709980892");
+    const {venue}=bookingRepository.seedVenue(owner.body.user.id);
+    const live=await request(app).get(`/api/v1/venues/${venue.id}/availability`).query({date:"2026-10-05"});
+    expect(live.status).toBe(200);
+    const slot=live.body.slots[0];
+    const payload={areaId:slot.areaId,startsAt:slot.startsAt,expectedEndsAt:slot.endsAt,expectedPriceAfn:slot.priceAfn,idempotencyKey:"phase22-quote-protection"};
+    const post=(data:typeof payload)=>request(app).post("/api/v1/bookings").set("Authorization",`Bearer ${player.body.accessToken}`).send(data);
+    expect((await post({...payload,expectedPriceAfn:slot.priceAfn+1})).status).toBe(409);
+    expect((await post({...payload,expectedEndsAt:new Date(Date.parse(slot.endsAt)+60000).toISOString()})).status).toBe(409);
+    expect(bookingRepository.bookings.size).toBe(0);
+    const booked=await post(payload);expect(booked.status).toBe(201);
+    const replay=await post(payload);expect(replay.status).toBe(201);
+    expect(replay.body.booking.id).toBe(booked.body.booking.id);
+    expect(bookingRepository.bookings.size).toBe(1);
+  });
+});
