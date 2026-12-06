@@ -8,7 +8,7 @@ import { onNotificationUnreadChange, publishNotificationUnread } from "../../lib
 import { useAuth } from "../../providers/AuthProvider";
 import { useLocale } from "../../providers/LocaleProvider";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
-import {selectedPublicDestination,publicTabMinimumWidth,shouldFitPublicTabs} from "../../lib/public-navigation";
+import {selectedPublicDestination,publicTabMinimumWidth,shouldFitPublicTabs,publicTabFitWeight,englishTabHorizontalPadding} from "../../lib/public-navigation";
 import { AppText } from "./AppText";
 
 type NavItem={
@@ -83,7 +83,7 @@ export function PublicTopNavigation(){
           accessibilityState={{selected:active}}
           onPress={()=>{if(pathname!==item.href)router.navigate(item.href);}}
           onLayout={event=>tabNav.cellLayout(item.href,event)}
-          style={({pressed})=>[styles.tab,fitTabs?styles.fitTab:{minWidth:publicTabMinimumWidth(fontScale)},language==="en"&&styles.englishTab,pressed&&styles.pressed]}
+          style={({pressed})=>[styles.tab,fitTabs?[styles.fitTab,{flexGrow:publicTabFitWeight(item.href)}]:{minWidth:publicTabMinimumWidth(fontScale)},language==="en"&&{paddingHorizontal:englishTabHorizontalPadding(item.href)},pressed&&styles.pressed]}
         >
           <View style={styles.iconArea}>
             <Ionicons name={active?item.selectedIcon:item.icon} size={23} color={active?colors.primary:colors.textMuted}/>
@@ -107,7 +107,6 @@ const styles=StyleSheet.create({
   tab:{flexGrow:1,flexShrink:0,flexBasis:0,minHeight:layout.navMinHeight,alignItems:"center",justifyContent:"flex-end",paddingTop:spacing.xs,paddingHorizontal:spacing.xs},
   fitRow:{width:"100%"},
   fitTab:{flexShrink:1,minWidth:0},
-  englishTab:{paddingHorizontal:2},
   englishLabel:{fontSize:typography.size.caption-1,lineHeight:typography.lineHeight.caption-1},
   pressed:{backgroundColor:colors.surfaceMuted},
   iconArea:{height:34,minHeight:34,alignItems:"center",justifyContent:"center"},

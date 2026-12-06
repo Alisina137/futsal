@@ -40,7 +40,7 @@ assert.ok(!venue.includes('<TextField label={t("booking.date")}'),
 assert.ok(dates.includes('isVenueBookingDay(date,today,advanceDays)'));
 assert.ok(dates.includes('day.currentMonth&&day.enabled'));
 for(const marker of [
-  'useVisibleTab<ReservationGroup>(filter)',
+  'useVisibleTab<ReservationStatusGroup>(filter)',
   'filterNav.focus(next,true)',
   'testID="my-reservations-filter-nav"',
   'ref={filterNav.scrollRef}',
@@ -50,7 +50,7 @@ for(const marker of [
   'testID={"my-reservations-filter-"+group}',
   'accessibilityState={{selected:filter===group}}',
   'onPress={()=>chooseGroup(group)}',
-  'onPress:()=>chooseGroup("ALL")',
+  'useState<ReservationStatusGroup>("UPCOMING")',
   'filterChip:{minHeight:44',
 ]){
   assert.ok(booking.includes(marker),"My Reserves focus missing: "+marker);
