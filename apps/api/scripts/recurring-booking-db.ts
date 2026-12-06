@@ -40,6 +40,11 @@ try{
  assert.equal((await one("select count(*)::int n from bookings where venue_id=$1",[venue])).n,3);
  await assert.rejects(service.seriesDetail(b,retry[0]!.series.id),{code:"BOOKING_ACCESS_DENIED"});
  assert.equal((await service.seriesDetail(owner,retry[0]!.series.id,true)).bookings.length,3);
+ const directory=await service.ownerSeriesDirectory(owner,{scope:"UPCOMING",q:"",page:1,pageSize:15});
+ assert.equal(directory.series.length,1);assert.equal(directory.series[0]!.id,retry[0]!.series.id);assert.equal(directory.series[0]!.futurePending,3);assert.equal(directory.series[0]!.nonCancelledValueAfn,3000);
+ assert.equal((await service.ownerSeriesDirectory(owner,{scope:"HISTORY",q:"",page:1,pageSize:15})).series.length,0);
+ assert.equal((await service.ownerSeriesDirectory(owner,{scope:"ALL",q:"no-match-"+stamp,page:1,pageSize:15})).series.length,0);
+ await assert.rejects(service.ownerSeriesDirectory(b,{scope:"ALL",q:"",page:1,pageSize:15}),{code:"VENUE_REQUIRED"});
  await service.confirmOwnerBooking(owner,retry[0]!.bookings[0]!.id);
  assert.equal((await repo.getBooking(retry[0]!.bookings[0]!.id))?.status,"CONFIRMED");
  const competing={...plan,startsAt:second.startsAt};
@@ -60,6 +65,9 @@ try{
  assert.equal((await repo.getBooking(firstBooking.id))?.cancellationReason,"first cancellation");
  const ownerCancel=await service.cancelRecurring(owner,retry[0]!.series.id,true);
  assert.ok(ownerCancel.bookings.every(x=>x.status==="CANCELLED"));
+ const history=await service.ownerSeriesDirectory(owner,{scope:"HISTORY",q:"",page:1,pageSize:15});
+ assert.equal(history.series.find(s=>s.id===retry[0]!.series.id)?.cancelled,3);
+ assert.equal(history.series.find(s=>s.id===retry[0]!.series.id)?.nonCancelledValueAfn,0);
  // Simulate pre-migration schema without touching any non-CI database.
  await q("alter table booking_series_entries rename to booking_series_entries_ci_hidden");
  await q("alter table booking_series rename to booking_series_ci_hidden");

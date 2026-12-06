@@ -8,7 +8,7 @@ import {
   manualBookingRequestSchema,
   onlineBookingRequestSchema,
   recurringBookingPlanSchema,recurringBookingCreateSchema,
-  ownerBookingListQuerySchema,
+  ownerBookingListQuerySchema,ownerSeriesDirectoryQuerySchema,
   venueBlockRequestSchema,
   venueDirectoryFiltersSchema,
   venueReviewCreateSchema,
@@ -223,6 +223,10 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
     catch(error){next(error);}
   });
 
+  router.get("/bookings/series",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.ownerSeriesDirectory(request.auth!.userId,ownerSeriesDirectoryQuerySchema.parse(request.query)));}catch(e){next(e);}
+  });
   router.get("/bookings/series/:id",async(request,response,next)=>{
     response.set("Cache-Control","no-store");
     try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id),true));}catch(e){next(e);}

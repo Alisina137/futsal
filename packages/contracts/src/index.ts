@@ -1163,6 +1163,21 @@ export const onlineBookingRequestSchema = z.object({
 });
 export type OnlineBookingRequest = z.infer<typeof onlineBookingRequestSchema>;
 
+export const ownerSeriesDirectoryQuerySchema=z.object({
+  scope:z.enum(["UPCOMING","HISTORY","ALL","PENDING"]).default("UPCOMING"),
+  page:z.coerce.number().int().min(1).max(1000).default(1),
+  pageSize:z.coerce.number().int().min(1).max(30).default(15),
+  q:z.string().trim().max(100).default(""),
+});
+export type OwnerSeriesDirectoryQuery=z.infer<typeof ownerSeriesDirectoryQuerySchema>;
+export type OwnerSeriesSummary={
+  id:string;customerName:string;frequency:"DAILY"|"WEEKLY";endDate:string;
+  firstStartsAt:string;lastStartsAt:string;nextStartsAt:string|null;
+  total:number;pending:number;confirmed:number;cancelled:number;future:number;futurePending:number;
+  nonCancelledValueAfn:number;
+};
+export type OwnerSeriesDirectoryResponse={series:OwnerSeriesSummary[];page:number;pageSize:number;hasMore:boolean;generatedAt:string};
+
 export const recurringBookingPlanSchema=z.object({
   areaId:z.string().uuid(),startsAt:isoDateTimeSchema,
   frequency:z.enum(["DAILY","WEEKLY"]),endDate:dateOnlySchema,

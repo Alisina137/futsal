@@ -489,6 +489,14 @@ export class BookingService {
       throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
     return series;
   }
+  async ownerSeriesDirectory(ownerUserId:string,query:import("@leaguekick/contracts").OwnerSeriesDirectoryQuery){
+    const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
+    if(!venue)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");
+    await this.repository.ensureSeriesReady();
+    if(!this.repository.listOwnerSeries)throw errors.badRequest("SERIES_NOT_READY","Recurring directory unavailable.");
+    const now=this.now();
+    return {...await this.repository.listOwnerSeries(venue.id,query,now),generatedAt:now.toISOString()};
+  }
   async seriesDetail(actor:string,id:string,owner=false){
     const series=await this.authorizedSeries(actor,id,owner);
     const {requestHash:_hash,idempotencyKey:_key,...safe}=series;
