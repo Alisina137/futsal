@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { defaultLanguage, isRtlLanguage, translate, type LanguageCode, type TranslationKey } from "@leaguekick/localization";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 const STORAGE_KEY = "leaguekick.language.v1";
 
@@ -17,18 +17,27 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [language, setCurrentLanguage] = useState<LanguageCode>(defaultLanguage);
   const [ready, setReady] = useState(false);
+  const revision = useRef(0);
+  const storageWrites = useRef(Promise.resolve());
 
   useEffect(() => {
+    let active=true;
+    const initialRevision=revision.current;
     AsyncStorage.getItem(STORAGE_KEY)
       .then((stored) => {
-        if (stored === "fa-AF" || stored === "ps-AF" || stored === "en") setCurrentLanguage(stored);
+        if (active && revision.current===initialRevision && (stored === "fa-AF" || stored === "ps-AF" || stored === "en")) setCurrentLanguage(stored);
       })
-      .finally(() => setReady(true));
+      .catch(()=>undefined)
+      .finally(() => {if(active)setReady(true);});
+    return ()=>{active=false;};
   }, []);
 
   const setLanguage = useCallback(async (next: LanguageCode) => {
+    revision.current+=1;
     setCurrentLanguage(next);
-    await AsyncStorage.setItem(STORAGE_KEY, next);
+    const pending=storageWrites.current.then(()=>AsyncStorage.setItem(STORAGE_KEY,next));
+    storageWrites.current=pending.catch(()=>undefined);
+    await storageWrites.current;
   }, []);
 
   const value = useMemo<LocaleContextValue>(() => ({

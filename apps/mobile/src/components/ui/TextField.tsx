@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing, touchTarget, typography } from "@leaguekick/design-tokens";
-import { forwardRef, useState } from "react";
+import { forwardRef, useEffect, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -35,11 +35,12 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   placeholder,
   ...props
 }, ref) {
-  const { isRTL, t } = useLocale();
+  const { isRTL, language, t } = useLocale();
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const rtl = forceLtr ? false : isRTL;
   const passwordField = Boolean(secureTextEntry);
+  useEffect(()=>{if(!passwordField)setPasswordVisible(false);},[passwordField]);
 
   return <View style={[styles.wrapper, containerStyle]}>
     <AppText weight="medium" style={(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined}>{label}</AppText>
@@ -56,6 +57,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
         }}
         onBlur={(event) => {
           setFocused(false);
+          if(passwordField)setPasswordVisible(false);
           onBlur?.(event);
         }}
         style={[
@@ -63,6 +65,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
           {
             textAlign: rtl ? "right" : "left",
             writingDirection: rtl ? "rtl" : "ltr",
+            fontFamily: rtl && !passwordField ? "Vazirmatn_400Regular" : undefined,
           },
           passwordField && (rtl ? styles.passwordInputRtl : styles.passwordInputLtr),
           focused && styles.inputFocused,
@@ -72,6 +75,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={label}
         accessibilityHint={error ?? hint}
+        accessibilityLanguage={language==="en"?"en-GB":language}
         accessibilityState={{ disabled: props.editable === false }}
         selectionColor={colors.primary}
       />
@@ -79,7 +83,8 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
       {passwordField ? <Pressable
         accessibilityRole="button"
         accessibilityLabel={passwordVisible ? t("common.hidePassword") : t("common.showPassword")}
-        hitSlop={10}
+        accessibilityState={{disabled:props.editable===false,selected:passwordVisible}}
+        disabled={props.editable===false}
         onPress={() => setPasswordVisible((current) => !current)}
         style={[
           styles.visibilityButton,
@@ -128,10 +133,10 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
   },
   passwordInputLtr: {
-    paddingRight: 50,
+    paddingRight: 58,
   },
   passwordInputRtl: {
-    paddingLeft: 50,
+    paddingLeft: 58,
   },
   inputFocused: {
     borderColor: colors.primary,
@@ -145,7 +150,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     bottom: 0,
-    width: 46,
+    width: touchTarget,
     alignItems: "center",
     justifyContent: "center",
   },

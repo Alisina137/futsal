@@ -147,6 +147,7 @@ export function AppHeader(){
               return <Pressable
                 key={item.key}
                 accessibilityRole="button"
+                accessibilityLabel={item.label}
                 accessibilityState={{selected:active}}
                 onPress={()=>navigate(item.href)}
                 style={({pressed})=>[

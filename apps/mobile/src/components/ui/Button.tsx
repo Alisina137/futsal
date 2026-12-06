@@ -1,6 +1,7 @@
 import { colors, elevation, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { ActivityIndicator, Pressable, StyleSheet, type ViewStyle } from "react-native";
 import type { ReactNode } from "react";
+import {useLocale} from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
 
 type Props = {
@@ -26,6 +27,7 @@ export function Button({
   accessibilityHint,
   testID,
 }: Props) {
+  const {isRTL}=useLocale();
   const blocked = disabled || loading;
 
   return <Pressable
@@ -38,6 +40,7 @@ export function Button({
     onPress={onPress}
     style={({ pressed }) => [
       styles.base,
+      {flexDirection:isRTL?"row-reverse":"row"},
       variant === "primary"
         ? styles.primary
         : variant === "secondary"

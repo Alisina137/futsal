@@ -60,7 +60,7 @@ export function TimeOfDayPickerField({
     <Modal visible={open} transparent animationType="fade"
       statusBarTranslucent onRequestClose={()=>setOpen(false)}>
       <View style={[styles.overlay,{paddingTop:insets.top+spacing.sm}]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={()=>setOpen(false)}/>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setOpen(false)}/>
         <ScrollView style={styles.sheet} contentContainerStyle={[styles.sheetContent,{paddingBottom:insets.bottom+spacing.lg}]} keyboardShouldPersistTaps="handled">
           <AppText variant="bodyLarge" weight="bold">{label}</AppText>
           <AppText variant="caption" muted>{t("dateTime.time")}</AppText>
@@ -69,13 +69,13 @@ export function TimeOfDayPickerField({
               <AppText variant="caption" muted>{t("dateTime.hour")}</AppText>
               <View style={styles.stepRow}>
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={t("dateTime.hour")+" -"}
+                  accessibilityLabel={t("accessibility.decrease",{label:t("dateTime.hour")})}
                   onPress={()=>move(-60)} style={styles.stepButton}>
                   <Ionicons name="remove" size={22} color={colors.primary}/>
                 </Pressable>
                 <AppText weight="bold" forceLtr style={styles.numeric}>{displayedHour(draft)}</AppText>
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={t("dateTime.hour")+" +"}
+                  accessibilityLabel={t("accessibility.increase",{label:t("dateTime.hour")})}
                   onPress={()=>move(60)} style={styles.stepButton}>
                   <Ionicons name="add" size={22} color={colors.primary}/>
                 </Pressable>
@@ -86,13 +86,13 @@ export function TimeOfDayPickerField({
               <AppText variant="caption" muted>{t("dateTime.minute")}</AppText>
               <View style={styles.stepRow}>
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={t("dateTime.minute")+" -"}
+                  accessibilityLabel={t("accessibility.decrease",{label:t("dateTime.minute")})}
                   onPress={()=>move(-5)} style={styles.stepButton}>
                   <Ionicons name="remove" size={22} color={colors.primary}/>
                 </Pressable>
                 <AppText weight="bold" forceLtr style={styles.numeric}>{minute}</AppText>
                 <Pressable accessibilityRole="button"
-                  accessibilityLabel={t("dateTime.minute")+" +"}
+                  accessibilityLabel={t("accessibility.increase",{label:t("dateTime.minute")})}
                   onPress={()=>move(5)} style={styles.stepButton}>
                   <Ionicons name="add" size={22} color={colors.primary}/>
                 </Pressable>
@@ -101,7 +101,7 @@ export function TimeOfDayPickerField({
           </View>
           <Pressable accessibilityRole="button" testID="ampm-period-switch"
             accessibilityLabel={period}
-            accessibilityHint="Switch between AM and PM"
+            accessibilityHint={t("accessibility.switchPeriod")}
             onPress={()=>move(12*60)} style={styles.periodButton}>
             <AppText weight="bold" forceLtr style={{color:colors.primary}}>{period}</AppText>
           </Pressable>

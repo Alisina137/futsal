@@ -3,6 +3,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {orderedWeekdays,weekStartsOn} from "../../lib/timetable-calendar";
 import { AFGHANISTAN_TIME_ZONE,formatLocalDateTime } from "../../lib/date-time";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
@@ -119,7 +120,7 @@ export function DateTimePickerField({
   const selectedDate=partsToDate(draft);
   const minimumTime=minimumDate?.getTime()??Number.NEGATIVE_INFINITY;
   const belowMinimum=selectedDate.getTime()<minimumTime;
-  const firstWeekday=new Date(Date.UTC(cursor.year,cursor.month-1,1)).getUTCDay();
+  const firstWeekday=(new Date(Date.UTC(cursor.year,cursor.month-1,1)).getUTCDay()-weekStartsOn(language)+7)%7;
   const count=daysInMonth(cursor.year,cursor.month);
   const calendarCells=Array.from({length:42},(_,index)=>{
     const day=index-firstWeekday+1;
@@ -131,7 +132,7 @@ export function DateTimePickerField({
     year:"numeric",
     month:"long",
   }).format(new Date(Date.UTC(cursor.year,cursor.month-1,1)));
-  const weekdayLabels=Array.from({length:7},(_,index)=>
+  const weekdayLabels=orderedWeekdays(language).map(index=>
     new Intl.DateTimeFormat(locale,{weekday:"short",timeZone:"UTC"})
       .format(new Date(Date.UTC(2026,7,2+index))),
   );
@@ -174,7 +175,7 @@ export function DateTimePickerField({
 
     <Modal visible={open} transparent animationType="fade" onRequestClose={()=>setOpen(false)} statusBarTranslucent>
       <View style={[styles.modalRoot,{paddingTop:insets.top+spacing.sm}]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={()=>setOpen(false)}/>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setOpen(false)}/>
         <View style={styles.sheet}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.sheetContent,{paddingBottom:insets.bottom+spacing.lg}]}>
             <View style={[styles.sheetHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -182,18 +183,18 @@ export function DateTimePickerField({
                 <AppText variant="bodyLarge" weight="bold">{label}</AppText>
                 <AppText variant="caption" muted>{t("dateTime.chooseDateTime")}</AppText>
               </View>
-              <Pressable onPress={()=>setOpen(false)} style={styles.closeButton}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setOpen(false)} style={styles.closeButton}>
                 <Ionicons name="close" size={22} color={colors.text}/>
               </Pressable>
             </View>
 
             <View style={styles.calendarCard}>
               <View style={[styles.monthHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <Pressable onPress={()=>moveMonth(isRTL?1:-1)} style={styles.monthButton}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t(isRTL?"accessibility.nextMonth":"accessibility.previousMonth")} onPress={()=>moveMonth(isRTL?1:-1)} style={styles.monthButton}>
                   <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={20} color={colors.primary}/>
                 </Pressable>
                 <AppText weight="bold">{monthTitle}</AppText>
-                <Pressable onPress={()=>moveMonth(isRTL?-1:1)} style={styles.monthButton}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t(isRTL?"accessibility.previousMonth":"accessibility.nextMonth")} onPress={()=>moveMonth(isRTL?-1:1)} style={styles.monthButton}>
                   <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={20} color={colors.primary}/>
                 </Pressable>
               </View>
@@ -213,6 +214,9 @@ export function DateTimePickerField({
                   const disabledDay=Boolean(minimumDate&&cellEnd.getTime()<minimumDate.getTime());
                   return <View key={index} style={styles.dayCell}>
                     <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={new Intl.DateTimeFormat(locale,{calendar:"gregory",timeZone:AFGHANISTAN_TIME_ZONE,dateStyle:"full"}).format(partsToDate(cell))}
+                      accessibilityState={{selected,disabled:disabledDay}}
                       disabled={disabledDay}
                       onPress={()=>setDay(day)}
                       style={[
@@ -259,7 +263,7 @@ export function DateTimePickerField({
                 />
                 <Pressable testID="datetime-period-toggle" accessibilityRole="button"
                   accessibilityLabel={draft.hour>=12?"PM":"AM"}
-                  accessibilityHint="Switch between AM and PM"
+                  accessibilityHint={t("accessibility.switchPeriod")}
                   onPress={()=>setDraft(current=>({...current,hour:(current.hour+12)%24}))}
                   style={styles.periodToggle}>
                   <AppText weight="bold" forceLtr style={styles.periodText}>
@@ -306,6 +310,7 @@ function TimeStepper({
   locale:string;
   twoDigits?:boolean;
 }){
+  const {t}=useLocale();
   const formatted=new Intl.NumberFormat(locale,{
     minimumIntegerDigits:twoDigits?2:1,
     useGrouping:false,
@@ -313,11 +318,11 @@ function TimeStepper({
   return <View style={styles.stepper}>
     <AppText variant="caption" muted>{label}</AppText>
     <View style={styles.stepperRow}>
-      <Pressable onPress={onMinus} style={styles.stepperButton}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.decrease",{label})} onPress={onMinus} style={styles.stepperButton}>
         <Ionicons name="remove" size={20} color={colors.primary}/>
       </Pressable>
       <View style={styles.stepperValue}><AppText variant="bodyLarge" weight="bold">{formatted}</AppText></View>
-      <Pressable onPress={onPlus} style={styles.stepperButton}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.increase",{label})} onPress={onPlus} style={styles.stepperButton}>
         <Ionicons name="add" size={20} color={colors.primary}/>
       </Pressable>
     </View>

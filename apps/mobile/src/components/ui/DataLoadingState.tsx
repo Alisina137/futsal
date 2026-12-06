@@ -1,4 +1,6 @@
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
+import {useLocale} from "../../providers/LocaleProvider";
+import {useReducedMotion} from "../../hooks/useReducedMotion";
 import { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, StyleSheet, View, type DimensionValue } from "react-native";
 
@@ -11,8 +13,11 @@ type Props={
 
 export function DataLoadingState({variant="list",minHeight=360}:Props){
   const opacity=useRef(new Animated.Value(.42)).current;
+  const reduced=useReducedMotion();
+  const {t}=useLocale();
 
   useEffect(()=>{
+    if(reduced){opacity.setValue(.75);return;}
     const animation=Animated.loop(
       Animated.sequence([
         Animated.timing(opacity,{toValue:.86,duration:850,useNativeDriver:true}),
@@ -21,14 +26,16 @@ export function DataLoadingState({variant="list",minHeight=360}:Props){
     );
     animation.start();
     return ()=>animation.stop();
-  },[opacity]);
+  },[opacity,reduced]);
 
   return <View
+    accessible
+    accessibilityLabel={t("common.loading")}
     accessibilityRole="progressbar"
     accessibilityState={{busy:true}}
     style={[styles.root,{minHeight}]}
   >
-    <Animated.View style={[styles.skeleton,{opacity}]}>
+    <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.skeleton,{opacity}]}>
       {variant==="calendar"?<CalendarSkeleton/>
         :variant==="dashboard"?<DashboardSkeleton/>
           :variant==="detail"?<DetailSkeleton/>
@@ -36,7 +43,7 @@ export function DataLoadingState({variant="list",minHeight=360}:Props){
               :<ListSkeleton/>}
     </Animated.View>
 
-    <View pointerEvents="none" style={styles.loaderLayer}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.loaderLayer}>
       <View style={styles.loaderBubble}>
         <ActivityIndicator size="small" color={colors.primary}/>
       </View>
