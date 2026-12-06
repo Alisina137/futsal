@@ -446,6 +446,7 @@ export class BookingService {
     await this.repository.ensureSeriesReady();
     const requestHash=createHash("sha256").update(JSON.stringify({
       areaId:input.areaId,startsAt:new Date(input.startsAt).toISOString(),frequency:input.frequency,endDate:input.endDate,
+      ...(input.expectedBookingMode?{expectedBookingMode:input.expectedBookingMode}:{}),
       note:input.note?.trim()??"",quotes:input.quotes.map(q=>[new Date(q.startsAt).toISOString(),new Date(q.endsAt).toISOString(),q.priceAfn])
     })).digest("hex");
     const replay=await this.repository.getSeriesByKey(playerUserId,input.idempotencyKey);
@@ -460,7 +461,7 @@ export class BookingService {
       if(prior&&prior.requestHash===requestHash)return {series:prior,bookings:await this.repository.listSeriesBookings(prior.id)};
       throw errors.conflict("SERIES_SLOT_UNAVAILABLE","One or more dates are no longer available.",{occurrences:preview.occurrences});
     }
-    if(input.quotes.length!==preview.occurrences.length||preview.occurrences.some((s,i)=>{
+    if((input.expectedBookingMode&&input.expectedBookingMode!==preview.bookingMode)||input.quotes.length!==preview.occurrences.length||preview.occurrences.some((s,i)=>{
       const q=input.quotes[i];
       return !q||Date.parse(q.startsAt)!==Date.parse(s.startsAt)||Date.parse(q.endsAt)!==Date.parse(s.endsAt!)||q.priceAfn!==s.priceAfn;
     }))throw errors.conflict("BOOKING_QUOTE_CHANGED","Review the current series prices and times.",{occurrences:preview.occurrences});

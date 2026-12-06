@@ -1173,6 +1173,7 @@ export const recurringBookingQuoteSchema=z.object({
 }).strict();
 export const recurringBookingCreateSchema=recurringBookingPlanSchema.extend({
   quotes:z.array(recurringBookingQuoteSchema).min(2).max(30),
+  expectedBookingMode:z.enum(["INSTANT","APPROVAL"]).optional(),
   idempotencyKey:z.string().trim().min(8).max(80),note:z.string().trim().max(500).optional(),
 }).strict();
 export type RecurringBookingCreate=z.infer<typeof recurringBookingCreateSchema>;

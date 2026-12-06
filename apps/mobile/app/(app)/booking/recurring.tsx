@@ -41,7 +41,7 @@ function Content(){
  async function submit(){
   if(!session||!preview?.canBook||lock.current)return;
   const id=session.user.id;
-  if(!pending.current)pending.current={...plan,note,quotes:preview.occurrences.map(s=>({startsAt:s.startsAt,endsAt:s.endsAt!,priceAfn:s.priceAfn!})),idempotencyKey:"series-"+Date.now()+"-"+Math.random().toString(36).slice(2)};
+  if(!pending.current)pending.current={...plan,note,expectedBookingMode:preview.bookingMode,quotes:preview.occurrences.map(s=>({startsAt:s.startsAt,endsAt:s.endsAt!,priceAfn:s.priceAfn!})),idempotencyKey:"series-"+Date.now()+"-"+Math.random().toString(36).slice(2)};
   lock.current=true;setBusy(true);setError("");
   try{const result=await bookingApi.createSeries(session.accessToken,pending.current);if(actor.current===id)router.replace({pathname:"/booking/series",params:{id:result.series.id,created:"1"}});}
   catch(e){if(actor.current!==id)return;if(e instanceof ApiRequestError&&e.isTransient){setUncertain(true);setError(c.ambiguous);}else if(e instanceof ApiRequestError&&["BOOKING_QUOTE_CHANGED","SERIES_SLOT_UNAVAILABLE"].includes(e.code)){setUncertain(false);reset();setError(c.conflict);}else setError(c.error);}

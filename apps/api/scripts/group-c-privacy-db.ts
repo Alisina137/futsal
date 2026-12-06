@@ -1,0 +1,66 @@
+/** Disposable PostgreSQL integration: actual privacy routes, persistence and session security. */
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import request from "supertest";
+import {createDatabase} from "@leaguekick/database";
+import {createApp} from "../src/app.js";
+import {DrizzleAuthRepository} from "../src/modules/auth/auth.repository.js";
+import {AuthService} from "../src/modules/auth/auth.service.js";
+import {TokenService} from "../src/modules/auth/token.service.js";
+import {AdminTrustService} from "../src/modules/trust/admin-trust.service.js";
+const url=process.env.DATABASE_URL??"";
+const parsed=url?new URL(url):null;
+if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))
+ throw Error("Privacy tests refuse non-disposable CI databases.");
+const {db,pool}=createDatabase(url);
+const repository=new DrizzleAuthRepository(db);
+const tokens=new TokenService("disposable-ci-secret-not-for-production-123456789","qa","qa");
+tokens.setAccessValidator(async id=>(await repository.getUserById(id))?.status??null);
+tokens.setSessionRevocationValidator(id=>repository.getSessionsRevokedAt(id));
+const auth=new AuthService(repository,tokens);
+const trust=new AdminTrustService(db);
+const app=createApp({authService:auth,tokenService:tokens,adminTrustService:trust});
+const password="QA-only-password-123!";
+const stamp=randomUUID().replace(/-/g,"").slice(0,10);
+const register=async(n:string)=>{
+ const result=await request(app).post("/api/v1/auth/register").send({username:"qapriv"+n+stamp,password,confirmPassword:password,preferredLanguage:"en"});
+ assert.equal(result.status,201,JSON.stringify(result.body));
+ return result.body;
+};
+const bearer=(accessToken:string)=>({Authorization:"Bearer "+accessToken});
+const path="/api/v1/trust/privacy";
+try{
+ const a=await register("a"),b=await register("b");
+ const ah=bearer(a.accessToken),bh=bearer(b.accessToken);
+ const status=await request(app).get(path).set(ah);
+ assert.equal(status.status,200,JSON.stringify(status.body));assert.equal(status.body.sessions.length,1);
+ assert.equal(status.headers["cache-control"],"no-store");
+ const wrong=await request(app).post(path+"/export").set(ah).send({password:"wrong"});
+ assert.equal(wrong.status,403);assert.equal(wrong.headers["cache-control"],"no-store");
+ const snapshot=await request(app).post(path+"/export").set(ah).send({password});
+ assert.equal(snapshot.status,200,JSON.stringify(snapshot.body));
+ assert.equal(snapshot.body.profile.id,a.user.id);
+ assert.ok(!JSON.stringify(snapshot.body).includes(b.user.id));
+ assert.ok(!JSON.stringify(snapshot.body).includes("passwordHash"));
+ assert.ok(!JSON.stringify(snapshot.body).includes("refreshTokenHash"));
+ assert.ok(!JSON.stringify(snapshot.body).includes(a.refreshToken));
+ const unverified=await request(app).post(path+"/deletion").set(ah).send({password,confirm:true});
+ assert.equal(unverified.status,403);
+ await pool.query("update users set email_normalized=$2,email_verified_at=now() where id=$1",[a.user.id,"qapriv"+stamp+"@futsal.test"]);
+ const requests=await Promise.all(Array.from({length:2},()=>request(app).post(path+"/deletion").set(ah).send({password,confirm:true})));
+ assert.ok(requests.every(r=>r.status===202),JSON.stringify(requests.map(r=>r.body)));
+ assert.equal(requests[0]!.body.id,requests[1]!.body.id);
+ const id=requests[0]!.body.id;
+ const stored=await pool.query("select count(*)::int n from support_tickets where requester_user_id=$1",[a.user.id]);
+ assert.equal(stored.rows[0].n,1);
+ const own=await request(app).get("/api/v1/trust/tickets/"+id).set(ah);
+ assert.equal(own.status,200);assert.ok(own.body.events.every((e:{visibility:string})=>e.visibility==="PUBLIC"));
+ assert.equal((await request(app).get("/api/v1/trust/tickets/"+id).set(bh)).status,400);
+ assert.equal((await request(app).get(path).set(bh)).body.deletionRequest,null);
+ assert.equal((await request(app).post(path+"/revoke-sessions").set(ah).send({password})).status,204);
+ assert.equal((await request(app).get(path).set(ah)).status,401);
+ assert.equal((await request(app).post("/api/v1/auth/refresh").send({refreshToken:a.refreshToken})).status,401);
+ assert.equal((await request(app).get(path).set(bh)).status,200);
+ assert.equal((await repository.getUserById(a.user.id))?.status,"ACTIVE");
+ console.log("Group C PostgreSQL privacy passed: password verification, bounded scoped export, no-store, verified duplicate-safe deletion request, internal event isolation, cross-account denial, global session revocation.");
+}finally{await pool.end();}
