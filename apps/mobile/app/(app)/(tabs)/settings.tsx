@@ -159,7 +159,7 @@ function ProfileExperience(){
 
     <Card>
       <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
-        {([["account","settings.account"],["roles","settings.roles"],["preferences","settings.preferences"],["security","settings.security"],["app","settings.app"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
+        {([["account","settings.account"],["app","settings.app"],["preferences","settings.preferences"],["security","settings.security"],["roles","settings.roles"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} labelStyle={styles.sectionShortcutLabel} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
       </View>
     </Card>
     <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} rtl={isRTL}/>
@@ -545,6 +545,7 @@ const styles=StyleSheet.create({
     borderWidth:1,
     borderColor:"rgba(255,255,255,0.18)",
   },
+  sectionShortcutLabel:{fontSize:13,lineHeight:21},
   sectionHeader:{
     alignItems:"center",
     gap:spacing.sm,
