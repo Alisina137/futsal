@@ -45,7 +45,7 @@ export function TeamManagerOverviewPanel({
   const now=Date.now();
   const upcoming=operationsReady?operations?.matches.filter(m=>m.startsAt&&
     Date.parse(m.startsAt)>now&&FUTURE_MATCH(m.status))??[]:[];
-  const missingLineups=upcoming.filter(m=>!m.lineup||m.lineup.starters.length<5);
+  const missingLineups=upcoming.filter(m=>!m.lineupLocked&&!m.lineupReady);
   const competitionInvites=operationsReady?operations?.competitions.filter(c=>c.registrationStatus==="INVITED")??[]:[];
   const missingRosters=operationsReady?operations?.competitions.filter(c=>
     c.registrationStatus==="ACCEPTED"&&!c.rosterLocked&&c.rosterUserIds.length===0)??[]:[];
@@ -76,7 +76,7 @@ export function TeamManagerOverviewPanel({
   const total=attentionComplete?attention.reduce((sum,item)=>sum+item.count,0):"—";
   const next=overview.nextMatch;
   const fixture=next&&operationsReady?operations?.matches.find(m=>m.id===next.id):null;
-  const lineupReady=fixture?fixture.lineup!==null&&fixture.lineup.starters.length===5:false;
+  const lineupReady=fixture?.lineupReady??false;
   const teamImage=resolveMediaImageUrl(team.logoUrl);
   const opponentImage=resolveMediaImageUrl(next?.opponentLogoUrl??null);
   const go=(item:Attention)=>{

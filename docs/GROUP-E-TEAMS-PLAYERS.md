@@ -11,3 +11,6 @@ Preserve existing squad, guest, invitations, join request and manager workflows.
 
 ## Phase 39
 Retain all manager dashboard tabs, five settings sections and separate identity/profile/logo saves. Revalidate dashboard on focus, clear write authority during refresh, check response team and owner, scope mutations and uploads to the initiating account/team, and block team switching during active writes. Manager overview uses a read-only snapshot; identity, logo and profile updates recheck ownership/subscription within the team advisory lock. Guest writes recheck license after locking. No migration or native changes. Physical acceptance separate.
+
+## Phase 40
+Preserve registration, discovery, draft lineups and organizer-controlled official results. Serialize roster and lineup writes with the shared team lock and organizer competition/registration/match row locks; revalidate ownership, subscription, deadlines and active account eligibility. Keep historical lineups intact; stale ineligible selections are explicitly repairable. Read-only consistent operations snapshot supplies lineup readiness and lock status; account/team scoped live UI reads and mutations. EN/Dari/Pashto recovery messages. No migration or native runtime changes; physical acceptance separate.

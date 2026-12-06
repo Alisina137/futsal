@@ -4,6 +4,7 @@ import {createDatabase} from "@leaguekick/database";
 import {teamDiscoveryQuerySchema} from "@leaguekick/contracts";
 import {DrizzleTeamRepository} from "../src/modules/team/team.repository.js";
 import {TeamManagerPhase1Service} from "../src/modules/team/team-manager-phase1.routes.js";
+import {TeamManagerPhase2Service} from "../src/modules/team/team-manager-phase2.routes.js";
 const url=process.env.DATABASE_URL??"",parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed?.hostname))throw Error("Disposable CI only");
 const {db,pool}=createDatabase(url);
@@ -97,5 +98,30 @@ try{
  await assert.rejects(()=>settings.updateProfile(owner39,managed,draft),{code:"TEAM_MANAGER_REQUIRED"});
  assert.equal((await repo.getTeamRecord(managed))?.name,stamp+" saved");
  console.log("Phase 39 PostgreSQL settings authorization, license expiry and ownership change passed.");
+ // Phase 40: roster and lineup concurrency, terminal competition and account eligibility.
+ await pool.query("update teams set manager_user_id=$2 where id=$1",[managed,owner39]);
+ await pool.query("update role_subscriptions set active_until=$2 where user_id=$1",[owner39,new Date(now.getTime()+86400000)]);
+ await pool.query("insert into team_memberships(team_id,user_id,role) values($1,$2,'PLAYER'),($1,$3,'PLAYER')",[managed,a,b]);
+ const venue40=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,verified_at,setup_completed_at) values($1,$2,'0000000000','Kabul','Kabul','CI-only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now(),now()) returning id",[owner39,stamp+" venue40"])).id;
+ const cup40=(await one("insert into competitions(venue_id,created_by_user_id,name,format,status,published,max_teams,registration_closes_at,starts_at) values($1,$2,$3,'LEAGUE','REGISTRATION_OPEN',true,4,$4,$5) returning id",[venue40,owner39,stamp+" cup40",new Date(now.getTime()+86400000),new Date(now.getTime()+172800000)])).id;
+ await pool.query("insert into competition_teams(competition_id,team_id,status) values($1,$2,'ACCEPTED')",[cup40,managed]);
+ const match40=(await one("insert into competition_matches(competition_id,stage,round_number,slot_number,home_team_id,away_team_id,starts_at,status) values($1,'LEAGUE',1,1,$2,$3,$4,'SCHEDULED') returning id",[cup40,managed,second,new Date(now.getTime()+172800000)])).id;
+ const ops40=new TeamManagerPhase2Service(db,()=>now);
+ await ops40.replaceRoster(owner39,managed,cup40,[a,b]);
+ const selection={starters:[a],substitutes:[],captainUserId:a};
+ const raced40=await Promise.allSettled([ops40.replaceRoster(owner39,managed,cup40,[b]),ops40.saveLineup(owner39,managed,match40,selection)]);
+ assert.equal(raced40.filter(x=>x.status==="fulfilled").length,1);
+ await ops40.replaceRoster(owner39,managed,cup40,[a,b]);
+ await ops40.saveLineup(owner39,managed,match40,selection);
+ await assert.rejects(()=>ops40.replaceRoster(owner39,managed,cup40,[b]),{code:"ROSTER_LINEUP_CONFLICT"});
+ await assert.rejects(()=>ops40.saveLineup(a,managed,match40,selection),{code:"TEAM_MANAGER_REQUIRED"});
+ await repo.removeMember(managed,owner39,a,now);
+ await assert.rejects(()=>ops40.saveLineup(owner39,managed,match40,selection),{code:"PLAYER_NOT_ELIGIBLE"});
+ await ops40.replaceRoster(owner39,managed,cup40,[b]);
+ assert.equal((await ops40.operations(owner39,managed)).matches.find(x=>x.id===match40)?.lineupReady,false);
+ await pool.query("update competitions set status='CANCELLED' where id=$1",[cup40]);
+ await assert.rejects(()=>ops40.saveLineup(owner39,managed,match40,{starters:[b],substitutes:[],captainUserId:null}),{code:"LINEUP_LOCKED"});
+ assert.equal((await ops40.operations(owner39,managed)).matches.find(x=>x.id===match40)?.lineupLocked,true);
+ console.log("Phase 40 PostgreSQL roster-lineup concurrency, active eligibility, authorization and terminal locks passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}

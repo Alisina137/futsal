@@ -43,4 +43,6 @@ requireInvariant(
   "Team activity alerts should appear under Teams notifications, including when more types are added.");
 const license=read("apps/api/src/modules/team/team-slots.ts");
 requireInvariant(license.includes("TEAM_SUBSCRIPTION_REQUIRED")&&route.includes('requireTeamLicense'),"missing team billing protection");
+requireInvariant(route.includes('pg_advisory_xact_lock(hashtext')&&route.includes('assertLineupEditable')&&route.includes('lineupReady:'),"Phase 40 transactional lineup gates");
+requireInvariant(ops.includes('invalidLineup')&&ops.includes('invalidRoster')&&ops.includes('scopeRef.current!==scope'),"Phase 40 repair and scope safety");
 console.log("Team Manager Phase 2 verified: competition registration/roster, matches/lineups, calendar, member availability, and authorization.");

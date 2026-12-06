@@ -1,12 +1,12 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { and, asc, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitionMatches, competitions, competitionTeams, roleSubscriptions,
   teamActivities, teamActivityResponses, teamCompetitionRoster,
-  teamMatchLineups, teamMemberships, teams, venues,
+  teamMatchLineups, teamMemberships, teams, venues, users,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
 import {teamLicenseActive,requireTeamLicense} from "./team-slots.js";
@@ -44,8 +44,7 @@ export function assertRosterEditable(c:RegisteredCompetition,now:Date){
   if(c.registrationStatus!=="ACCEPTED")throw errors.conflict("ROSTER_REGISTRATION_REQUIRED","Your team must be accepted into this competition.");
   if(["IN_PROGRESS","COMPLETED","ARCHIVED","CANCELLED"].includes(c.status))
     throw errors.conflict("ROSTER_LOCKED","The competition has started or closed. Ask the organizer about roster changes.");
-  const cutoff=c.registrationClosesAt??c.startsAt;
-  if(cutoff&&cutoff<=now)throw errors.conflict("ROSTER_LOCKED","The competition roster deadline has passed.");
+  if([c.registrationClosesAt,c.startsAt].some(cutoff=>cutoff!==null&&cutoff<=now))throw errors.conflict("ROSTER_LOCKED","The competition roster deadline has passed.");
 }
 
 /** Never allow a player's selection unless they belong to the registered team and competition roster. */
@@ -54,31 +53,38 @@ export function assertEligibleSelection(ids:string[],registered:string[],roster:
   if(ids.some(x=>!eligible.has(x)))throw errors.badRequest("PLAYER_NOT_ELIGIBLE","Choose players who are active members of this competition's roster.");
 }
 
+export function assertLineupEditable(c:RegisteredCompetition,match:{status:string;startsAt:Date|null},now:Date){
+  if(c.registrationStatus!=="ACCEPTED")throw errors.forbidden("MATCH_REGISTRATION_REQUIRED","Team registration must be accepted.");
+  if(["COMPLETED","ARCHIVED","CANCELLED"].includes(c.status)||["COMPLETED","CORRECTED","CANCELLED","IN_PROGRESS"].includes(match.status))
+    throw errors.conflict("LINEUP_LOCKED","This match or competition has finished or closed.");
+  if(match.startsAt&&match.startsAt<=now)throw errors.conflict("LINEUP_LOCKED","The match start time has passed.");
+}
+
 export class TeamManagerPhase2Service{
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date(),
     private readonly notifications?:NotificationPublisher){}
 
-  private async access(userId:string,teamId:string,write=false,member=false){
-    const [team]=await this.db.select({managerUserId:teams.managerUserId,status:teams.status,
+  private async access(userId:string,teamId:string,write=false,member=false,db:Pick<Database,"select">=this.db){
+    const [team]=await db.select({managerUserId:teams.managerUserId,status:teams.status,
       offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt})
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","Team is not available.");
     const manager=team.managerUserId===userId;
     if(!manager&&member){
-      const [m]=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships)
+      const [m]=await db.select({userId:teamMemberships.userId}).from(teamMemberships)
         .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE"))).limit(1);
       if(!m)throw errors.forbidden("TEAM_MEMBERSHIP_REQUIRED","Only current team members can access team activities.");
     }else if(!manager)throw errors.forbidden("TEAM_MANAGER_REQUIRED","Only this team's manager can access operations.");
     if(write){
       if(!manager)throw errors.forbidden("TEAM_MANAGER_REQUIRED","Only the team manager can change this team.");
-      await requireTeamLicense(this.db,userId,teamId,this.now());
+      await requireTeamLicense(db,userId,teamId,this.now());
     }
     return {manager};
   }
 
-  private async competition(teamId:string,competitionId:string){
-    const [row]=await this.db.select({
+  private async competition(teamId:string,competitionId:string,db:Pick<Database,"select">=this.db){
+    const [row]=await db.select({
       id:competitions.id,name:competitions.name,status:competitions.status,
       registrationStatus:competitionTeams.status,registrationClosesAt:competitions.registrationClosesAt,
       startsAt:competitions.startsAt,
@@ -87,18 +93,18 @@ export class TeamManagerPhase2Service{
     if(!row)throw errors.badRequest("TEAM_NOT_REGISTERED","Your team is not registered for this competition.");
     return row;
   }
-  private async activePlayers(teamId:string){
-    const rows=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships)
-      .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE")));
+  private async activePlayers(teamId:string,db:Pick<Database,"select">=this.db){
+    const rows=await db.select({userId:teamMemberships.userId}).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
+      .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE")));
     return rows.map(r=>r.userId);
   }
-  private async rosterIds(teamId:string,competitionId:string){
-    const rows=await this.db.select({userId:teamCompetitionRoster.userId}).from(teamCompetitionRoster)
+  private async rosterIds(teamId:string,competitionId:string,db:Pick<Database,"select">=this.db){
+    const rows=await db.select({userId:teamCompetitionRoster.userId}).from(teamCompetitionRoster)
       .where(and(eq(teamCompetitionRoster.teamId,teamId),eq(teamCompetitionRoster.competitionId,competitionId)));
     return rows.map(x=>x.userId);
   }
-  private async match(teamId:string,matchId:string){
-    const [record]=await this.db.select({
+  private async match(teamId:string,matchId:string,db:Pick<Database,"select">=this.db){
+    const [record]=await db.select({
       id:competitionMatches.id,competitionId:competitionMatches.competitionId,
       status:competitionMatches.status,startsAt:competitionMatches.startsAt,
       homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
@@ -110,9 +116,11 @@ export class TeamManagerPhase2Service{
   }
 
   async operations(userId:string,teamId:string){
-    await this.access(userId,teamId);
+    return this.db.transaction(async tx=>{
+    await this.access(userId,teamId,false,false,tx);
+    const active=new Set(await this.activePlayers(teamId,tx));
     const [participations,fixtures,rosters,lineups,activities,responses]=await Promise.all([
-      this.db.select({id:competitions.id,name:competitions.name,format:competitions.format,
+      tx.select({id:competitions.id,name:competitions.name,format:competitions.format,
         status:competitions.status,published:competitions.published,
         venueName:venues.name,venueId:competitions.venueId,
         registrationStatus:competitionTeams.status,feeStatus:competitionTeams.feeStatus,
@@ -120,27 +128,29 @@ export class TeamManagerPhase2Service{
         .from(competitionTeams).innerJoin(competitions,eq(competitions.id,competitionTeams.competitionId))
         .innerJoin(venues,eq(venues.id,competitions.venueId))
         .where(eq(competitionTeams.teamId,teamId)).orderBy(desc(competitions.createdAt)),
-      this.db.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
+      tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         status:competitionMatches.status,stage:competitionMatches.stage,round:competitionMatches.roundNumber,
         startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
         .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
-      this.db.select({competitionId:teamCompetitionRoster.competitionId,userId:teamCompetitionRoster.userId})
+      tx.select({competitionId:teamCompetitionRoster.competitionId,userId:teamCompetitionRoster.userId})
         .from(teamCompetitionRoster).where(eq(teamCompetitionRoster.teamId,teamId)),
-      this.db.select({matchId:teamMatchLineups.matchId,starters:teamMatchLineups.starters,
+      tx.select({matchId:teamMatchLineups.matchId,starters:teamMatchLineups.starters,
         substitutes:teamMatchLineups.substitutes,captainUserId:teamMatchLineups.captainUserId})
         .from(teamMatchLineups).where(eq(teamMatchLineups.teamId,teamId)),
-      this.db.select().from(teamActivities).where(eq(teamActivities.teamId,teamId)).orderBy(asc(teamActivities.startsAt)),
-      this.db.select({activityId:teamActivityResponses.activityId,userId:teamActivityResponses.userId,
+      tx.select().from(teamActivities).where(eq(teamActivities.teamId,teamId)).orderBy(asc(teamActivities.startsAt)),
+      tx.select({activityId:teamActivityResponses.activityId,userId:teamActivityResponses.userId,
         availability:teamActivityResponses.availability})
         .from(teamActivityResponses).innerJoin(teamActivities,eq(teamActivities.id,teamActivityResponses.activityId))
         .where(eq(teamActivities.teamId,teamId)),
     ]);
     const rivalIds=[...new Set(fixtures.flatMap(f=>[f.homeTeamId,f.awayTeamId]).filter((v):v is string=>Boolean(v)&&v!==teamId))];
-    const rivals=rivalIds.length?await this.db.select({id:teams.id,name:teams.name}).from(teams).where(inArray(teams.id,rivalIds)):[];
+    const rivals=rivalIds.length?await tx.select({id:teams.id,name:teams.name}).from(teams).where(inArray(teams.id,rivalIds)):[];
     const rivalsById=new Map(rivals.map(r=>[r.id,r.name]));
     const compById=new Map(participations.map(c=>[c.id,c.name]));
+    const accepted=new Map(participations.map(c=>[c.id,c]));
+    const eligibleByCompetition=new Map(participations.map(c=>[c.id,new Set(rosters.filter(r=>r.competitionId===c.id&&active.has(r.userId)).map(r=>r.userId))]));
     return {
       competitions:participations.map(c=>({...c,
         registrationClosesAt:c.registrationClosesAt?.toISOString()??null,
@@ -156,51 +166,69 @@ export class TeamManagerPhase2Service{
         opponentName:rivalsById.get((f.homeTeamId===teamId?f.awayTeamId:f.homeTeamId)??"")??null,
         startsAt:f.startsAt?.toISOString()??null,endsAt:f.endsAt?.toISOString()??null,
         lineup:lineups.find(l=>l.matchId===f.id)??null,
+        lineupLocked:(()=>{const c=accepted.get(f.competitionId);if(!c)return true;
+          try{assertLineupEditable(c,f,this.now());return false;}catch{return true;}})(),
+        lineupReady:(()=>{const l=lineups.find(x=>x.matchId===f.id),eligible=eligibleByCompetition.get(f.competitionId);
+          if(!l||!eligible||accepted.get(f.competitionId)?.registrationStatus!=="ACCEPTED")return false;
+          const ids=[...l.starters,...l.substitutes];
+          return l.starters.length===5&&l.substitutes.length<=25&&new Set(ids).size===ids.length&&ids.every(id=>eligible.has(id))&&(!l.captainUserId||ids.includes(l.captainUserId));})(),
       })),
       activities:activities.map(a=>({...a,
         startsAt:a.startsAt.toISOString(),endsAt:a.endsAt.toISOString(),
         rsvps:responses.filter(v=>v.activityId===a.id)})),
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async replaceRoster(userId:string,teamId:string,competitionId:string,ids:string[]){
-    await this.access(userId,teamId,true);
-    const competition=await this.competition(teamId,competitionId);
-    assertRosterEditable(competition,this.now());
-    const active=await this.activePlayers(teamId);
-    if(ids.some(id=>!active.includes(id)))throw errors.badRequest("INVALID_ROSTER","Use active registered team members only. Temporary players are not eligible.");
-    // A roster cannot drop a player who already appears in a saved, active match lineup.
-    const scheduled=await this.db.select({matchId:competitionMatches.id}).from(competitionMatches)
-      .where(and(eq(competitionMatches.competitionId,competitionId),or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))));
-    if(scheduled.length){
-      const saved=await this.db.select({starters:teamMatchLineups.starters,substitutes:teamMatchLineups.substitutes})
-        .from(teamMatchLineups).where(and(eq(teamMatchLineups.teamId,teamId),inArray(teamMatchLineups.matchId,scheduled.map(x=>x.matchId))));
-      const removed=saved.flatMap(x=>[...x.starters,...x.substitutes]).filter(x=>!ids.includes(x));
-      if(removed.length)throw errors.conflict("ROSTER_LINEUP_CONFLICT","Remove players from the saved match lineup first.");
-    }
-    await this.db.transaction(async tx=>{
+    rosterInput.parse({playerUserIds:ids});
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,true,false,tx);
+      // Row locks also serialize against organizer registration/status changes.
+      await tx.select({id:competitions.id}).from(competitions).where(eq(competitions.id,competitionId)).for("update");
+      await tx.select({id:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,competitionId),eq(competitionTeams.teamId,teamId))).for("update");
+      const competition=await this.competition(teamId,competitionId,tx);
+      assertRosterEditable(competition,this.now());
+      const active=await this.activePlayers(teamId,tx);
+      if(ids.some(id=>!active.includes(id)))throw errors.badRequest("INVALID_ROSTER","Use active registered team members only. Temporary players are not eligible.");
+      // Historical selections are immutable; only editable future lineups block removal.
+      const scheduled=await tx.select({matchId:competitionMatches.id,status:competitionMatches.status,startsAt:competitionMatches.startsAt}).from(competitionMatches)
+        .where(and(eq(competitionMatches.competitionId,competitionId),or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))));
+      const editable=scheduled.filter(m=>{try{assertLineupEditable(competition,m,this.now());return true;}catch{return false;}});
+      if(editable.length){
+        const saved=await tx.select({starters:teamMatchLineups.starters,substitutes:teamMatchLineups.substitutes})
+          .from(teamMatchLineups).where(and(eq(teamMatchLineups.teamId,teamId),inArray(teamMatchLineups.matchId,editable.map(x=>x.matchId))));
+        const removed=saved.flatMap(x=>[...x.starters,...x.substitutes]).filter(x=>!ids.includes(x)&&active.includes(x));
+        if(removed.length)throw errors.conflict("ROSTER_LINEUP_CONFLICT","Remove players from the saved match lineup first.");
+      }
       await tx.delete(teamCompetitionRoster).where(and(eq(teamCompetitionRoster.teamId,teamId),eq(teamCompetitionRoster.competitionId,competitionId)));
       if(ids.length)await tx.insert(teamCompetitionRoster).values(ids.map(player=>({teamId,competitionId,userId:player})));
+      return {playerUserIds:ids};
     });
-    return {playerUserIds:ids};
   }
 
   async saveLineup(userId:string,teamId:string,matchId:string,input:z.infer<typeof lineupInput>){
-    await this.access(userId,teamId,true);
-    const match=await this.match(teamId,matchId);
-    if(["COMPLETED","CORRECTED","CANCELLED","IN_PROGRESS"].includes(match.status))
-      throw errors.conflict("LINEUP_LOCKED","This match is underway or has finished.");
-    if(match.startsAt&&match.startsAt<=this.now())throw errors.conflict("LINEUP_LOCKED","The match start time has passed.");
-    const competition=await this.competition(teamId,match.competitionId);
-    if(competition.registrationStatus!=="ACCEPTED")throw errors.forbidden("MATCH_REGISTRATION_REQUIRED","Team registration must be accepted.");
-    const [roster,active]=await Promise.all([this.rosterIds(teamId,match.competitionId),this.activePlayers(teamId)]);
-    const ids=[...input.starters,...input.substitutes];
-    if(!roster.length&&ids.length)throw errors.badRequest("ROSTER_REQUIRED","Choose a competition roster before assigning a lineup.");
-    assertEligibleSelection(ids,active,roster);
-    await this.db.insert(teamMatchLineups).values({matchId,teamId,...input,updatedAt:this.now()})
-      .onConflictDoUpdate({target:[teamMatchLineups.matchId,teamMatchLineups.teamId],
-        set:{starters:input.starters,substitutes:input.substitutes,captainUserId:input.captainUserId,updatedAt:this.now()}});
-    return {saved:true};
+    lineupInput.parse(input);
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+      await this.access(userId,teamId,true,false,tx);
+      const initial=await this.match(teamId,matchId,tx);
+      await tx.select({id:competitions.id}).from(competitions).where(eq(competitions.id,initial.competitionId)).for("update");
+      await tx.select({id:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,initial.competitionId),eq(competitionTeams.teamId,teamId))).for("update");
+      await tx.select({id:competitionMatches.id}).from(competitionMatches).where(eq(competitionMatches.id,matchId)).for("update");
+      const match=await this.match(teamId,matchId,tx);
+      const competition=await this.competition(teamId,match.competitionId,tx);
+      assertLineupEditable(competition,match,this.now());
+      const [roster,active]=await Promise.all([this.rosterIds(teamId,match.competitionId,tx),this.activePlayers(teamId,tx)]);
+      const ids=[...input.starters,...input.substitutes];
+      if(!roster.length&&ids.length)throw errors.badRequest("ROSTER_REQUIRED","Choose a competition roster before assigning a lineup.");
+      assertEligibleSelection(ids,active,roster);
+      await tx.insert(teamMatchLineups).values({matchId,teamId,...input,updatedAt:this.now()})
+        .onConflictDoUpdate({target:[teamMatchLineups.matchId,teamMatchLineups.teamId],
+          set:{starters:input.starters,substitutes:input.substitutes,captainUserId:input.captainUserId,updatedAt:this.now()}});
+      return {saved:true};
+    });
   }
 
   private async activity(teamId:string,id:string){
@@ -275,7 +303,7 @@ export function createTeamManagerPhase2Router(service:TeamManagerPhase2Service,t
   const limiter=rateLimit({windowMs:60_000,limit:50,standardHeaders:"draft-8",legacyHeaders:false});
   const action=(fn:(userId:string,teamId:string,request:Request)=>Promise<unknown>,status=200)=>
     async(req:Request,res:Response,next:NextFunction)=>{try{
-      res.status(status).json(await fn(req.auth!.userId,uuid.parse(req.params.teamId),req));
+      res.set("Cache-Control","no-store");res.status(status).json(await fn(req.auth!.userId,uuid.parse(req.params.teamId),req));
     }catch(e){next(e);}};
   router.get("/teams/:teamId/manager/operations",auth,action((u,t)=>service.operations(u,t)));
   router.put("/teams/:teamId/manager/competitions/:competitionId/roster",auth,limiter,
