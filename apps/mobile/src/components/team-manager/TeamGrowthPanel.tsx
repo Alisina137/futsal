@@ -44,6 +44,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const {session}=useAuth();
   const draftKey=session?.user.id?`@leaguekick:media-draft:v1:${session.user.id}:${team.id}`:null;
   const draftKeyRef=useRef(draftKey);
+  const mutationRef=useRef(false),uploadRef=useRef(false);
+  const scope=token+":"+team.id;
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const [clock,setClock]=useState(()=>Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[]);
   draftKeyRef.current=draftKey;
   const tr=(key:string)=>t(`tm3.${key}` as never);
   const date=(x:string)=>formatCompetitionDateTime(x,language);
@@ -93,12 +98,13 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setAnnouncementTitle("");setAnnouncementBody("");setUploading(false);setMediaSection("POSTS");
     setChallengeTarget("");setChallengeSearch("");setChallengeTime("");setChallengeVenue("");
     setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter("PENDING");
-    setCancelChallengeId(null);setTeams([]);setBusy(false);
+    setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
+    mutationRef.current=false;uploadRef.current=false;
     setData(null);setLoadedDataKey(null);
     setStatSection("PERFORMANCE");setStatCompetition("ALL");
     setStatSeason("ALL");setStatRange("ALL");setStatMetric("GOALS");
     setStatSearch("");
-  },[team.id,draftKey]);
+  },[team.id,draftKey,scope]);
   useEffect(()=>{
     let active=true;setDraftAvailable(false);
     if(draftKey)void AsyncStorage.getItem(draftKey).then(value=>{
@@ -123,61 +129,64 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   },[tab,token,team.id]);
 
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy)return;
+    if(busy||mutationRef.current||!canWrite||loading||loadedDataKey!==draftKey)return;
+    mutationRef.current=true;
     const teamAtStart=team.id,keyAtStart=draftKeyRef.current;
-    const current=()=>currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart;
+    const current=()=>currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart&&scopeRef.current===scope;
     setBusy(true);setError(null);setMessage(null);
     try{
       await fn();
       if(!current())return;
       after?.();setMessage(t("tm3.saved"));setRefresh(v=>v+1);
     }catch(e){if(current())setError(e instanceof ApiRequestError?e.message:t("tm3.actionFailed"));}
-    finally{if(current())setBusy(false);}
+    finally{if(current()){mutationRef.current=false;setBusy(false);}}
   }
   async function selectPhoto(){
-    if(!canWrite||uploading)return;
+    if(!canWrite||uploading||uploadRef.current||busy)return;
+    uploadRef.current=true;setUploading(true);
     const selectedTeam=team.id;
     const draftAtStart=draftKeyRef.current;
     try{
       const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
       if(!permission.granted){
-        if(currentTeam.current===selectedTeam)setError(tr("photoPermission"));
+        if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart&&scopeRef.current===scope)setError(tr("photoPermission"));
         return;
       }
       const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:0.8});
-      if(result.canceled||!result.assets[0]||currentTeam.current!==selectedTeam||draftKeyRef.current!==draftAtStart)return;
+      if(result.canceled||!result.assets[0]||currentTeam.current!==selectedTeam||draftKeyRef.current!==draftAtStart||scopeRef.current!==scope)return;
       setUploading(true);setError(null);
       const asset=result.assets[0];
       const image=await marketingApi.uploadUserPostImage(token,{
         uri:asset.uri,mimeType:asset.mimeType??"image/jpeg",
         ...(asset.fileSize!==undefined?{size:asset.fileSize}:{}),
       });
-      if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart)setImageUrl(image.imageUrl);
+      if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart&&scopeRef.current===scope)setImageUrl(image.imageUrl);
     }catch(e){
-      if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart)
+      if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart&&scopeRef.current===scope)
         setError(e instanceof ApiRequestError?e.message:t("tm3.uploadError"));
-    }finally{if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart)setUploading(false);}
+    }finally{if(currentTeam.current===selectedTeam&&draftKeyRef.current===draftAtStart&&scopeRef.current===scope){uploadRef.current=false;setUploading(false);}}
   }
   async function selectFilePhoto(){
-    if(!canWrite||uploading)return;
+    if(!canWrite||uploading||uploadRef.current||busy)return;
+    uploadRef.current=true;setUploading(true);
     const teamAtStart=team.id,keyAtStart=draftKeyRef.current;
     try{
       const file=await DocumentPicker.getDocumentAsync({type:"image/*",multiple:false,copyToCacheDirectory:true});
       if(file.canceled||!file.assets[0]||currentTeam.current!==teamAtStart||
-        draftKeyRef.current!==keyAtStart)return;
+        draftKeyRef.current!==keyAtStart||scopeRef.current!==scope)return;
       const asset=file.assets[0];
       setUploading(true);setError(null);
       const image=await marketingApi.uploadUserPostImage(token,{
         uri:asset.uri,mimeType:asset.mimeType??"image/jpeg",
         ...(asset.size!==undefined?{size:asset.size}:{}),
       });
-      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart)
+      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart&&scopeRef.current===scope)
         setImageUrl(image.imageUrl);
     }catch(e){
-      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart)
+      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart&&scopeRef.current===scope)
         setError(e instanceof ApiRequestError?e.message:t("tm3.uploadError"));
     }finally{
-      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart)setUploading(false);
+      if(currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart&&scopeRef.current===scope){uploadRef.current=false;setUploading(false);}
     }
   }
   function editPost(post:TeamGrowthPost){
@@ -233,9 +242,9 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     (statCompetition==="ALL"||c.id===statCompetition)&&
     (statSeason==="ALL"&&statRange==="ALL"||
       !!scoped?.matchingCompetitionIds.has(c.id)));
-  const filteredChallenges=data?.challenges.filter(c=>challengeFilter==="ALL"||
-    challengeFilter==="HISTORY"&&["DECLINED","CANCELLED"].includes(c.status)||
-    c.status===challengeFilter)??[];
+  const filteredChallenges=data?.challenges.map(c=>({...c,status:c.status==="PENDING"&&Date.parse(c.proposedAt)<=clock?"EXPIRED":c.status})).filter(c=>challengeFilter==="ALL"||
+    challengeFilter==="HISTORY"&&(["DECLINED","CANCELLED","EXPIRED"].includes(c.status)||(c.status==="ACCEPTED"&&Date.parse(c.proposedAt)<=clock))||
+    c.status===challengeFilter&&(c.status!=="ACCEPTED"||Date.parse(c.proposedAt)>clock))??[];
   const discovery=teams.filter(item=>item.id!==team.id&&item.status==="ACTIVE"&&
     (!challengeSearch||item.name.toLowerCase().includes(challengeSearch.toLowerCase())||
       item.city.toLowerCase().includes(challengeSearch.toLowerCase()))).slice(0,30);
@@ -244,7 +253,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
-    {loading||loadedDataKey!==draftKey?<DataLoadingState variant="list" minHeight={300}/>:data?<>
+    {loading?<DataLoadingState variant="list" minHeight={300}/>:data&&loadedDataKey===draftKey?<>
       {tab==="media"?<>
         <Card testID="tm6-media-header" style={styles.mediaHeader}>
           <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -282,7 +291,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               {imageUrl?<Button label={tr("removePhoto")} variant="ghost" onPress={()=>setImageUrl(null)}/>:null}
             </View>
             <Button testID="tm6-publish-now" label={postEditing?tr("savePost"):t("tm6.publishNow")} loading={busy}
-              disabled={!canWrite||busy||uploading||(!postBody.trim()&&!imageUrl)}
+              disabled={!canWrite||busy||uploading||draftBusy||(!postBody.trim()&&!imageUrl)}
               onPress={()=>void execute(async()=>{
                 const input={body:postBody.trim(),imageUrl};
                 if(postEditing)await teamGrowthApi.updatePost(token,team.id,postEditing,input);
@@ -297,10 +306,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               })}/>
             {!postEditing?<Button testID="tm6-save-draft" variant="secondary"
               label={t("tm6.saveDraft")} loading={draftBusy}
-              disabled={!canWrite||draftBusy||busy||(!postBody.trim()&&!imageUrl)}
+              disabled={!canWrite||draftBusy||busy||uploading||(!postBody.trim()&&!imageUrl)}
               onPress={()=>void saveDraft()}/>:null}
             <Button variant="ghost" label={t("common.cancel")}
-              onPress={()=>{resetPost();setComposerOpen(false);}}/>
+              disabled={busy||uploading||draftBusy} onPress={()=>{resetPost();setComposerOpen(false);}}/>
           </Card>:null}
           <Card testID="tm6-published-posts" style={styles.mediaList}>
             <AppText variant="bodyLarge" weight="bold">{tr("publishedPosts")} ({data.posts.length})</AppText>
@@ -573,7 +582,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
             {c.venueName?<AppText variant="caption">{c.venueName}</AppText>:null}
             {c.message?<AppText>{c.message}</AppText>:null}
             {c.status==="ACCEPTED"?<AppText variant="caption" muted>{t("tm5.friendlyAcceptedHint")}</AppText>:null}
-            {c.status==="PENDING"&&Date.parse(c.proposedAt)<=Date.now()?
+            {c.status==="EXPIRED"?
               <AppText variant="caption" style={{color:colors.warning}}>{t("tm5.friendlyExpired")}</AppText>:null}
             {c.toTeamId===team.id&&c.status==="PENDING"&&Date.parse(c.proposedAt)>Date.now()?
               <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -582,7 +591,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               <Button label={tr("decline")} variant="secondary" disabled={!canWrite||busy}
                 onPress={()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,"DECLINED"))}/>
             </View>:null}
-            {c.fromTeamId===team.id&&["PENDING","ACCEPTED"].includes(c.status)?<>
+            {Date.parse(c.proposedAt)>clock&&(c.status==="ACCEPTED"||c.fromTeamId===team.id&&c.status==="PENDING")?<>
               <Button label={tr("cancelChallenge")} variant="secondary" disabled={!canWrite||busy}
                 onPress={()=>setCancelChallengeId(c.id)}/>
               {cancelChallengeId===c.id?<View testID="tm5-friendly-cancel-confirm" style={styles.challengeConfirm}>

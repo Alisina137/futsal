@@ -25,7 +25,7 @@ for(const marker of [
   'winRate:matches.length?Math.round(wins*100/matches.length):0',
 ])assert.ok(helper.includes(marker),"Phase 7 verified analytics logic missing: "+marker);
 for(const marker of [
-  'await this.access(userId,teamId)',
+  'await this.access(userId,teamId,"MANAGER",tx)',
   'matchId:competitionMatches.id','startsAt:competitionMatches.startsAt',
   'id:competitionMatches.id','id:competitions.id',
   'analytics:{','matches:matches.filter(m=>["COMPLETED","CORRECTED"].includes(m.status)',

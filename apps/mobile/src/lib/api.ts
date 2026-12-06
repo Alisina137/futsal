@@ -902,7 +902,7 @@ export type TeamGrowthData={
     analytics?:TeamAnalyticsDetails};
 };
 export const teamGrowthApi={
-  list:(token:string,teamId:string)=>request<TeamGrowthData>(`/api/v1/teams/${teamId}/manager/growth`,{},token),
+  list:(token:string,teamId:string)=>request<TeamGrowthData>(`/api/v1/teams/${teamId}/manager/growth`,{cache:"no-store"},token),
   createPost:(token:string,teamId:string,input:{body:string;imageUrl:string|null})=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/posts`,{method:"POST",body:JSON.stringify(input)},token),
   updatePost:(token:string,teamId:string,id:string,input:{body:string;imageUrl:string|null})=>
@@ -910,7 +910,7 @@ export const teamGrowthApi={
   deletePost:(token:string,teamId:string,id:string)=>
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/posts/${id}`,{method:"DELETE"},token),
   announcements:(token:string,teamId:string)=>
-    request<{announcements:TeamGrowthAnnouncement[]}>(`/api/v1/teams/${teamId}/announcements`,{},token),
+    request<{announcements:TeamGrowthAnnouncement[]}>(`/api/v1/teams/${teamId}/announcements`,{cache:"no-store"},token),
   createAnnouncement:(token:string,teamId:string,input:{title:string;body:string})=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/announcements`,
       {method:"POST",body:JSON.stringify(input)},token),

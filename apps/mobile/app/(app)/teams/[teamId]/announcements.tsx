@@ -18,16 +18,19 @@ export default function PrivateTeamAnnouncements(){
   const [announcements,setAnnouncements]=useState<TeamGrowthAnnouncement[]>([]);
   const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null);
   const [refresh,setRefresh]=useState(0);
+  const scope=session&&teamId?session.accessToken+":"+teamId:null;
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
   useFocusEffect(useCallback(()=>{
-    let active=true;
+    let active=true;setAnnouncements([]);setLoadedScope(null);setError(null);
     if(!session||!teamId){setLoading(false);return()=>{active=false;};}
     setLoading(true);
     void teamGrowthApi.announcements(session.accessToken,teamId).then(data=>{
-      if(active){setAnnouncements(data.announcements);setError(null);}
-    }).catch(e=>{if(active)setError(e instanceof ApiRequestError?e.message:t("tm3.loadError"));})
+      if(active){setAnnouncements(data.announcements);setLoadedScope(scope);setError(null);}
+    }).catch(e=>{if(active){setAnnouncements([]);setLoadedScope(null);setError(e instanceof ApiRequestError?e.message:t("tm3.loadError"));}})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[session?.accessToken,teamId,refresh,t]));
+  },[session?.accessToken,teamId,refresh,t,scope]));
+  const visible=scope&&loadedScope===scope?announcements:[];
   return <Screen showHeader>
     <View style={{gap:spacing.sm}}>
       <AppText variant="title" weight="bold">{t("tm3.privateAnnouncements")}</AppText>
@@ -36,8 +39,8 @@ export default function PrivateTeamAnnouncements(){
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {loading?<DataLoadingState variant="list" minHeight={300}/>:<>
-      {!announcements.length?<Card><AppText muted>{t("tm3.noAnnouncements")}</AppText></Card>:null}
-      {announcements.map(item=><Card key={item.id}>
+      {!visible.length&&!error&&loadedScope===scope?<Card><AppText muted>{t("tm3.noAnnouncements")}</AppText></Card>:null}
+      {visible.map(item=><Card key={item.id}>
         <AppText weight="bold" variant="bodyLarge">{item.title}</AppText>
         <AppText variant="caption" muted>{formatCompetitionDateTime(item.createdAt,language)}</AppText>
         <AppText>{item.body}</AppText>
