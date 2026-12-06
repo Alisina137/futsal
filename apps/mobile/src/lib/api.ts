@@ -472,6 +472,12 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  customers:(token:string,query:import("@leaguekick/contracts").OwnerCustomerQuery)=>{
+    const params=new URLSearchParams({page:String(query.page),pageSize:String(query.pageSize),q:query.q,sort:query.sort});
+    if(query.segment)params.set("segment",query.segment);
+    return networkRequest<import("@leaguekick/contracts").OwnerCustomerDirectory>("/api/v1/owner/customers?"+params.toString(),{cache:"no-store"},token);
+  },
+  customer:(token:string,kind:import("@leaguekick/contracts").OwnerCustomerKind,id:string,page=1,pageSize=15)=>networkRequest<import("@leaguekick/contracts").OwnerCustomerDetail>(`/api/v1/owner/customers/${encodeURIComponent(kind)}/${encodeURIComponent(id)}?page=${page}&pageSize=${pageSize}`,{cache:"no-store"},token),
   reviews:(token:string,page=1,sort:import("@leaguekick/contracts").VenueReviewSort="recent",rating?:number,unanswered=false)=>networkRequest<import("@leaguekick/contracts").VenueReviewSummary>(`/api/v1/owner/reviews?page=${page}&sort=${sort}&unanswered=${unanswered?"1":"0"}${rating?`&rating=${rating}`:""}`,{cache:"no-store"},token),
   replyReview:(token:string,id:string,input:import("@leaguekick/contracts").VenueReviewReply)=>request<{review:VenueReviewDto}>(`/api/v1/owner/reviews/${encodeURIComponent(id)}/reply`,{method:"PUT",body:JSON.stringify(input)},token),
   marketingSummary:(token:string)=>networkRequest<import("@leaguekick/contracts").OwnerMarketingSummary>("/api/v1/owner/marketing-summary",{cache:"no-store"},token),

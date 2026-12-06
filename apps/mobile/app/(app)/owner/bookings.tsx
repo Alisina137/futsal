@@ -15,6 +15,7 @@ import {Screen} from "../../../src/components/ui/Screen";
 import {TextField} from "../../../src/components/ui/TextField";
 import {ownerApi} from "../../../src/lib/api";
 import {recurringText} from "../../../src/lib/recurring-text";
+import {phase32Text} from "../../../src/lib/phase32-customer-text";
 import {OwnerSeriesDirectory} from "../../../src/components/owner/OwnerSeriesDirectory";
 import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import {ownerBookingStatusOptions,ownerBookingStatusScope,ownerBookingDateFilter,
@@ -149,6 +150,7 @@ export default function OwnerBookingsScreen(){
   if(showSeries)return <OwnerSeriesDirectory key={userId??"anonymous"} onBack={()=>setShowSeries(false)}/>;
   return <Screen embedded>
     <View testID="owner-phase1-bookings" style={styles.stack}>
+      <Button label={phase32Text[language].open} variant="secondary" onPress={()=>router.push("/owner/customers")}/>
       <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.headingIcon}>
           <Ionicons name="receipt-outline" size={24} color={colors.primary}/>

@@ -30,7 +30,7 @@ const inPath=(path:string,root:string)=>path===root||path.startsWith(root+"/");
 
 export function ownerSectionForPath(path:string):OwnerDashboardSection{
   if(path==="/dashboard"||path==="/owner"||inPath(path,"/owner/overview"))return "overview";
-  if(inPath(path,"/owner/bookings"))return "bookings";
+  if(inPath(path,"/owner/bookings")||inPath(path,"/owner/customers"))return "bookings";
   if(inPath(path,"/owner/schedule")||inPath(path,"/owner/timetable")||
      inPath(path,"/owner/manual-booking")||inPath(path,"/owner/block-time")||
      inPath(path,"/owner/blocks"))return "schedule";
@@ -45,10 +45,10 @@ export function ownerSectionForPath(path:string):OwnerDashboardSection{
 
 /** Remember only real, section-level subtab routes, never private detail URLs. */
 export type OwnerRememberableRoute=OwnerSectionRoute|"/owner/manual-teams"|"/owner/promotions"|
-  "/owner/media-profile"|"/owner/media-reviews";
+  "/owner/media-profile"|"/owner/media-reviews"|"/owner/customers";
 export function ownerRememberableSectionRoute(path:string):OwnerRememberableRoute|null{
   if(path==="/owner/manual-teams"||path==="/owner/promotions"||
-     path==="/owner/media-profile"||path==="/owner/media-reviews")return path;
+     path==="/owner/media-profile"||path==="/owner/media-reviews"||path==="/owner/customers")return path;
   return ownerDashboardSections.find(item=>item.href===path)?.href??null;
 }
 export function ownerSectionRoot(section:OwnerDashboardSection):OwnerSectionRoute{
