@@ -79,3 +79,5 @@ for(const key of ["province","allProvinces","district","allDistricts","sortBy",
     "Missing English/Dari/Pashto locale: "+key);
 }
 console.log("Teams Phase 2: server-side paginated search, sorting, geography, 2s debounce, stable async guards and localization verified.");
+
+assert.ok(mobile.includes('province||search||sort!=="recommended"')&&!mobile.includes("province||city||district"),"Clear filters visibility tracks only the remaining controls.");

@@ -350,7 +350,7 @@ export function TeamDirectoryExperience({mode}:{mode:Mode}){
       {!loading&&!error&&teams.length===0?<Card style={styles.message}>
         <Ionicons name="people-outline" size={30} color={colors.primary}/>
         <AppText weight="medium" style={{textAlign:"center"}}>{t("teams.noMatches")}</AppText>
-        {mode==="directory"&&(province||city||district||search||sort!=="recommended")?<Button
+        {mode==="directory"&&(province||search||sort!=="recommended")?<Button
           label={t("teams.phase1.clearFilters")} variant="secondary"
           onPress={clearFilters}/>:null}
       </Card>:null}
