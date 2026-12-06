@@ -5,7 +5,7 @@ import {
   platformAnnouncements,platformAnnouncementRecipients,
   socialPostComments,socialPosts,supportTicketEvents,supportTickets,
   userRoles,users,venuePosts,venuePromotions,venues,
-  bookings,teams,roleSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
+  bookings,teams,roleSubscriptions,teamExtraSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
 } from "@leaguekick/database";
 import type {AdminPhase6Page,UserDto} from "@leaguekick/contracts";
 import {errors} from "../../lib/errors.js";
@@ -162,11 +162,12 @@ export class AdminTrustService{
   }
   async privacyStatus(actor:string){
     const now=this.now();
-    const [future,ownedVenue,ownedTeam,paid,roles,activeSessions,requests]=await Promise.all([
+    const [future,ownedVenue,ownedTeam,paid,extraPaid,roles,activeSessions,requests]=await Promise.all([
       this.db.select({id:bookings.id}).from(bookings).where(and(eq(bookings.playerUserId,actor),inArray(bookings.status,["PENDING","CONFIRMED"]),gt(bookings.endsAt,now))).limit(1),
       this.db.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,actor)).limit(1),
       this.db.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,actor),eq(teams.status,"ACTIVE"))).limit(1),
       this.db.select({role:roleSubscriptions.role}).from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,actor),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))).limit(1),
+      this.db.select({id:teamExtraSubscriptions.id}).from(teamExtraSubscriptions).where(and(eq(teamExtraSubscriptions.userId,actor),eq(teamExtraSubscriptions.status,"ACTIVE"),gt(teamExtraSubscriptions.activeUntil,now))).limit(1),
       this.db.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actor),eq(userRoles.role,"PLATFORM_ADMIN"))).limit(1),
       this.db.select({id:sessions.id,deviceLabel:sessions.deviceLabel,lastSeenAt:sessions.lastSeenAt,expiresAt:sessions.expiresAt}).from(sessions).where(and(eq(sessions.userId,actor),isNull(sessions.revokedAt),gt(sessions.expiresAt,now))).orderBy(desc(sessions.lastSeenAt)).limit(100),
       this.db.select({id:supportTickets.id,status:supportTickets.status,createdAt:supportTickets.createdAt}).from(supportTickets).innerJoin(supportTicketEvents,and(eq(supportTicketEvents.ticketId,supportTickets.id),eq(supportTicketEvents.action,"PRIVACY_IDENTITY_VERIFIED"))).where(and(eq(supportTickets.requesterUserId,actor),eq(supportTickets.subject,"Verified account deletion request"))).orderBy(desc(supportTickets.createdAt)).limit(1),
@@ -174,7 +175,7 @@ export class AdminTrustService{
     const blockers:string[]=[];
     if(future.length)blockers.push("ACTIVE_BOOKINGS");
     if(ownedVenue.length||ownedTeam.length)blockers.push("OWNERSHIP");
-    if(paid.length)blockers.push("ACTIVE_SUBSCRIPTION");
+    if(paid.length||extraPaid.length)blockers.push("ACTIVE_SUBSCRIPTION");
     if(roles.length)blockers.push("ADMIN_ROLE");
     return {blockers,sessions:activeSessions,deletionRequest:requests[0]??null};
   }
@@ -184,7 +185,7 @@ export class AdminTrustService{
     // private contact details of other people or internal moderation notes.
     const limit=501;
     const [bookingRows,posts,comments,follows,venueFollowRows,likes,commentLikes,memberships,player,preferences,subscriptions,tickets,sessionRows]=await Promise.all([
-      this.db.select({id:bookings.id,venueId:bookings.venueId,areaId:bookings.areaId,status:bookings.status,startsAt:bookings.startsAt,endsAt:bookings.endsAt,priceAfn:bookings.priceAfn,currency:bookings.currency,note:bookings.note,createdAt:bookings.createdAt}).from(bookings).where(eq(bookings.playerUserId,actor)).orderBy(desc(bookings.createdAt)).limit(limit),
+      this.db.select({id:bookings.id,venueId:bookings.venueId,areaId:bookings.areaId,status:bookings.status,startsAt:bookings.startsAt,endsAt:bookings.endsAt,priceAfn:bookings.priceAfn,currency:bookings.currency,createdAt:bookings.createdAt}).from(bookings).where(eq(bookings.playerUserId,actor)).orderBy(desc(bookings.createdAt)).limit(limit),
       this.db.select({id:socialPosts.id,body:socialPosts.body,status:socialPosts.status,visibility:socialPosts.visibility,createdAt:socialPosts.createdAt}).from(socialPosts).where(and(eq(socialPosts.createdByUserId,actor),eq(socialPosts.entityType,"USER"),eq(socialPosts.entityId,actor))).orderBy(desc(socialPosts.createdAt)).limit(limit),
       this.db.select({id:socialPostComments.id,postId:socialPostComments.postId,body:socialPostComments.body,createdAt:socialPostComments.createdAt}).from(socialPostComments).where(eq(socialPostComments.userId,actor)).orderBy(desc(socialPostComments.createdAt)).limit(limit),
       this.db.select().from(socialFollows).where(eq(socialFollows.userId,actor)).orderBy(desc(socialFollows.createdAt)).limit(limit),

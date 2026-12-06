@@ -22,23 +22,25 @@ const privacyDeletion=privacyPassword.extend({confirm:z.literal(true)}).strict()
 export function createUserTrustRouter(service:AdminTrustService,tokens:TokenService,auth:AuthService){
   const r=Router();
   r.use(requireAuth(tokens));
+  // Account-scoped password-attempt limit is independent of ordinary support actions.
+  const privacyLimiter=rateLimit({windowMs:10*60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false,keyGenerator:req=>req.auth!.userId});
   r.get("/privacy",async(req,res,next)=>{
     try{res.set("Cache-Control","no-store").json(await service.privacyStatus(req.auth!.userId));}
     catch(e){next(e);}
   });
-  r.post("/privacy/export",limiter,async(req,res,next)=>{
+  r.post("/privacy/export",privacyLimiter,async(req,res,next)=>{
     try{const {password}=privacyPassword.parse(req.body);
       const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password);
       res.set("Cache-Control","no-store").json(await service.privacyExport(user.id,user));}
     catch(e){next(e);}
   });
-  r.post("/privacy/deletion",limiter,async(req,res,next)=>{
+  r.post("/privacy/deletion",privacyLimiter,async(req,res,next)=>{
     try{const {password}=privacyDeletion.parse(req.body);
       const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password,true);
       res.status(202).json(await service.requestPrivacyDeletion(user.id));}
     catch(e){next(e);}
   });
-  r.post("/privacy/revoke-sessions",limiter,async(req,res,next)=>{
+  r.post("/privacy/revoke-sessions",privacyLimiter,async(req,res,next)=>{
     try{const {password}=privacyPassword.parse(req.body);
       const user=await auth.verifyPrivacyIdentity(req.auth!.userId,password);
       await service.revokePrivacySessions(user.id);res.status(204).send();}

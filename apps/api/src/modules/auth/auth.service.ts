@@ -424,7 +424,8 @@ export class AuthService {
 
     const access = await this.tokens.createAccessToken(user.id, user.roles);
     const nextRefresh = this.tokens.createRefreshToken();
-    await this.repository.rotateSession(session.id, nextRefresh.hash, nextRefresh.expiresAt);
+    if(!await this.repository.rotateSession(session.id, currentHash, nextRefresh.hash, nextRefresh.expiresAt))
+      throw errors.unauthorized("INVALID_REFRESH_TOKEN","The session is invalid or expired.");
     return {
       accessToken: access.token,
       refreshToken: nextRefresh.token,

@@ -46,9 +46,10 @@ function setup(){
    requeuePush:async(actor:string,id:string,reason:string)=>{
      calls.push({type:"requeue",arg:{actor,id,reason}});},
  };
- const auth=new AuthService(new FakeAuthRepository(),tokens);
+ const repository=new FakeAuthRepository();
+ const auth=new AuthService(repository,tokens);
  return {app:createApp({authService:auth,tokenService:tokens,
-   adminTrustService:service as unknown as AdminTrustService}),tokens,calls};
+   adminTrustService:service as unknown as AdminTrustService}),tokens,calls,repository};
 }
 const bearer=(t:string)=>({Authorization:"Bearer "+t});
 describe("Admin Phase 6 request validation and privilege boundaries",()=>{
@@ -91,7 +92,7 @@ describe("Admin Phase 6 request validation and privilege boundaries",()=>{
      .send({note:"x"})).status).toBe(400);
  });
  it("protects privacy actions with authentication, current password and verified email",async()=>{
-   const {app,calls}=setup();
+   const {app,calls,repository}=setup();
    const path="/api/v1/trust/privacy";
    expect((await request(app).get(path)).status).toBe(401);
    const password="test-password-123!";
@@ -106,6 +107,11 @@ describe("Admin Phase 6 request validation and privilege boundaries",()=>{
    expect(exported.body.profile.passwordHash).toBeUndefined();
    expect((await request(app).post(path+"/deletion").set(h).send({password,confirm:true})).status).toBe(403);
    expect(calls.find(v=>v.type==="privacyDeletion")).toBeUndefined();
+   const user=repository.users.get(signup.body.user.id)!;
+   repository.users.set(user.id,{...user,emailNormalized:"privacy@example.com",emailVerifiedAt:new Date()});
+   expect((await request(app).post(path+"/deletion").set(h).send({password,confirm:false})).status).toBe(400);
+   expect((await request(app).post(path+"/deletion").set(h).send({password,confirm:true})).status).toBe(202);
+   expect(calls.find(v=>v.type==="privacyDeletion")?.arg).toBe(user.id);
    expect((await request(app).post(path+"/revoke-sessions").set(h).send({password})).status).toBe(204);
    expect(calls.find(v=>v.type==="privacyRevoke")?.arg).toBe(signup.body.user.id);
  });
