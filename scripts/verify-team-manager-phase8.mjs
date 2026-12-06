@@ -39,7 +39,7 @@ assert.ok(!dash.includes('await teamApi.update(token!,selectedId!,{name:')&&
 must(route,[
   'export const teamLogoInput=','async updateLogo(userId:string,teamId:string',
   'await this.team(userId,teamId,true)','eq(socialUserPostImages.ownerUserId,userId)',
-  'TEAM_LOGO_NOT_OWNED','this.db.update(teams).set({logoUrl:input.imageUrl',
+  'TEAM_LOGO_NOT_OWNED','tx.update(teams).set({logoUrl:input.imageUrl',
   'router.put("/teams/:teamId/manager/logo",auth,limiter',
   'teamLogoInput.parse(req.body)',
 ],"Logo ownership and server authorization");
@@ -59,4 +59,6 @@ for(const key of keys)assert.equal(locales.split('"tm8.'+key+'"').length-1,3,
 assert.ok(workflow.includes('pnpm verify:team-manager-phase8')&&
   workflow.includes('test/team-manager-settings-phase8.test.ts'),
   "Team Manager final regression workflow must include Phase 8 and logo security tests");
+must(dash,["setFocused(true)","setLoadedTeamKey(null);setRefresh(value=>value+1)","roster.value.team.managerUserId!==userId","actorRef.current!==actorAtStart","mutationRef.current"],"Phase 39 focus and account isolation");
+must(route,["await this.team(userId,teamId,true,tx)","isolationLevel:\"repeatable read\"","res.set(\"Cache-Control\",\"no-store\")"],"Phase 39 transactional settings");
 console.log("Team Manager Phase 8 verified: collapsible Settings, scoped billing, independent saves, unsaved confirmation, licensed logo ownership and trilingual UX.");

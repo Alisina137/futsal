@@ -76,14 +76,14 @@ export function summarizeOfficialTeamMatches(rows:readonly OverviewMatch[],teamI
 
 export class TeamManagerPhase1Service {
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date()){}
-  private async team(userId:string,teamId:string,write=false){
-    const [team]=await this.db.select({id:teams.id,managerUserId:teams.managerUserId,
+  private async team(userId:string,teamId:string,write=false,db:Pick<Database,"select">=this.db){
+    const [team]=await db.select({id:teams.id,managerUserId:teams.managerUserId,
       offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt,status:teams.status})
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.managerUserId!==userId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt)){
       throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
     }
-    const canWrite=await teamLicenseActive(this.db,userId,teamId,this.now());
+    const canWrite=await teamLicenseActive(db,userId,teamId,this.now());
     if(write&&!canWrite)throw errors.forbidden("TEAM_SUBSCRIPTION_REQUIRED","Renew this team's subscription to manage it.");
     return {canWrite};
   }
@@ -96,8 +96,8 @@ export class TeamManagerPhase1Service {
     if(real||guests.some(guest=>guest.id!==excludeId))
       throw errors.conflict("TEAM_SHIRT_IN_USE","This jersey number is already in use.");
   }
-  private async details(teamId:string){
-    const [record]=await this.db.select().from(teamManagerProfiles).where(eq(teamManagerProfiles.teamId,teamId)).limit(1);
+  private async details(teamId:string,db:Pick<Database,"select">=this.db){
+    const [record]=await db.select().from(teamManagerProfiles).where(eq(teamManagerProfiles.teamId,teamId)).limit(1);
     return {
       province:record?.province??null,district:record?.district??null,
       description:record?.description??null,foundedOn:record?.foundedOn??null,
@@ -120,13 +120,14 @@ export class TeamManagerPhase1Service {
     return {profile:publicFields};
   }
   async overview(userId:string,teamId:string){
-    const access=await this.team(userId,teamId);
+    return this.db.transaction(async tx=>{
+    const access=await this.team(userId,teamId,false,tx);
     const [profile,guests,registrations,matches]=await Promise.all([
-      this.details(teamId),
-      this.db.select().from(teamGuestPlayers).where(eq(teamGuestPlayers.teamId,teamId)).orderBy(asc(teamGuestPlayers.name)),
-      this.db.select({competitionId:competitionTeams.competitionId}).from(competitionTeams)
+      this.details(teamId,tx),
+      tx.select().from(teamGuestPlayers).where(eq(teamGuestPlayers.teamId,teamId)).orderBy(asc(teamGuestPlayers.name)),
+      tx.select({competitionId:competitionTeams.competitionId}).from(competitionTeams)
         .where(and(eq(competitionTeams.teamId,teamId),eq(competitionTeams.status,"ACCEPTED"))),
-      this.db.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
+      tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore,
         startsAt:competitionMatches.startsAt,status:competitionMatches.status})
@@ -139,12 +140,12 @@ export class TeamManagerPhase1Service {
     if(next){
       const opponentId=next.homeTeamId===teamId?next.awayTeamId:next.homeTeamId;
       const [[c],[opponent]]=await Promise.all([
-        this.db.select({name:competitions.name,venueId:competitions.venueId})
+        tx.select({name:competitions.name,venueId:competitions.venueId})
           .from(competitions).where(eq(competitions.id,next.competitionId)).limit(1),
-        opponentId?this.db.select({name:teams.name,logoUrl:teams.logoUrl})
+        opponentId?tx.select({name:teams.name,logoUrl:teams.logoUrl})
           .from(teams).where(eq(teams.id,opponentId)).limit(1):Promise.resolve([]),
       ]);
-      const [venue]=c?await this.db.select({name:venues.name}).from(venues)
+      const [venue]=c?await tx.select({name:venues.name}).from(venues)
         .where(eq(venues.id,c.venueId)).limit(1):[];
       nextMatch={id:next.id,competitionId:next.competitionId,
         competitionName:c?.name??"",opponentName:opponent?.name??"",
@@ -154,39 +155,50 @@ export class TeamManagerPhase1Service {
     return {canWrite:access.canWrite,profile,guests:guests.map(g=>({...g,createdAt:g.createdAt.toISOString()})),
       stats:{competitions:registrations.length,played:record.played,wins:record.wins,
         draws:record.draws,losses:record.losses,upcoming:record.upcoming,winRate:record.winRate},nextMatch};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async updateProfile(userId:string,teamId:string,input:z.infer<typeof profileInput>){
     await this.team(userId,teamId,true);
+    return this.db.transaction(async tx=>{
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+    await this.team(userId,teamId,true,tx);
     // Only the manager's own uploaded media token can be published as this
     // team's cover. Reject arbitrary remote URLs, unsafe hosts and other users'
     // media even when a caller bypasses the mobile image picker.
-    if(input.coverImageUrl){
+    const previous=await this.details(teamId,tx);
+    if(input.coverImageUrl&&input.coverImageUrl!==previous.coverImageUrl){
       const match=/^\/api\/v1\/social\/post-images\/([0-9a-f-]{36})\/([A-Za-z0-9_-]{32,64})$/.exec(input.coverImageUrl);
       if(!match)throw errors.badRequest("TEAM_COVER_INVALID","Choose an image uploaded through the app.");
-      const [asset]=await this.db.select({id:socialUserPostImages.id}).from(socialUserPostImages)
+      const [asset]=await tx.select({id:socialUserPostImages.id}).from(socialUserPostImages)
         .where(and(eq(socialUserPostImages.id,match[1]!),eq(socialUserPostImages.publicToken,match[2]!),
           eq(socialUserPostImages.ownerUserId,userId))).limit(1);
       if(!asset)throw errors.forbidden("TEAM_COVER_NOT_OWNED","This photo belongs to another account.");
     }
     const data={...input,updatedAt:this.now()};
-    await this.db.insert(teamManagerProfiles).values({teamId,...data})
+    await tx.insert(teamManagerProfiles).values({teamId,...data})
       .onConflictDoUpdate({target:teamManagerProfiles.teamId,set:data});
-    return {profile:await this.details(teamId)};
+    return {profile:await this.details(teamId,tx)};
+    });
   }
+
   async updateLogo(userId:string,teamId:string,input:z.infer<typeof teamLogoInput>){
     await this.team(userId,teamId,true);
+    return this.db.transaction(async tx=>{
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${teamId}))`);
+    await this.team(userId,teamId,true,tx);
     if(input.imageUrl){
       const [,imageId,publicToken]=/^\/api\/v1\/social\/post-images\/([0-9a-f-]{36})\/([A-Za-z0-9_-]{32,64})$/
         .exec(input.imageUrl)??[];
       if(!imageId||!publicToken)throw errors.badRequest("TEAM_LOGO_INVALID","Choose an image uploaded through the app.");
-      const [asset]=await this.db.select({id:socialUserPostImages.id}).from(socialUserPostImages)
+      const [asset]=await tx.select({id:socialUserPostImages.id}).from(socialUserPostImages)
         .where(and(eq(socialUserPostImages.id,imageId),eq(socialUserPostImages.publicToken,publicToken),
           eq(socialUserPostImages.ownerUserId,userId))).limit(1);
       if(!asset)throw errors.forbidden("TEAM_LOGO_NOT_OWNED","This photo belongs to another account.");
     }
-    await this.db.update(teams).set({logoUrl:input.imageUrl,updatedAt:this.now()})
+    await tx.update(teams).set({logoUrl:input.imageUrl,updatedAt:this.now()})
       .where(eq(teams.id,teamId));
     return {logoUrl:input.imageUrl};
+    });
   }
   async addGuest(userId:string,teamId:string,input:z.infer<typeof guestInput>){
     await this.team(userId,teamId,true);
@@ -195,6 +207,7 @@ export class TeamManagerPhase1Service {
       const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
       if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
         throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await this.team(userId,teamId,true,tx);
     await this.guestShirtAvailable(teamId,input.shirtNumber,undefined,tx);
     const [guest]=await tx.insert(teamGuestPlayers).values({teamId,...input}).returning();
     return {guest:{...guest!,createdAt:guest!.createdAt.toISOString()}};
@@ -208,6 +221,7 @@ export class TeamManagerPhase1Service {
       const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
       if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
         throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await this.team(userId,teamId,true,tx);
     await this.guestShirtAvailable(teamId,input.shirtNumber,guestId,tx);
     const [guest]=await tx.update(teamGuestPlayers).set(input)
       .where(and(eq(teamGuestPlayers.id,guestId),eq(teamGuestPlayers.teamId,teamId))).returning();
@@ -223,6 +237,7 @@ export class TeamManagerPhase1Service {
       const [current]=await tx.select().from(teams).where(eq(teams.id,teamId)).limit(1);
       if(!current||current.managerUserId!==userId||current.status!=="ACTIVE"||(current.offlineVenueId&&!current.claimedAt))
         throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
+    await this.team(userId,teamId,true,tx);
     const [guest]=await tx.delete(teamGuestPlayers)
       .where(and(eq(teamGuestPlayers.id,guestId),eq(teamGuestPlayers.teamId,teamId)))
       .returning({id:teamGuestPlayers.id});
@@ -238,7 +253,7 @@ export function createTeamManagerPhase1Router(service:TeamManagerPhase1Service,t
   const limiter=rateLimit({windowMs:60_000,limit:40,standardHeaders:"draft-8",legacyHeaders:false});
   const handle=(fn:(userId:string,teamId:string,req:Request)=>Promise<unknown>,status=200)=>
     async(req:Request,res:Response,next:NextFunction)=>{
-      try{res.status(status).json(await fn(req.auth!.userId,id.parse(req.params.teamId),req));}
+      try{res.set("Cache-Control","no-store");res.status(status).json(await fn(req.auth!.userId,id.parse(req.params.teamId),req));}
       catch(e){next(e);}
     };
   router.get("/teams/:teamId/manager/overview",auth,handle((u,t)=>service.overview(u,t)));
