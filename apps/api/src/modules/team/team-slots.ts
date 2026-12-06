@@ -5,7 +5,7 @@ import {errors} from "../../lib/errors.js";
 export const EXTRA_TEAM_PRICE_AFN=300;
 export const isPaid=(row:{status:string;activeUntil:Date|null}|undefined,now:Date)=>
   !!row&&row.status==="ACTIVE"&&!!row.activeUntil&&row.activeUntil>now;
-export async function teamRolePaid(db:Database,userId:string,now:Date){
+export async function teamRolePaid(db:Pick<Database,"select">,userId:string,now:Date){
   const [role]=await db.select({status:roleSubscriptions.status,activeUntil:roleSubscriptions.activeUntil})
     .from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,userId),
       eq(roleSubscriptions.role,"TEAM_MANAGER"))).limit(1);
@@ -13,7 +13,7 @@ export async function teamRolePaid(db:Database,userId:string,now:Date){
 }
 /** First unmanaged add-on-free team uses the paid base role; subsequent teams need an
  * independently activated add-on attached to that particular team. */
-export async function teamLicenseActive(db:Database,userId:string,teamId:string,now:Date){
+export async function teamLicenseActive(db:Pick<Database,"select">,userId:string,teamId:string,now:Date){
   if(!await teamRolePaid(db,userId,now))return false;
   const [slot]=await db.select({status:teamExtraSubscriptions.status,
     activeUntil:teamExtraSubscriptions.activeUntil})
@@ -27,7 +27,7 @@ export async function teamLicenseActive(db:Database,userId:string,teamId:string,
       isNull(teamExtraSubscriptions.id))).orderBy(asc(teams.createdAt),asc(teams.id));
   return unassigned[0]?.id===teamId;
 }
-export async function requireTeamLicense(db:Database,userId:string,teamId:string,now:Date){
+export async function requireTeamLicense(db:Pick<Database,"select">,userId:string,teamId:string,now:Date){
   if(!await teamLicenseActive(db,userId,teamId,now))
     throw errors.forbidden("TEAM_SUBSCRIPTION_REQUIRED","This team requires an active team-specific subscription in Settings.");
 }
