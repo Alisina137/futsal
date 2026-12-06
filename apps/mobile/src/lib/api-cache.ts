@@ -70,9 +70,8 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   if (pathname === "/api/v1/teams/mine") return null;
   if (pathname === "/api/v1/teams/mine" || pathname.includes("/invitations")) return null;
   if (/^\/api\/v1\/teams\/[^/]+$/.test(pathname)) return null;
-  if (pathname === "/api/v1/teams") {
-    return { ttlMs: 60_000, persist: true };
-  }
+  // Legacy directory includes viewer membership and join-request status.
+  if (pathname === "/api/v1/teams") return null;
   if (pathname === "/api/v1/feed" || pathname === "/api/v1/feed/following") {
     return { ttlMs: 45_000, persist: true };
   }

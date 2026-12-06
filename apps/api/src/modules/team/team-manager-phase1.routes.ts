@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Database } from "@leaguekick/database";
 import { and, asc, eq, gte, inArray, or, sql } from "drizzle-orm";
 import { competitionMatches, competitionTeams, competitions, roleSubscriptions,
-  teamGuestPlayers, teamManagerProfiles, teamMemberships, teams, venues, socialUserPostImages } from "@leaguekick/database";
+  teamGuestPlayers, teamManagerProfiles, teamMemberships, teams, venues, socialUserPostImages, users } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
 import {teamLicenseActive,requireTeamLicense} from "./team-slots.js";
 import { requireAuth } from "../../middleware/auth.js";
@@ -83,6 +83,8 @@ export class TeamManagerPhase1Service {
     if(!team||team.managerUserId!==userId||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt)){
       throw errors.forbidden("TEAM_MANAGER_REQUIRED","You do not manage this active team.");
     }
+    const [account]=await db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+    if(account?.status!=="ACTIVE")throw errors.forbidden("TEAM_MANAGER_REQUIRED","An active manager account is required.");
     const canWrite=await teamLicenseActive(db,userId,teamId,this.now());
     if(write&&!canWrite)throw errors.forbidden("TEAM_SUBSCRIPTION_REQUIRED","Renew this team's subscription to manage it.");
     return {canWrite};
@@ -109,15 +111,17 @@ export class TeamManagerPhase1Service {
     };
   }
   async publicDetails(teamId:string){
-    const [team]=await this.db.select({id:teams.id,status:teams.status,privacy:teams.privacy,
+    return this.db.transaction(async tx=>{
+    const [team]=await tx.select({id:teams.id,status:teams.status,privacy:teams.privacy,
       offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt})
       .from(teams).where(eq(teams.id,teamId)).limit(1);
     if(!team||team.status!=="ACTIVE"||team.privacy!=="PUBLIC"||(team.offlineVenueId&&!team.claimedAt))
       throw errors.badRequest("TEAM_NOT_FOUND","This team profile is not public.");
-    const details=await this.details(teamId);
+    const details=await this.details(teamId,tx);
     // Never expose WhatsApp group invite links through public team profiles.
     const {allowJoinRequests:_,whatsappGroupUrl:_invite,...publicFields}=details;
     return {profile:publicFields};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async overview(userId:string,teamId:string){
     return this.db.transaction(async tx=>{

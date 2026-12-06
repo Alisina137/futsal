@@ -13,7 +13,7 @@ const tests=read("apps/api/test/teams-phase6-integration.test.ts");
 for(const [ok,label] of [
   [service.includes('getTeam(teamId, team.privacy === "PUBLIC", true)'),"public team filters player visibility"],
   [repo.includes('publicOnly ? eq(playerProfiles.visibility, "PUBLIC")')&&
-    repo.includes('getTeam(teamId: string, includeRoster: boolean, publicRoster=false)'),"public/private roster repository separation"],
+    repo.includes('getTeam(teamId: string, includeRoster: boolean, publicRoster=false,viewerUserId?:string)'),"public/private roster repository separation"],
   [repo.includes('rosterCount: await this.rosterCount(record.id,db)')&&
     fake.includes('rosterCount: allMembers.length'),"public profile privacy does not falsify total roster count"],
   [service.includes("const emailNormalized=value.includes")&&
@@ -40,4 +40,7 @@ for(const [ok,label] of [
     tests.includes("stale invitation")&&
     tests.includes("private player identity"),"cross-module integration regression tests"],
 ])assert.ok(ok,"Teams Phase 6 check missing: "+label);
+assert.ok(repo.includes('await this.assertManagerWrite(tx,teamId,managerUserId,now)')&&repo.includes('viewerUserId')&&repo.includes('invite.invitedByUserId!==team.managerUserId'),"Phase 44 shared authorization");
+assert.ok(service.includes('getTeam(teamId, true,false,userId)')&&service.includes('listJoinRequestsForTeam(teamId,userId,this.now())'),"Phase 44 authorization routed to snapshots");
+assert.ok(read("apps/api/src/app.ts").includes('/release/group-e')&&read("apps/api/src/server.ts").includes('groupEReadiness:async()=>')&&read("scripts/smoke-render.mjs").includes('--group-e'),"Phase 44 production gate");
 console.log("Teams Phase 6 verified: public/private team boundaries, email invitations, exclusive referee role, focus refresh and manager isolation.");

@@ -1060,7 +1060,7 @@ export type TeamCapacity={
   baseActive:boolean;monthlyPriceAfn:number;ownedTeams:number;canCreate:boolean;slots:TeamExtraSlot[];
 };
 export const teamApi = {
-  capacity:(token:string)=>request<TeamCapacity>("/api/v1/teams/manager/capacity",{},token),
+  capacity:(token:string)=>request<TeamCapacity>("/api/v1/teams/manager/capacity",{cache:"no-store"},token),
   requestSlot:(token:string,paymentReference:string,renewSlotId?:string)=>
     request<{slot:TeamExtraSlot}>("/api/v1/teams/manager/slots/request",
       {method:"POST",body:JSON.stringify({paymentReference,...(renewSlotId?{renewSlotId}:{})})},token),
@@ -1078,7 +1078,7 @@ export const teamApi = {
         sort:input.sort,scope:input.scope,page:String(input.page),limit:String(input.limit),
       }).toString(),{cache:"no-store",...(signal?{signal}:{})},token),
   directory: (accessToken: string) =>
-    request<{ teams: TeamDirectoryItemDto[] }>("/api/v1/teams", {}, accessToken),
+    request<{ teams: TeamDirectoryItemDto[] }>("/api/v1/teams", {cache:"no-store"}, accessToken),
   mine: (accessToken: string) =>
     request<{ teams: TeamListItemDto[] }>("/api/v1/teams/mine", {cache:"no-store"}, accessToken),
   joinRequests:(token:string,teamId:string)=>
