@@ -42,7 +42,7 @@ for(const marker of [
   'bookingActor===token?storedBookings:[]',
   'tab==="schedule"&&bookingError',
   '(tab==="bookings"?bookingActor===token:!!data)',
-  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability)',
+  'teamOperationsApi.rsvp(token,activity.teamId,activity.id,availability,activity.updatedAt)',
   'bookingApi.cancel(token,b.id)',
 ])assert.ok(activity.includes(marker),"Player Phase 1 independent loading regression: "+marker);
 assert.ok(!activity.includes('Promise.all([playerActivityApi.list(token),bookingApi.mine(token)])'),
