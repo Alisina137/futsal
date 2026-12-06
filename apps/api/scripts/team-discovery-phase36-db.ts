@@ -123,5 +123,32 @@ try{
  await assert.rejects(()=>ops40.saveLineup(owner39,managed,match40,{starters:[b],substitutes:[],captainUserId:null}),{code:"LINEUP_LOCKED"});
  assert.equal((await ops40.operations(owner39,managed)).matches.find(x=>x.id===match40)?.lineupLocked,true);
  console.log("Phase 40 PostgreSQL roster-lineup concurrency, active eligibility, authorization and terminal locks passed.");
+ // Phase 41: concurrent scheduling, attendance revocation, rescheduling and history.
+ const time41=(minutes:number)=>new Date(now.getTime()+minutes*60000).toISOString();
+ const draft41={kind:"TRAINING" as const,title:"QA training",notes:null,location:"Court A",startsAt:time41(120),endsAt:time41(180)};
+ const raced41=await Promise.allSettled([ops40.createActivity(owner39,managed,draft41),ops40.createActivity(owner39,managed,draft41)]);
+ assert.equal(raced41.filter(x=>x.status==="fulfilled").length,1);
+ const successful41=raced41.find(x=>x.status==="fulfilled");
+ assert.ok(successful41&&successful41.status==="fulfilled");
+ const activity41=successful41.value.id;
+ await assert.rejects(()=>ops40.createActivity(owner39,managed,draft41),{code:"ACTIVITY_SCHEDULE_CONFLICT"});
+ const adjacent41=await ops40.createActivity(owner39,managed,{...draft41,startsAt:time41(180),endsAt:time41(240)});
+ await assert.rejects(()=>ops40.createActivity(owner39,managed,{...draft41,startsAt:time41(2870),endsAt:time41(2890)}),{code:"ACTIVITY_SCHEDULE_CONFLICT"});
+ await ops40.rsvp(b,managed,activity41,"AVAILABLE");
+ await ops40.updateActivity(owner39,managed,activity41,{...draft41,notes:"Bring water"});
+ assert.equal((await ops40.memberActivities(b,managed)).activities.find(x=>x.id===activity41)?.myAvailability,"AVAILABLE");
+ await ops40.updateActivity(owner39,managed,activity41,{...draft41,location:"Court B"});
+ assert.equal((await ops40.memberActivities(b,managed)).activities.find(x=>x.id===activity41)?.myAvailability,null);
+ await assert.rejects(()=>ops40.rsvp(b,managed,activity41,"AVAILABLE",new Date(now.getTime()-1000).toISOString()),{code:"ACTIVITY_CHANGED"});
+ await ops40.rsvp(b,managed,activity41,"UNSURE");
+ await repo.removeMember(managed,owner39,b,now);
+ assert.equal((await ops40.operations(owner39,managed)).activities.find(x=>x.id===activity41)?.rsvps.length,0);
+ await assert.rejects(()=>ops40.memberActivities(b,managed),{code:"TEAM_MEMBERSHIP_REQUIRED"});
+ await assert.rejects(()=>ops40.rsvp(b,managed,activity41,"AVAILABLE"),{code:"TEAM_MEMBERSHIP_REQUIRED"});
+ const future41=new TeamManagerPhase2Service(db,()=>new Date(time41(130)));
+ await assert.rejects(()=>future41.deleteActivity(owner39,managed,activity41),{code:"ACTIVITY_STARTED"});
+ await assert.rejects(()=>future41.updateActivity(owner39,managed,activity41,{...draft41,startsAt:time41(300),endsAt:time41(360)}),{code:"ACTIVITY_STARTED"});
+ await ops40.deleteActivity(owner39,managed,adjacent41.id);
+ console.log("Phase 41 PostgreSQL activity conflicts, rescheduling, attendance privacy and history passed.");
  console.log("Phase 36 PostgreSQL passed: snapshot paging, literal name search, province, scopes, popularity, pending membership privacy and inactive exclusion.");
 }finally{await pool.end();}
