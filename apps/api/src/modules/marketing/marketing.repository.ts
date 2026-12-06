@@ -211,7 +211,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
       .innerJoin(venueAreas, eq(venuePromotions.areaId, venueAreas.id));
   }
 
-  async createPromotion(input: {
+  async createPromotion(input::Promise<PromotionDto> {
     venueId: string;
     areaId: string;
     startsAt: Date;
@@ -287,7 +287,13 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row ? promotionDto(row) : null;
   }
 
-  async closePromotion(ownerUserId: string, promotionId: string, reason: string, closedAt: Date) {
+  async closePromotion(ownerUserId: string, promotionId: string, reason: string, closedAt: Date):Promise<PromotionDto|null> {
+    if(!this.scoped)return this.db.transaction(async tx=>{
+      const [owned]=await tx.select({areaId:venuePromotions.areaId}).from(venuePromotions).innerJoin(venues,eq(venuePromotions.venueId,venues.id)).where(and(eq(venuePromotions.id,promotionId),eq(venues.ownerUserId,ownerUserId))).limit(1);
+      if(!owned)return null;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${owned.areaId}))`);
+      return new DrizzleMarketingRepository(tx as unknown as Database,true).closePromotion(ownerUserId,promotionId,reason,new Date(Math.max(closedAt.getTime(),Date.now())));
+    });
     const [owned] = await this.db.select({ id: venuePromotions.id }).from(venuePromotions)
       .innerJoin(venues, eq(venuePromotions.venueId, venues.id))
       .where(and(eq(venuePromotions.id, promotionId), eq(venues.ownerUserId, ownerUserId)))
@@ -398,7 +404,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return postDto(row, schedules);
   }
 
-  async createPost(input: {
+  async createPost(input::Promise<VenuePostDto> {
     venueId: string;
     createdByUserId: string;
     request: import("@leaguekick/contracts").VenuePostCreateRequest;
@@ -461,7 +467,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return post;
   }
 
-  async updatePost(ownerUserId: string, postId: string, input: import("@leaguekick/contracts").VenuePostUpdateRequest, changedAt: Date) {
+  async updatePost(ownerUserId: string, postId: string, input: import("@leaguekick/contracts").VenuePostUpdateRequest, changedAt: Date):Promise<VenuePostDto|null> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.updatePost(ownerUserId,postId,input,changedAt));
     const [owned] = await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
@@ -491,7 +497,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async deletePost(ownerUserId:string,postId:string){
+  async deletePost(ownerUserId:string,postId:string):Promise<boolean> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.deletePost(ownerUserId,postId));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
@@ -570,7 +576,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row ? this.hydrateProjectedPost(row) : null;
   }
 
-  async setPostStatus(ownerUserId: string, postId: string, status: "PUBLISHED" | "UNPUBLISHED", changedAt: Date) {
+  async setPostStatus(ownerUserId: string, postId: string, status: "PUBLISHED" | "UNPUBLISHED", changedAt: Date):Promise<VenuePostDto|null> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.setPostStatus(ownerUserId,postId,status,changedAt));
     const [owned] = await this.db.select({ id: venuePosts.id }).from(venuePosts)
       .innerJoin(venues, eq(venuePosts.venueId, venues.id))
@@ -593,7 +599,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async setPostVisibility(ownerUserId:string,postId:string,visibility:import("@leaguekick/contracts").VenuePostVisibility,changedAt:Date){
+  async setPostVisibility(ownerUserId:string,postId:string,visibility:import("@leaguekick/contracts").VenuePostVisibility,changedAt:Date):Promise<VenuePostDto|null> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.setPostVisibility(ownerUserId,postId,visibility,changedAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
@@ -604,7 +610,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPost(postId);
   }
 
-  async addPostSchedule(ownerUserId:string,postId:string,input:import("@leaguekick/contracts").VenuePostScheduleRequest,createdAt:Date){
+  async addPostSchedule(ownerUserId:string,postId:string,input:import("@leaguekick/contracts").VenuePostScheduleRequest,createdAt:Date):Promise<import("@leaguekick/contracts").VenuePostScheduleDto|null> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.addPostSchedule(ownerUserId,postId,input,createdAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))
@@ -618,7 +624,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return row?scheduleDto(row):null;
   }
 
-  async cancelPostSchedule(ownerUserId:string,postId:string,scheduleId:string,cancelledAt:Date){
+  async cancelPostSchedule(ownerUserId:string,postId:string,scheduleId:string,cancelledAt:Date):Promise<import("@leaguekick/contracts").VenuePostScheduleDto|null> {
     if(!this.scoped)return this.withPostWrite(postId,scope=>scope.cancelPostSchedule(ownerUserId,postId,scheduleId,cancelledAt));
     const [owned]=await this.db.select({id:venuePosts.id}).from(venuePosts)
       .innerJoin(venues,eq(venuePosts.venueId,venues.id))

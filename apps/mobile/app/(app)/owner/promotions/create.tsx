@@ -28,6 +28,7 @@ function PromotionContent(){
   const {t,language}=useLocale();const c=phase30Text[language];
   const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
   const token=session?.accessToken;const actor=useRef(token);actor.current=token;
+  const liveInput=useRef("");
   const generation=useRef(0);const lock=useRef(false);
   const [loadedKey,setLoadedKey]=useState("");
   const [date,setDate]=useState(typeof params.date==="string"?params.date:todayKabul());
@@ -79,8 +80,9 @@ function PromotionContent(){
   const validPrice=selected!==null&&validTimetablePrice(price)&&discountedPrice<selected.priceAfn;
   const canSubmit=Boolean(live&&selected&&Date.parse(selected.startsAt)>Date.now()&&title.trim().length>=2&&validPrice&&!busy);
 
+  const fingerprint=JSON.stringify([token,date,live,selected?.startsAt,selected?.endsAt,selected?.priceAfn,price,title,note,notifyFollowers]);liveInput.current=fingerprint;
   async function submit(){
-    if(!session||!selected||!canSubmit||lock.current||actor.current!==session.accessToken)return;
+    if(!session||!selected||!canSubmit||lock.current||actor.current!==session.accessToken||liveInput.current!==fingerprint)return;
     lock.current=true;setBusy(true);setError(null);
     try{
       await ownerApi.createPromotion(session.accessToken,{

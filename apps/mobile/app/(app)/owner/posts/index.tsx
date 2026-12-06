@@ -18,6 +18,7 @@ import { formatLocalDateTimeParts, formatPostTimeAgo } from "../../../../src/lib
 import { usePostTimeNow } from "../../../../src/hooks/usePostTimeNow";
 import { useAuth } from "../../../../src/providers/AuthProvider";
 import { useLocale } from "../../../../src/providers/LocaleProvider";
+import {useNetwork} from "../../../../src/providers/NetworkProvider";
 
 type Filter="ALL"|"PUBLISHED"|"DRAFT"|"SCHEDULED"|"PRIVATE";
 
@@ -30,6 +31,7 @@ export default function OwnerPostsScreen(){
   const {t,isRTL,language}=useLocale();
   const postNow=usePostTimeNow();
   const token=session?.accessToken;
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();const writeLock=useRef(false);
   const [rawItems,setItems]=useState<VenuePostDto[]>([]);
   const [rawPage,setPage]=useState<VenueMediaPageDto|null>(null);
   const [postsToken,setPostsToken]=useState<string|null>(null);
@@ -54,7 +56,7 @@ export default function OwnerPostsScreen(){
 
   const load=useCallback(async()=>{
     const request=++serial.current;
-    if(!token){
+    if(!token||!isOnline){
       setItems([]);setPage(null);setPostsToken(null);setPageToken(null);
       setLoading(false);return;
     }
@@ -80,7 +82,7 @@ export default function OwnerPostsScreen(){
       setPage(null);setPageToken(null);setPageError(true);
     }
     setLoading(false);
-  },[editingPage,token]);
+  },[editingPage,token,isOnline]);
 
   useEffect(()=>{
     setEditingPage(false);setFilter("ALL");setSearch("");setError(null);
@@ -88,7 +90,7 @@ export default function OwnerPostsScreen(){
   },[session?.user.id,token]);
   useFocusEffect(useCallback(()=>{
     void load();return()=>{serial.current++;};
-  },[load]));
+  },[load,reconnectVersion,apiReconnectVersion]));
 
   const visible=useMemo(()=>ownerPostsForView(items,filter,search),
     [items,filter,search]);
@@ -129,10 +131,10 @@ export default function OwnerPostsScreen(){
   }
 
   async function toggle(item:VenuePostDto){
-    if(!session||busy||postsToken!==token)return;
+    if(!session||busy||postsToken!==token||!isOnline||writeLock.current||!items.some(p=>p.id===item.id&&p.updatedAt===item.updatedAt))return;
     const actorToken=session.accessToken;
     if(actorToken!==currentActor.current)return;
-    setBusy(item.id);setError(null);
+    writeLock.current=true;setBusy(item.id);setError(null);
     try{
       if(item.status==="PUBLISHED")await ownerApi.unpublishPost(session.accessToken,item.id);
       else await ownerApi.publishPost(session.accessToken,item.id);
@@ -140,30 +142,30 @@ export default function OwnerPostsScreen(){
     }catch{
       if(actorToken===currentActor.current)setError(t("media.statusError"));
     }finally{
-      if(actorToken===currentActor.current)setBusy(null);
+      writeLock.current=false;if(actorToken===currentActor.current)setBusy(null);
     }
   }
 
   async function setVisibility(item:VenuePostDto,visibility:VenuePostVisibility){
-    if(!session||busy||item.visibility===visibility||postsToken!==token)return;
+    if(!session||busy||item.visibility===visibility||postsToken!==token||!isOnline||writeLock.current||!items.some(p=>p.id===item.id&&p.updatedAt===item.updatedAt))return;
     const actorToken=session.accessToken;
     if(actorToken!==currentActor.current)return;
-    setBusy(item.id);setError(null);
+    writeLock.current=true;setBusy(item.id);setError(null);
     try{
       await ownerApi.setPostVisibility(session.accessToken,item.id,visibility);
       if(actorToken===currentActor.current)await load();
     }catch{
       if(actorToken===currentActor.current)setError(t("media.visibilityError"));
     }finally{
-      if(actorToken===currentActor.current)setBusy(null);
+      writeLock.current=false;if(actorToken===currentActor.current)setBusy(null);
     }
   }
 
   async function remove(item:VenuePostDto){
-    if(!session||busy||postsToken!==token)return;
+    if(!session||busy||postsToken!==token||!isOnline||writeLock.current||!items.some(p=>p.id===item.id&&p.updatedAt===item.updatedAt))return;
     const actorToken=session.accessToken;
     if(actorToken!==currentActor.current)return;
-    setBusy(item.id);setError(null);
+    writeLock.current=true;setBusy(item.id);setError(null);
     try{
       await ownerApi.deletePost(session.accessToken,item.id);
       if(actorToken!==currentActor.current)return;
@@ -172,7 +174,7 @@ export default function OwnerPostsScreen(){
     }catch{
       if(actorToken===currentActor.current)setError(t("media.deleteError"));
     }finally{
-      if(actorToken===currentActor.current)setBusy(null);
+      writeLock.current=false;if(actorToken===currentActor.current)setBusy(null);
     }
   }
 
@@ -188,17 +190,17 @@ export default function OwnerPostsScreen(){
   }
 
   async function cancelSchedule(item:VenuePostDto,scheduleId:string){
-    if(!session||busy||postsToken!==token)return;
+    if(!session||busy||postsToken!==token||!isOnline||writeLock.current||!items.some(p=>p.id===item.id&&p.updatedAt===item.updatedAt))return;
     const actorToken=session.accessToken;
     if(actorToken!==currentActor.current)return;
-    setBusy(item.id);setError(null);
+    writeLock.current=true;setBusy(item.id);setError(null);
     try{
       await ownerApi.cancelPostSchedule(session.accessToken,item.id,scheduleId);
       if(actorToken===currentActor.current)await load();
     }catch{
       if(actorToken===currentActor.current)setError(t("media.scheduleCancelError"));
     }finally{
-      if(actorToken===currentActor.current)setBusy(null);
+      writeLock.current=false;if(actorToken===currentActor.current)setBusy(null);
     }
   }
 
