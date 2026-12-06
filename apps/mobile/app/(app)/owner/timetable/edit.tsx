@@ -232,18 +232,20 @@ export default function TimetableEditorScreen(){
   }
 
   async function save(){
-    if(!token)return null;
+    if(!token||busy||writeLock.current)return null;
+    setPreview(null);
     const built=draftResult();
     if(!built.draft){
       setError(validationMessage(built.error!));
       return null;
     }
     const draft=built.draft;
-    setBusy("save");setError(null);setConflicts([]);
+    writeLock.current=true;setBusy("save");setError(null);setConflicts([]);
     try{
       const result=timetableId
         ?await ownerApi.updateTimetable(token,timetableId,draft)
         :await ownerApi.createTimetable(token,draft);
+      if(activeToken.current!==token)return null;
       setTimetableId(result.timetable.id);
       if(!timetableId){
         router.replace({pathname:"/owner/timetable/edit",params:{timetableId:result.timetable.id}});
@@ -252,7 +254,7 @@ export default function TimetableEditorScreen(){
     }catch(cause){
       setError(saveErrorMessage(cause));
       return null;
-    }finally{setBusy(null);}
+    }finally{writeLock.current=false;setBusy(null);}
   }
 
   async function previewPublication(){
@@ -274,33 +276,26 @@ export default function TimetableEditorScreen(){
     if(!token||busy||writeLock.current||preview?.token!==token)return;
     const current=draftResult();
     if(!current.draft||JSON.stringify(current.draft)!==preview.fingerprint){setPreview(null);setError(t("schedule.phase28.previewAgain"));return;}
-    setPreview(null);
-    let id=timetableId;
-    if(!id){
-      const saved=await save();
-      id=saved?.id??null;
-    }else{
-      const built=draftResult();
-      if(!built.draft){setError(validationMessage(built.error!));return;}
-      setBusy("publish");setError(null);
-      try{await ownerApi.updateTimetable(token,id,built.draft);}
-      catch(cause){setError(saveErrorMessage(cause));setBusy(null);return;}
-    }
-    if(!id)return;
-    setBusy("publish");setConflicts([]);
+    setPreview(null);writeLock.current=true;setBusy("publish");setError(null);setConflicts([]);
     try{
-      const result=await ownerApi.publishTimetable(token,id);
+      const saved=timetableId
+        ?await ownerApi.updateTimetable(token,timetableId,current.draft)
+        :await ownerApi.createTimetable(token,current.draft);
+      if(activeToken.current!==token)return;
+      setTimetableId(saved.timetable.id);
+      const result=await ownerApi.publishTimetable(token,saved.timetable.id,saved.timetable.updatedAt);
+      if(activeToken.current!==token)return;
       if(result.conflicts.length){
         setConflicts(result.conflicts);
       }else{
         router.replace("/owner/schedule");
       }
     }catch(cause){
-      setError(cause instanceof ApiRequestError
+      if(activeToken.current===token)setError(cause instanceof ApiRequestError
         ?`${t("schedule.publishTimetableError")} (${cause.code})${cause.requestId?` [${cause.requestId}]`:""}`
         :t("schedule.publishTimetableError"));
     }
-    finally{setBusy(null);}
+    finally{writeLock.current=false;setBusy(null);}
   }
 
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={560}/></Screen>;
@@ -436,7 +431,7 @@ export default function TimetableEditorScreen(){
       <Button label={t("common.cancel")} onPress={()=>setPreview(null)} variant="secondary"/>
     </Card>:null}
     <View style={styles.footerActions}>
-      <Button label={t("schedule.saveDraft")} onPress={()=>{setPreview(null);void save();}} loading={busy==="save"} disabled={Boolean(busy)} variant="secondary" style={styles.footerButton}/>
+      <Button label={t("schedule.saveDraft")} onPress={()=>void save()} loading={busy==="save"} disabled={Boolean(busy)} variant="secondary" style={styles.footerButton}/>
       <Button label={t("schedule.phase28.preview")} onPress={()=>void previewPublication()} loading={busy==="publish"} disabled={Boolean(busy)} style={styles.footerButton}/>
     </View>
   </Screen>;
