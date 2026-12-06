@@ -394,6 +394,8 @@ describe("Phase 7 commercial SaaS API", () => {
     expect(result.availableMinutes).toBe(14 * 60);
     expect(result.averageBookingValueAfn).toBe(1800);
     expect(result.uniqueCustomerCount).toBe(1);
+    expect(result.venueId).toBe(repository.venue.id);
+    expect(result.operational).toMatchObject({confirmedValueAfn:1800,pendingValueAfn:0,registeredBookingCount:1,unlinkedRecords:0});
     expect(result.newFollowerCount).toBe(1);
     expect(result.daily).toHaveLength(1);
     expect(result.weekdays).toHaveLength(7);

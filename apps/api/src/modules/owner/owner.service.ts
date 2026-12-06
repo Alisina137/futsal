@@ -169,6 +169,7 @@ export class OwnerOnboardingService {
     if (!court) throw errors.badRequest("COURT_REQUIRED", "This venue does not have an active court.");
     return {
       venueId: aggregate.venue.id,
+      ...(aggregate.venue.settingsRevision?{revision:aggregate.venue.settingsRevision}:{}),
       identityLocked: Boolean(aggregate.subscription),
       name: aggregate.venue.name,
       province: aggregate.venue.province,

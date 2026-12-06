@@ -165,10 +165,7 @@ function inDateRange(value: Date, from: string, to: string, timeZone: string): b
 }
 
 function customerKey(booking: OwnerAnalyticsSnapshot["bookings"][number]): string | null {
-  if (booking.playerUserId) return `user:${booking.playerUserId}`;
-  if (booking.customerPhone?.trim()) return `phone:${booking.customerPhone.replace(/\D/g, "")}`;
-  if (booking.customerName?.trim()) return `name:${booking.customerName.trim().toLocaleLowerCase("en-US")}`;
-  return null;
+  return booking.source==="ONLINE"&&booking.playerUserId?`user:${booking.playerUserId}`:null;
 }
 
 function scheduledMinutesForDate(snapshot: OwnerAnalyticsSnapshot, date: string): number {
@@ -268,6 +265,8 @@ function summarizeAnalytics(
   }
   const uniqueCustomerCount = customerCounts.size;
   const repeatCustomerCount = [...customerCounts.values()].filter((count) => count > 1).length;
+  const registeredBookingCount=[...customerCounts.values()].reduce((sum,n)=>sum+n,0);
+  const ended=confirmed.filter(b=>b.endsAt.getTime()<=Date.parse(generatedAt));
 
   const promotionBookings = nonCancelled.filter((booking) => snapshot.promotions.some(
     (promotion) =>
@@ -350,6 +349,18 @@ function summarizeAnalytics(
     from,
     to,
     generatedAt,
+    venueId:snapshot.venue.id,
+    operational:{
+      confirmedValueAfn:confirmed.reduce((sum,b)=>sum+b.priceAfn,0),
+      pendingValueAfn:nonCancelled.filter(b=>b.status==="PENDING").reduce((sum,b)=>sum+b.priceAfn,0),
+      endedConfirmed:ended.length,
+      completedAttendance:ended.filter(b=>b.attendance==="COMPLETED").length,
+      noShows:ended.filter(b=>b.attendance==="NO_SHOW").length,
+      checkedIn:ended.filter(b=>b.attendance==="CHECKED_IN").length,
+      unknownAttendance:ended.filter(b=>!b.attendance||b.attendance==="UNKNOWN").length,
+      unlinkedRecords:nonCancelled.length-registeredBookingCount,
+      registeredBookingCount,
+    },
     bookingCount: snapshot.bookings.length,
     confirmedBookingCount: confirmed.length,
     cancelledBookingCount: cancelled.length,
@@ -377,7 +388,7 @@ function summarizeAnalytics(
     uniqueCustomerCount,
     repeatCustomerCount,
     repeatCustomerRate: uniqueCustomerCount ? repeatCustomerCount / uniqueCustomerCount : 0,
-    averageBookingsPerCustomer: uniqueCustomerCount ? nonCancelled.length / uniqueCustomerCount : 0,
+    averageBookingsPerCustomer: uniqueCustomerCount ? registeredBookingCount / uniqueCustomerCount : 0,
 
     promotionCount: snapshot.promotions.length,
     promotionBookingCount: promotionBookings.length,
@@ -457,6 +468,7 @@ export class CommercialService {
     const venue = await this.repository.getOwnerVenue(ownerUserId);
     if (!venue) throw errors.badRequest("VENUE_REQUIRED", "Complete venue setup first.");
 
+    if(to>localDateKey(this.now(),venue.timezone))throw errors.badRequest("INVALID_DATE_RANGE","Analytics cannot extend into the future.");
     const previousTo = addDateDays(from, -1);
     const previousFrom = addDateDays(previousTo, -distance);
 
@@ -469,7 +481,7 @@ export class CommercialService {
       this.repository.analyticsSnapshot(ownerUserId, startsAt, endsAt, from, to),
       this.repository.analyticsSnapshot(ownerUserId, previousStartsAt, previousEndsAt, previousFrom, previousTo),
     ]);
-    if (!snapshot || !previousSnapshot) {
+    if (!snapshot || !previousSnapshot||snapshot.venue.id!==venue.id||previousSnapshot.venue.id!==venue.id) {
       throw errors.badRequest("VENUE_REQUIRED", "Complete venue setup first.");
     }
 

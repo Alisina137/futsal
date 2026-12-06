@@ -11,6 +11,8 @@ import {router, useFocusEffect } from "expo-router";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ownerApi } from "../../../src/lib/api";
 import {phase32Text} from "../../../src/lib/phase32-customer-text";
+import {phase33Text} from "../../../src/lib/phase33-text";
+import {useNetwork} from "../../../src/providers/NetworkProvider";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
 import { Card } from "../../../src/components/ui/Card";
@@ -36,16 +38,18 @@ function presetDates(preset:Exclude<RangePreset,"CUSTOM">){
 function percent(value:number){return `${(value*100).toFixed(1)}%`;}
 function hours(value:number){return (value/60).toFixed(value%60===0?0:1);}
 
-export default function OwnerAnalyticsScreen() {
+export default function OwnerAnalyticsScreen(){const {session}=useAuth();return <AnalyticsContent key={session?.user.id??"anonymous"}/>;}
+function AnalyticsContent() {
   const { session } = useAuth();
-  const { t, isRTL, language } = useLocale();
+  const { t, isRTL, language } = useLocale();const c=phase33Text[language];
+  const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
   const [preset,setPreset]=useState<RangePreset>("30D");
   const [from, setFrom] = useState(()=>presetDates("30D").from);
   const [to, setTo] = useState(()=>presetDates("30D").to);
   const [section,setSection]=useState<SectionKey>("OVERVIEW");
   const token=session?.accessToken;
   const [snapshot,setSnapshot] = useState<{token:string;value:OwnerAnalyticsResponse}|null>(null);
-  const data=snapshot&&snapshot.token===token?snapshot.value:null;
+  const data=snapshot&&snapshot.token===token&&isOnline?snapshot.value:null;
   const appliedRange=useRef(presetDates("30D"));
   const generation=useRef(0);
   const [loading, setLoading] = useState(true);
@@ -55,7 +59,7 @@ export default function OwnerAnalyticsScreen() {
   const afn=(value:number)=>`${number.format(value)} AFN`;
 
   const load = useCallback(async (requestedFrom?:string,requestedTo?:string) => {
-    if(!token)return;
+    if(!token||!isOnline){generation.current++;setSnapshot(null);setLoading(false);return;}
     const nextFrom=requestedFrom??appliedRange.current.from;
     const nextTo=requestedTo??appliedRange.current.to;
     const validation=validateOwnerAnalyticsRange(nextFrom,nextTo,todayKabul());
@@ -69,10 +73,13 @@ export default function OwnerAnalyticsScreen() {
     setLoading(true);
     setError(null);
     try {
+      const status=await ownerApi.getStatus(token);
+      if(request!==generation.current)return;
+      if(!status.venue)throw Error("VENUE_REQUIRED");
       const result=await ownerApi.analytics(token,nextFrom,nextTo);
       if(request!==generation.current)return;
       // Never display an unexpected period as the requested owner's metrics.
-      if(result.from!==nextFrom||result.to!==nextTo){
+      if(result.from!==nextFrom||result.to!==nextTo||result.venueId!==status.venue.id){
         setError(t("owner.phase7.analyticsScopeError"));
         return;
       }
@@ -82,7 +89,7 @@ export default function OwnerAnalyticsScreen() {
     } finally {
       if(request===generation.current)setLoading(false);
     }
-  }, [token,t]);
+  }, [token,t,isOnline]);
 
   useFocusEffect(useCallback(()=>{
     void load();
@@ -90,7 +97,7 @@ export default function OwnerAnalyticsScreen() {
       if(state==="active")void load();
     });
     return ()=>{generation.current++;listener.remove();};
-  },[load]));
+  },[load,reconnectVersion,apiReconnectVersion]));
 
   function applyPreset(value:Exclude<RangePreset,"CUSTOM">){
     const next=presetDates(value);
@@ -112,7 +119,7 @@ export default function OwnerAnalyticsScreen() {
       result.push({icon:"close-circle-outline",title:t("phase7.analytics.insight.cancellations"),body:t("phase7.analytics.insight.cancellationsBody",{value:percent(data.cancellationRate),amount:afn(data.cancelledBookingValueAfn)}),tone:"warn"});
     }
     if(data.repeatCustomerRate>=.3){
-      result.push({icon:"people-outline",title:t("phase7.analytics.insight.loyalCustomers"),body:t("phase7.analytics.insight.loyalCustomersBody",{value:percent(data.repeatCustomerRate)}),tone:"good"});
+      result.push({icon:"people-outline",title:c.repeat,body:percent(data.repeatCustomerRate)+" · "+c.repeatHint,tone:"good"});
     }
     if(data.promotionCount>0&&data.promotionBookingCount===0){
       result.push({icon:"pricetag-outline",title:t("phase7.analytics.insight.promotion"),body:t("phase7.analytics.insight.promotionBody"),tone:"warn"});
@@ -123,7 +130,7 @@ export default function OwnerAnalyticsScreen() {
       result.push({icon:"time-outline",title:t("phase7.analytics.insight.peak"),body:t("phase7.analytics.insight.peakBody",{day,hour}),tone:"info"});
     }
     return result.slice(0,4);
-  },[data,language,t]);
+  },[data,language,t,c]);
 
   if(loading&&!data)return <Screen embedded><DataLoadingState variant="dashboard" minHeight={600}/></Screen>;
 
@@ -165,6 +172,7 @@ export default function OwnerAnalyticsScreen() {
       <Button label={t("owner.phase7.analyticsRefresh")} onPress={()=>void load()} variant="secondary" loading={loading}/>
     </View>
 
+    {!isOnline?<Card><AppText muted>{c.offline}</AppText></Card>:null}
     {error?<Card style={styles.errorCard}>
       <AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} onPress={()=>void load(preset==="CUSTOM"?from:undefined,preset==="CUSTOM"?to:undefined)} variant="secondary"/>
@@ -172,6 +180,7 @@ export default function OwnerAnalyticsScreen() {
 
     {data?<View style={styles.periodLine}>
       <AppText variant="caption" muted forceLtr>{data.from} → {data.to}</AppText>
+      <AppText variant="caption" muted>{c.fresh}: {new Date(data.generatedAt).toLocaleString(language,{timeZone:"Asia/Kabul"})}</AppText>
       {loading?<AppText variant="caption" style={{color:colors.primary}}>{t("phase7.analytics.refreshing")}</AppText>:null}
     </View>:null}
 
@@ -205,6 +214,7 @@ export default function OwnerAnalyticsScreen() {
         isRTL={isRTL}
       />:null}
 
+      {(["OVERVIEW","BOOKINGS","REVENUE","CUSTOMERS"] as SectionKey[]).includes(section)?<OperationalAnalytics data={data} section={section}/>:null}
       {section==="REVENUE"?<RevenueSection data={data} t={t} afn={afn} language={language}/>:null}
       {section==="BOOKINGS"?<BookingsSection data={data} t={t} number={number} language={language} isRTL={isRTL}/>:null}
       {section==="CUSTOMERS"?<CustomersSection data={data} t={t} number={number}/>:null}
@@ -322,6 +332,24 @@ function BookingsSection({data,t,number,language,isRTL}:{
   </View>;
 }
 
+function OperationalAnalytics({data,section}:{data:OwnerAnalyticsResponse;section:SectionKey}){
+ const {language}=useLocale(),c=phase33Text[language],n=new Intl.NumberFormat(language),o=data.operational;
+ if(!o)return <Card><AppText muted>{c.noData}</AppText></Card>;
+ const metrics:Array<{label:string;value:string|number}>=section==="CUSTOMERS"?[
+ {label:c.registered,value:o.registeredBookingCount},{label:c.unlinked,value:o.unlinkedRecords}
+ ]:section==="REVENUE"?[
+ {label:c.confirmed,value:n.format(o.confirmedValueAfn)+" AFN"},{label:c.pending,value:n.format(o.pendingValueAfn)+" AFN"}
+ ]:[
+ {label:c.ended,value:o.endedConfirmed},{label:c.completed,value:o.completedAttendance},
+ {label:c.noShow,value:o.noShows},{label:c.unknown,value:o.unknownAttendance},
+ {label:c.checkedIn,value:o.checkedIn},{label:c.confirmed,value:n.format(o.confirmedValueAfn)+" AFN"},{label:c.pending,value:n.format(o.pendingValueAfn)+" AFN"}
+ ];
+ return <Card style={styles.summaryCard} testID="phase33-operational-analytics">
+ <AppText weight="bold">{section==="CUSTOMERS"?c.repeat:c.attendance}</AppText>
+ <View style={styles.metricGrid}>{metrics.map(m=><SmallMetric key={m.label} label={m.label} value={typeof m.value==="number"?n.format(m.value):m.value}/>)}</View>
+ <AppText variant="caption" muted>{section==="CUSTOMERS"?c.repeatHint:c.attendanceHint}</AppText></Card>;
+}
+
 function CustomersSection({data,t,number}:{
   data:OwnerAnalyticsResponse;t:(key:any,params?:Record<string,string|number>)=>string;number:Intl.NumberFormat;
 }){
@@ -336,7 +364,7 @@ function CustomersSection({data,t,number}:{
       <SmallMetric label={t("phase7.analytics.bookingsPerCustomer")} value={data.averageBookingsPerCustomer.toFixed(1)}/>
     </View>
     <Card style={styles.summaryCard}>
-      <ProgressRow label={t("phase7.analytics.customerRetention")} value={data.repeatCustomerRate} text={percent(data.repeatCustomerRate)}/>
+      <ProgressRow label={phase33Text[language].repeat} value={data.repeatCustomerRate} text={data.uniqueCustomerCount?percent(data.repeatCustomerRate):"—"}/>
       <ProgressRow label={t("phase7.analytics.digitalAdoption")} value={data.onlineBookingShare} text={percent(data.onlineBookingShare)}/>
     </Card>
     <Card style={styles.privacyCard}>

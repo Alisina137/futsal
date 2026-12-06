@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import type { OwnerVenueSetupRequest, VenueOpeningHourInput } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
 import {
@@ -27,6 +28,15 @@ function trimDbTime(value: string | null): string | null {
   return value ? value.slice(0, 5) : null;
 }
 
+function settingsRevision(venue:typeof venues.$inferSelect,court:typeof venueAreas.$inferSelect){
+  return createHash("sha256").update(JSON.stringify([
+    venue.id,venue.updatedAt.toISOString(),venue.status,venue.publicPhone,venue.whatsappPhone,
+    venue.latitude,venue.longitude,venue.bookingMode,venue.onlineBookingEnabled,
+    venue.minimumBookingNoticeMinutes,venue.maximumAdvanceBookingDays,venue.cancellationPolicy,
+    [...venue.amenities].sort(),venue.houseRules,court.id,court.updatedAt.toISOString(),
+    court.name,court.defaultSessionDurationMinutes,court.basePriceAfn,
+  ])).digest("hex");
+}
 export class DrizzleOwnerOnboardingRepository implements OwnerOnboardingRepository {
   constructor(private readonly db: Database) {}
 
@@ -41,6 +51,7 @@ export class DrizzleOwnerOnboardingRepository implements OwnerOnboardingReposito
 
     return {
       id: row.id,
+      ...(areas[0]?{settingsRevision:settingsRevision(row,areas[0])}:{}),
       ownerUserId: row.ownerUserId,
       name: row.name,
       publicPhone: row.publicPhone,
@@ -238,10 +249,20 @@ export class DrizzleOwnerOnboardingRepository implements OwnerOnboardingReposito
     updatedAt: Date;
   }): Promise<OwnerAggregate> {
     await this.db.transaction(async (tx) => {
-      const [venue] = await tx.select().from(venues)
-        .where(eq(venues.ownerUserId, input.ownerUserId))
-        .limit(1);
-      if (!venue) throw errors.badRequest("VENUE_REQUIRED", "Complete venue setup first.");
+      // Same court advisory lock used by booking and timetable mutations.
+      const [initial]=await tx.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,input.ownerUserId)).limit(1);
+      if(!initial)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");
+      const [initialCourt]=await tx.select({id:venueAreas.id}).from(venueAreas).where(and(eq(venueAreas.venueId,initial.id),eq(venueAreas.active,true))).limit(1);
+      if(!initialCourt)throw errors.badRequest("COURT_REQUIRED","This venue does not have an active court.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${initialCourt.id}))`);
+      const [venue]=await tx.select().from(venues).where(and(eq(venues.id,initial.id),eq(venues.ownerUserId,input.ownerUserId))).for("update").limit(1);
+      if(!venue)throw errors.forbidden("VENUE_REQUIRED","Complete venue setup first.");
+      if(venue.status==="SUSPENDED")throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
+      const [court]=await tx.select().from(venueAreas).where(and(eq(venueAreas.id,initialCourt.id),eq(venueAreas.venueId,venue.id),eq(venueAreas.active,true))).for("update").limit(1);
+      if(!court)throw errors.conflict("SETTINGS_CHANGED","Court changed; refresh settings.");
+      if(input.settings.expectedRevision!==undefined&&input.settings.expectedRevision!==settingsRevision(venue,court))
+        throw errors.conflict("SETTINGS_CHANGED","Settings changed; refresh before saving.");
+      const updatedAt=new Date(Math.max(input.updatedAt.getTime(),venue.updatedAt.getTime()+1,court.updatedAt.getTime()+1));
 
       await tx.update(venues).set({
         publicPhone: input.publicPhone,
@@ -255,19 +276,14 @@ export class DrizzleOwnerOnboardingRepository implements OwnerOnboardingReposito
         cancellationPolicy: input.settings.cancellationPolicy.trim(),
         ...(input.settings.amenities!==undefined?{amenities:input.settings.amenities}:{}),
         ...(input.settings.houseRules!==undefined?{houseRules:input.settings.houseRules?.trim()||null}:{}),
-        updatedAt: input.updatedAt,
+        updatedAt,
       }).where(eq(venues.id, venue.id));
-
-      const [court] = await tx.select().from(venueAreas)
-        .where(and(eq(venueAreas.venueId, venue.id), eq(venueAreas.active, true)))
-        .limit(1);
-      if (!court) throw errors.badRequest("COURT_REQUIRED", "This venue does not have an active court.");
 
       await tx.update(venueAreas).set({
         name: input.settings.courtName.trim(),
         defaultSessionDurationMinutes: input.settings.defaultSessionDurationMinutes,
         basePriceAfn: input.settings.basePriceAfn,
-        updatedAt: input.updatedAt,
+        updatedAt,
       }).where(eq(venueAreas.id, court.id));
     });
 
