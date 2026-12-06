@@ -11,7 +11,7 @@ import {
 } from "../../lib/api";
 import { formatCompetitionDateTime } from "../../lib/date-time";
 import {advanceCalendarDate,findScheduleConflicts,
-  isInCalendarPeriod,overlapsCalendarPeriod,kabulDay,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
+  overlapsCalendarPeriod,kabulDay,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
@@ -656,7 +656,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               {canWrite&&Date.parse(item.startsAt)>clock?<Button label={tr("delete")} variant="ghost"
                 onPress={()=>setDeleteActivityId(item.id)}/>:null}
               <Button label={t("tm5.availability")} variant="secondary"
-                onPress={()=>setProgramSection("AVAILABILITY")}/>
+                onPress={()=>{setFocusedActivity(item.id);setProgramSection("AVAILABILITY");}}/>
             </View>
             {deleteActivityId===item.id?<View testID="tm5-delete-confirm" style={styles.compDanger}>
               <AppText style={{color:colors.danger}}>{t("tm5.confirmDelete")}</AppText>
