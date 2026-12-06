@@ -83,4 +83,8 @@ has(pkg.scripts["verify:player-dashboard-phase8"],
 has(pkg.scripts["verify:player-dashboard-phase8"],
   'scripts/verify-player-dashboard-phase8.mjs',"Phase 8 source audit");
 has(pkg.scripts.verify,"pnpm verify:player-dashboard-phase8","root verification");
+for(const marker of ['count(*)::int','eq(playerMatchStats.appeared,true)','initialTeams.filter(t=>allowed.has(t.id))','gte(competitionMatches.startsAt,this.now())'])has(profileApi,marker,"Phase 43 lifetime overview");
+for(const marker of ['accepted.has(m.competitionId+":"+id)','ownRoster.has(m.competitionId+":"+teamId)','updatedAt:a.updatedAt.toISOString()','repeatable read'])has(activityApi,marker,"Phase 43 current eligibility");
+has(career,'await playerCareerApi.mine(requestToken)',"Phase 43 fresh share permission");
+has(activity,'overlapsCalendarPeriod(a.startsAt,a.endsAt',"Phase 43 spanning events");
 console.log("Player Phase 8 source audit: navigation, actions, auth, data isolation, dates and localization are wired.");
