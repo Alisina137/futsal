@@ -845,9 +845,9 @@ export const teamOperationsApi={
       {method:"PUT",body:JSON.stringify(input)},token),
   deleteActivity:(token:string,teamId:string,id:string)=>
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/activities/${id}`,{method:"DELETE"},token),
-  rsvp:(token:string,teamId:string,id:string,availability:TeamAvailability)=>
+  rsvp:(token:string,teamId:string,id:string,availability:TeamAvailability,expectedUpdatedAt?:string)=>
     request<{availability:TeamAvailability}>(`/api/v1/teams/${teamId}/activities/${id}/availability`,
-      {method:"POST",body:JSON.stringify({availability})},token),
+      {method:"POST",body:JSON.stringify({availability,expectedUpdatedAt})},token),
 };
 
 export type TeamPublicPost={id:string;body:string;imageUrl:string|null;publishedAt:string};
