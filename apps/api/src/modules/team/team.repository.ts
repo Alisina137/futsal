@@ -143,15 +143,18 @@ export class DrizzleTeamRepository implements TeamRepository {
   async ensurePlayerProfile(userId: string, fallbackDisplayName: string, now: Date): Promise<OwnPlayerProfileDto> {
     await this.db.transaction(async tx=>{
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
-      const [referee]=await tx.select({id:venueReferees.venueId})
-        .from(venueReferees).where(eq(venueReferees.userId,userId)).limit(1);
-      if(referee)throw errors.conflict("REFEREE_ROLE_EXCLUSIVE",
+      const [[referee],[role]]=await Promise.all([
+        tx.select({id:venueReferees.venueId}).from(venueReferees).where(eq(venueReferees.userId,userId)).limit(1),
+        tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,userId),eq(userRoles.role,"REFEREE"))).limit(1),
+      ]);
+      if(referee||role)throw errors.conflict("REFEREE_ROLE_EXCLUSIVE",
         "Referees cannot activate a player profile. Remove their referee assignment first.");
-      const [identity]=await tx.select({emailVerifiedAt:users.emailVerifiedAt}).from(users)
+      const [identity]=await tx.select({emailVerifiedAt:users.emailVerifiedAt,status:users.status}).from(users)
         .where(eq(users.id,userId)).limit(1);
       const [legacy]=await tx.select({id:playerProfiles.userId}).from(playerProfiles)
         .where(eq(playerProfiles.userId,userId)).limit(1);
-      if(!identity?.emailVerifiedAt && !legacy)
+      if(identity?.status!=="ACTIVE")throw errors.unauthorized("ACCOUNT_UNAVAILABLE","This account is unavailable.");
+      if(!identity.emailVerifiedAt && !legacy)
         throw errors.forbidden("EMAIL_VERIFICATION_REQUIRED","Verify your email before becoming a player.");
       await tx.insert(playerProfiles).values({
         userId,
