@@ -14,7 +14,7 @@ includes(screen,[
   'resolveMediaImageUrl(venue.pageCoverImageUrl)',
   '<Image source={{uri:resolveMediaImageUrl(venue.pageCoverImageUrl)!}}',
   'cover:{height:184',
-  'paddingTop:spacing.md',
+  'paddingTop:spacing.sm',
   '<VenueHeroReviewBadge venueId={venue.id}',
   'onOpenReviews={()=>chooseMain("about","reviews")}',
   'chooseMain("reserve","slots")',
