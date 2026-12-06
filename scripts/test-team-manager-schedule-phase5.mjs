@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {
-  kabulDay,calendarWeekStart,calendarMonthKey,isInCalendarPeriod,
+  kabulDay,calendarWeekStart,calendarMonthKey,isInCalendarPeriod,overlapsCalendarPeriod,
   advanceCalendarDate,findScheduleConflicts,unansweredPlayerCount,matchFilterAllows,
 } from "../apps/mobile/src/lib/team-manager-schedule.ts";
 const iso="2026-10-16T20:00:00Z"; // Saturday 00:30 in Kabul
@@ -33,4 +33,9 @@ assert.equal(matchFilterAllows("POSTPONED","POSTPONED",dateA,"2099-01-12"),true)
 assert.equal(matchFilterAllows("IN_PROGRESS","LIVE",dateA,"2099-01-12"),true);
 assert.equal(matchFilterAllows("CORRECTED","FINISHED",dateA,"2099-01-12"),true);
 assert.equal(matchFilterAllows("CANCELLED","UPCOMING",dateA,"2099-01-12"),false);
+assert.equal(overlapsCalendarPeriod("2026-10-16T19:00:00Z","2026-10-16T20:00:00Z",iso,"DAY","en"),true);
+assert.equal(overlapsCalendarPeriod("2026-10-16T19:00:00Z","2026-10-16T19:30:00Z",iso,"DAY","en"),false);
+assert.equal(overlapsCalendarPeriod("2026-10-15T19:00:00Z","2026-10-19T20:00:00Z",iso,"WEEK","ps"),true);
+assert.equal(overlapsCalendarPeriod("2026-10-01T00:00:00Z","2026-12-01T00:00:00Z","2026-11-05T00:00:00Z","MONTH","fa"),true);
+assert.equal(unansweredPlayerCount(["a","a","b"],["b"]),1);
 console.log("Team Manager Phase 5 calendar behavior passed: Kabul rollover, locale week starts, solar months, conflicts, no-reply counters and match status separation.");
