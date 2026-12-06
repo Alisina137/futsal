@@ -59,3 +59,11 @@ export function ownerCalendarSelectionMatches(
     &&loaded.from===selected.from
     &&loaded.to===selected.to;
 }
+
+/** Resolve dashboard event links only against the freshly fetched exact day. */
+export function focusedOwnerEvent(days:readonly VenueCalendarDay[],date:string,id:unknown){
+  if(!validOwnerScheduleDate(date)||typeof id!=="string"||!id||id.length>200)return null;
+  const day=days.find(item=>item.date===date);
+  const event=day?.events.find(item=>item.id===id);
+  return event?{event,date}:null;
+}

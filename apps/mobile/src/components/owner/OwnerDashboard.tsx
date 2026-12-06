@@ -7,12 +7,15 @@ import {AppState,Pressable,ScrollView,StyleSheet,View} from "react-native";
 import {ApiRequestError,competitionApi,ownerApi} from "../../lib/api";
 import {
   computeOwnerOverview,ownerAttentionItems,ownerPerformance,overviewTabs,percentage,
+  ownerOverviewCalendarDay,ownerOverviewAnalytics,ownerQuickSlotParams,ownerOverviewCanCreate,ownerOverviewAllClear,
   type OverviewSnapshot,type OverviewTab,
 } from "../../lib/owner-dashboard-overview";
 import {addDays,formatCalendarDate,formatCalendarTime,todayKabul} from "../../lib/timetable-calendar";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
+import {useNetwork} from "../../providers/NetworkProvider";
+import {formatLocalDateTime} from "../../lib/date-time";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -25,6 +28,7 @@ type LoadedOverview={
   status:OwnerOnboardingStatus|null;
   snapshot:OverviewSnapshot|null;
   statusError:string|null;
+  checkedAt?:number;
 };
 
 /** All dashboard panels reuse authoritative venue-scoped booking, calendar,
@@ -33,6 +37,8 @@ type LoadedOverview={
 export function OwnerDashboard(){
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
+  const {isOnline,apiReachable,reconnectVersion,apiReconnectVersion}=useNetwork();
+  const connected=isOnline&&apiReachable!==false;
   const token=session?.accessToken;
   const userId=session?.user.id;
   const [tab,setTab]=useState<OverviewTab>("today");
@@ -54,6 +60,8 @@ export function OwnerDashboard(){
     [snapshot,status,dayKey,now]);
   const attention=useMemo(()=>summary?ownerAttentionItems(summary):[],[summary]);
   const performance=ownerPerformance(snapshot?.analytics??null);
+  const quickSlot=ownerQuickSlotParams(summary?.nextFreeSlot??null,dayKey,now);
+  const canCreate=connected&&ownerOverviewCanCreate(status)&&!loading&&current?.date===dayKey;
   const formatNumber=useMemo(()=>new Intl.NumberFormat(language),[language]);
   const count=(value:number|null|undefined)=>value===null||value===undefined
     ?"—":formatNumber.format(value);
@@ -80,18 +88,20 @@ export function OwnerDashboard(){
       ] as const);
       if(request!==generation.current)return;
       const [calendar,pending,competitions,analytics]=settled;
+      const day=ownerOverviewCalendarDay(calendar.status==="fulfilled"?calendar.value:null,date);
+      const period=ownerOverviewAnalytics(analytics.status==="fulfilled"?analytics.value:null,addDays(date,-6),date);
       const failures:Array<OverviewSnapshot["failures"][number]>=[];
-      if(calendar.status==="rejected")failures.push("calendar");
+      if(!day)failures.push("calendar");
       if(pending.status==="rejected")failures.push("pending");
       if(competitions.status==="rejected")failures.push("competitions");
-      if(analytics.status==="rejected")failures.push("analytics");
+      if(!period)failures.push("analytics");
       setLoaded({
-        token,date,status,statusError:null,
+        token,date,status,statusError:null,checkedAt:Date.now(),
         snapshot:{
-          day:calendar.status==="fulfilled"?calendar.value.days.find(day=>day.date===date)??null:null,
-          pending:pending.status==="fulfilled"?pending.value.bookings:null,
+          day,
+          pending:pending.status==="fulfilled"?pending.value.bookings.filter(booking=>booking.venueId===status.venue!.id):null,
           competitions:competitions.status==="fulfilled"?competitions.value.competitions:null,
-          analytics:analytics.status==="fulfilled"?analytics.value:null,
+          analytics:period,
           failures,
         },
       });
@@ -113,8 +123,9 @@ export function OwnerDashboard(){
     const timer=setInterval(()=>{
       if(AppState.currentState==="active")void load();
     },60_000);
-    return()=>{generation.current++;clearInterval(timer);};
-  },[load]));
+    const foreground=AppState.addEventListener("change",state=>{if(state==="active")void load();});
+    return()=>{generation.current++;clearInterval(timer);foreground.remove();};
+  },[load,reconnectVersion,apiReconnectVersion]));
 
   const links=[
     {key:"bookings",icon:"receipt-outline",label:"owner.dashboardNav.bookings",href:"/owner/bookings"},
@@ -123,6 +134,8 @@ export function OwnerDashboard(){
     {key:"analysis",icon:"stats-chart-outline",label:"owner.dashboardNav.analysis",href:"/owner/analytics"},
   ] as const;
   const goSchedule=()=>router.push({pathname:"/owner/schedule",params:{date:dayKey}});
+  const goPending=()=>router.push({pathname:"/owner/bookings",params:{status:"PENDING"}});
+  const goEvent=(id:string)=>router.push({pathname:"/owner/schedule",params:{date:dayKey,focusEvent:id,requestKey:String(Date.now())}});
   if(loading&&!current)return <Screen embedded>
     <DataLoadingState variant="dashboard" minHeight={430}/>
   </Screen>;
@@ -150,6 +163,7 @@ export function OwnerDashboard(){
           {t(`owner.subscription.${status.subscription.state}` as never)}
         </AppText>
       </View>:null}
+      {summary?.subscriptionDeadline?<AppText variant="caption" style={{color:"#FFFFFF"}}>{t("owner.phase26.deadline")}: {formatLocalDateTime(summary.subscriptionDeadline,language)}</AppText>:null}
     </View>
 
     {current?.statusError?<Card style={styles.stack}>
@@ -187,15 +201,18 @@ export function OwnerDashboard(){
         <AppText style={{color:colors.warning}}>{t("owner.phase2.partialError")}</AppText>
         <Button variant="secondary" label={t("common.retry")} onPress={()=>void load()}/>
       </Card>:null}
-      {loading?<AppText variant="caption" muted>{t("owner.phase2.refreshing")}</AppText>:null}
+      <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <AppText variant="caption" muted style={{flex:1}}>{!connected?t("owner.phase26.offline"):loading?t("owner.phase2.refreshing"):current?.checkedAt?t("owner.phase26.lastChecked")+": "+formatLocalDateTime(new Date(current.checkedAt).toISOString(),language):t("owner.phase2.unavailable")}</AppText>
+        <Button label={t("common.retry")} variant="ghost" disabled={loading||!connected} onPress={()=>void load()}/>
+      </View>
 
       {tab==="today"?<>
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase2.todayTitle")}</AppText>
         <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Metric icon="checkmark-circle-outline" label={t("owner.phase2.confirmed")}
-            value={count(summary?.confirmedToday)} />
+            value={count(summary?.confirmedToday)} onPress={goSchedule}/>
           <Metric icon="hourglass-outline" label={t("owner.phase2.pending")}
-            value={count(summary?.pendingCount)} onPress={()=>router.push("/owner/bookings")}/>
+            value={count(summary?.pendingCount)} onPress={goPending}/>
           <Metric icon="calendar-outline" label={t("owner.phase2.available")}
             value={count(summary?.availableToday)} onPress={goSchedule}/>
           <Metric icon="cash-outline" label={t("owner.phase2.confirmedValue")}
@@ -207,8 +224,9 @@ export function OwnerDashboard(){
             value={count(summary?.upcomingMatchCount)} onPress={goSchedule}/>
         </View>
 
+        {summary?.urgentPendingCount!==null&&summary?.urgentPendingCount!==undefined&&summary.urgentPendingCount>0?<Pressable testID="owner-phase26-urgent" accessibilityRole="button" onPress={goPending} style={[styles.nudge,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="time-outline" size={20} color={colors.warning}/><AppText weight="semibold" style={{flex:1}}>{t("owner.phase26.urgent",{count:summary.urgentPendingCount})}</AppText></Pressable>:null}
         {attention.length>0?<Pressable testID="owner-phase2-action-nudge"
-          accessibilityRole="button" onPress={()=>setTab("actions")}
+          accessibilityRole="button" onPress={()=>{setTab("actions");nav.focus("actions",true);}}
           style={[styles.nudge,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="alert-circle-outline" size={20} color={colors.warning}/>
           <AppText weight="semibold" style={{flex:1}}>
@@ -217,6 +235,13 @@ export function OwnerDashboard(){
           <Ionicons name="chevron-forward-outline" size={18} color={colors.primary}/>
         </Pressable>:null}
 
+        <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-next">
+          {([{label:t("owner.phase26.nextBooking"),event:summary?.nextBooking},{label:t("owner.phase26.nextMatch"),event:summary?.nextMatch}]).map(item=><Pressable key={item.label} accessibilityRole="button" onPress={()=>item.event?goEvent(item.event.id):goSchedule()} style={styles.metric}>
+            <AppText variant="caption" muted>{item.label}</AppText>
+            <AppText weight="bold">{item.event?.startsAt?formatCalendarTime(item.event.startsAt,language):snapshot?.day?t("owner.phase2.noUpcoming"):t("owner.phase2.unavailable")}</AppText>
+            {item.event?<AppText variant="caption" numberOfLines={2}>{item.event.title}</AppText>:null}
+          </Pressable>)}
+        </View>
         <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>
             {t("owner.phase2.nextToday")}
@@ -229,7 +254,7 @@ export function OwnerDashboard(){
           </Card>:
           summary?.upcoming.slice(0,5).map(item=><Pressable key={item.id}
             testID={`owner-phase2-event-${item.id}`}
-            accessibilityRole="button" onPress={goSchedule}
+            accessibilityRole="button" onPress={()=>goEvent(item.id)}
             style={[styles.eventRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <View style={styles.eventTime}>
               <AppText weight="bold" forceLtr variant="caption">
@@ -245,6 +270,13 @@ export function OwnerDashboard(){
           </Pressable>)}
 
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase1.quickAccess")}</AppText>
+        <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-operations">
+          <Button style={styles.operation} variant="secondary" label={t("schedule.addManual")} disabled={!canCreate} onPress={()=>quickSlot?router.push({pathname:"/owner/manual-booking",params:quickSlot}):goSchedule()}/>
+          <Button style={styles.operation} variant="secondary" label={t("schedule.blockTime")} disabled={!canCreate} onPress={()=>quickSlot?router.push({pathname:"/owner/block-time",params:quickSlot}):goSchedule()}/>
+          <Button style={styles.operation} variant="secondary" label={t("owner.phase26.promotion")} disabled={!canCreate||!status.venue?.onlineBookingEnabled} onPress={()=>router.push({pathname:"/owner/promotions/create",params:quickSlot??{date:dayKey}})}/>
+          <Button style={styles.operation} variant="secondary" label={t("owner.dashboardNav.settings")} onPress={()=>router.push("/owner/settings")}/>
+        </View>
+        {!canCreate?<AppText variant="caption" muted>{t("owner.phase26.operationsUnavailable")}</AppText>:null}
         <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
           {links.map(item=><Pressable key={item.key}
             testID={`owner-phase1-shortcut-${item.key}`}
@@ -261,18 +293,17 @@ export function OwnerDashboard(){
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase2.actionCenter")}</AppText>
         <AppText variant="caption" muted>{t("owner.phase2.actionsSubtitle")}</AppText>
         {!summary?<Card><AppText muted>{t("owner.phase2.unavailable")}</AppText></Card>
-          :attention.length===0&&summary.pendingCount!==null
-            &&summary.registrationOpenCount!==null?<Card style={styles.stack}>
+          :ownerOverviewAllClear(summary)?<Card style={styles.stack}>
             <Ionicons name="checkmark-circle-outline" size={30} color={colors.success}/>
             <AppText weight="semibold">{t("owner.phase2.allCaughtUp")}</AppText>
             <AppText muted>{t("owner.phase2.allCaughtUpBody")}</AppText>
           </Card>:attention.map(item=><Pressable key={item.key}
             testID={`owner-phase2-attention-${item.key}`}
-            accessibilityRole="button" onPress={()=>router.push(item.href)}
+            accessibilityRole="button" onPress={()=>item.key==="pending"?goPending():router.push(item.href)}
             style={[styles.actionRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <Ionicons name={item.key==="pending"?"hourglass-outline":
               item.key==="subscription"?"card-outline":
-              item.key==="paused"?"pause-circle-outline":"trophy-outline"}
+              item.key==="paused"?"pause-circle-outline":item.key==="setup"?"construct-outline":"trophy-outline"}
               size={24} color={item.tone==="warning"?colors.warning:colors.primary}/>
             <View style={{flex:1,gap:4}}>
               <AppText weight="semibold">
@@ -285,6 +316,7 @@ export function OwnerDashboard(){
             </View>
             <Ionicons name="chevron-forward-outline" size={18} color={colors.primary}/>
           </Pressable>)}
+        {summary?.pendingQueue?.length?<Card style={{gap:spacing.xs}} testID="owner-phase26-pending-queue"><AppText weight="bold">{t("owner.phase26.pendingQueue")}</AppText>{summary.pendingQueue.slice(0,3).map(booking=><Pressable key={booking.id} accessibilityRole="button" onPress={()=>router.push({pathname:"/owner/bookings",params:{status:"PENDING",date:booking.startsAt?new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(booking.startsAt)):dayKey}})} style={[styles.eventRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="medium" style={{flex:1}}>{formatLocalDateTime(booking.startsAt,language)}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={18} color={colors.primary}/></Pressable>)}<Button label={t("owner.dashboardNav.bookings")} variant="secondary" onPress={goPending}/></Card>:null}
         {summary?.pendingCount===null?<Card>
           <AppText variant="caption" muted>{t("owner.phase2.pendingUnavailable")}</AppText>
           <Button label={t("owner.dashboardNav.bookings")} variant="secondary"
@@ -335,7 +367,7 @@ function Metric({label,value,icon,onPress}:{label:string;value:string;
 }
 const styles=StyleSheet.create({
   stack:{gap:spacing.md},
-  hero:{backgroundColor:colors.primary,borderRadius:radius.lg,padding:spacing.lg,gap:spacing.md},
+  hero:{backgroundColor:colors.primary,borderRadius:radius.lg,padding:spacing.md,gap:spacing.sm},
   heroRow:{gap:spacing.md,alignItems:"center"},
   heroIcon:{width:50,height:50,borderRadius:radius.md,
     backgroundColor:"#FFFFFF29",alignItems:"center",justifyContent:"center"},
@@ -348,7 +380,7 @@ const styles=StyleSheet.create({
   tabSelected:{backgroundColor:colors.primarySoft,borderColor:colors.primary},
   tabTextSelected:{color:colors.primary},
   metricGrid:{flexWrap:"wrap",gap:spacing.sm},
-  metric:{width:"48%",minHeight:108,padding:spacing.md,gap:spacing.xs,
+  metric:{width:"48%",minHeight:94,padding:spacing.sm,gap:spacing.xs,
     backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
     borderRadius:radius.lg,alignItems:"flex-start",justifyContent:"center"},
   sectionHeading:{alignItems:"center",gap:spacing.sm},
@@ -362,6 +394,7 @@ const styles=StyleSheet.create({
   actionRow:{minHeight:75,alignItems:"center",gap:spacing.md,
     backgroundColor:colors.surface,padding:spacing.md,borderRadius:radius.lg,
     borderWidth:1,borderColor:colors.border},
+  operation:{flexGrow:1,flexBasis:"46%",minWidth:0},
   quickGrid:{flexWrap:"wrap",gap:spacing.sm},
   quickLink:{width:"48%",minHeight:86,padding:spacing.sm,alignItems:"center",
     justifyContent:"center",gap:spacing.xs,borderRadius:radius.md,
