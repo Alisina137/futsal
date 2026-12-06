@@ -1,0 +1,7 @@
+{
+  "channel": "preview",
+  "platform": "android",
+  "releaseCommit": "52085d14eddfbccbe80e20e05a5479f040c5431a",
+  "phase": 27,
+  "migration": "0046"
+}
