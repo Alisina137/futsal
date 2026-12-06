@@ -1,0 +1,23 @@
+# Group D — Venue experience and owner operations
+Baseline: 8bd5c369b3c1c642d3aa0d726b97c76729abc213. Phase numbering continues after Group C Phase 24.
+
+| Phase | Scope |
+|---|---|
+| 25 | Public venue experience |
+| 26 | Owner overview and action center |
+| 27 | Booking lifecycle and attendance |
+| 28 | Schedule and timetable operations |
+| 29 | Recurring series management |
+| 30 | Marketing, media and promotions |
+| 31 | Reviews and reputation |
+| 32 | Customer management and retention |
+| 33 | Analytics and settings |
+| 34 | Integration, security and deployment |
+| 35 | Physical-device acceptance |
+
+## Phase 25
+Retain existing five main venue tabs and all 21 subtabs, media default, deep links, reserve flows, public review eligibility, booking status and single-court policy. Compact hero facts link to Hours, Facilities, Policies and live Slots. Real availability endpoint queried on focus, reconnect and retry; unknown, paused, no scheduled slots, no bookable remaining slots and available snapshots remain distinct. Regular hours are labeled informational, not proof of physical open/closed status; published timetable may override them. Base pricing is not a final quote. Directory results distinguish no matching filtered slots from unavailable online booking; paused cards cannot offer slot preview shortcuts. Gallery viewer honors safe areas, supports failed-image retry and localized loaded count; directory and hero image fallbacks. Valid coordinate directions use Google Maps; public call and WhatsApp remain separate and message is not a confirmed booking. Account-keyed venue content prevents old-account state reuse. Customer timetable now uses network-only availability reads before the dedicated offline snapshot fallback, labels cached and failed day states, validates requested date and prevents starting an elapsed slot. No native, database or API schema changes.
+
+Verify: `pnpm verify:group-d-venue-experience`, existing venue/navigation and booking regression tests and full `pnpm verify`.
+
+Manual Android acceptance (pending): live/paused/full/empty/failure cases, three languages and small-screen layout, gallery retry/safe area, external direction/call/WhatsApp launch, venue and account switches, all 21 subtabs/deep links, date/week/month, offline read-only snapshot and revalidated confirmation. Do not claim device acceptance from web export.

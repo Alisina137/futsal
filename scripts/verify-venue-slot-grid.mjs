@@ -22,7 +22,7 @@ check(route.includes('router.get("/:venueId/availability"')&&
   !service.includes("customerPhone: item.customerPhone"),
   "Public timeline must reuse live availability without exposing customer records.");
 for(const marker of ["rangeForView(view,anchor,language)","moveView(view,anchor,delta,language)",
-  "venueApi.availability(venue.id,date)","readAvailabilityCache","writeAvailabilityCache",
+  "venueApi.availabilityLive(venue.id,date)","readAvailabilityCache","writeAvailabilityCache",
   "visibleDays.map","timeRows.map","visibleDays.map(date=>","view===\"DAY\"",
   "view===\"MONTH\"", 'startsAt||initialDate?"DAY":"WEEK"',"statusColors","UNAVAILABLE","PROMOTION",
   "isRTL?\"row-reverse\":\"row\"","setSelected({date,slot","selected.fresh&&connected",

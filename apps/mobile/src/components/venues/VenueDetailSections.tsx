@@ -24,6 +24,8 @@ import {softenSlotColor} from "../../lib/slot-color";
 import {ReservationsPanel} from "../bookings/ReservationsPanel";
 import {formatSlotStartTime,formatSlotTilePrice} from "../../lib/slot-display";
 import {formatAppClock,formatClock12From24Hour} from "../../lib/clock-display";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
+import {venueDirectionsUrl} from "../../lib/venue-experience";
 import {callVenueUrl,venueWhatsAppUrl} from "../../lib/venue-contact";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
@@ -107,6 +109,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const [filter,setFilter]=useState<VenuePostFilter>("all");
   const postFilterNav=useVisibleTab<VenuePostFilter>(filter);
   const [photo,setPhoto]=useState<string|null>(null);
+  const [photoError,setPhotoError]=useState<string|null>(null);
+  const insets=useSafeAreaInsets();
   const [videoError,setVideoError]=useState(false);
   const [actionError,setActionError]=useState(false);
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
@@ -164,7 +168,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     ?posts.filter(p=>p.postType==="ANNOUNCEMENT"):posts,[posts,sub]);
   const index=photos.findIndex(p=>p.id===photo);
   const selected=photos[index];
-  function openPhoto(post:VenuePostDto){setPhoto(post.id);}
+  function openPhoto(post:VenuePostDto){setPhotoError(null);setPhoto(post.id);}
   async function openCta(post:VenuePostDto){
     setActionError(false);
     if(post.ctaType==="COMPETITION"&&post.ctaTargetId){
@@ -195,15 +199,15 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   </View>;
   const viewer=<Modal visible={!!selected} animationType="fade" transparent
     onRequestClose={()=>setPhoto(null)}>
-    <View style={styles.viewer} testID="venue-photo-viewer">
+    <View style={[styles.viewer,{paddingTop:insets.top+spacing.md,paddingBottom:insets.bottom+spacing.md}]} testID="venue-photo-viewer">
       <View style={[styles.filters,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}>
         <AppText weight="bold" style={{color:"#FFFFFF",flex:1}}>
           {selected?(index+1)+" / "+photos.length:""}
         </AppText>
         <Button label={tr("close")} variant="secondary" onPress={()=>setPhoto(null)}/>
       </View>
-      {selected?<Image source={{uri:resolveMediaImageUrl(selected.imageUrl)!}}
-        resizeMode="contain" style={styles.viewerImage}/>:null}
+      {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}}
+        resizeMode="contain" style={styles.viewerImage} onError={()=>setPhotoError(selected.id)}/>):null}
       {selected?.body?<AppText numberOfLines={3} style={{color:"#FFFFFF"}}>{selected.body}</AppText>:null}
       {selected?<AppText variant="caption" style={{color:"#FFFFFF"}}>
         {formatPostTimeAgo(selected.publishedAt,language,now)}
@@ -220,8 +224,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   if(loading&&sub!=="posts")return <DataLoadingState variant="list" minHeight={240}/>;
   if(error&&sub!=="posts")return <Empty icon="cloud-offline-outline" title={tr("postsError")} action={()=>void load()}/>;
   if(sub==="photos")return <View style={{gap:spacing.md}}>
-    <AppText variant="caption" muted>{tr5("photosDescription")}</AppText>
-    {photos.length===0?<Empty icon="images-outline" title={tr("noPhotos")}/>:<View style={styles.photoGrid}>
+    <AppText weight="semibold" variant="caption">{t("vd25.photosLoaded",{count:photos.length})}</AppText>
+    {photos.length===0?<Empty icon="images-outline" title={tr("noPhotos")}/>:<View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {photos.map(p=><Pressable key={p.id} testID={"venue-photo-"+p.id}
         style={styles.photoItem} accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")+" · "+p.body}
@@ -636,7 +640,8 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
     }).catch(()=>{});
     return()=>{active=false;};
   },[venue.id,sub]);
-  const position=venue.latitude!==null&&venue.longitude!==null?
+  const directions=venueDirectionsUrl(venue.latitude,venue.longitude);
+  const position=directions&&venue.latitude!==null&&venue.longitude!==null?
     {latitude:venue.latitude,longitude:venue.longitude}:null;
   const mapVenue=useMemo(()=>position?[{id:venue.id,name:venue.name,city:venue.city,
     province:venue.province,imageUrl:venue.pageProfileImageUrl,
@@ -649,9 +654,7 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
     try{await Linking.openURL(url);}catch{setLinkFailed(true);}
   }
   function maps(){
-    if(!position)return;
-    void openLink("https://www.google.com/maps/search/?api=1&query="+
-      encodeURIComponent(position.latitude+","+position.longitude));
+    if(directions)void openLink(directions);
   }
   const callUrl=callVenueUrl(venue.publicPhone);
   const whatsappUrl=venueWhatsAppUrl(venue,language);
@@ -734,7 +737,7 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
     </Card>
     <Card style={{gap:spacing.sm}}>
       <SectionHeading name={t("venueSettings.cancellationPolicy")} icon="document-text-outline"/>
-      <AppText>{venue.cancellationPolicy}</AppText>
+      <AppText>{venue.cancellationPolicy||t("vd25.noPolicyListed")}</AppText>
       <AppText variant="caption" muted>{tx("policySnapshot")}</AppText>
     </Card>
     <Card style={{gap:spacing.sm}}>
@@ -749,13 +752,15 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
         <NearbyVenuesMap position={position} venues={mapVenue} onSelect={maps}
           onReady={()=>{}} onFailed={()=>setMapFailed(true)}/>
       </View>:<AppText muted>{tr("mapUnavailable")}</AppText>}
-      <Button variant="secondary" label={tr("openMaps")} onPress={maps}/>
+      <Button variant="secondary" label={t("booking.mapDirections")} onPress={maps}/>
     </>:<AppText muted>{tr("locationNotSet")}</AppText>}
     <MetaRow icon="location-outline" value={[venue.address,venue.city,venue.province].filter(Boolean).join(", ")}/>
+    {!callUrl&&!whatsappUrl?<AppText variant="caption" muted>{t("vd25.noPublicContact")}</AppText>:null}
     {callUrl?<Button variant="secondary" label={tr("callVenue")}
       onPress={()=>void openLink(callUrl)}/>:null}
     {whatsappUrl?<Button variant="secondary" label={tx("whatsapp")}
       onPress={()=>void openLink(whatsappUrl)}/>:null}
+    {whatsappUrl?<AppText variant="caption" muted>{t("vd.grid.contactDisclaimer")}</AppText>:null}
     {linkFailed?<AppText style={{color:colors.danger}}>{tx("contactFailed")}</AppText>:null}
   </Card>;
 }
@@ -782,7 +787,7 @@ const styles=StyleSheet.create({
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
   postPhoto:{width:"100%",height:230,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
-  viewer:{flex:1,backgroundColor:"#061426",padding:spacing.lg,paddingTop:60},
+  viewer:{flex:1,backgroundColor:"#061426",padding:spacing.md},
   viewerImage:{width:"100%",flex:1},
   offerGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.xs},
   offerSlot:{width:"48%",minHeight:54,backgroundColor:softenSlotColor("#F3E8FF"),borderColor:"#D8B4FE",

@@ -19,7 +19,7 @@ check(detail.includes('bookingDeepLink=focusAvailability==="1"')&&
   navigation.includes('main:bookingDeepLink?"reserve":reviewBookingId?"about":"media"')&&
   detail.includes('switchVenueMain(current,"reserve","slots")')&&
   navigation.includes('reserve:"slots"')&&
-  detail.includes('onPress={()=>reserve()}'),
+  detail.includes('onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}'),
   "Opening Reserve Online must select Reserve > Available Slots, while opening details selects Media.");
 check(listing.includes('focusAvailability:"1"')&&followed.includes('focusAvailability:"1"'),
   "Venue result and followed-venue reserve shortcuts must deep-link to available slots.");

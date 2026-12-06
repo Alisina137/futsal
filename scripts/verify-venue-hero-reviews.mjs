@@ -14,12 +14,12 @@ includes(screen,[
   'resolveMediaImageUrl(venue.pageCoverImageUrl)',
   '<Image source={{uri:resolveMediaImageUrl(venue.pageCoverImageUrl)!}}',
   'cover:{height:184',
-  'paddingTop:spacing.md',
+  'paddingTop:spacing.sm',
   '<VenueHeroReviewBadge venueId={venue.id}',
   'onOpenReviews={()=>chooseMain("about","reviews")}',
   'chooseMain("reserve","slots")',
   'style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}',
-  'onPress={()=>reserve()}',
+  'onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}',
   'onPress={()=>void toggleFollow()}',
 ], "Venue hero cover, rating and actions");
 assert.ok(!screen.includes("pageProfileImageUrl")&&!screen.includes("avatarFrame")&&
