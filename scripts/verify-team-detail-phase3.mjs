@@ -18,7 +18,7 @@ for(const token of [
   'publicPlayerIds,setPublicPlayerIds','setPublicPlayerIds([])',
   'const publicIds=result.team.privacy==="PUBLIC"?',
   'result.team.members.map(player=>player.userId):[]',
-  'setPublicPlayerIds(publicIds);','if(loadGeneration.current!==generation)return',
+  'setPublicPlayerIds(next.privacy==="PUBLIC"?publicIds:[]);','if(loadGeneration.current!==generation)return',
   'mayOpenPublicPlayer(player.userId,publicPlayerIds)',
   'accessibilityState={{disabled:!canOpenPlayer}} disabled={!canOpenPlayer}',
   'player.shirtNumber','t(`teams.position.${player.position}` as never)',
