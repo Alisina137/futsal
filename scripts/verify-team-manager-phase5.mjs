@@ -27,9 +27,9 @@ check(ops,[
  'testID="tm5-program-availability"','testID="tm5-activity-conflict"',
  'findScheduleConflicts({...activity,excludeActivityId:editingActivity}',
  'saveConflicts.length>0','validActivityTimes',
- 'unansweredPlayerCount(team.members.map(m=>m.userId),item.rsvps.map(x=>x.userId))',
+ 'unansweredPlayerCount(activeMembers.map(m=>m.userId),item.rsvps.map(x=>x.userId))',
  'testID="tm5-delete-confirm"',
- 'isInCalendarPeriod(iso,cursor.toISOString(),view,language)',
+ 'overlapsCalendarPeriod(iso,end,cursor.toISOString(),view,language)',
  'advanceCalendarDate(value.toISOString(),view,delta,language)',
  'DateTimePickerField','teamOperationsApi.deleteActivity','teamOperationsApi.lineup',
 ],"Team Competition Ops");
@@ -62,4 +62,7 @@ for(const key of locKeys){
  assert.equal(locale.split('"tm5.'+key+'"').length-1,3,
    "Phase 5 language key absent for EN/Dari/Pashto: "+key);
 }
+check(backend,["ACTIVITY_SCHEDULE_CONFLICT","assertActivitySlot(tx","active.has(v.userId)","tx.delete(teamActivityResponses)"],"Phase 41 server constraints");
+check(ops,["attendanceReset","focusedActivity","tm41.responsesReset"],"Phase 41 attendance recovery");
+for(const key of ["responsesReset","allActivities"])assert.equal(locale.split('"tm41.'+key+'"').length-1,3);
 console.log("Team Manager Phase 5: matches, friendlies, lineups, program, replies, localized calendars and guarded activity writes verified.");
