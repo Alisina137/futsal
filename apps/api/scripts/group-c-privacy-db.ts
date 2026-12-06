@@ -23,7 +23,7 @@ const app=createApp({authService:auth,tokenService:tokens,adminTrustService:trus
 const password="QA-only-password-123!";
 const stamp=randomUUID().replace(/-/g,"").slice(0,10);
 const register=async(n:string)=>{
- const result=await request(app).post("/api/v1/auth/register").send({username:"qapriv"+n+stamp,password,confirmPassword:password,preferredLanguage:"en"});
+ const result=await request(app).post("/api/v1/auth/register").send({username:"qp"+n+stamp.slice(0,9),password,confirmPassword:password,preferredLanguage:"en"});
  assert.equal(result.status,201,JSON.stringify(result.body));
  return result.body;
 };
