@@ -141,7 +141,7 @@ export class PlayerDashboardPhase1Service{
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
         .from(competitionMatches).innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
         .where(and(eq(competitionMatches.status,"SCHEDULED"),gte(competitionMatches.startsAt,this.now()),
-          eq(competitions.published,true),
+          eq(competitions.published,true),inArray(competitions.status,["REGISTRATION_OPEN","REGISTRATION_CLOSED","SCHEDULED","IN_PROGRESS"]),
           exists(tx.select({id:competitionTeams.teamId}).from(competitionTeams).where(and(
             eq(competitionTeams.competitionId,competitionMatches.competitionId),eq(competitionTeams.status,"ACCEPTED"),
             inArray(competitionTeams.teamId,ids),or(eq(competitionTeams.teamId,competitionMatches.homeTeamId),eq(competitionTeams.teamId,competitionMatches.awayTeamId)))))))
@@ -181,9 +181,11 @@ export class PlayerDashboardPhase1Service{
     const opponents=matchTeams.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
       .where(inArray(teams.id,matchTeams)):[];
     const names=new Map(opponents.map(x=>[x.id,x.name]));
+    const nextRegistrations=next?await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,next.competitionId),eq(competitionTeams.status,"ACCEPTED"),inArray(competitionTeams.teamId,ids),or(eq(competitionTeams.teamId,next.homeTeamId!),eq(competitionTeams.teamId,next.awayTeamId!)))):[];
+    const nextTeamIds=new Set(nextRegistrations.map(r=>r.teamId));
     const nextMatch=next?{id:next.id,competitionId:next.competitionId,startsAt:date(next.startsAt),
       homeTeamName:names.get(next.homeTeamId??"")??"",awayTeamName:names.get(next.awayTeamId??"")??"",
-      teamId:ids.find(id=>id===next.homeTeamId||id===next.awayTeamId)??null}:null;
+      teamId:chosen&&nextTeamIds.has(chosen)?chosen:ids.find(id=>nextTeamIds.has(id))??null}:null;
     return {profile:{...profile,teams:profile.teams.filter(t=>allowed.has(t.id))},teams:myTeams,selectedTeamId:chosen,whatsappGroups,preferences:prefs,
       requests:requests.requests,invitations:invites.invitations,
       stats:aggregates,nextMatch,
