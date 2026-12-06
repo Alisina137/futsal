@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { VenueTimetableConflict, VenueTimetableDto, VenueTimetableListResponse } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { ownerApi } from "../../../../src/lib/api";
 import { formatCalendarDate } from "../../../../src/lib/timetable-calendar";
@@ -24,16 +24,21 @@ export default function WeeklyTimetableScreen(){
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [conflicts,setConflicts]=useState<VenueTimetableConflict[]>([]);
+  const [preview,setPreview]=useState<{token:string;item:VenueTimetableDto}|null>(null);
+  const activeToken=useRef(token);activeToken.current=token;
+  const generation=useRef(0);
+  const writeLock=useRef(false);
 
   const load=useCallback(async()=>{
     if(!token)return;
-    setLoading(true);setError(null);
-    try{setData(await ownerApi.timetables(token));}
-    catch{setError(t("schedule.loadTimetableError"));}
-    finally{setLoading(false);}
+    const request=++generation.current;
+    setLoading(true);setError(null);setPreview(null);setConflicts([]);setData(null);
+    try{const result=await ownerApi.timetables(token);if(request===generation.current&&activeToken.current===token)setData(result);}
+    catch{if(request===generation.current&&activeToken.current===token)setError(t("schedule.loadTimetableError"));}
+    finally{if(request===generation.current&&activeToken.current===token)setLoading(false);}
   },[t,token]);
 
-  useFocusEffect(useCallback(()=>{void load();},[load]));
+  useFocusEffect(useCallback(()=>{void load();return()=>{generation.current++;setPreview(null);setConflicts([]);};},[load]));
 
   // Navigate with a source identifier only. A draft must not be created until
   // the owner deliberately taps Save draft (or Publish) in the editor.
@@ -42,15 +47,32 @@ export default function WeeklyTimetableScreen(){
       params:{sourceTimetableId:item.id}});
   }
 
-  async function publish(item:VenueTimetableDto){
-    if(!token)return;
-    setBusy(`publish-${item.id}`);setError(null);setConflicts([]);
+  async function previewPublication(item:VenueTimetableDto){
+    if(!token||busy||writeLock.current)return;
+    writeLock.current=true;
+    const request=generation.current;
+    setBusy(`preview-${item.id}`);setError(null);setPreview(null);setConflicts([]);
     try{
-      const result=await ownerApi.publishTimetable(token,item.id);
+      const result=await ownerApi.previewTimetable(token,item);
+      if(activeToken.current!==token||request!==generation.current)return;
+      setConflicts(result.conflicts);
+      if(!result.conflicts.length)setPreview({token,item});
+    }catch{if(activeToken.current===token&&request===generation.current)setError(t("schedule.phase28.previewError"));}
+    finally{writeLock.current=false;setBusy(null);}
+  }
+
+  async function publish(item:VenueTimetableDto){
+    if(!token||busy||writeLock.current||preview?.token!==token||preview.item.id!==item.id)return;
+    writeLock.current=true;
+    const request=generation.current;
+    setBusy(`publish-${item.id}`);setError(null);setConflicts([]);setPreview(null);
+    try{
+      const result=await ownerApi.publishTimetable(token,item.id,item.updatedAt);
+      if(activeToken.current!==token||request!==generation.current)return;
       if(result.conflicts.length)setConflicts(result.conflicts);
       else await load();
-    }catch{setError(t("schedule.publishTimetableError"));}
-    finally{setBusy(null);}
+    }catch{if(activeToken.current===token&&request===generation.current)setError(t("schedule.publishTimetableError"));}
+    finally{writeLock.current=false;setBusy(null);}
   }
 
   function deleteDraft(item:VenueTimetableDto){
@@ -137,6 +159,13 @@ export default function WeeklyTimetableScreen(){
       </View>)}
     </Card>:null}
 
+    {preview&&preview.token===token?<Card testID="phase28-weekly-preview">
+      <AppText weight="bold">{preview.item.name}</AppText>
+      <AppText>{t("schedule.phase28.previewClear")}</AppText>
+      <Button label={t("schedule.publish")} onPress={()=>void publish(preview.item)} disabled={Boolean(busy)}/>
+      <Button label={t("common.cancel")} onPress={()=>setPreview(null)} variant="secondary"/>
+    </Card>:null}
+
     <Section title={t("schedule.currentTimetable")}>
       {data?.current?<VersionCard
         item={data.current}
@@ -156,7 +185,7 @@ export default function WeeklyTimetableScreen(){
         t={t}
         actions={[
           {label:t("schedule.editWeekly"),onPress:()=>router.push({pathname:"/owner/timetable/edit",params:{timetableId:item.id}})},
-          {label:t("schedule.publish"),onPress:()=>void publish(item),loading:busy===`publish-${item.id}`},
+          {label:t("schedule.phase28.preview"),onPress:()=>void previewPublication(item),loading:busy===`preview-${item.id}`},
           {label:t("schedule.duplicate"),onPress:()=>openUnsavedVersion(item)},
           {label:t("schedule.deleteDraft"),onPress:()=>deleteDraft(item),danger:true,loading:busy===`delete-${item.id}`},
         ]}

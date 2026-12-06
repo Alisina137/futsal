@@ -161,7 +161,7 @@ function recordForDate(records: TimetableRecord[], date: string) {
 }
 
 function periodsFor(
-  record: TimetableRecord | null,
+  record: Pick<TimetableRecord,"periods"> | null,
   exceptions: TimetableExceptionRecord[],
   date: string,
   areaId: string,
@@ -277,7 +277,7 @@ export class TimetableService {
   }
 
   private intervalAllowedBy(
-    timetable: TimetableRecord,
+    timetable: Pick<TimetableRecord,"periods">,
     exceptions: TimetableExceptionRecord[],
     venue: TimetableVenueRecord,
     areaId: string,
@@ -294,17 +294,18 @@ export class TimetableService {
     });
   }
 
-  async publish(ownerUserId: string, timetableId: string): Promise<VenueTimetablePublishResponse> {
+  /** Advisory read-only preview. Publication always recomputes conflicts. */
+  async previewDraft(ownerUserId: string, draft: VenueTimetableDraftRequest) {
     const venue = await this.ownerVenue(ownerUserId);
-    const [draft, records, exceptions] = await Promise.all([
-      this.repository.getTimetable(timetableId),
-      this.repository.listTimetables(venue.id),
-      this.repository.listExceptions(venue.id),
-    ]);
-    if (!draft || draft.venueId !== venue.id || draft.status !== "DRAFT") {
-      throw errors.badRequest("TIMETABLE_DRAFT_REQUIRED", "Choose a draft timetable to publish.");
-    }
+    const exceptions = await this.repository.listExceptions(venue.id);
+    return { conflicts: await this.publicationConflicts(venue,draft,exceptions) };
+  }
 
+  private async publicationConflicts(
+    venue: TimetableVenueRecord,
+    draft: Pick<TimetableRecord,"effectiveFrom"|"effectiveUntil"|"periods">,
+    exceptions: TimetableExceptionRecord[],
+  ): Promise<VenueTimetableConflict[]> {
     ensureAreaReferences(venue, draft.periods);
     const today = localDateForInstant(this.now(), venue.timezone);
     const checkFrom = draft.effectiveFrom > today ? draft.effectiveFrom : today;
@@ -325,6 +326,25 @@ export class TimetableService {
         endsAt: item.endsAt.toISOString(),
         title: item.title,
       }));
+
+    return conflicts;
+  }
+
+  async publish(ownerUserId: string, timetableId: string, expectedUpdatedAt?: string): Promise<VenueTimetablePublishResponse> {
+    const venue = await this.ownerVenue(ownerUserId);
+    const [draft, records, exceptions] = await Promise.all([
+      this.repository.getTimetable(timetableId),
+      this.repository.listTimetables(venue.id),
+      this.repository.listExceptions(venue.id),
+    ]);
+    if (!draft || draft.venueId !== venue.id || draft.status !== "DRAFT") {
+      throw errors.badRequest("TIMETABLE_DRAFT_REQUIRED", "Choose a draft timetable to publish.");
+    }
+
+    if (expectedUpdatedAt && draft.updatedAt.toISOString() !== expectedUpdatedAt) {
+      throw errors.conflict("TIMETABLE_DRAFT_CHANGED", "The draft changed. Review it again before publishing.");
+    }
+    const conflicts = await this.publicationConflicts(venue,draft,exceptions);
 
     if (conflicts.length) {
       return { timetable: toDto(draft), conflicts };

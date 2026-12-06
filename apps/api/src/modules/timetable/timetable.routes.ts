@@ -68,11 +68,20 @@ export function createOwnerTimetableRouter(timetable: TimetableService, tokens: 
     } catch (error) { next(error); }
   });
 
+  // A POST carries the unsaved draft but never writes to storage.
+  router.post("/timetables/preview", writeLimiter, async (request, response, next) => {
+    try {
+      response.setHeader("Cache-Control","no-store");
+      response.json(await timetable.previewDraft(request.auth!.userId,venueTimetableDraftRequestSchema.parse(request.body)));
+    } catch(error){next(error);}
+  });
+
   router.post("/timetables/:timetableId/publish", writeLimiter, async (request, response, next) => {
     try {
       response.json(await timetable.publish(
         request.auth!.userId,
         idSchema.parse(request.params.timetableId),
+        z.string().datetime().optional().parse(request.query.expectedUpdatedAt),
       ));
     } catch (error) { next(error); }
   });

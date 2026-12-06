@@ -83,6 +83,9 @@ export default function TimetableEditorScreen(){
   const [busy,setBusy]=useState<"save"|"publish"|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [conflicts,setConflicts]=useState<VenueTimetableConflict[]>([]);
+  const [preview,setPreview]=useState<{token:string;fingerprint:string}|null>(null);
+  const activeToken=useRef(token);activeToken.current=token;
+  const writeLock=useRef(false);
   const screenScrollRef=useRef<ScrollView|null>(null);
   const dayListY=useRef<number|null>(null);
   const todayCardY=useRef<number|null>(null);
@@ -252,8 +255,26 @@ export default function TimetableEditorScreen(){
     }finally{setBusy(null);}
   }
 
+  async function previewPublication(){
+    if(!token||busy||writeLock.current)return;
+    const built=draftResult();
+    if(!built.draft){setError(validationMessage(built.error!));return;}
+    const fingerprint=JSON.stringify(built.draft);
+    writeLock.current=true;setBusy("publish");setError(null);setPreview(null);setConflicts([]);
+    try{
+      const result=await ownerApi.previewTimetable(token,built.draft);
+      if(activeToken.current!==token)return;
+      setConflicts(result.conflicts);
+      if(!result.conflicts.length)setPreview({token,fingerprint});
+    }catch{if(activeToken.current===token)setError(t("schedule.phase28.previewError"));}
+    finally{writeLock.current=false;setBusy(null);}
+  }
+
   async function publish(){
-    if(!token)return;
+    if(!token||busy||writeLock.current||preview?.token!==token)return;
+    const current=draftResult();
+    if(!current.draft||JSON.stringify(current.draft)!==preview.fingerprint){setPreview(null);setError(t("schedule.phase28.previewAgain"));return;}
+    setPreview(null);
     let id=timetableId;
     if(!id){
       const saved=await save();
@@ -409,9 +430,14 @@ export default function TimetableEditorScreen(){
       }} variant="secondary"/>
     </Card>:null}
 
+    {preview&&preview.token===token?<Card testID="phase28-editor-preview">
+      <AppText>{t("schedule.phase28.previewClear")}</AppText>
+      <Button label={t("schedule.publish")} onPress={()=>void publish()} disabled={Boolean(busy)}/>
+      <Button label={t("common.cancel")} onPress={()=>setPreview(null)} variant="secondary"/>
+    </Card>:null}
     <View style={styles.footerActions}>
-      <Button label={t("schedule.saveDraft")} onPress={()=>void save()} loading={busy==="save"} variant="secondary" style={styles.footerButton}/>
-      <Button label={t("schedule.publish")} onPress={()=>void publish()} loading={busy==="publish"} style={styles.footerButton}/>
+      <Button label={t("schedule.saveDraft")} onPress={()=>{setPreview(null);void save();}} loading={busy==="save"} disabled={Boolean(busy)} variant="secondary" style={styles.footerButton}/>
+      <Button label={t("schedule.phase28.preview")} onPress={()=>void previewPublication()} loading={busy==="publish"} disabled={Boolean(busy)} style={styles.footerButton}/>
     </View>
   </Screen>;
 }
