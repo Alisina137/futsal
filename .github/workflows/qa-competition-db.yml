@@ -8,6 +8,9 @@ on:
       - "scripts/test-competition-story-db.mjs"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
+      - "apps/api/src/modules/booking/**"
+      - "apps/api/scripts/recurring-booking-db.ts"
+      - "packages/database/drizzle/0045_recurring_bookings.sql"
       - "apps/api/test/competition-phase7-security.test.ts"
       - "packages/database/src/schema.ts"
       - "packages/database/drizzle/0041_competition_branding.sql"
@@ -20,6 +23,9 @@ on:
       - "scripts/test-competition-story-db.mjs"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
+      - "apps/api/src/modules/booking/**"
+      - "apps/api/scripts/recurring-booking-db.ts"
+      - "packages/database/drizzle/0045_recurring_bookings.sql"
       - "apps/api/test/competition-phase7-security.test.ts"
       - "packages/database/src/schema.ts"
       - "packages/database/drizzle/0041_competition_branding.sql"
@@ -64,3 +70,5 @@ jobs:
       - run: pnpm db:migrate
       - run: node scripts/test-competition-story-db.mjs
       - run: pnpm --filter @leaguekick/api exec tsx scripts/competition-phase7-db.ts
+
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/recurring-booking-db.ts
