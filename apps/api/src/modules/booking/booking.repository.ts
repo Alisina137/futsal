@@ -2,6 +2,7 @@ import type { BookingDto, VenueOpeningHourInput } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
 import {
   bookings,
+  bookingSeries,
   competitionMatches,
   users,
   venueAreas,
@@ -21,12 +22,15 @@ import type {
   BookingRepository,
   BookingVenueRecord,
   CreateBookingRecordInput,
+  CreateBookingSeriesInput,
+  BookingSeriesRecord,
   OccupancyRecord,
   OwnerBookingDirectoryFilters,
 } from "./booking.types.js";
 
 type DbBookingProjection = {
   id: string;
+  seriesId:string|null;
   venueId: string;
   venueName: string;
   areaId: string;
@@ -51,6 +55,7 @@ type DbBookingProjection = {
 function bookingDto(row: DbBookingProjection): BookingDto {
   return {
     id: row.id,
+    seriesId:row.seriesId,
     venueId: row.venueId,
     venueName: row.venueName,
     areaId: row.areaId,
@@ -327,6 +332,7 @@ export class DrizzleBookingRepository implements BookingRepository {
   private async projectBooking(bookingId: string): Promise<BookingDto> {
     const [row] = await this.db.select({
       id: bookings.id,
+      seriesId:bookings.seriesId,
       venueId: bookings.venueId,
       venueName: venues.name,
       areaId: bookings.areaId,
@@ -394,6 +400,61 @@ export class DrizzleBookingRepository implements BookingRepository {
       gt(competitionMatches.endsAt, startsAt),
     )).limit(1);
     return Boolean(matchOverlap);
+  }
+
+  private mapSeries(row:typeof bookingSeries.$inferSelect):BookingSeriesRecord{
+    return {...row,frequency:row.frequency==="DAILY"?"DAILY":"WEEKLY"};
+  }
+  async getSeriesByKey(playerUserId:string,key:string){
+    const [row]=await this.db.select().from(bookingSeries).where(and(eq(bookingSeries.playerUserId,playerUserId),eq(bookingSeries.idempotencyKey,key))).limit(1);
+    return row?this.mapSeries(row):null;
+  }
+  async getSeries(id:string){
+    const [row]=await this.db.select().from(bookingSeries).where(eq(bookingSeries.id,id)).limit(1);
+    return row?this.mapSeries(row):null;
+  }
+  async listSeriesBookings(id:string){
+    const rows=await this.bookingProjectionQuery().where(eq(bookings.seriesId,id)).orderBy(asc(bookings.startsAt));
+    return rows.map(bookingDto);
+  }
+  async createSeriesAtomic(input:CreateBookingSeriesInput){
+    const result=await this.db.transaction(async tx=>{
+      // Serialize retries for the same account/key, then use the very same
+      // area lock as single bookings, blocks and competition scheduling.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"series:"+input.playerUserId+":"+input.idempotencyKey}))`);
+      const [existing]=await tx.select().from(bookingSeries).where(and(eq(bookingSeries.playerUserId,input.playerUserId),eq(bookingSeries.idempotencyKey,input.idempotencyKey))).limit(1);
+      if(existing){
+        if(existing.requestHash!==input.requestHash)throw errors.conflict("SERIES_KEY_REUSED","This request key already belongs to a different series.");
+        return {series:this.mapSeries(existing),created:false};
+      }
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
+      for(const slot of input.occurrences){
+        if(await this.overlapExists(tx,slot.areaId,slot.startsAt,slot.endsAt))
+          throw errors.conflict("SERIES_SLOT_UNAVAILABLE","A recurring slot is no longer available.",{startsAt:slot.startsAt.toISOString()});
+      }
+      const {occurrences,...seriesInput}=input;
+      const [series]=await tx.insert(bookingSeries).values(seriesInput).returning();
+      if(!series)throw new Error("Series could not be created.");
+      await tx.insert(bookings).values(occurrences.map(slot=>({...slot,seriesId:series.id})));
+      const closedAt=new Date();
+      for(const slot of occurrences)await tx.update(venuePromotions).set({status:"CLOSED",closedAt,closeReason:"BOOKED",updatedAt:closedAt}).where(and(
+        eq(venuePromotions.areaId,slot.areaId),eq(venuePromotions.status,"ACTIVE"),
+        lt(venuePromotions.startsAt,slot.endsAt),gt(venuePromotions.endsAt,slot.startsAt)));
+      return {series:this.mapSeries(series),created:true};
+    });
+    return {...result,bookings:await this.listSeriesBookings(result.series.id)};
+  }
+  async cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}){
+    const ids=await this.db.transaction(async tx=>{
+      const [series]=await tx.select().from(bookingSeries).where(and(eq(bookingSeries.id,input.id),
+        input.playerUserId?eq(bookingSeries.playerUserId,input.playerUserId):undefined,
+        input.venueId?eq(bookingSeries.venueId,input.venueId):undefined)).for("update").limit(1);
+      if(!series||(!input.playerUserId&&!input.venueId))throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${series.areaId}))`);
+      return tx.update(bookings).set({status:"CANCELLED",cancelledAt:input.now,cancelledByUserId:input.actor,cancellationReason:input.reason,updatedAt:input.now})
+        .where(and(eq(bookings.seriesId,input.id),gt(bookings.startsAt,input.now),inArray(bookings.status,["PENDING","CONFIRMED"]))).returning({id:bookings.id});
+    });
+    return Promise.all(ids.map(row=>this.projectBooking(row.id)));
   }
 
   async createBookingAtomic(input: CreateBookingRecordInput): Promise<BookingDto> {
@@ -602,6 +663,7 @@ export class DrizzleBookingRepository implements BookingRepository {
   private bookingProjectionQuery() {
     return this.db.select({
       id: bookings.id,
+      seriesId:bookings.seriesId,
       venueId: bookings.venueId,
       venueName: venues.name,
       areaId: bookings.areaId,

@@ -141,7 +141,7 @@ const app = createApp({
     await pool.query("select 1");
     if (env.NODE_ENV === "production") {
       const result = await pool.query<{ schema_ready: boolean }>(
-        "select to_regclass('public.users') is not null and to_regclass('public.sessions') is not null and to_regclass('public.venues') is not null and to_regclass('public.bookings') is not null and to_regclass('public.competitions') is not null and to_regclass('public.notifications') is not null as schema_ready",
+        "select to_regclass('public.users') is not null and to_regclass('public.sessions') is not null and to_regclass('public.venues') is not null and to_regclass('public.bookings') is not null and to_regclass('public.booking_series') is not null and to_regclass('public.competitions') is not null and to_regclass('public.notifications') is not null as schema_ready",
       );
       if (result.rows[0]?.schema_ready !== true) throw new Error("Required application tables are missing.");
     }

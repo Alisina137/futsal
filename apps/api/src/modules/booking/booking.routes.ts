@@ -6,6 +6,7 @@ import {
   dateOnlySchema,
   manualBookingRequestSchema,
   onlineBookingRequestSchema,
+  recurringBookingPlanSchema,recurringBookingCreateSchema,
   ownerBookingListQuerySchema,
   venueBlockRequestSchema,
   venueDirectoryFiltersSchema,
@@ -160,6 +161,20 @@ export function createPlayerBookingRouter(booking: BookingService, tokens: Token
     }catch(error){next(error);}
   });
 
+  router.post("/series/preview",writeLimiter,async(request,response,next)=>{
+    try{response.json(await booking.previewRecurring(recurringBookingPlanSchema.parse(request.body)));}catch(e){next(e);}
+  });
+  router.post("/series",writeLimiter,async(request,response,next)=>{
+    try{const result=await booking.createRecurring(request.auth!.userId,recurringBookingCreateSchema.parse(request.body));
+      response.status(201).json(await booking.seriesDetail(request.auth!.userId,result.series.id));}catch(e){next(e);}
+  });
+  router.get("/series/:id",async(request,response,next)=>{
+    try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id)));}catch(e){next(e);}
+  });
+  router.post("/series/:id/cancel",writeLimiter,async(request,response,next)=>{
+    try{response.json(await booking.cancelRecurring(request.auth!.userId,routeIdSchema.parse(request.params.id),false,bookingCancelRequestSchema.parse(request.body??{}).reason));}catch(e){next(e);}
+  });
+
   router.post("/", writeLimiter, async (request, response, next) => {
     try {
       const input = onlineBookingRequestSchema.parse(request.body);
@@ -201,6 +216,12 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
     catch(error){next(error);}
   });
 
+  router.get("/bookings/series/:id",async(request,response,next)=>{
+    try{response.json(await booking.seriesDetail(request.auth!.userId,routeIdSchema.parse(request.params.id),true));}catch(e){next(e);}
+  });
+  router.post("/bookings/series/:id/cancel",writeLimiter,async(request,response,next)=>{
+    try{response.json(await booking.cancelRecurring(request.auth!.userId,routeIdSchema.parse(request.params.id),true,bookingCancelRequestSchema.parse(request.body??{}).reason));}catch(e){next(e);}
+  });
   router.post("/bookings/manual", writeLimiter, async (request, response, next) => {
     try {
       const input = manualBookingRequestSchema.parse(request.body);

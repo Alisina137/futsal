@@ -1,5 +1,7 @@
+import {createHash} from "node:crypto";
 import type {
   BookingDto,
+  RecurringBookingPlan,RecurringBookingPreview,RecurringBookingCreate,
   ManualBookingRequest,
   OnlineBookingRequest,
   OwnerScheduleResponse,
@@ -402,6 +404,96 @@ export class BookingService {
     slots.sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.areaName.localeCompare(b.areaName));
     timeline.sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
     return { venue: toPublicVenueDto(venue), date, generatedAt: now.toISOString(), live: true, slots, timeline };
+  }
+
+  async previewRecurring(input:RecurringBookingPlan):Promise<RecurringBookingPreview>{
+    const venue=await this.repository.getVenueRecordByAreaId(input.areaId);
+    const now=this.now();
+    assertBookableVenue(venue,now);
+    if(!venue.onlineBookingEnabled)throw errors.badRequest("ONLINE_BOOKING_PAUSED","Online booking is paused.");
+    const first=new Date(input.startsAt);
+    const firstDay=localDateForInstant(first,venue.timezone);
+    dateParts(input.endDate);
+    if(first.getTime()<=now.getTime()||input.endDate<firstDay)
+      throw errors.badRequest("SERIES_INVALID_DATES","Choose a future start and valid end date.");
+    const localTime=new Intl.DateTimeFormat("en-GB",{timeZone:venue.timezone,hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(first);
+    if(localDateTimeToUtc(firstDay,localTime,venue.timezone).getTime()!==first.getTime())
+      throw errors.badRequest("SERIES_INVALID_START","Choose an exact published slot.");
+    const step=input.frequency==="DAILY"?1:7;
+    const dates:string[]=[];
+    for(let day=firstDay;day<=input.endDate;){
+      dates.push(day);
+      if(dates.length>30)throw errors.badRequest("SERIES_TOO_LONG","A series may contain at most 30 occurrences.");
+      for(let i=0;i<step;i++)day=nextDate(day);
+    }
+    if(dates.length<2)throw errors.badRequest("SERIES_TOO_SHORT","Choose at least two occurrences.");
+    const occurrences:RecurringBookingPreview["occurrences"]=[];
+    for(const date of dates){
+      const startsAt=localDateTimeToUtc(date,localTime,venue.timezone).toISOString();
+      const allowed=Date.parse(startsAt)<=now.getTime()+venue.maximumAdvanceBookingDays*86400000;
+      const availability=allowed?await this.getAvailability(venue.id,date):null;
+      const slot=availability?.slots.find(s=>s.areaId===input.areaId&&s.startsAt===startsAt);
+      occurrences.push({date,startsAt,endsAt:slot?.endsAt??null,priceAfn:slot?.priceAfn??null,available:Boolean(slot)});
+    }
+    const canBook=occurrences.every(s=>s.available);
+    return {venueId:venue.id,venueName:venue.name,timeZone:venue.timezone,frequency:input.frequency,bookingMode:venue.bookingMode,canBook,totalAfn:canBook?occurrences.reduce((n,s)=>n+(s.priceAfn??0),0):null,occurrences};
+  }
+  async createRecurring(playerUserId:string,input:RecurringBookingCreate){
+    const requestHash=createHash("sha256").update(JSON.stringify({
+      areaId:input.areaId,startsAt:new Date(input.startsAt).toISOString(),frequency:input.frequency,endDate:input.endDate,
+      note:input.note?.trim()??"",quotes:input.quotes.map(q=>[new Date(q.startsAt).toISOString(),new Date(q.endsAt).toISOString(),q.priceAfn])
+    })).digest("hex");
+    const replay=await this.repository.getSeriesByKey(playerUserId,input.idempotencyKey);
+    if(replay){
+      if(replay.requestHash!==requestHash)throw errors.conflict("SERIES_KEY_REUSED","This request key already belongs to a different series.");
+      return {series:replay,bookings:await this.repository.listSeriesBookings(replay.id)};
+    }
+    const preview=await this.previewRecurring(input);
+    if(!preview.canBook) {
+      // A concurrent retry may have committed while we calculated availability.
+      const prior=await this.repository.getSeriesByKey(playerUserId,input.idempotencyKey);
+      if(prior&&prior.requestHash===requestHash)return {series:prior,bookings:await this.repository.listSeriesBookings(prior.id)};
+      throw errors.conflict("SERIES_SLOT_UNAVAILABLE","One or more dates are no longer available.",{occurrences:preview.occurrences});
+    }
+    if(input.quotes.length!==preview.occurrences.length||preview.occurrences.some((s,i)=>{
+      const q=input.quotes[i];
+      return !q||Date.parse(q.startsAt)!==Date.parse(s.startsAt)||Date.parse(q.endsAt)!==Date.parse(s.endsAt!)||q.priceAfn!==s.priceAfn;
+    }))throw errors.conflict("BOOKING_QUOTE_CHANGED","Review the current series prices and times.",{occurrences:preview.occurrences});
+    const venue=await this.repository.getVenueRecordByAreaId(input.areaId);
+    assertBookableVenue(venue,this.now());
+    if(!venue.onlineBookingEnabled||venue.bookingMode!==preview.bookingMode)throw errors.conflict("BOOKING_QUOTE_CHANGED","Booking rules changed. Review the series again.");
+    const result=await this.repository.createSeriesAtomic({
+      playerUserId,venueId:venue.id,areaId:input.areaId,frequency:input.frequency,endDate:input.endDate,idempotencyKey:input.idempotencyKey,requestHash,
+      occurrences:preview.occurrences.map(s=>({venueId:venue.id,areaId:input.areaId,playerUserId,createdByUserId:playerUserId,source:"ONLINE",status:venue.bookingMode==="APPROVAL"?"PENDING":"CONFIRMED",startsAt:new Date(s.startsAt),endsAt:new Date(s.endsAt!),priceAfn:s.priceAfn!,customerName:null,customerPhone:null,note:input.note?.trim()||null,cancellationPolicySnapshot:venue.cancellationPolicy,idempotencyKey:null}))
+    });
+    if(result.created)for(const item of result.bookings){
+      try{
+        if(item.status==="PENDING"&&venue.ownerUserId)await this.notifications?.bookingRequest({ownerUserId:venue.ownerUserId,bookingId:item.id,venueId:venue.id,venueName:venue.name,startsAt:item.startsAt});
+        if(item.status==="CONFIRMED")await this.notifications?.bookingConfirmed({userId:playerUserId,bookingId:item.id,venueName:venue.name,startsAt:item.startsAt});
+      }catch{/* A committed series is authoritative. */}
+    }
+    return {series:result.series,bookings:result.bookings};
+  }
+  private async authorizedSeries(actor:string,id:string,owner:boolean){
+    const series=await this.repository.getSeries(id);
+    const venue=owner?await this.repository.getOwnerVenueRecord(actor):null;
+    if(!series||(owner?venue?.id!==series.venueId:series.playerUserId!==actor))
+      throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this series.");
+    return series;
+  }
+  async seriesDetail(actor:string,id:string,owner=false){
+    const series=await this.authorizedSeries(actor,id,owner);
+    const {requestHash:_hash,idempotencyKey:_key,...safe}=series;
+    return {series:safe,bookings:await this.repository.listSeriesBookings(id)};
+  }
+  async cancelRecurring(actor:string,id:string,owner=false,reason?:string){
+    const series=await this.authorizedSeries(actor,id,owner);
+    const cancelled=await this.repository.cancelSeriesAtomic({id,actor,...(owner?{venueId:series.venueId}:{playerUserId:actor}),now:this.now(),reason:reason?.trim()||null});
+    for(const item of cancelled){
+      try{if(item.playerUserId)await this.notifications?.bookingCancelled({userId:item.playerUserId,bookingId:item.id,venueName:item.venueName});}catch{/* committed */}
+      await this.announceReopenedSlot(item);
+    }
+    return this.seriesDetail(actor,id,owner);
   }
 
   async createOnlineBooking(playerUserId: string, input: OnlineBookingRequest): Promise<BookingDto> {

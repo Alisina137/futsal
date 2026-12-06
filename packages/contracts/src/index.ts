@@ -1163,6 +1163,25 @@ export const onlineBookingRequestSchema = z.object({
 });
 export type OnlineBookingRequest = z.infer<typeof onlineBookingRequestSchema>;
 
+export const recurringBookingPlanSchema=z.object({
+  areaId:z.string().uuid(),startsAt:isoDateTimeSchema,
+  frequency:z.enum(["DAILY","WEEKLY"]),endDate:dateOnlySchema,
+}).strict();
+export type RecurringBookingPlan=z.infer<typeof recurringBookingPlanSchema>;
+export const recurringBookingQuoteSchema=z.object({
+  startsAt:isoDateTimeSchema,endsAt:isoDateTimeSchema,priceAfn:z.number().int().min(0).max(1_000_000),
+}).strict();
+export const recurringBookingCreateSchema=recurringBookingPlanSchema.extend({
+  quotes:z.array(recurringBookingQuoteSchema).min(2).max(30),
+  idempotencyKey:z.string().trim().min(8).max(80),note:z.string().trim().max(500).optional(),
+}).strict();
+export type RecurringBookingCreate=z.infer<typeof recurringBookingCreateSchema>;
+export type RecurringBookingPreview={
+  venueId:string;venueName:string;timeZone:string;frequency:"DAILY"|"WEEKLY";
+  bookingMode:"INSTANT"|"APPROVAL";canBook:boolean;totalAfn:number|null;
+  occurrences:Array<{date:string;startsAt:string;endsAt:string|null;priceAfn:number|null;available:boolean}>;
+};
+
 export const manualBookingRequestSchema = z.object({
   areaId: z.string().uuid(),
   startsAt: isoDateTimeSchema,
@@ -1197,6 +1216,7 @@ export type BookingCancelRequest = z.infer<typeof bookingCancelRequestSchema>;
 
 export const bookingDtoSchema = z.object({
   id: z.string().uuid(),
+  seriesId:z.string().uuid().nullable().optional(),
   venueId: z.string().uuid(),
   venueName: z.string(),
   areaId: z.string().uuid(),

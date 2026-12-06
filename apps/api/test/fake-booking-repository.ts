@@ -5,6 +5,7 @@ import type {
   BookingRepository,
   BookingVenueRecord,
   CreateBookingRecordInput,
+  BookingSeriesRecord,CreateBookingSeriesInput,
   OccupancyRecord,
   PromotionPriceRecord,
   OwnerBookingDirectoryFilters,
@@ -172,6 +173,41 @@ export class FakeBookingRepository implements BookingRepository {
     return [...bookingRows, ...blockRows];
   }
 
+  series=new Map<string,BookingSeriesRecord>();
+  async getSeriesByKey(playerUserId:string,key:string){return [...this.series.values()].find(s=>s.playerUserId===playerUserId&&s.idempotencyKey===key)??null;}
+  async getSeries(id:string){return this.series.get(id)??null;}
+  async listSeriesBookings(id:string){return [...this.bookings.values()].filter(b=>b.seriesId===id).sort((a,b)=>a.startsAt.localeCompare(b.startsAt));}
+  async createSeriesAtomic(input:CreateBookingSeriesInput){
+    return this.exclusive(async()=>{
+      const prior=await this.getSeriesByKey(input.playerUserId,input.idempotencyKey);
+      if(prior){
+        if(prior.requestHash!==input.requestHash)throw errors.conflict("SERIES_KEY_REUSED","Different series");
+        return {series:prior,bookings:await this.listSeriesBookings(prior.id),created:false};
+      }
+      for(const slot of input.occurrences){
+        const occupied=await this.listOccupancies(slot.venueId,slot.startsAt,slot.endsAt);
+        if(occupied.some(x=>x.areaId===slot.areaId))throw errors.conflict("SERIES_SLOT_UNAVAILABLE","Conflict");
+      }
+      const {occurrences,...rest}=input;
+      const series={...rest,id:randomUUID()};
+      const rows:BookingDto[]=occurrences.map(slot=>{
+        const venue=this.venues.get(slot.venueId)!;const area=venue.areas.find(a=>a.id===slot.areaId)!;
+        return {id:randomUUID(),seriesId:series.id,venueId:venue.id,venueName:venue.name,areaId:area.id,areaName:area.name,playerUserId:slot.playerUserId,source:slot.source,status:slot.status,startsAt:slot.startsAt.toISOString(),endsAt:slot.endsAt.toISOString(),priceAfn:slot.priceAfn,currency:"AFN",customerName:slot.customerName,customerPhone:slot.customerPhone,note:slot.note,cancellationPolicySnapshot:slot.cancellationPolicySnapshot,cancelledAt:null,cancellationReason:null};
+      });
+      this.series.set(series.id,series);
+      for(const row of rows)this.bookings.set(row.id,row);
+      for(const slot of occurrences)this.promotionPrices=this.promotionPrices.filter(p=>!(p.areaId===slot.areaId&&overlap(p.startsAt,p.endsAt,slot.startsAt,slot.endsAt)));
+      return {series,bookings:rows,created:true};
+    });
+  }
+  async cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}){
+    return this.exclusive(async()=>{
+      const s=this.series.get(input.id);
+      if(!s||(!input.playerUserId&&!input.venueId)||(input.playerUserId&&s.playerUserId!==input.playerUserId)||(input.venueId&&s.venueId!==input.venueId))throw errors.forbidden("BOOKING_ACCESS_DENIED","Forbidden");
+      const rows=(await this.listSeriesBookings(input.id)).filter(b=>b.status!=="CANCELLED"&&Date.parse(b.startsAt)>input.now.getTime());
+      return Promise.all(rows.map(b=>this.cancelBooking({bookingId:b.id,cancelledByUserId:input.actor,reason:input.reason,cancelledAt:input.now})));
+    });
+  }
   async createBookingAtomic(input: CreateBookingRecordInput): Promise<BookingDto> {
     return this.exclusive(async () => {
       await new Promise((resolve) => setTimeout(resolve, 2));
