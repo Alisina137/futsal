@@ -26,3 +26,6 @@ Retain all five player tabs, settings, career and activity subtabs. Lifetime ove
 
 ## Phase 44
 Close cross-phase authorization and cache gaps. Recheck manager account and team license within membership mutations, validate roster and manager request/invitation access in read snapshots, recheck basic-account role under the requester lock, revoke stale invitations on manager transfer, and count only active accounts in team membership counts. Preserve subscription prices, existing privacy policy for public posts, and organizer authority. Add a read-only `/release/group-e` gate and `pnpm check:render --group-e` smoke check. No schema migration, production data mutation or native build. Remaining physical acceptance, notification delivery and organizer-initiated schedule changes are tracked for Phase 45.
+
+## Phase 45 — Final acceptance
+Cross-phase acceptance closes terminal competition fixture visibility and active/referee-role profile creation checks. Group E readiness advertises phase 45; smoke script verifies three endpoint statuses and consistent version. All previous phase-specific regressions remain required. See `GROUP-E-ACCEPTANCE.md` for physical Android and production verification matrix; do not mark physical checks passed without evidence. No migration, production test data, native rebuild or manual Netlify deployment.
