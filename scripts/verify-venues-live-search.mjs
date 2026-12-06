@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 
-const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8").replace(/\r\n/g,"\n");
 const page=read("apps/mobile/app/(app)/(tabs)/venues.tsx");
 const filters=read("apps/mobile/src/components/venues/VenueAdvancedFilters.tsx");
 
