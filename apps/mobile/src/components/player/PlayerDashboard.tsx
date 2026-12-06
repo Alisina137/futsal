@@ -114,6 +114,8 @@ export function PlayerDashboard(){
   const {session}=useAuth(),{t,isRTL,language}=useLocale();
   const {height:viewportHeight}=useWindowDimensions();
   const token=session?.accessToken;
+  const tokenRef=useRef(token);tokenRef.current=token;
+  const actionRef=useRef(false);
   const tr=(key:string)=>t(`pd1.${key}` as never);
   const date=(s:string)=>language==="en"?formatCompetitionDateTime(s,language):careerDateTime(s,language);
   const [tab,setTab]=useState<Section>("overview");
@@ -158,7 +160,7 @@ export function PlayerDashboard(){
   };
   // Restore the previous nested section when returning from another tab.
   useEffect(()=>{
-    setBusy(null);
+    setBusy(null);actionRef.current=false;
     // Reset the section when another player signs in.
     setTab("overview");
     setLoadedActor(null);setData(null);setDirectory([]);
@@ -170,12 +172,12 @@ export function PlayerDashboard(){
     setConfirmCancelRequest(null);setDirectoryError(null);setDirectoryLoading(false);
     setActivityTab("competitions");setCareerTab("statistics");
     setError(null);setMessage(null);
-  },[session?.user.id]);
+  },[session?.user.id,token]);
 
   useFocusEffect(useCallback(()=>{
     let mounted=true;
     if(!token){setLoading(false);return()=>{mounted=false;};}
-    setLoading(true);setError(null);
+    setLoading(true);setError(null);setLoadedActor(null);
     void playerDashboardApi.overview(token).then(v=>{
       if(mounted){
         setData(v);setLoadedActor(session?.user.id??null);
@@ -189,7 +191,7 @@ export function PlayerDashboard(){
 
   useEffect(()=>{
     if(tab!=="teams"||teamPanel!=="FIND"||!token)return;
-    let mounted=true;setDirectoryLoading(true);setDirectoryError(null);
+    let mounted=true;setDirectoryLoading(true);setDirectoryError(null);setDirectory([]);
     void teamApi.directory(token).then(v=>{if(mounted)setDirectory(v.teams);})
       .catch(e=>{if(mounted){setDirectory([]);setDirectoryError(
         e instanceof ApiRequestError?e.message:t("pd1.teamLoadError"));}})
@@ -198,9 +200,10 @@ export function PlayerDashboard(){
   },[tab,teamPanel,token,refresh,t]);
 
   async function perform(key:string,operation:()=>Promise<unknown>,after?:()=>void){
-    if(busy||!token)return;
+    if(busy||actionRef.current||!token||loading||!data)return;
+    actionRef.current=true;
     const actorId=session?.user.id;
-    const stillCurrent=()=>actorIdRef.current===actorId;
+    const stillCurrent=()=>actorIdRef.current===actorId&&tokenRef.current===token;
     setBusy(key);setError(null);setMessage(null);
     try{
       await operation();
@@ -208,7 +211,7 @@ export function PlayerDashboard(){
       after?.();setMessage(t("pd1.saved"));setRefresh(v=>v+1);
     }catch(e){
       if(stillCurrent())setError(e instanceof ApiRequestError?e.message:t("pd1.actionFailed"));
-    }finally{if(stillCurrent())setBusy(null);}
+    }finally{if(stillCurrent()){actionRef.current=false;setBusy(null);}}
   }
   const settingsDirty=playerPreferencesChanged(preferences,savedPreferences);
   const editPreferences=(patch:Partial<PlayerDashboardPreferences>)=>{
@@ -222,44 +225,45 @@ export function PlayerDashboard(){
     setSettingsError(null);setSettingsMessage(null);
   };
   async function savePreferences(){
-    if(busy||!token||!settingsDirty)return;
+    if(busy||actionRef.current||!token||loading||!data||!settingsDirty)return;
     if(!playerPreferencesValid(preferences)){
       setSettingsError(t("pd1.preferencesInvalid"));return;
     }
     const actorId=session?.user.id;
-    const next=normalizePlayerPreferences(preferences);
+    const next=normalizePlayerPreferences(preferences);actionRef.current=true;
     setBusy("preferences");setSettingsError(null);setSettingsMessage(null);
     try{
       const result=await playerDashboardApi.updatePreferences(token,next);
-      if(actorIdRef.current!==actorId)return;
+      if(actorIdRef.current!==actorId||tokenRef.current!==token)return;
       preferencesDirtyRef.current=false;
       setSavedPreferences(result.preferences);
       setPreferences(result.preferences);
       setSettingsMessage(t("pd1.saved"));
       setRefresh(value=>value+1);
     }catch(e){
-      if(actorIdRef.current===actorId)
+      if(actorIdRef.current===actorId&&tokenRef.current===token)
         setSettingsError(e instanceof ApiRequestError?e.message:t("pd1.actionFailed"));
-    }finally{if(actorIdRef.current===actorId)setBusy(null);}
+    }finally{if(actorIdRef.current===actorId&&tokenRef.current===token){actionRef.current=false;setBusy(null);}}
   }
   async function saveDefaultTeam(id:string){
-    if(busy||!token||preferences.defaultTeamId=== (id||null))return;
+    if(busy||actionRef.current||!token||loading||!data||preferences.defaultTeamId=== (id||null))return;
+    actionRef.current=true;
     const actorId=session?.user.id;
     setBusy("default:"+id);setSettingsError(null);setSettingsMessage(null);
     try{
       const result=await playerDashboardApi.updatePreferences(token!,{defaultTeamId:id||null});
-      if(actorIdRef.current!==actorId)return;
+      if(actorIdRef.current!==actorId||tokenRef.current!==token)return;
       setSavedPreferences(result.preferences);
       setPreferences(draft=>({...draft,defaultTeamId:result.preferences.defaultTeamId}));
       setSettingsMessage(t("pd1.saved"));
       setRefresh(value=>value+1);
     }catch(e){
-      if(actorIdRef.current===actorId){
+      if(actorIdRef.current===actorId&&tokenRef.current===token){
         const message=e instanceof ApiRequestError?e.message:t("pd1.actionFailed");
         setSettingsError(message);
         setError(message);
       }
-    }finally{if(actorIdRef.current===actorId)setBusy(null);}
+    }finally{if(actorIdRef.current===actorId&&tokenRef.current===token){actionRef.current=false;setBusy(null);}}
   }
   const teams=data?.teams??[];
   const selected=teams.find(x=>x.id===data?.selectedTeamId)??teams[0]??null;
@@ -424,7 +428,7 @@ export function PlayerDashboard(){
         <Card style={styles.overviewSection}>
           <OverviewTitle icon="notifications-outline" label={tr("needsAttention")}/>
           {pendingInvites.length===0&&pendingRequests.length===0&&
-            data.activities.filter(a=>!a.availability).length===0?
+            data.activities.filter(a=>!a.availability&&Date.parse(a.startsAt)>Date.now()).length===0?
             <View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <Ionicons name="checkmark-circle-outline" size={22} color={colors.success}/>
               <AppText muted style={{flex:1}}>{tr("noUrgentItems")}</AppText>
