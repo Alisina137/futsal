@@ -11,7 +11,7 @@ import {
 } from "../../lib/api";
 import { formatCompetitionDateTime } from "../../lib/date-time";
 import {advanceCalendarDate,findScheduleConflicts,
-  isInCalendarPeriod,kabulDay,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
+  isInCalendarPeriod,overlapsCalendarPeriod,kabulDay,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
@@ -83,6 +83,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const [matchFilter,setMatchFilter]=useState("UPCOMING");
   const [programSection,setProgramSection]=useState<"CALENDAR"|"ACTIVITIES"|"AVAILABILITY">("CALENDAR");
   const [deleteActivityId,setDeleteActivityId]=useState<string|null>(null);
+  const [focusedActivity,setFocusedActivity]=useState<string|null>(null);
+  const [clock,setClock]=useState(()=>Date.now());
+  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[]);
   const [focusedCompetition,setFocusedCompetition]=useState<string|null>(null);
   const [rosterIds,setRosterIds]=useState<string[]>([]);
   const [focusedMatch,setFocusedMatch]=useState<string|null>(null);
@@ -235,22 +238,26 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   function moveCursor(delta:number){
     setCursor(value=>advanceCalendarDate(value.toISOString(),view,delta,language));
   }
-  function showOnCalendar(iso:string){
-    return isInCalendarPeriod(iso,cursor.toISOString(),view,language);
+  function showOnCalendar(iso:string,end:string|null){
+    return overlapsCalendarPeriod(iso,end,cursor.toISOString(),view,language);
   }
-  const schedule=allActivity.filter(a=>showOnCalendar(a.startsAt));
-  const scheduledMatches=matches.filter(m=>!!m.startsAt&&showOnCalendar(m.startsAt));
-  const upcomingActivities=allActivity.filter(a=>Date.parse(a.endsAt)>Date.now())
+  const schedule=allActivity.filter(a=>showOnCalendar(a.startsAt,a.endsAt));
+  const scheduledMatches=matches.filter(m=>!!m.startsAt&&m.status!=="CANCELLED"&&showOnCalendar(m.startsAt,m.endsAt));
+  const upcomingActivities=allActivity.filter(a=>Date.parse(a.endsAt)>clock)
     .sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
   const saveConflicts=findScheduleConflicts({...activity,excludeActivityId:editingActivity},
     allActivity,matches);
   const validActivityTimes=!!activity.startsAt&&!!activity.endsAt&&
     Number.isFinite(Date.parse(activity.startsAt))&&Number.isFinite(Date.parse(activity.endsAt))&&
-    Date.parse(activity.startsAt)>Date.now()&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
+    Date.parse(activity.startsAt)>clock&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
   const lineupReady=lineupValid&&starters.length===5&&
     new Set([...starters,...substitutes]).size===starters.length+substitutes.length&&
     (captainId===null||[...starters,...substitutes].includes(captainId));
 
+  const edited=allActivity.find(a=>a.id===editingActivity);
+  const attendanceReset=!!edited&&(Date.parse(edited.startsAt)!==Date.parse(activity.startsAt)||Date.parse(edited.endsAt)!==Date.parse(activity.endsAt)||(edited.location??"")!==(activity.location??""));
+  const activeMembers=team.members.filter(m=>!scopedData?.activeMemberIds||scopedData.activeMemberIds.includes(m.userId));
+  const availabilityItems=upcomingActivities.filter(item=>!focusedActivity||item.id===focusedActivity);
   function startActivity(item?:TeamOpsActivity){
     setEditingActivity(item?.id??null);
     setActivity(item?{kind:item.kind,title:item.title,notes:item.notes,location:item.location,
@@ -258,7 +265,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     setShowActivity(true);
   }
   useEffect(()=>{
-    setProgramSection("CALENDAR");setDeleteActivityId(null);
+    setProgramSection("CALENDAR");setDeleteActivityId(null);setFocusedActivity(null);
     setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
     setMatchFilter("UPCOMING");
   },[team.id]);
@@ -293,7 +300,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
         {id:"AVAILABILITY",icon:"checkbox-outline",name:t("tm5.availability")},
       ] as const).map(item=><Pressable key={item.id} testID={`tm5-program-${item.id}`}
         accessibilityRole="tab" accessibilityState={{selected:programSection===item.id}}
-        onPress={()=>{setProgramSection(item.id);setDeleteActivityId(null);}}
+        onPress={()=>{setProgramSection(item.id);setDeleteActivityId(null);setFocusedActivity(null);}}
         style={[styles.compTab,programSection===item.id&&styles.compTabSelected]}>
         <Ionicons name={item.icon} size={18} color={programSection===item.id?colors.primary:colors.textMuted}/>
         <AppText variant="caption" weight="semibold"
@@ -594,7 +601,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 <AppText variant="caption" muted>{date(entry.a.startsAt)} – {date(entry.a.endsAt)}</AppText>
                 {entry.a.location?<AppText variant="caption" muted>{entry.a.location}</AppText>:null}
                 <Button label={t("tm5.availability")} variant="secondary"
-                  onPress={()=>setProgramSection("AVAILABILITY")}/>
+                  onPress={()=>{setFocusedActivity(entry.a.id);setProgramSection("AVAILABILITY");}}/>
               </View>)}
           {schedule.length===0&&scheduledMatches.length===0?
             <AppText muted>{tr("calendarEmpty")}</AppText>:null}
@@ -627,6 +634,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 {item.kind==="MATCH"?t("tm5.conflictMatch"):t("tm5.conflictActivity")}: {item.title}
               </AppText>)}
             </View>:null}
+            {attendanceReset?<AppText variant="caption" muted>{t("tm41.responsesReset")}</AppText>:null}
             <Button label={t("common.save")}
               disabled={!canWrite||busy||activity.title.trim().length<2||
                 !validActivityTimes||saveConflicts.length>0} loading={busy}
@@ -644,8 +652,8 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             {item.location?<AppText variant="caption" muted>{item.location}</AppText>:null}
             {item.notes?<AppText variant="caption" muted>{item.notes}</AppText>:null}
             <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              {canWrite?<Button label={tr("edit")} variant="secondary" onPress={()=>startActivity(item)}/>:null}
-              {canWrite?<Button label={tr("delete")} variant="ghost"
+              {canWrite&&Date.parse(item.startsAt)>clock?<Button label={tr("edit")} variant="secondary" onPress={()=>startActivity(item)}/>:null}
+              {canWrite&&Date.parse(item.startsAt)>clock?<Button label={tr("delete")} variant="ghost"
                 onPress={()=>setDeleteActivityId(item.id)}/>:null}
               <Button label={t("tm5.availability")} variant="secondary"
                 onPress={()=>setProgramSection("AVAILABILITY")}/>
@@ -666,13 +674,14 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
         {programSection==="AVAILABILITY"?<Card testID="tm5-program-availability" style={styles.compCard}>
           <AppText variant="bodyLarge" weight="bold">{t("tm5.playerAvailability")}</AppText>
           <AppText variant="caption" muted>{t("tm5.availabilityHint")}</AppText>
-          {!upcomingActivities.length?<AppText muted>{t("tm5.noActivities")}</AppText>:null}
-          {upcomingActivities.map(item=>{
+          {focusedActivity?<Button label={t("tm41.allActivities")} variant="secondary" onPress={()=>setFocusedActivity(null)}/>:null}
+          {!availabilityItems.length?<AppText muted>{t("tm5.noActivities")}</AppText>:null}
+          {availabilityItems.map(item=>{
             const yes=item.rsvps.filter(x=>x.availability==="AVAILABLE").length;
             const no=item.rsvps.filter(x=>x.availability==="UNAVAILABLE").length;
             const unsure=item.rsvps.filter(x=>x.availability==="UNSURE").length;
-            const unanswered=unansweredPlayerCount(team.members.map(m=>m.userId),item.rsvps.map(x=>x.userId));
-            const missingNames=team.members.filter(p=>!item.rsvps.some(x=>x.userId===p.userId))
+            const unanswered=unansweredPlayerCount(activeMembers.map(m=>m.userId),item.rsvps.map(x=>x.userId));
+            const missingNames=activeMembers.filter(p=>!item.rsvps.some(x=>x.userId===p.userId))
               .map(p=>p.publicDisplayName);
             return <View key={item.id} style={styles.item}>
               <AppText weight="semibold">{item.title} · {tr("kind."+item.kind)}</AppText>
@@ -692,7 +701,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 {t("tm5.awaitingResponse")}: {missingNames.join("، ")}
               </AppText>:null}
               <Button label={tr("respond")} variant="secondary"
-                onPress={()=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId:team.id}})}/>
+                onPress={()=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId:team.id,activityId:item.id}})}/>
             </View>;
           })}
         </Card>:null}
