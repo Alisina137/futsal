@@ -52,7 +52,7 @@ includes(source,[
   'if(!permitted.has(item.teamId)||seen.has(item.teamId))continue',
 ], "Verified aggregation privacy");
 includes(repo,['async getPublicPlayerProfile(','eq(playerProfiles.visibility, "PUBLIC")',
-  'eq(users.status, "ACTIVE")','teams: await this.listPlayerTeams(userId, true)'],
+  'eq(users.status, "ACTIVE")','teams: await this.listPlayerTeams(userId, true, tx)'],
 "Existing public profile privacy contract");
 includes(server,[
   'team.privacy==="PUBLIC"?','eq(competitions.published,true)',
