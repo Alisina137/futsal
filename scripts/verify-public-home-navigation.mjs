@@ -72,3 +72,5 @@ assert(apiTests.includes("does not recommend follower-only or private posts"),
 assert(locales.split('"social.latestPosts"').length-1===3,
   "Latest-posts label must exist in English, Dari and Pashto.");
 console.log("Public top navigation verified: five shared fixed destinations, RTL, selected states, real notification badges, admin separation, personalized and discovery feed.");
+
+assert(bar.includes('language==="en"&&styles.englishLabel')&&bar.includes("fontSize:typography.size.caption-1")&&bar.includes("scrollEnabled={!fitTabs}")&&bar.includes('fitRow:{width:"100%"}')&&bar.includes("fitTab:{flexShrink:1,minWidth:0}"),"English tabs must fit the viewport with one-point smaller labels; preserve accessible overflow fallback.");

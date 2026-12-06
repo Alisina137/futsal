@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {colors,spacing} from "@leaguekick/design-tokens";
+import {colors,spacing,typography} from "@leaguekick/design-tokens";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useState} from "react";
 import {View} from "react-native";
@@ -15,6 +15,7 @@ export function HomeQuickActions(){
  const {session}=useAuth(),{language,t,isRTL}=useLocale();
  const userId=session?.user.id;
  const copy=groupCText[language];
+ const quickLabelStyle={fontSize:typography.size.body-1,lineHeight:typography.lineHeight.body-1};
  const [show,setShow]=useState(false);
  useFocusEffect(useCallback(()=>{
    let active=true;setShow(false);
@@ -29,10 +30,10 @@ export function HomeQuickActions(){
      <Button variant="ghost" label={copy.dismiss} onPress={()=>{setShow(false);void AsyncStorage.setItem(homeGuideKey(userId),"done").catch(()=>undefined);}}/>
    </View>:null}
    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
-     <Button style={{flexGrow:1,flexBasis:140}} label={copy.book} onPress={()=>router.push("/venues")}/>
-     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={t("booking.myBookings")} onPress={()=>router.push("/bookings")}/>
-     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.search} onPress={()=>router.push("/search" as never)}/>
-     <Button style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.tonight} onPress={()=>router.push({pathname:"/venues",params:{quick:"tonight",searchNonce:String(Date.now())}})}/>
+     <Button labelStyle={quickLabelStyle} style={{flexGrow:1,flexBasis:140}} label={copy.book} onPress={()=>router.push("/venues")}/>
+     <Button labelStyle={quickLabelStyle} style={{flexGrow:1,flexBasis:140}} variant="secondary" label={t("booking.myBookings")} onPress={()=>router.push("/bookings")}/>
+     <Button labelStyle={quickLabelStyle} style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.search} onPress={()=>router.push("/search" as never)}/>
+     <Button labelStyle={quickLabelStyle} style={{flexGrow:1,flexBasis:140}} variant="secondary" label={copy.tonight} onPress={()=>router.push({pathname:"/venues",params:{quick:"tonight",searchNonce:String(Date.now())}})}/>
    </View>
  </Card>;
 }
