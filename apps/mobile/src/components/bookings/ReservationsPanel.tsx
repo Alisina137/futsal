@@ -15,6 +15,7 @@ import {recurringText} from "../../lib/recurring-text";
 import {nextWeeklyOccurrence,googleCalendarUrl} from "../../lib/booking-follow-up";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
+import {AttendancePanel} from "./AttendancePanel";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -205,6 +206,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
               style={styles.price}>{item.priceAfn} AFN</AppText>
           </View>
         </View>
+        {item.status==="CONFIRMED"&&Date.parse(item.startsAt)<=now?<AttendancePanel booking={item}/>:null}
         {item.seriesId?<Button variant="secondary" label={recurringText[language].view} onPress={()=>router.push({pathname:"/booking/series",params:{id:item.seriesId!}})}/>:null}
         {group==="PENDING"?<View style={[styles.hint,{backgroundColor:palette.background}]}>
           <Ionicons name="information-circle-outline" size={17} color={palette.ink}/>

@@ -323,6 +323,13 @@
       "when": 1792237200000,
       "tag": "0045_recurring_bookings",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796547600000,
+      "tag": "0046_booking_attendance",
+      "breakpoints": true
     }
   ]
 }

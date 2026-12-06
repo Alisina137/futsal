@@ -12,6 +12,8 @@ on:
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
       - "apps/api/scripts/group-c-migration-db.ts"
+      - "apps/api/scripts/attendance-db.ts"
+      - "packages/database/drizzle/0046_booking_attendance.sql"
       - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
       - "apps/api/src/modules/auth/**"
@@ -32,6 +34,8 @@ on:
       - "apps/api/scripts/recurring-booking-db.ts"
       - "apps/api/scripts/group-c-privacy-db.ts"
       - "apps/api/scripts/group-c-migration-db.ts"
+      - "apps/api/scripts/attendance-db.ts"
+      - "packages/database/drizzle/0046_booking_attendance.sql"
       - "apps/api/src/group-c-release.ts"
       - "apps/api/src/modules/trust/**"
       - "apps/api/src/modules/auth/**"
@@ -85,3 +89,5 @@ jobs:
       - run: pnpm --filter @leaguekick/api exec tsx scripts/recurring-booking-db.ts
 
       - run: pnpm --filter @leaguekick/api exec tsx scripts/group-c-privacy-db.ts
+
+      - run: pnpm --filter @leaguekick/api exec tsx scripts/attendance-db.ts

@@ -1015,3 +1015,42 @@ describe("Phase 22B recurring bookings",()=>{
   expect(next.body.canBook).toBe(false);expect(next.body.occurrences[1].available).toBe(false);
  });
 });
+
+describe("Group D Phase 27 attendance",()=>{
+ it("enforces time, revision, correction reasons, role and private customer summary",async()=>{
+   const {app,bookingRepository,authRepository,clock}=setup();
+   const owner=await register(app,authRepository,"VENUE_OWNER","0709980471");
+   const player=await register(app,authRepository,"PLAYER","0709980472");
+   const other=await register(app,authRepository,"VENUE_OWNER","0709980473");
+   const {venue}=bookingRepository.seedVenue(owner.body.user.id);
+   bookingRepository.seedVenue(other.body.user.id);
+   const area=venue.areas[0]!;
+   const start=new Date("2026-10-04T06:00:00Z"),end=new Date("2026-10-04T07:00:00Z");
+   const b=await bookingRepository.createBookingAtomic({venueId:venue.id,areaId:area.id,playerUserId:player.body.user.id,createdByUserId:player.body.user.id,source:"ONLINE",status:"CONFIRMED",startsAt:start,endsAt:end,priceAfn:1800,customerName:null,customerPhone:null,note:null,cancellationPolicySnapshot:"Test",idempotencyKey:null});
+   const path="/api/v1/owner/bookings/"+b.id+"/attendance";
+   const customer="/api/v1/bookings/"+b.id+"/attendance";
+   const token="Bearer "+owner.body.accessToken;
+   const write=(body:unknown)=>request(app).post(path).set("Authorization",token).send(body as object);
+   expect((await request(app).get(path)).status).toBe(401);
+   expect((await request(app).get(path).set("Authorization","Bearer "+other.body.accessToken)).status).toBe(403);
+   expect((await request(app).get(path).set("Authorization","Bearer "+player.body.accessToken)).status).toBe(403);
+   const initial=await request(app).get(path).set("Authorization",token);
+   expect(initial.status).toBe(200);expect(initial.body.state).toBe("UNKNOWN");expect(initial.body.history).toEqual([]);
+   expect((await write({action:"CHECK_IN",expectedRevision:0})).status).toBe(400);
+   clock.now=start;
+   expect((await write({action:"NO_SHOW",reason:"Not here",expectedRevision:0})).status).toBe(400);
+   const race=await Promise.all([write({action:"CHECK_IN",expectedRevision:0}),write({action:"CHECK_IN",expectedRevision:0})]);
+   expect(race.map(x=>x.status).sort()).toEqual([200,409]);
+   expect((await write({action:"COMPLETE",expectedRevision:1})).status).toBe(400);
+   clock.now=end;
+   expect((await write({action:"COMPLETE",expectedRevision:1})).body.state).toBe("COMPLETED");
+   expect((await write({action:"CORRECT",target:"NO_SHOW",expectedRevision:2})).status).toBe(400);
+   const correction=await write({action:"CORRECT",target:"NO_SHOW",reason:"Incorrect record",expectedRevision:2});
+   expect(correction.status).toBe(200);expect(correction.body.history).toHaveLength(3);
+   expect(correction.body.booking.status).toBe("CONFIRMED");expect(correction.body.booking.priceAfn).toBe(1800);
+   const own=await request(app).get(customer).set("Authorization","Bearer "+player.body.accessToken);
+   expect(own.status).toBe(200);expect(own.body.state).toBe("NO_SHOW");expect(own.body).not.toHaveProperty("history");
+   expect(JSON.stringify(own.body)).not.toContain("Incorrect record");
+   expect((await request(app).get(customer).set("Authorization","Bearer "+other.body.accessToken)).status).toBe(403);
+ });
+});

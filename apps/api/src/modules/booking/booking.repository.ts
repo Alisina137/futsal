@@ -2,6 +2,7 @@ import type { BookingDto, VenueOpeningHourInput } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
 import {
   bookings,
+  bookingAttendanceEvents,
   bookingSeries,
   bookingSeriesEntries,
   competitionMatches,
@@ -18,6 +19,7 @@ import {
   venues,
 } from "@leaguekick/database";
 import { and, asc, desc, eq, gt, gte, ilike, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
+import {nextAttendanceEvent,type AttendanceWrite} from "./attendance.js";
 import { AppError, errors } from "../../lib/errors.js";
 import type {
   BookingRepository,
@@ -88,6 +90,28 @@ function mapHour(row: typeof venueOpeningHours.$inferSelect): VenueOpeningHourIn
 
 export class DrizzleBookingRepository implements BookingRepository {
   constructor(private readonly db: Database) {}
+
+  async ensureAttendanceReady(){
+    const result=await this.db.execute(sql`select to_regclass('public.booking_attendance_events') is not null as ready`);
+    if(result.rows[0]?.ready!==true)throw new AppError(503,"ATTENDANCE_NOT_READY","Attendance is not enabled yet.");
+  }
+  async attendanceHistory(bookingId:string){
+    const rows=await this.db.select().from(bookingAttendanceEvents).where(eq(bookingAttendanceEvents.bookingId,bookingId)).orderBy(asc(bookingAttendanceEvents.revision));
+    return rows.map(({bookingId:_,recordedAt,...row})=>({...row,recordedAt:recordedAt.toISOString()}));
+  }
+  async recordAttendance(input:AttendanceWrite){
+    await this.ensureAttendanceReady();
+    await this.db.transaction(async tx=>{
+      // The same booking row is locked by approval/cancellation updates.
+      const [booking]=await tx.select().from(bookings).where(and(eq(bookings.id,input.bookingId),eq(bookings.venueId,input.venueId))).for("update");
+      if(!booking)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this booking.");
+      const rows=await tx.select().from(bookingAttendanceEvents).where(eq(bookingAttendanceEvents.bookingId,input.bookingId)).orderBy(asc(bookingAttendanceEvents.revision));
+      const history=rows.map(({bookingId:_,recordedAt,...row})=>({...row,recordedAt:recordedAt.toISOString()}));
+      const event=nextAttendanceEvent(booking,history,input);
+      await tx.insert(bookingAttendanceEvents).values({...event,bookingId:booking.id,recordedAt:new Date(event.recordedAt)});
+    });
+  }
+
 
   async listReviewedBookingIds(userId:string,venueId:string){
     const rows=await this.db.select({bookingId:venueReviews.bookingId}).from(venueReviews)

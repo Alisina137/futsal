@@ -472,6 +472,9 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  attendance:(token:string,id:string)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{cache:"no-store"},token),
+  updateAttendance:(token:string,id:string,input:import("@leaguekick/contracts").AttendanceUpdate)=>networkRequest<import("@leaguekick/contracts").OwnerAttendance>(`/api/v1/owner/bookings/${encodeURIComponent(id)}/attendance`,{method:"POST",body:JSON.stringify(input)},token),
+
   settings: (accessToken:string) =>
     request<{settings:OwnerVenueSettingsDto}>("/api/v1/owner/settings",{},accessToken),
   updateSettings: (accessToken:string,input:OwnerVenueSettingsUpdateRequest) =>
@@ -642,6 +645,8 @@ export const venueApi = {
 
 export type BookingSeriesDetail={series:{id:string;playerUserId:string;venueId:string;areaId:string;frequency:"DAILY"|"WEEKLY";endDate:string};bookings:BookingDto[]};
 export const bookingApi = {
+  attendance:(token:string,id:string)=>networkRequest<import("@leaguekick/contracts").AttendanceSummary>(`/api/v1/bookings/${encodeURIComponent(id)}/attendance`,{cache:"no-store"},token),
+
   previewSeries:(token:string,input:import("@leaguekick/contracts").RecurringBookingPlan)=>networkRequest<import("@leaguekick/contracts").RecurringBookingPreview>("/api/v1/bookings/series/preview",{method:"POST",body:JSON.stringify(input)},token),
   createSeries:(token:string,input:import("@leaguekick/contracts").RecurringBookingCreate)=>request<BookingSeriesDetail>("/api/v1/bookings/series",{method:"POST",body:JSON.stringify(input)},token),
   series:(token:string,id:string,owner=false)=>networkRequest<BookingSeriesDetail>(`/api/v1/${owner?"owner/bookings":"bookings"}/series/${encodeURIComponent(id)}`,{cache:"no-store"},token),

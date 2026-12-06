@@ -23,7 +23,7 @@ try {
   if(!exists.rows[0]?.present)throw new Error("Migration journal missing. Verify target and use the migration runbook.");
   const actual=await pool.query("select created_at, hash from drizzle.__drizzle_migrations order by created_at");
   const result=assertMigrationHistory(expected,actual.rows);
-  const schema=await pool.query("select to_regclass('public.users') is not null and to_regclass('public.bookings') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='referee_profiles' and column_name='accepting_assignments') as present");
+  const schema=await pool.query("select to_regclass('public.users') is not null and to_regclass('public.bookings') is not null and to_regclass('public.booking_attendance_events') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='referee_profiles' and column_name='accepting_assignments') as present");
   if(!schema.rows[0]?.present)throw new Error("Required schema check failed.");
   console.log(JSON.stringify({status:"verified",applied:result.applied,latest:result.latest},null,2));
 } catch(error) {

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -1367,4 +1368,23 @@ export const teamExtraSubscriptions=pgTable("team_extra_subscriptions",{
 },table=>[
   index("team_extra_subscriptions_user_idx").on(table.userId,table.status),
   index("team_extra_subscriptions_status_idx").on(table.status,table.requestedAt),
+]);
+
+export const bookingAttendanceEvents=pgTable("booking_attendance_events",{
+ bookingId:uuid("booking_id").notNull().references(()=>bookings.id,{onDelete:"cascade"}),
+ revision:integer("revision").notNull(),
+ actorUserId:uuid("actor_user_id").references(()=>users.id,{onDelete:"set null"}),
+ action:varchar("action",{length:12}).$type<"CHECK_IN"|"COMPLETE"|"NO_SHOW"|"CORRECT">().notNull(),
+ previous:varchar("previous_state",{length:12}).$type<"UNKNOWN"|"CHECKED_IN"|"COMPLETED"|"NO_SHOW">().notNull(),
+ state:varchar("state",{length:12}).$type<"UNKNOWN"|"CHECKED_IN"|"COMPLETED"|"NO_SHOW">().notNull(),
+ reason:varchar("reason",{length:240}),
+ recordedAt:timestamp("recorded_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[
+ primaryKey({columns:[t.bookingId,t.revision]}),
+ check("attendance_revision_range",sql`${t.revision} between 1 and 100`),
+ check("attendance_valid_action",sql`${t.action} in ('CHECK_IN','COMPLETE','NO_SHOW','CORRECT')`),
+ check("attendance_valid_previous",sql`${t.previous} in ('UNKNOWN','CHECKED_IN','COMPLETED','NO_SHOW')`),
+ check("attendance_valid_state",sql`${t.state} in ('UNKNOWN','CHECKED_IN','COMPLETED','NO_SHOW')`),
+ check("attendance_changed_state",sql`${t.previous} <> ${t.state}`),
+ check("attendance_required_reason",sql`${t.action} not in ('CORRECT','NO_SHOW') or (${t.reason} is not null and length(trim(${t.reason})) >= 3)`),
 ]);

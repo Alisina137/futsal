@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import {
   bookingCancelRequestSchema,
+  attendanceUpdateSchema,
   dateOnlySchema,
   manualBookingRequestSchema,
   onlineBookingRequestSchema,
@@ -114,6 +115,11 @@ export function createPlayerBookingRouter(booking: BookingService, tokens: Token
   const router = Router();
   router.use(requireAuth(tokens));
   const writeLimiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
+
+  router.get("/:bookingId/attendance",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.playerAttendance(request.auth!.userId,routeIdSchema.parse(request.params.bookingId)));}catch(e){next(e);}
+  });
 
   router.get("/me", async (request, response, next) => {
     try { response.json(await booking.listPlayerBookings(request.auth!.userId)); }
@@ -254,6 +260,15 @@ export function createOwnerScheduleRouter(booking: BookingService, tokens: Token
       await booking.deleteBlock(request.auth!.userId, routeIdSchema.parse(request.params.blockId));
       response.status(204).send();
     } catch (error) { next(error); }
+  });
+
+  router.get("/bookings/:bookingId/attendance",async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.ownerAttendance(request.auth!.userId,routeIdSchema.parse(request.params.bookingId)));}catch(e){next(e);}
+  });
+  router.post("/bookings/:bookingId/attendance",writeLimiter,async(request,response,next)=>{
+    response.set("Cache-Control","no-store");
+    try{response.json(await booking.updateOwnerAttendance(request.auth!.userId,routeIdSchema.parse(request.params.bookingId),attendanceUpdateSchema.parse(request.body)));}catch(e){next(e);}
   });
 
   router.post("/bookings/:bookingId/confirm", writeLimiter, async (request,response,next)=>{

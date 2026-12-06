@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createDatabase} from "@leaguekick/database";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget} from "../src/group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget,applyAttendanceMigration,verifyAttendanceRelease} from "../src/group-c-release.js";
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed.hostname))
@@ -19,6 +19,11 @@ try{
  assert.equal(await applyGroupCMigration(pool,url,target),"already_applied");
  await assert.rejects(applyGroupCMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
  // Only this isolated, empty CI database is reverted to test the exact upgrade.
+ await verifyAttendanceRelease(pool,url,target);
+ assert.equal(await applyAttendanceMigration(pool,url,target),"already_applied");
+ await pool.query("drop table public.booking_attendance_events");
+ await pool.query("delete from drizzle.__drizzle_migrations where created_at=1796547600000");
+ await assert.rejects(verifyAttendanceRelease(pool,url,target),/GROUP_D_MIGRATION_PENDING/);
  await pool.query("drop table public.booking_series_entries,public.booking_series");
  const row=(await pool.query("delete from drizzle.__drizzle_migrations where created_at=1792237200000 returning hash")).rows[0];
  assert.ok(row?.hash);
@@ -36,5 +41,9 @@ try{
  await pool.query("update drizzle.__drizzle_migrations set hash=$1 where created_at=1792233600000",[previous]);
  await verifyGroupCRelease(pool,url,target);
  assert.equal(await applyGroupCMigration(pool,url,target),"already_applied");
+ assert.equal(await applyAttendanceMigration(pool,url,target),"applied");
+ await verifyAttendanceRelease(pool,url,target);await verifyGroupCRelease(pool,url,target);
+ assert.equal(await applyAttendanceMigration(pool,url,target),"already_applied");
+ console.log("Group D attendance migration verified: exact additive upgrade, idempotency and Group C compatibility.");
  console.log("Group C migration passed: wrong-target rejection, history mismatch rollback, exact 0045 upgrade, verified journal and idempotency.");
 }finally{await pool.end();}
