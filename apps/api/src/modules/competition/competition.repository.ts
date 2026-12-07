@@ -250,7 +250,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return rows;
   }
 
-  private async listMatchDtos(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionMatchDto[]> {
+  private async listMatchDtos(competitionId: string,db:Pick<Database,"select">=this.db,matchId?:string): Promise<CompetitionMatchDto[]> {
     const rows = await db.select({
       match: competitionMatches,
       groupName: competitionGroups.name,
@@ -258,7 +258,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     }).from(competitionMatches)
       .leftJoin(competitionGroups, eq(competitionMatches.groupId, competitionGroups.id))
       .leftJoin(venueAreas, eq(competitionMatches.areaId, venueAreas.id))
-      .where(eq(competitionMatches.competitionId, competitionId))
+      .where(and(eq(competitionMatches.competitionId, competitionId),matchId?eq(competitionMatches.id,matchId):undefined))
       .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber),asc(competitionMatches.id));
 
     const teamRows = await db.select({
@@ -521,6 +521,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   /** Server-side filtering before pagination. Facets describe all published,
    * physically hosted matches in the active scope, not only page 1. */
   async listPublicVenueMatches(venueId:string,query:import("@leaguekick/contracts").VenueMatchQuery,now:Date){
+    return this.db.transaction(async tx=>{
     const statuses=query.scope==="results"
       ?inArray(competitionMatches.status,["COMPLETED","CORRECTED"])
       :or(eq(competitionMatches.status,"IN_PROGRESS"),
@@ -537,7 +538,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if(query.month!==undefined)extra.push(sql`extract(month from ${local}) = ${query.month}`);
     if(query.week!==undefined)extra.push(sql`extract(week from ${local}) = ${query.week}`);
     const filtered=and(base,...extra)!;
-    const source=()=>this.db.select({match:competitionMatches,competitionName:competitions.name,
+    const source=()=>tx.select({match:competitionMatches,competitionName:competitions.name,
       homeName:sql<string|null>`(select name from teams where id=${competitionMatches.homeTeamId})`,
       awayName:sql<string|null>`(select name from teams where id=${competitionMatches.awayTeamId})`,
       homeLogo:sql<string|null>`(select logo_url from teams where id=${competitionMatches.homeTeamId})`,
@@ -545,7 +546,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       .from(competitionMatches)
       .innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
       .innerJoin(venues,eq(competitionMatches.venueId,venues.id));
-    const countSource=()=>this.db.select({total:sql<number>`count(*)::int`})
+    const countSource=()=>tx.select({total:sql<number>`count(*)::int`})
       .from(competitionMatches)
       .innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
       .innerJoin(venues,eq(competitionMatches.venueId,venues.id));
@@ -555,7 +556,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
           asc(competitionMatches.id))
         .limit(query.limit).offset((query.page-1)*query.limit),
       countSource().where(filtered),
-      this.db.select({
+      tx.selectDistinct({
         competitionId:competitionMatches.competitionId,competitionName:competitions.name,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         homeName:sql<string|null>`(select name from teams where id=${competitionMatches.homeTeamId})`,
@@ -600,6 +601,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       awayScore:["COMPLETED","CORRECTED","IN_PROGRESS"].includes(match.status)?match.awayScore:null,
       status:match.status,
     })),total,page:query.page,limit:query.limit,hasMore:query.page*query.limit<total,facets};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async listMyPublicCompetitions(userId:string):Promise<CompetitionListItemDto[]>{
@@ -912,6 +914,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if(input.expectedStatus!==undefined&&row.status!==input.expectedStatus)
         throw errors.conflict("INVALID_COMPETITION_STATE","Competition status changed. Refresh and try again.");
       if(input.published===true&&(input.status??row.status)==="REGISTRATION_OPEN")this.assertSetup(row,input.updatedAt);
+      if(input.status==="CANCELLED"){
+        await tx.update(competitionMatches).set({status:"CANCELLED",updatedAt:input.updatedAt})
+          .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["UNSCHEDULED","SCHEDULED","POSTPONED","IN_PROGRESS"])));
+      }
       await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
     });
     return this.getCompetitionDto(competitionId);
@@ -1035,7 +1041,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if(ownerUserId)await this.assertOrganizer(tx,row.venueId,ownerUserId,now);
       if(!["DRAFT","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_DELETE_BLOCKED","Only draft or cancelled competitions can be deleted.");
       const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
-      if(row.materialPlayStartedAt||played)throw errors.conflict("COMPETITION_HISTORY_REQUIRED","Competition play history must be retained.");
+      const [officiated]=await tx.select({id:refereeMatchReports.matchId}).from(refereeMatchReports)
+        .innerJoin(competitionMatches,eq(competitionMatches.id,refereeMatchReports.matchId))
+        .where(and(eq(competitionMatches.competitionId,competitionId),or(isNotNull(refereeMatchReports.startedAt),ne(refereeMatchReports.status,"DRAFT")))).limit(1);
+      if(row.materialPlayStartedAt||played||officiated)throw errors.conflict("COMPETITION_HISTORY_REQUIRED","Competition play history must be retained.");
       const [fee]=await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,competitionId),inArray(competitionTeams.feeStatus,["PAID","WAIVED"]))).limit(1);
       if(fee)throw errors.conflict("COMPETITION_FEE_HISTORY_REQUIRED","Confirmed fee records must be retained.");
       await tx.delete(socialPosts).where(and(
@@ -1421,8 +1430,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       .where(eq(competitionMatches.id, matchId))
       .limit(1);
     if (!row) return null;
-    const matches = await this.listMatchDtos(row.competitionId);
-    return matches.find((match) => match.id === matchId) ?? null;
+    const matches = await this.listMatchDtos(row.competitionId,this.db,matchId);
+    return matches[0] ?? null;
   }
 
   async saveMatchResult(input: Parameters<CompetitionRepository["saveMatchResult"]>[0]) {

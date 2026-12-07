@@ -86,7 +86,7 @@ type ReportPdfData={matchId:string;competitionName:string;venueName:string;refer
  score:{homeScore:number;awayScore:number};reportScore:{homeScore:number;awayScore:number};resultCorrected:boolean;events:Event[];summary:string};
 const TTL=90000;
 export class RefereeCareerService{
- private tickets=new Map<string,{expires:number;report:ReportPdfData}>();
+ private tickets=new Map<string,{expires:number;userId:string;matchId:string;owner:boolean}>();
  constructor(private db:Database,private now:()=>Date=()=>new Date()){}
  async career(userId:string,period:CareerWindow,calendar:RefereeCareerCalendar="gregory"){
    return this.db.transaction(async tx=>{
@@ -115,10 +115,11 @@ export class RefereeCareerService{
    })),period,this.now(),calendar);
    },{isolationLevel:"repeatable read",accessMode:"read only"});
  }
- async newTicket(userId:string,matchId:string,owner:boolean){
-   const [actor]=await this.db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+ private async readPdfRecord(userId:string,matchId:string,owner:boolean):Promise<ReportPdfData>{
+   return this.db.transaction(async tx=>{
+   const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
    if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_PDF_FORBIDDEN","You cannot access this referee report.");
-   const [row]=await this.db.select({report:refereeMatchReports,match:competitionMatches,
+   const [row]=await tx.select({report:refereeMatchReports,match:competitionMatches,
      ownerUserId:venues.ownerUserId,competitionName:competitions.name,venueName:venues.name,
      refereeName:users.displayName})
      .from(refereeMatchReports)
@@ -132,7 +133,7 @@ export class RefereeCareerService{
    if(row.report.status!=="APPROVED"||!["COMPLETED","CORRECTED"].includes(row.match.status))
      throw errors.conflict("REFEREE_PDF_NOT_APPROVED","The organizer must approve the report first.");
    const ids=[row.match.homeTeamId,row.match.awayTeamId].filter((x):x is string=>!!x);
-   const teamRows=ids.length?await this.db.select({id:teams.id,name:teams.name}).from(teams)
+   const teamRows=ids.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
      .where(inArray(teams.id,ids)):[];
    const names=new Map(teamRows.map(x=>[x.id,x.name]));
    const record:ReportPdfData={
@@ -145,18 +146,23 @@ export class RefereeCareerService{
      reportScore:recordedScore(row.report.events),resultCorrected:row.match.status==="CORRECTED",
      events:row.report.events,summary:row.report.summary,
    };
+   return record;
+   },{isolationLevel:"repeatable read",accessMode:"read only"});
+ }
+ async newTicket(userId:string,matchId:string,owner:boolean){
+   await this.readPdfRecord(userId,matchId,owner);
    const now=this.now().getTime();
    for(const [key,value] of this.tickets)if(value.expires<=now)this.tickets.delete(key);
    if(this.tickets.size>=1500)throw errors.conflict("PDF_EXPORT_LIMIT","Too many PDF export requests.");
    const token=randomBytes(32).toString("hex");
-   this.tickets.set(token,{report:record,expires:now+TTL});
+   this.tickets.set(token,{userId,matchId,owner,expires:now+TTL});
    return {token,expiresAt:new Date(now+TTL).toISOString()};
  }
- download(token:string){
+ async download(token:string){
    const t=this.tickets.get(token);
    this.tickets.delete(token);
    if(!t||t.expires<=this.now().getTime())throw errors.forbidden("PDF_LINK_EXPIRED","Secure PDF link expired.");
-   return createRefereeReportPdf(t.report);
+   return createRefereeReportPdf(await this.readPdfRecord(t.userId,t.matchId,t.owner));
  }
 }
 export function createRefereeCareerRouter(service:RefereeCareerService,tokens:TokenService){
@@ -171,10 +177,10 @@ export function createRefereeCareerRouter(service:RefereeCareerService,tokens:To
    service.newTicket(uid,id.parse(req.params.matchId),false)));
  router.post("/owner/referee-reports/:matchId/pdf-ticket",auth,downloadLimiter,limit((uid,req)=>
    service.newTicket(uid,id.parse(req.params.matchId),true)));
- router.get("/referee/reports/download/:ticket",(req,res,next)=>{
+ router.get("/referee/reports/download/:ticket",downloadLimiter,async(req,res,next)=>{
    try{
      const token=z.string().regex(/^[a-f0-9]{64}$/).parse(req.params.ticket);
-     const pdf=service.download(token);
+     const pdf=await service.download(token);
      res.setHeader("Content-Type","application/pdf");
      res.setHeader("Content-Disposition",'attachment; filename="futsal-referee-report.pdf"');
      res.setHeader("Cache-Control","no-store");

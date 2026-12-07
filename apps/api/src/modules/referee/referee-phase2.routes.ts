@@ -128,10 +128,11 @@ export class RefereePhase2Service{
       throw errors.conflict("MATCH_ALREADY_OFFICIAL","Official result is finalized or match is unavailable.");
     return {...record,authorized:auth.length>0};
   }
-  private async organizer(userId:string,competitionId:string){
-    const [record]=await this.db.select({competitionId:competitions.id})
+  private async organizer(userId:string,competitionId:string,reader:ReportReader=this.db){
+    const [record]=await reader.select({competitionId:competitions.id})
       .from(competitions).innerJoin(venues,eq(venues.id,competitions.venueId))
-      .where(and(eq(competitions.id,competitionId),eq(venues.ownerUserId,userId))).limit(1);
+      .innerJoin(users,eq(users.id,venues.ownerUserId))
+      .where(and(eq(competitions.id,competitionId),eq(venues.ownerUserId,userId),eq(users.status,"ACTIVE"))).limit(1);
     if(!record)throw errors.forbidden("COMPETITION_OWNER_REQUIRED","You do not own this competition.");
   }
   async get(userId:string,matchId:string){
@@ -171,7 +172,7 @@ export class RefereePhase2Service{
     const {match}=await this.access(userId,matchId,true);
     const result=await this.db.transaction(async tx=>{
       // Same lock ordering as competition scheduling: competition row, referee, match.
-      const [competition]=await tx.select({status:competitions.status}).from(competitions)
+      const [competition]=await tx.select({status:competitions.status,materialPlayStartedAt:competitions.materialPlayStartedAt}).from(competitions)
         .where(eq(competitions.id,match.competitionId)).for("update");
       if(!competition||!["SCHEDULED","IN_PROGRESS"].includes(competition.status))
         throw errors.conflict("MATCH_ALREADY_OFFICIAL","Competition is no longer open for officiating.");
@@ -187,14 +188,14 @@ export class RefereePhase2Service{
       // An invitation can be withdrawn or a venue grant revoked after preflight.
       const [[actor],[accepted],[venueGrant]]=await Promise.all([
         tx.select({status:users.status}).from(users)
-          .where(eq(users.id,userId)).limit(1),
+          .where(eq(users.id,userId)).limit(1).for("share"),
         tx.select({status:refereeMatchResponses.status}).from(refereeMatchResponses)
           .where(and(eq(refereeMatchResponses.matchId,matchId),
             eq(refereeMatchResponses.refereeUserId,userId))).limit(1),
         tx.select({venueId:venueReferees.venueId}).from(venueReferees)
           .innerJoin(competitions,eq(competitions.venueId,venueReferees.venueId))
           .where(and(eq(competitions.id,fresh.competitionId),
-            eq(venueReferees.userId,userId))).limit(1),
+            eq(venueReferees.userId,userId))).limit(1).for("share",{of:venueReferees}),
       ]);
       if(!refereeMutationAuthorized(actor?.status,accepted?.status,!!venueGrant))
         throw errors.forbidden("REFEREE_AUTHORIZATION_CHANGED",
@@ -216,6 +217,13 @@ export class RefereePhase2Service{
           eq(refereeMatchReports.refereeUserId,userId),eq(refereeMatchReports.revision,row.revision)))
         .returning();
       if(!updated)throw errors.conflict("REFEREE_REPORT_STALE","Report changed. Refresh before editing.");
+      if(!row.startedAt&&updated.startedAt){
+        await tx.update(competitionMatches).set({status:"IN_PROGRESS",updatedAt:updated.startedAt})
+          .where(eq(competitionMatches.id,matchId));
+        await tx.update(competitions).set({status:"IN_PROGRESS",
+          materialPlayStartedAt:competition.materialPlayStartedAt??updated.startedAt,updatedAt:updated.startedAt})
+          .where(eq(competitions.id,fresh.competitionId));
+      }
       return updated;
     });
     return {report:this.format(result)};
@@ -342,8 +350,9 @@ export class RefereePhase2Service{
     return result;
   }
   async listReports(ownerId:string,competitionId:string){
-    await this.organizer(ownerId,competitionId);
-    const rows=await this.db.select({report:refereeMatchReports,
+    return this.db.transaction(async tx=>{
+    await this.organizer(ownerId,competitionId,tx);
+    const rows=await tx.select({report:refereeMatchReports,
       match:competitionMatches,refereeName:users.displayName})
       .from(refereeMatchReports)
       .innerJoin(competitionMatches,eq(refereeMatchReports.matchId,competitionMatches.id))
@@ -352,7 +361,7 @@ export class RefereePhase2Service{
         inArray(refereeMatchReports.status,["SUBMITTED","CHANGES_REQUESTED","APPROVING","APPROVED"])));
     const teamIds=[...new Set(rows.flatMap(x=>[x.match.homeTeamId,x.match.awayTeamId])
       .filter((value):value is string=>!!value))];
-    const teamsList=teamIds.length?await this.db.select({id:teams.id,name:teams.name})
+    const teamsList=teamIds.length?await tx.select({id:teams.id,name:teams.name})
       .from(teams).where(inArray(teams.id,teamIds)):[];
     const teamNames=new Map(teamsList.map(x=>[x.id,x.name]));
     return {reports:rows.map(({report,match,refereeName})=>({
@@ -362,6 +371,7 @@ export class RefereePhase2Service{
       awayTeamName:teamNames.get(match.awayTeamId??"")??"TBD",
       matchStatus:match.status,
     }))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async review(ownerId:string,matchId:string,input:z.infer<typeof reviewSchema>){
     const [source]=await this.db.select({competitionId:competitionMatches.competitionId})
@@ -383,6 +393,8 @@ export class RefereePhase2Service{
         throw errors.conflict("REPORT_REVIEW_IN_PROGRESS","The result is being published. Try again shortly.");
       if(row.report.status!=="SUBMITTED"&&!legacy)
         throw errors.conflict("REPORT_NOT_SUBMITTED","Only submitted reports can be reviewed.");
+      if(!["SCHEDULED","IN_PROGRESS","COMPLETED","CORRECTED"].includes(row.match.status))
+        throw errors.conflict("MATCH_ALREADY_OFFICIAL","This match is no longer available for review.");
       const official=["COMPLETED","CORRECTED"].includes(row.match.status);
       if(input.action==="RETURN"){
         if(official)throw errors.conflict("MATCH_ALREADY_OFFICIAL","An official result exists. Review the correction instead.");

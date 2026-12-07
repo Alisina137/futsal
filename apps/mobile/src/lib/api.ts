@@ -1623,7 +1623,7 @@ export const refereePhase2Api={
     request<{report:RefereeMatchReport}>(`/api/v1/referee/matches/${matchId}/submit`,
       {method:"POST",body:JSON.stringify({revision})},token),
   organizerReports:(token:string,competitionId:string)=>
-    request<{reports:OrganizerRefereeReport[]}>(`/api/v1/owner/referee-reports/${competitionId}`,{},token),
+    request<{reports:OrganizerRefereeReport[]}>(`/api/v1/owner/referee-reports/${competitionId}`,{cache:"no-store"},token),
   review:(token:string,matchId:string,action:"APPROVE"|"RETURN",feedback:string,confirmImpact=false,revision?:number)=>
     request<{report:RefereeMatchReport}>(`/api/v1/owner/referee-reports/${matchId}/review`,
       {method:"POST",body:JSON.stringify({action,feedback,confirmImpact,revision})},token),
@@ -1664,5 +1664,5 @@ export const refereeApi={
       {method:"POST",body:JSON.stringify({action,...(reason?{reason}:{})})},token),
   organizerAssignments:(token:string,competitionId:string)=>
     request<{assignments:Array<{matchId:string;refereeUserId:string|null;status:string|null;reason:string|null}>}>(
-      `/api/v1/owner/referee-assignments/${competitionId}`,{},token),
+      `/api/v1/owner/referee-assignments/${competitionId}`,{cache:"no-store"},token),
 };
