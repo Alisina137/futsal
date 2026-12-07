@@ -36,10 +36,9 @@ assert(screen.includes('testID="venue-refresh-results"')&&
 assert(!screen.includes('t("booking.venuesTitle")')&&
   !screen.includes('t("booking.venuesSubtitle")'),
   "Do not reintroduce the removed redundant page title.");
-assert(card.includes('width:"25%"')&&card.includes('width:"75%"')&&
-  card.includes('gridCard:{width:"48%"}')&&
-  card.includes('aspectRatio:1'),
-  "Venue cards must preserve the 25/75 hierarchy and square images in two-column layout.");
+assert(card.includes('width:"33%"')&&card.includes('gridCard:{width:"48%"}')&&
+  card.includes('aspectRatio:1.6')&&card.includes('identity:{flex:1'),
+  "Venue cards must preserve the approved rectangular photo and responsive two-column layout.");
 assert(card.includes('focusAvailability:"1"')&&
   detail.includes('switchVenueMain(current,"reserve","slots")'),
   "Reserve buttons must enter the existing real availability tab without auto-booking.");
