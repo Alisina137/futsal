@@ -605,7 +605,11 @@ export const adminSubscriptionDirectoryFilterSchema=z.object({
 export type AdminSubscriptionDirectoryFilter=z.infer<typeof adminSubscriptionDirectoryFilterSchema>;
 export const adminBillingKindSchema=z.enum(["VENUE","PAID_ROLE","EXTRA_TEAM"]);
 export const adminBillingStateSchema=z.enum(["RECORDED","VOIDED"]);
+export const adminBillingReconciliationStateSchema=z.enum(["UNREVIEWED","MATCHED","DISCREPANCY"]);
+export const adminBillingReconcileSchema=z.object({kind:adminBillingKindSchema,verifiedAmountAfn:z.number().int().min(0).max(100_000_000),evidenceReference:z.string().trim().min(3).max(120),reason:z.string().trim().min(3).max(500),expectedReviewId:z.string().uuid().nullable()}).strict();
+export type AdminBillingReconcile=z.infer<typeof adminBillingReconcileSchema>;
 export const adminBillingFiltersSchema=z.object({
+  reconciliation:adminBillingReconciliationStateSchema.optional(),
   kind:adminBillingKindSchema.optional(),
   status:adminBillingStateSchema.optional(),
   q:z.string().trim().max(100).optional(),
@@ -621,6 +625,7 @@ export const adminBillingReceiptSchema=z.object({
   status:adminBillingStateSchema,provider:z.string(),providerReference:z.string().nullable(),
   periodStartsAt:isoDateTimeSchema,periodEndsAt:isoDateTimeSchema,
   createdAt:isoDateTimeSchema,recordedByUserId:z.string().uuid(),voidedAt:isoDateTimeSchema.nullable(),
+  reconciliation:z.object({state:adminBillingReconciliationStateSchema,reviewId:z.string().uuid().nullable(),verifiedAmountAfn:z.number().int().min(0).nullable(),reviewedAt:isoDateTimeSchema.nullable()}).optional(),
 });
 export type AdminBillingReceipt=z.infer<typeof adminBillingReceiptSchema>;
 export const adminBillingSummarySchema=z.object({
@@ -631,10 +636,13 @@ export const adminBillingSummarySchema=z.object({
   attention:z.object({pendingPaidRoles:z.number().int().min(0),
     pendingExtraTeams:z.number().int().min(0),expiringVenues7d:z.number().int().min(0),
     expiringPaidRoles7d:z.number().int().min(0),expiringExtraTeams7d:z.number().int().min(0)}),
+  reconciliation:z.object({unreviewedCount:z.number().int().min(0),matchedCount:z.number().int().min(0),discrepancyCount:z.number().int().min(0),unreviewedAfn:z.number().int().min(0),differenceAfn:z.number().int()}).optional(),
   scope:z.literal("MANUAL_RECORDED_RECEIPTS_ONLY"),
   historicalCoverage:z.literal("ROLE_AND_EXTRA_TEAM_FROM_PHASE5_ONLY"),
 });
 export type AdminBillingSummary=z.infer<typeof adminBillingSummarySchema>;
+export const adminBillingReportSchema=z.object({receipts:z.object({items:z.array(adminBillingReceiptSchema),total:z.number().int(),page:z.number().int(),pageSize:z.number().int(),hasMore:z.boolean()}),summary:adminBillingSummarySchema,generatedAt:isoDateTimeSchema});
+export type AdminBillingReport=z.infer<typeof adminBillingReportSchema>;
 
 // Phase 6: moderation, safety reports, support, announcements and notification health.
 export const adminModerationKindSchema=z.enum(["POST","COMMENT","PROMOTION","REVIEW"]);

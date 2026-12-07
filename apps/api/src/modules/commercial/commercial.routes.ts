@@ -1,5 +1,6 @@
 import {
   adminBillingFiltersSchema,
+  adminBillingReconcileSchema,
   adminSubscriptionDirectoryFilterSchema,
   adminAuditFilterSchema,
   adminCaseCreateSchema,
@@ -101,6 +102,15 @@ export function createAdminRouter(service: CommercialService, tokens: TokenServi
   // receipts, not bookings GMV or processor-verified revenue.
   router.get("/subscriptions/directory",async(request,response,next)=>{
     try{response.json(await service.subscriptionDirectory(adminSubscriptionDirectoryFilterSchema.parse(request.query)));}catch(error){next(error);}
+  });
+  router.get("/billing/report",async(request,response,next)=>{
+    try{response.json(await service.billingReport(adminBillingFiltersSchema.parse(request.query)));}catch(error){next(error);}
+  });
+  router.get("/billing/export",exportLimiter,async(request,response,next)=>{
+    try{const csv=await service.billingCsv(adminBillingFiltersSchema.parse(request.query));response.setHeader("Content-Type","text/csv; charset=utf-8");response.setHeader("Content-Disposition",'attachment; filename="leaguekick-receipts.csv"');response.status(200).send(csv);}catch(error){next(error);}
+  });
+  router.post("/billing/receipts/:id/reconcile",async(request,response,next)=>{
+    try{response.json(await service.billingReconcile(request.auth!.userId,userIdSchema.parse(request.params.id),adminBillingReconcileSchema.parse(request.body)));}catch(error){next(error);}
   });
   router.get("/billing/receipts",async(request,response,next)=>{
     try{response.json(await service.billingReceipts(adminBillingFiltersSchema.parse(request.query)));}

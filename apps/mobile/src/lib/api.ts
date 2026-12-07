@@ -1196,6 +1196,20 @@ export const adminApi = {
     const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
     return request<{items:T[];total:number;page:number;pageSize:number;hasMore:boolean}>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
   },
+  billingReport:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,signal?:AbortSignal)=>{
+    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    return request<import("@leaguekick/contracts").AdminBillingReport>("/api/v1/admin/billing/report?"+params.toString(),signal?{signal}:{},token);
+  },
+  billingReconcile:(token:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile)=>request<{state:string;reviewId:string}>("/api/v1/admin/billing/receipts/"+encodeURIComponent(id)+"/reconcile",{method:"POST",body:JSON.stringify(input)},token),
+  billingExport:async(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters)=>{
+    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
+    try{
+      const response=await fetch(baseUrl+"/api/v1/admin/billing/export?"+params.toString(),{signal:controller.signal,headers:{Authorization:"Bearer "+token,Accept:"text/csv"},cache:"no-store"});
+      if(!response.ok){const data=await response.json().catch(()=>null) as ApiErrorBody|null;throw new ApiRequestError(data?.error?.code??"BILLING_EXPORT_FAILED",data?.error?.message??"Billing export failed.",response.status);}
+      return response.text();
+    }finally{clearTimeout(timeout);}
+  },
   billingReceipts:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,
     signal?:AbortSignal)=>{
     const params=new URLSearchParams();

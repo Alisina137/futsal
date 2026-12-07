@@ -178,6 +178,9 @@ export interface CommercialRepository {
   listUsers(query?: string,page?:number,pageSize?:number,sort?:"newest"|"oldest"): Promise<AdminUserDto[]>;
   listVenues(query?: string,page?:number,pageSize?:number,sort?:"newest"|"oldest"): Promise<AdminVenueDto[]>;
   subscriptionDirectory?(filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,now:Date):ReturnType<import("./subscription-directory.repository.js").DrizzleSubscriptionDirectory["page"]>;
+  billingReport?(filters:AdminBillingFilters,now:Date):Promise<import("@leaguekick/contracts").AdminBillingReport>;
+  billingReconcile?(actor:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile,now:Date):Promise<{state:string;reviewId:string}>;
+  billingCsv?(filters:AdminBillingFilters):Promise<string>;
   billingReceipts?(filters:AdminBillingFilters):Promise<{
     items:AdminBillingReceipt[];total:number;page:number;pageSize:number;hasMore:boolean}>;
   billingSummary?(filters:AdminBillingFilters,now:Date):Promise<AdminBillingSummary>;
