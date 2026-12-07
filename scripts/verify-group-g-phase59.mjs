@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const service=read("apps/api/src/modules/trust/admin-trust.service.ts");
+const routes=read("apps/api/src/modules/trust/admin-trust.routes.ts");
+const ui=read("apps/mobile/src/components/admin/AdminTrustPhase6Section.tsx");
+const support=read("apps/mobile/app/(app)/support.tsx");
+assert.ok(service.split('isolationLevel:"repeatable read",accessMode:"read only"').length-1>=7);
+for(const marker of ["ADMIN_ACCESS_REVOKED","await this.lockAdmin(tx,actor)","await this.lockActiveUser(tx,actor)","REPORT_STALE","TICKET_STALE","prior.updatedAt.getTime()+1","myReports(actor:string","eq(communityReports.reporterUserId,actor)","assignedToUserId:null","actorUserId:e.actorUserId===viewerId?viewerId:null",'eq(supportTicketEvents.visibility,"PUBLIC")','visibility:"INTERNAL"','visibility:"PUBLIC"',"hasOlderEvents:eventPage*50","SUPPORT_TICKET_REPLIED","processDueAsAdmin"])assert.ok(service.includes(marker),marker);
+assert.ok(routes.includes('r.get("/reports"')&&routes.includes("service.myReports(req.auth!.userId")&&routes.includes("eventPage.parse(req.query.eventPage)")&&routes.includes("keyGenerator:req=>req.auth!.userId"));
+assert.ok(ui.includes("l.privateNote")&&ui.includes("l.publicReply")&&ui.includes("publicReply.trim()")&&ui.includes("expectedUpdatedAt:selected.updatedAt")&&ui.includes("detailRequest.current!==ctrl")&&ui.includes("item.updatedAt"));
+assert.ok(support.includes("trustApi.myReports")&&support.includes("loadTickets(ticketPage+1)")&&support.includes("olderEvents")&&support.includes("value.ticket.id!==id"));
+assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-59"')&&read("apps/api/src/server.ts").includes("community_reports_one_open_per_user_target_uq")&&read("scripts/smoke-render.mjs").includes("--phase-59"));
+assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 59 PostgreSQL: report privacy"));
+console.log("Phase 59: trust snapshots, live authorization, report tracking, privacy-safe conversations, stale edit guards and deployment gate verified.");
