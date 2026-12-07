@@ -5,6 +5,7 @@ import { accountProfileImages, auditLogs, paidEntitlementPayments, subscriptionP
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import type { AuthRepository, AuthUserRecord, CreateUserInput, EmailVerificationChallengeRecord, PasswordResetChallengeRecord, SessionRecord, UpdateAccountProfileInput } from "./auth.types.js";
+import {addSubscriptionMonths,lockBillingAccounts} from "../billing/subscription-lifecycle.js";
 import {rolesWithActiveTeamPlayer} from "./player-role-from-teams.js";
 
 function uniqueConstraint(error: unknown, depth = 0): string | null {
@@ -191,11 +192,15 @@ export class DrizzleAuthRepository implements AuthRepository {
     paymentReference: string | null,
     now: Date,
   ): Promise<RoleSubscriptionOfferDto> {
-    const [referee]=await this.db.select({id:venueReferees.venueId})
+    return this.db.transaction(async tx=>{
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+    const [account]=await tx.select({status:users.status,emailVerifiedAt:users.emailVerifiedAt}).from(users).where(eq(users.id,userId)).for("update").limit(1);
+    if(account?.status!=="ACTIVE"||!account.emailVerifiedAt)throw errors.forbidden("ACCOUNT_UNAVAILABLE","An active verified account is required.");
+    const [referee]=await tx.select({id:venueReferees.venueId})
       .from(venueReferees).where(eq(venueReferees.userId,userId)).limit(1);
     if(referee)throw errors.conflict("REFEREE_ROLE_EXCLUSIVE",
       "Referees cannot request a different role. Remove their referee assignment first.");
-    const [current] = await this.db.select().from(roleSubscriptions).where(and(
+    const [current] = await tx.select().from(roleSubscriptions).where(and(
       eq(roleSubscriptions.userId, userId),
       eq(roleSubscriptions.role, role),
     )).limit(1);
@@ -210,7 +215,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       };
     }
 
-    const [row] = await this.db.insert(roleSubscriptions).values({
+    const [row] = await tx.insert(roleSubscriptions).values({
       userId,
       role,
       status: "PENDING",
@@ -243,6 +248,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       requestedAt: row.requestedAt.toISOString(),
       activeUntil: null,
     };
+    });
   }
 
   async listAdminRoleSubscriptions(now: Date): Promise<AdminRoleSubscriptionDto[]> {
@@ -289,6 +295,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       "Enter a payment reference before activating a paid role.");
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.userId}))`);
+      await lockBillingAccounts(tx,input.actorUserId,input.userId,true);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing:"+paymentReference}))`);
       const [oldVenue]=await tx.select({id:subscriptionPayments.id}).from(subscriptionPayments)
         .where(eq(subscriptionPayments.providerReference,paymentReference)).limit(1);
@@ -308,8 +315,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       const base = current?.status === "ACTIVE" && current.activeUntil && current.activeUntil.getTime() > input.now.getTime()
         ? current.activeUntil
         : input.now;
-      const activeUntil = new Date(base);
-      activeUntil.setUTCMonth(activeUntil.getUTCMonth() + input.months);
+      const activeUntil = addSubscriptionMonths(base,input.months);
 
       await tx.insert(roleSubscriptions).values({
         userId: input.userId,
@@ -344,23 +350,26 @@ export class DrizzleAuthRepository implements AuthRepository {
       await tx.insert(userRoles).values({ userId: input.userId, role: input.role }).onConflictDoNothing();
 
       if (input.role === "VENUE_OWNER") {
-        const [venue] = await tx.select({ id: venues.id }).from(venues).where(eq(venues.ownerUserId, input.userId)).limit(1);
+        const [venue] = await tx.select({ id: venues.id }).from(venues).where(eq(venues.ownerUserId, input.userId)).for("update").limit(1);
         if (venue) {
+          const [existing]=await tx.select().from(venueSubscriptions).where(eq(venueSubscriptions.venueId,venue.id)).for("update").limit(1);
+          const unlimited=existing?.status==="ACTIVE"&&!existing.activeUntil;
+          const venueUntil=unlimited?null:existing?.status==="ACTIVE"&&existing.activeUntil&&existing.activeUntil>activeUntil?existing.activeUntil:activeUntil;
           await tx.insert(venueSubscriptions).values({
             venueId: venue.id,
             status: "ACTIVE",
-            trialStartedAt: null,
-            trialEndsAt: null,
-            activeUntil,
+            trialStartedAt: existing?.trialStartedAt??null,
+            trialEndsAt: existing?.trialEndsAt??null,
+            activeUntil:venueUntil,
             cancelledAt: null,
             updatedAt: input.now,
           }).onConflictDoUpdate({
             target: venueSubscriptions.venueId,
             set: {
               status: "ACTIVE",
-              trialStartedAt: null,
-              trialEndsAt: null,
-              activeUntil,
+              trialStartedAt: existing?.trialStartedAt??null,
+              trialEndsAt: existing?.trialEndsAt??null,
+              activeUntil:venueUntil,
               cancelledAt: null,
               updatedAt: input.now,
             },
