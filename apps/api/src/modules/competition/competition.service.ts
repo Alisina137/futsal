@@ -1130,6 +1130,7 @@ export class CompetitionService {
       const qualifierIds = qualifiedTeams(grouped, competition.qualifiersPerGroup ?? 1);
       const accepted = (await this.repository.listCompetitionTeams(competitionId))
         .filter((team)=>team.status==="ACCEPTED"&&qualifierIds.includes(team.teamId));
+      if(qualifierIds.length!==(competition.groupCount??0)*(competition.qualifiersPerGroup??1)||accepted.length!==qualifierIds.length)throw errors.conflict("INVALID_GROUP_CONFIGURATION","The group qualification snapshot is incomplete.");
       const existingIds=[...new Set(before.matches.filter(m=>m.stage==="KNOCKOUT").flatMap(m=>[m.homeTeamId,m.awayTeamId]).filter((id):id is string=>!!id))].sort();
       const unchanged=JSON.stringify(existingIds)===JSON.stringify([...qualifierIds].sort());
       if(!unchanged&&before.matches.some(m=>m.stage==="KNOCKOUT"&&m.status==="SCHEDULED")&&!confirmImpact)
