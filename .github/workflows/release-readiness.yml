@@ -31,6 +31,9 @@ jobs:
       - run: node scripts/verify-eas-update-config.mjs
       - run: pnpm verify
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
+        env:
+          EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
+          FUTSAL_RELEASE_PREFLIGHT: "true"
       - run: node scripts/verify-netlify-web-deploy.mjs
       - run: pnpm --filter @leaguekick/api build
       - run: node scripts/verify-api-esm-bundle.mjs

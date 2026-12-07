@@ -82,6 +82,7 @@ export type AppDependencies = {
   businessReadiness?:()=>Promise<void>;
   groupGReadiness?:()=>Promise<void>;
   phase65Readiness?:()=>Promise<void>;
+  phase66Readiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -199,6 +200,11 @@ export function createApp(deps: AppDependencies) {
     }
     await groupGProbe;
   }
+  app.get("/release/phase-66",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{if(!deps.phase65Readiness||!deps.phase66Readiness)throw Error("Unavailable");await verifyGroupG();await deps.phase65Readiness();await deps.phase66Readiness();response.json({service:"futsal-api",status:"ready",version:appVersion,phase:66});}
+    catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:66});}
+  });
   app.get("/release/phase-65",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{if(!deps.phase65Readiness)throw Error("Unavailable");await verifyGroupG();await deps.phase65Readiness();response.json({service:"futsal-api",status:"ready",version:appVersion,phase:65});}

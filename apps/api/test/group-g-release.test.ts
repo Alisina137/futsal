@@ -63,3 +63,28 @@ describe("Group G cross-role HTTP acceptance",()=>{
    expect((await request(createApp({authService:deps.authService,tokenService:deps.tokenService})).get("/release/group-g")).status).toBe(503);
  });
 });
+
+it("Phase 66 verifies once per admin request, never reuses authorization across requests",async()=>{
+ const {deps,tokens,calls}=setup(),id=randomUUID(),sid=randomUUID();
+ let active=true;
+ const validate=vi.fn(async()=>({status:"ACTIVE" as const,revokedAt:null,sessionActive:active,roles:["PLATFORM_ADMIN"] as UserRole[]}));
+ tokens.setSnapshotValidator(validate);
+ const header="Bearer "+(await tokens.createAccessToken(id,["PLATFORM_ADMIN"],sid)).token;
+ const app=createApp({authService:deps.authService,tokenService:tokens,commercialService:deps.commercialService!});
+ expect((await request(app).get("/api/v1/admin/analytics?days=7").set("Authorization",header)).status).toBe(200);
+ expect(validate).toHaveBeenCalledTimes(1);expect(calls).toHaveBeenCalledTimes(1);
+ active=false;
+ expect((await request(app).get("/api/v1/admin/analytics?days=7").set("Authorization",header)).body.error.code).toBe("SESSION_REVOKED");
+ expect(validate).toHaveBeenCalledTimes(2);expect(calls).toHaveBeenCalledTimes(1);
+});
+
+
+describe("Phase 66 live readiness",()=>{
+ it("fails closed on unavailable optimized projection and retains the Phase 65 gate",async()=>{
+  const {deps}=setup();const pass=async()=>{};
+  const ready={...deps,appVersion:"phase66-test",readinessCheck:pass,groupGReadiness:pass,platformOperationsReadiness:pass,trustReadiness:pass,subscriptionReadiness:pass,ledgerReadiness:pass,businessReadiness:pass,phase65Readiness:pass,phase66Readiness:pass};
+  const res=await request(createApp(ready)).get("/release/phase-66");expect(res.status).toBe(200);expect(res.body).toEqual({service:"futsal-api",status:"ready",version:"phase66-test",phase:66});
+  const failed=await request(createApp({...ready,phase66Readiness:async()=>{throw Error("private details");}})).get("/release/phase-66");expect(failed.status).toBe(503);expect(JSON.stringify(failed.body)).not.toContain("private details");
+  expect((await request(createApp({...ready,phase65Readiness:async()=>{throw Error("migration pending");}})).get("/release/phase-66")).status).toBe(503);
+ });
+});

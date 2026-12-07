@@ -86,11 +86,8 @@ const auth = new AuthService(authRepository, tokens, {
   exposePasswordResetCode: env.NODE_ENV !== "production" && env.PASSWORD_RESET_DEV_MODE,
   ...(deliverEmailCode ? { deliverEmailCode } : {}),
 });
-tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
-tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));
-tokens.setSessionValidator((userId,sessionId)=>authRepository.isSessionActive(userId,sessionId));
-// Revalidate all granted roles on the next request, not when the JWT expires.
-tokens.setAdminRoleValidator(async(userId)=>(await authRepository.getUserById(userId))?.roles??[]);
+// A single fresh database projection preserves immediate revocation and derived roles.
+tokens.setSnapshotValidator((userId,sessionId)=>authRepository.accessSnapshot(userId,sessionId));
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
 const notificationRepository = new DrizzleNotificationRepository(db);
 const notificationService = new NotificationService(notificationRepository);
@@ -184,6 +181,11 @@ const app = createApp({
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
   phase65Readiness:()=>verifyPushBindingRelease(pool,env.DATABASE_URL),
+  phase66Readiness:async()=>{
+    // Non-existent UUIDs exercise the exact SQL projection, without reading any account data.
+    const snapshot=await authRepository.accessSnapshot("00000000-0000-0000-0000-000000000000","00000000-0000-0000-0000-000000000000");
+    if(snapshot.status!==null||snapshot.sessionActive||snapshot.roles.length)throw Error("Unexpected authorization sentinel");
+  },
   groupGReadiness:async()=>{
     await pool.query("select status,sessions_revoked_at,email_verified_at from public.users limit 0");
     await pool.query("select user_id,role from public.user_roles limit 0");

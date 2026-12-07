@@ -11,9 +11,9 @@ function normalizeTlsMode(databaseUrl: string) {
   return url.toString();
 }
 
-export function createDatabase(databaseUrl: string) {
+export function createDatabase(databaseUrl: string,logger?:{logQuery(query:string,params:unknown[]):void}) {
   const pool = new Pool({ connectionString: normalizeTlsMode(databaseUrl), connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
-  return { db: drizzle({ client: pool, schema }), pool };
+  return { db: drizzle({ client: pool, schema,...(logger?{logger}:{}) }), pool };
 }
 
 export type Database = ReturnType<typeof createDatabase>["db"];

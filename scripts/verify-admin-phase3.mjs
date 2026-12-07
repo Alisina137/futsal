@@ -25,7 +25,7 @@ for(const s of ["countUsers(","detail(","setStatus(","revokeSessions(","addNote(
 for(const s of ["/users/page","/users/:userId","/users/:userId/revoke-sessions",
  "/users/:userId/notes","/users/:userId/status",'requireRole("PLATFORM_ADMIN")'])
  assert.ok(routes.includes(s),"Missing protected API: "+s);
-assert.ok(token.includes("SESSION_REVOKED")&&server.includes("setSessionRevocationValidator"));
+assert.ok(token.includes("SESSION_REVOKED")&&token.includes("snapshot.revokedAt")&&server.includes("setSnapshotValidator"));
 for(const tab of ["Overview","Roles","Subscriptions","Teams","Reservations","Activity"])
  assert.ok(screen.includes('"'+tab+'"'),"Missing tab: "+tab);
 for(const s of ["statusFilter","roleFilter","cityFilter","selectedUserId"])

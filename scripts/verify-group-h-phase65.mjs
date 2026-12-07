@@ -27,7 +27,7 @@ for(let i=0;i<65;i++)await cache.cachedApiRead(path+"?p="+i,undefined,async()=>(
 assert.ok([...store.keys()].filter(k=>k.includes("|public|")).length<=50);
 assert.equal(classifySessionFailure({code:"ADMIN_ACCESS_REVOKED",status:403}),"signed_out");
 const session=read("apps/api/src/modules/auth/token.service.ts"),team=read("apps/api/src/modules/team/team-slots.ts"),manual=read("apps/api/src/modules/manual-team/manual-team.service.ts"),push=read("apps/api/src/modules/notifications/notification.repository.ts"),bridge=read("apps/mobile/src/components/PushNotificationsBridge.tsx"),admin=read("apps/mobile/app/(app)/admin/index.tsx");
-for(const m of ["sessionValidator","logoutIdentity","SESSION_REVOKED","sid:sessionId"])assert.ok(session.includes(m),m);
+for(const m of ["sessionValidator","snapshotValidator","logoutIdentity","SESSION_REVOKED","sid:sessionId"])assert.ok(session.includes(m),m);
 for(const m of ["reserveTeamCapacity","consumeTeamCapacity","TEAM_ADDITIONAL_SUBSCRIPTION_REQUIRED"])assert.ok(team.includes(m)&&manual.includes(m=== "TEAM_ADDITIONAL_SUBSCRIPTION_REQUIRED"?"reserveTeamCapacity":m));
 for(const m of ["eq(pushDevices.sessionId,sessionId)","PUSH_DEVICE_SUPERSEDED","getPushNotification","isNull(sessions.revokedAt)"])assert.ok(push.includes(m),m);
 assert.ok(bridge.includes("serializeDevice")&&bridge.includes("notificationApi.openPush")&&bridge.includes("safeNotificationDeepLink(notification.deepLink)"));

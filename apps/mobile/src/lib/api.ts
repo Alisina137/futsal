@@ -125,13 +125,16 @@ import type {
   AdminTrialExtensionRequest,
   SubscriptionPaymentDto,
 } from "@leaguekick/contracts";
+import {authResponseSchema,userDtoSchema,adminAnalyticsResponseSchema,adminBillingReportSchema,bookingDtoSchema,venueAvailabilityResponseSchema} from "@leaguekick/contracts";
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
 import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
 import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
 
-const baseUrl = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:4000").replace(/\/$/, "");
+const configuredBase=process.env.EXPO_PUBLIC_API_URL;
+const baseUrl=(configuredBase??(__DEV__?"http://localhost:4000":"")).trim().replace(/\/$/,"");
+const validBase=(()=>{try{const u=new URL(baseUrl);return !u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/"&&(u.protocol==="https:"||(__DEV__&&u.protocol==="http:"));}catch{return false;}})();
 const REQUEST_TIMEOUT_MS = 12_000;
 const READ_RETRY_DELAY_MS = 300;
 const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
@@ -169,6 +172,22 @@ export function setAccountAccessListener(listener: ((event: AccountAccessEvent, 
   accountAccessListener = listener;
 }
 
+function ensureApiConfig(){if(!validBase)throw new ApiRequestError("API_CONFIG_INVALID","The application server URL is not configured correctly.",null);}
+
+function notifyAccountError(error:ApiRequestError,accessToken?:string){
+  if(error.code==="ACCOUNT_SUSPENDED")accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
+  else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&error.status===401))accountAccessListener?.(error.code,accessToken);
+}
+function validCriticalResponse(path:string,body:unknown,method:string){
+  const pathname=path.split("?")[0];
+  if(["/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/refresh"].includes(pathname??""))return authResponseSchema.safeParse(body).success;
+  if(pathname==="/api/v1/users/me")return userDtoSchema.safeParse((body as {user?:unknown})?.user).success;
+  if(pathname==="/api/v1/admin/analytics")return adminAnalyticsResponseSchema.safeParse(body).success;
+  if(pathname==="/api/v1/admin/billing/report")return adminBillingReportSchema.safeParse(body).success;
+  if(pathname?.startsWith("/api/v1/venues/")&&pathname.endsWith("/availability"))return venueAvailabilityResponseSchema.safeParse(body).success;
+  if(pathname==="/api/v1/bookings"&&method==="POST")return bookingDtoSchema.safeParse((body as {booking?:unknown})?.booking).success;
+  return true;
+}
 function isSafeRead(init: RequestInit) {
   const method = (init.method ?? "GET").toUpperCase();
   return method === "GET" || method === "HEAD";
@@ -181,6 +200,7 @@ function delay(ms: number) {
 async function networkRequest<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
   // Wait for actual database readiness before the first request to a sleeping
   // Render service. Coalesce callers; this never retries an already-sent write.
+  ensureApiConfig();
   if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
   if (useRenderStartupGate && path !== "/health" && path !== "/ready") {
     const ready = await waitForGate(startupGate.wait(), init.signal);
@@ -217,7 +237,7 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
       const body = await response.json().catch(() => null) as T | ApiErrorBody | null;
       if (init.signal?.aborted) throw new ApiRequestError("REQUEST_CANCELLED","Request cancelled.",null);
       // A hosting interstitial or malformed 200 is not a successful API result.
-      if (response.ok && body === null) {
+      if (response.ok && (body === null||!validCriticalResponse(path,body,(init.method??"GET").toUpperCase()))) {
         if (safeRead && attempt + 1 < maxAttempts) {
           await delay(READ_RETRY_DELAY_MS);
           continue;
@@ -234,8 +254,7 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
           RETRYABLE_HTTP_STATUSES.has(response.status),
           errorBody?.error?.details,
         );
-        if(error.code==="ACCOUNT_SUSPENDED")accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
-        else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&response.status===401))accountAccessListener?.(error.code,accessToken);
+        notifyAccountError(error,accessToken);
         if (safeRead && error.retryable && attempt + 1 < maxAttempts) {
           await delay(READ_RETRY_DELAY_MS);
           continue;
@@ -285,6 +304,7 @@ async function request<T>(path: string, init: RequestInit = {}, accessToken?: st
 }
 
 async function probeApi(timeoutMs = API_PROBE_TIMEOUT_MS) {
+  if(!validBase)return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -307,6 +327,7 @@ async function probeApi(timeoutMs = API_PROBE_TIMEOUT_MS) {
 }
 
 async function probeReady(timeoutMs: number): Promise<boolean> {
+  if(!validBase)return false;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -332,6 +353,7 @@ async function uploadNativeImage<T extends {asset:VenueMediaAssetDto}|{user:User
   source:LocalMediaUpload,
   destination:string,
 ):Promise<T>{
+  ensureApiConfig();
   let file:File;
   let stagedFile:File|null=null;
   try{
@@ -383,7 +405,7 @@ async function uploadNativeImage<T extends {asset:VenueMediaAssetDto}|{user:User
     const body=await response.json().catch(()=>null) as T|ApiErrorBody|null;
     if(!response.ok){
       const errorBody=body as ApiErrorBody|null;
-      throw new ApiRequestError(
+      const error=new ApiRequestError(
         errorBody?.error?.code??"HTTP_ERROR",
         errorBody?.error?.message??"Upload failed.",
         response.status,
@@ -391,6 +413,7 @@ async function uploadNativeImage<T extends {asset:VenueMediaAssetDto}|{user:User
         false,
         errorBody?.error?.details,
       );
+      notifyAccountError(error,accessToken);throw error;
     }
     if(!body||(!("asset" in body)&&!("user" in body)&&!("imageUrl" in body))){
       throw new ApiRequestError("INVALID_UPLOAD_RESPONSE","The server returned an invalid upload response.",response.status,null,false);

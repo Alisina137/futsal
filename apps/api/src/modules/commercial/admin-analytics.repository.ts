@@ -1,10 +1,6 @@
 import type {AdminAnalyticsDays,AdminAnalyticsResponse} from "@leaguekick/contracts";
 import type {Database} from "@leaguekick/database";
-import {
-  users,venues,teams,competitions,bookings,subscriptionPayments,
-  venueSubscriptions,roleSubscriptions,teamExtraSubscriptions,userRoles,
-} from "@leaguekick/database";
-import {and,desc,eq,gte,gt,lt,lte,or,isNull,sql,type SQLWrapper} from "drizzle-orm";
+import {sql} from "drizzle-orm";
 
 import {businessAnalytics} from "./business-analytics.js";
 
@@ -36,8 +32,6 @@ function timeline(from:string,days:AdminAnalyticsDays){
     recordedVenuePaymentsAfn:0,
   }));
 }
-const dateGroup=(field:SQLWrapper)=>
-  sql<string>`to_char(${field} AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD')`;
 
 export class DrizzleAdminAnalyticsRepository{
   constructor(private readonly db:Database){}
@@ -49,90 +43,40 @@ export class DrizzleAdminAnalyticsRepository{
     const after=moveDay(today,1);
     const fromAt=kabulMidnight(from),beforeAt=kabulMidnight(after);
     const soon=new Date(now.getTime()+7*86400000);
-    const userDate=dateGroup(users.createdAt);
-    const venueDate=dateGroup(venues.createdAt);
-    const teamDate=dateGroup(teams.createdAt);
-    const competitionDate=dateGroup(competitions.createdAt);
-    const bookingDate=dateGroup(bookings.startsAt);
-    const paymentDate=dateGroup(subscriptionPayments.createdAt);
 
-    // Aggregate inside PostgreSQL; never pull customer rows or payment references.
-    const [
-      userSummary,venueSummary,teamSummary,competitionSummary,
-      activeVenuePaying,activeManagerPaying,extraSlots,trialCohorts,
-      userDaily,venueDaily,teamDaily,competitionDaily,bookingDaily,paymentDaily,
-      roles,provinces,pendingRole,pendingExtras,pendingBookings,expiringPaid,
-    ]=[
-      await tx.select({
-        total:sql<number>`count(*)::int`,
-        active:sql<number>`count(*) filter(where ${users.status} = 'ACTIVE')::int`,
-      }).from(users),
-      await tx.select({
-        total:sql<number>`count(*)::int`,
-        active:sql<number>`count(*) filter(where ${venues.status} = 'ACTIVE')::int`,
-        verified:sql<number>`count(*) filter(where ${venues.verificationStatus}='VERIFIED')::int`,
-        pending:sql<number>`count(*) filter(where ${venues.verificationStatus}='PENDING')::int`,
-      }).from(venues),
-      await tx.select({total:sql<number>`count(*)::int`}).from(teams),
-      await tx.select({total:sql<number>`count(*)::int`}).from(competitions)
-        .where(sql`${competitions.status} IN ('IN_PROGRESS','REGISTRATION_OPEN','REGISTRATION_CLOSED','SCHEDULED')`),
-      await tx.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
-        .where(and(eq(venueSubscriptions.status,"ACTIVE"),or(isNull(venueSubscriptions.activeUntil),gt(venueSubscriptions.activeUntil,now)))),
-      await tx.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
-        .where(and(eq(roleSubscriptions.role,"TEAM_MANAGER"),
-          eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))),
-      await tx.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
-        .where(and(eq(teamExtraSubscriptions.status,"ACTIVE"),gt(teamExtraSubscriptions.activeUntil,now))),
-      // Historical cohort: ever started a trial vs ever had a valid non-voided
-      // venue payment. Active subscription status alone is not conversion.
-      await tx.select({
-        started:sql<number>`count(*) filter (where ${venueSubscriptions.trialStartedAt} is not null)::int`,
-        converted:sql<number>`count(*) filter (where ${venueSubscriptions.trialStartedAt} is not null and exists (
-          select 1 from ${subscriptionPayments} where
-          ${subscriptionPayments.venueId}=${venueSubscriptions.venueId}
-          and ${subscriptionPayments.status}='RECORDED'
-        ))::int`,
-      }).from(venueSubscriptions),
-      await tx.select({day:userDate,count:sql<number>`count(*)::int`})
-        .from(users).where(and(gte(users.createdAt,fromAt),lt(users.createdAt,beforeAt)))
-        .groupBy(userDate),
-      await tx.select({day:venueDate,count:sql<number>`count(*)::int`})
-        .from(venues).where(and(gte(venues.createdAt,fromAt),lt(venues.createdAt,beforeAt)))
-        .groupBy(venueDate),
-      await tx.select({day:teamDate,count:sql<number>`count(*)::int`})
-        .from(teams).where(and(gte(teams.createdAt,fromAt),lt(teams.createdAt,beforeAt)))
-        .groupBy(teamDate),
-      await tx.select({day:competitionDate,count:sql<number>`count(*)::int`})
-        .from(competitions).where(and(gte(competitions.createdAt,fromAt),lt(competitions.createdAt,beforeAt)))
-        .groupBy(competitionDate),
-      await tx.select({
-        day:bookingDate,count:sql<number>`count(*)::int`,
-        online:sql<number>`count(*) filter(where ${bookings.source}='ONLINE')::int`,
-        gmv:sql<number>`coalesce(sum(${bookings.priceAfn}),0)::float8`,
-      }).from(bookings)
-        .where(and(eq(bookings.status,"CONFIRMED"),gte(bookings.startsAt,fromAt),lt(bookings.startsAt,beforeAt)))
-        .groupBy(bookingDate),
-      await tx.select({
-        day:paymentDate,count:sql<number>`count(*)::int`,
-        amount:sql<number>`coalesce(sum(${subscriptionPayments.amountAfn}),0)::float8`,
-      }).from(subscriptionPayments)
-        .where(and(eq(subscriptionPayments.status,"RECORDED"),
-          gte(subscriptionPayments.createdAt,fromAt),lt(subscriptionPayments.createdAt,beforeAt)))
-        .groupBy(paymentDate),
-      await tx.select({role:userRoles.role,count:sql<number>`count(*)::int`})
-        .from(userRoles).groupBy(userRoles.role).orderBy(desc(sql`count(*)`)),
-      await tx.select({province:venues.province,venues:sql<number>`count(*)::int`})
-        .from(venues).groupBy(venues.province).orderBy(desc(sql`count(*)`)).limit(8),
-      await tx.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
-        .where(eq(roleSubscriptions.status,"PENDING")),
-      await tx.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
-        .where(eq(teamExtraSubscriptions.status,"PENDING")),
-      await tx.select({total:sql<number>`count(*)::int`}).from(bookings)
-        .where(eq(bookings.status,"PENDING")),
-      await tx.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
-        .where(and(eq(venueSubscriptions.status,"ACTIVE"),gt(venueSubscriptions.activeUntil,now),
-          lte(venueSubscriptions.activeUntil,soon))),
-    ];
+    // Single round trip for the legacy dashboard snapshot. Each aggregate keeps
+    // its original filter and exact Kabul-day boundaries; no cross-request cache.
+    const result=await tx.execute(sql`
+      SELECT
+        (SELECT jsonb_build_object('total',count(*),'active',count(*) filter(where status='ACTIVE')) FROM users) AS users,
+        (SELECT jsonb_build_object('total',count(*),'active',count(*) filter(where status='ACTIVE'),'verified',count(*) filter(where verification_status='VERIFIED'),'pending',count(*) filter(where verification_status='PENDING')) FROM venues) AS venues,
+        (SELECT count(*) FROM teams) AS teams,
+        (SELECT count(*) FROM competitions WHERE status IN ('IN_PROGRESS','REGISTRATION_OPEN','REGISTRATION_CLOSED','SCHEDULED')) AS competitions,
+        (SELECT count(*) FROM venue_subscriptions WHERE status='ACTIVE' AND (active_until is null OR active_until>${now})) AS "activeVenuePaying",
+        (SELECT count(*) FROM role_subscriptions WHERE role='TEAM_MANAGER' AND status='ACTIVE' AND active_until>${now}) AS "activeManagerPaying",
+        (SELECT count(*) FROM team_extra_subscriptions WHERE status='ACTIVE' AND active_until>${now}) AS "extraSlots",
+        (SELECT jsonb_build_object('started',count(*) filter(where trial_started_at is not null),'converted',count(*) filter(where trial_started_at is not null AND exists(select 1 from subscription_payments sp where sp.venue_id=vs.venue_id AND sp.status='RECORDED'))) FROM venue_subscriptions vs) AS trials,
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(created_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count FROM users WHERE created_at>=${fromAt} AND created_at<${beforeAt} GROUP BY 1) q) AS "userDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(created_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count FROM venues WHERE created_at>=${fromAt} AND created_at<${beforeAt} GROUP BY 1) q) AS "venueDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(created_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count FROM teams WHERE created_at>=${fromAt} AND created_at<${beforeAt} GROUP BY 1) q) AS "teamDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(created_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count FROM competitions WHERE created_at>=${fromAt} AND created_at<${beforeAt} GROUP BY 1) q) AS "competitionDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(starts_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count,count(*) filter(where source='ONLINE') AS online,coalesce(sum(price_afn),0) AS gmv FROM bookings WHERE status='CONFIRMED' AND starts_at>=${fromAt} AND starts_at<${beforeAt} GROUP BY 1) q) AS "bookingDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q)),'[]'::jsonb) FROM (SELECT to_char(created_at AT TIME ZONE 'Asia/Kabul','YYYY-MM-DD') AS day,count(*) AS count,coalesce(sum(amount_afn),0) AS amount FROM subscription_payments WHERE status='RECORDED' AND created_at>=${fromAt} AND created_at<${beforeAt} GROUP BY 1) q) AS "paymentDaily",
+        (SELECT coalesce(jsonb_agg(to_jsonb(q) order by q.count desc,q.role),'[]'::jsonb) FROM (SELECT role,count(*) AS count FROM user_roles GROUP BY role) q) AS roles,
+        (SELECT coalesce(jsonb_agg(to_jsonb(q) order by q.venues desc,q.province),'[]'::jsonb) FROM (SELECT province,count(*) AS venues FROM venues GROUP BY province ORDER BY count(*) desc,province LIMIT 8) q) AS provinces,
+        (SELECT count(*) FROM role_subscriptions WHERE status='PENDING') AS "pendingRole",
+        (SELECT count(*) FROM team_extra_subscriptions WHERE status='PENDING') AS "pendingExtras",
+        (SELECT count(*) FROM bookings WHERE status='PENDING') AS "pendingBookings",
+        (SELECT count(*) FROM venue_subscriptions WHERE status='ACTIVE' AND active_until>${now} AND active_until<=${soon}) AS "expiringPaid"
+    `);
+    type DayCount={day:string;count:number};
+    const r=result.rows[0];if(!r)throw Error("Missing dashboard aggregate");
+    const userSummary=[r.users as {total:number;active:number}],venueSummary=[r.venues as {total:number;active:number;verified:number;pending:number}];
+    const teamSummary=[{total:r.teams}],competitionSummary=[{total:r.competitions}],activeVenuePaying=[{total:r.activeVenuePaying}],activeManagerPaying=[{total:r.activeManagerPaying}],extraSlots=[{total:r.extraSlots}],trialCohorts=[r.trials as {started:number;converted:number}];
+    const userDaily=r.userDaily as DayCount[],venueDaily=r.venueDaily as DayCount[],teamDaily=r.teamDaily as DayCount[],competitionDaily=r.competitionDaily as DayCount[];
+    const bookingDaily=r.bookingDaily as (DayCount&{online:number;gmv:number})[],paymentDaily=r.paymentDaily as (DayCount&{amount:number})[];
+    const roles=r.roles as Snapshot["roleGrants"],provinces=r.provinces as Snapshot["topProvinces"];
+    const pendingRole=[{total:r.pendingRole}],pendingExtras=[{total:r.pendingExtras}],pendingBookings=[{total:r.pendingBookings}],expiringPaid=[{total:r.expiringPaid}];
     const daily=timeline(from,days);
     const map=new Map(daily.map(point=>[point.date,point]));
     function apply(rows:readonly {day:string;count:number}[],key:SeriesKey){

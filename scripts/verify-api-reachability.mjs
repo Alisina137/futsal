@@ -69,9 +69,9 @@ const initialRecovered=step(step(unavailable,true,81000).state,true,87000);
 assert.equal(initialRecovered.recovered,true,"Confirmed outages recover only after two successful probes.");
 
 for(const marker of [
-  "if (probing.current) return apiReachableRef.current",
+  "if(probing.current?.epoch===epoch)return probing.current.promise",
   "epoch!==probeEpoch.current",
-  "if (AppState.currentState === \"active\") void checkApiNow()",
+  'AppState.currentState==="active"',
   "setApiReconnectVersion(value=>value+1)",
   "setApiHasResolved(false)",
   "advanceApiProbe(apiProbeHistory.current,succeeded,Date.now())",

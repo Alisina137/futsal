@@ -22,15 +22,13 @@ assert.deepEqual(rolesWithActiveTeamPlayer(["TEAM_MANAGER"],true),["TEAM_MANAGER
 assert.deepEqual(rolesWithActiveTeamPlayer(["PLAYER"],false),["PLAYER"],
   "Existing explicit Player grants continue to work.");
 for(const fragment of [
-  "teamPlayerMemberships] = await Promise.all([",
-  ".from(teamMemberships)",
-  ".innerJoin(teams,eq(teamMemberships.teamId,teams.id))",
-  'eq(teamMemberships.userId,userId)',
-  'eq(teamMemberships.status,"ACTIVE")',
-  'or(eq(teamMemberships.role,"PLAYER"),eq(teamMemberships.role,"CAPTAIN"))',
-  'eq(teams.status,"ACTIVE")',
-  'or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt))',
-  "rolesWithActiveTeamPlayer(granted,teamPlayerMemberships.length>0)",
+  "from team_memberships tm join teams t on t.id=tm.team_id",
+  'tm.user_id=${userId}::uuid',
+  "tm.status='ACTIVE'",
+  "tm.role in ('PLAYER','CAPTAIN')",
+  "t.status='ACTIVE'",
+  "(t.offline_venue_id is null or t.claimed_at is not null)",
+  "rolesWithActiveTeamPlayer(granted,row.player)",
 ])assert.ok(auth.includes(fragment),"Authenticated role derivation missing "+fragment);
 assert.ok(team.includes("async respondJoinRequest(")&&team.includes('status: "ACTIVE"')&&
   team.includes("async acceptInvitation("),
