@@ -34,13 +34,13 @@ for(const marker of [
 assert.ok(mock.includes('async listPublicCompetitionMediaPage('));
 assert.ok(api.includes('mediaPage:(competitionId:string,options:'));
 for(const marker of [
-  'const generation=useRef(0);','generation.current++',
+  'const generation=useRef(0),pageBusy=useRef(false),shareBusy=useRef(false);','generation.current++',
   'competitionApi.mediaPage(competition.id,',
-  'if(token!==generation.current)return;',
+  'if(token!==generation.current||scopeRef.current!==scope)return;',
   'testID="competition-phase7-media"','testID="competition-phase7-gallery"',
   'testID="competition-media-load-more"','testID="competition-media-retry"',
   'testID="competition-phase7-photo-close"','testID="competition-media-refresh"',
-  'Share.share({message:post.body.trim()||competition.name})',
+  'Share.share({message:fresh.body.trim()||competition.name})',
   'formatPostTimeAgo(post.publishedAt,language)',
   'onPress={()=>setSort(value)}','setItems(current=>',
 ])assert.ok(panel.includes(marker),"Phase 7 Media UI invariant missing: "+marker);
