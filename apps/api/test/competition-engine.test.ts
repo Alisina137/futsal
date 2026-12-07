@@ -67,6 +67,48 @@ describe("Phase 6 competition engine", () => {
     expect(linked.every((match) => plan.some((candidate) => candidate.key === match.nextKey))).toBe(true);
   });
 
+  it("preserves deterministic tied-cohort head-to-head rankings for circular results",()=>{
+    const teams=[{id:"a",name:"A",seed:3},{id:"b",name:"B",seed:1},{id:"c",name:"C",seed:2}];
+    const results=[{homeTeamId:"a",awayTeamId:"b",homeScore:1,awayScore:0},
+      {homeTeamId:"b",awayTeamId:"c",homeScore:1,awayScore:0},
+      {homeTeamId:"c",awayTeamId:"a",homeScore:1,awayScore:0}];
+    const rank=(input:typeof teams,games:typeof results)=>calculateStandings(input,games,{win:3,draw:1,loss:0},["POINTS","HEAD_TO_HEAD","ADMIN"]).map(row=>row.teamId);
+    expect(rank(teams,results)).toEqual(["b","c","a"]);
+    expect(rank([...teams].reverse(),[...results].reverse())).toEqual(["b","c","a"]);
+  });
+
+  it("checks round robin and knockout invariants for every supported team count",()=>{
+    for(let n=2;n<=64;n++){
+      const teams=Array.from({length:n},(_,i)=>({id:"team-"+i,name:"Team "+i,seed:i+1}));
+      const ids=teams.map(t=>t.id);
+      const league=generateRoundRobin(ids);
+      expect(league).toHaveLength(n*(n-1)/2);
+      expect(new Set(league.map(m=>[m.homeTeamId,m.awayTeamId].sort().join(":"))).size).toBe(league.length);
+      for(const round of new Set(league.map(m=>m.roundNumber))){
+        const playing=league.filter(m=>m.roundNumber===round).flatMap(m=>[m.homeTeamId,m.awayTeamId]);
+        expect(new Set(playing).size).toBe(playing.length);
+      }
+      const bracket=generateKnockoutPlan(teams);
+      expect(bracket).toHaveLength(n-1);
+      const initial=bracket.flatMap(m=>[m.homeTeamId,m.awayTeamId]).filter(Boolean);
+      expect(new Set(initial).size).toBe(n);
+      expect(initial).toHaveLength(n);
+      expect(bracket.filter(m=>!m.nextKey)).toHaveLength(1);
+      for(const match of bracket.filter(m=>m.nextKey)){
+        expect(bracket.some(m=>m.key===match.nextKey&&m.roundNumber<match.roundNumber)).toBe(true);
+      }
+    }
+  });
+
+  it("ignores self-fixtures and invalid scores in standings",()=>{
+    const rows=calculateStandings([{id:"a",name:"A"},{id:"b",name:"B"}],[
+      {homeTeamId:"a",awayTeamId:"a",homeScore:5,awayScore:0},
+      {homeTeamId:"a",awayTeamId:"b",homeScore:-1,awayScore:0},
+      {homeTeamId:"a",awayTeamId:"b",homeScore:3,awayScore:2},
+    ],{win:3,draw:1,loss:0},["POINTS"]);
+    expect(rows[0]).toMatchObject({teamId:"a",played:1,goalsFor:3,points:3});
+  });
+
   it("assigns groups deterministically and qualifies the requested count", () => {
     const groups = assignGroups([
       {id:"a",name:"A",seed:1},{id:"b",name:"B",seed:2},
