@@ -1,5 +1,5 @@
 import {colors,spacing} from "@leaguekick/design-tokens";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {View} from "react-native";
 import {adminApi,ApiRequestError,type TeamExtraSlot} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
@@ -18,30 +18,32 @@ export function TeamSlotsAdminSection({token}:{token:string}){
   const [paymentRef,setPaymentRef]=useState("");
   const [refresh,setRefresh]=useState(0);
   const [confirmSlot,setConfirmSlot]=useState<TeamExtraSlot|null>(null);
+  const sequence=useRef(0);
+  const activationLock=useRef(false);
   const load=useCallback(async()=>{
-    try{setSlots((await adminApi.teamSlots(token)).slots);setError(null);}
-    catch(e){setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
+    const request=++sequence.current;setSlots([]);setConfirmSlot(null);setPaymentRef("");
+    try{const data=await adminApi.teamSlots(token);if(request===sequence.current){setSlots(data.slots);setError(null);}}
+    catch(e){if(request===sequence.current)setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
   },[token,t]);
-  useEffect(()=>{void load();},[load,refresh]);
+  useEffect(()=>{void load();return()=>{sequence.current++;};},[load,refresh]);
   async function activate(slot:TeamExtraSlot){
-    if(busy)return;
+    if(busy||activationLock.current||confirmSlot?.id!==slot.id)return;
     const count=Number(months);
     if(!Number.isInteger(count)||count<1||count>24){
       setError(t("tmBilling.invalidMonths"));return;
     }
     const ref=paymentRef.trim()||slot.paymentReference?.trim()||"";
     if(!ref){setError(t("tmBilling.paymentRequired"));return;}
-    setBusy(slot.id);setError(null);
+    activationLock.current=true;setBusy(slot.id);setError(null);
     try{await adminApi.activateTeamSlot(token,slot.id,count,ref);
       setConfirmSlot(null);setPaymentRef("");setRefresh(v=>v+1);}
     catch(e){setError(e instanceof ApiRequestError?e.message:t("tmBilling.requestError"));}
-    finally{setBusy(null);}
+    finally{activationLock.current=false;setBusy(null);}
   }
   return <Card style={{gap:spacing.md}}>
     <AppText variant="bodyLarge" weight="bold">{t("tmBilling.adminTitle")}</AppText>
     <AppText muted>{t("tmBilling.adminHint")}</AppText>
     <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" onChangeText={setMonths}/>
-    <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
     <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/>
     {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
     {slots.length===0?<AppText muted>{t("tmBilling.noRequests")}</AppText>:null}
@@ -55,11 +57,12 @@ export function TeamSlotsAdminSection({token}:{token:string}){
         formatCompetitionDateTime(slot.activeUntil,language):t("tmBilling.awaiting")}</AppText>
       {slot.paymentReference?<AppText variant="caption" muted forceLtr>{slot.paymentReference}</AppText>:null}
       {slot.status==="PENDING"?<Button label={t("roles.confirmPaymentActivate")}
-        disabled={busy!==null} loading={busy===slot.id} onPress={()=>setConfirmSlot(slot)}/>:null}
+        disabled={busy!==null} loading={busy===slot.id} onPress={()=>{setConfirmSlot(slot);setPaymentRef(slot.paymentReference??"");}}/>:null}
       {confirmSlot?.id===slot.id?<Card style={{gap:spacing.sm,backgroundColor:colors.primarySoft}}>
+        <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
         <AppText weight="bold">{slot.displayName??slot.username??slot.userId} · {countOrOne(months)} × {slot.monthlyPriceAfn} AFN</AppText>
         <AppText muted variant="caption" forceLtr>{paymentRef.trim()||slot.paymentReference||"Payment reference required"}</AppText>
-        <Button label={t("roles.confirmPaymentActivate")} disabled={busy!==null}
+        <Button label={t("roles.confirmPaymentActivate")} disabled={busy!==null||!Number.isInteger(Number(months))||Number(months)<1||Number(months)>24||!(paymentRef.trim()||slot.paymentReference)}
           loading={busy===slot.id} onPress={()=>void activate(slot)}/>
         <Button label={t("common.cancel")} variant="secondary" onPress={()=>setConfirmSlot(null)}/>
       </Card>:null}
