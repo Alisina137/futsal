@@ -1,5 +1,5 @@
 import {colors,spacing,radius} from "@leaguekick/design-tokens";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {Linking,Pressable,View,StyleSheet} from "react-native";
 import {refereeCareerApi,refereePhase2Api,type OrganizerRefereeReport} from "../../lib/api";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -13,6 +13,10 @@ export function OwnerRefereeReports({token,competitionId,onApproved}:{
 }){
   const {t}=useLocale();
   const tr=(key:string)=>t(("rf2."+key) as never);
+  const scope=token+":"+competitionId;
+  const currentScope=useRef(scope);currentScope.current=scope;
+  const requestRef=useRef<string|null>(null);
+  const generation=useRef(0);
   const [reports,setReports]=useState<OrganizerRefereeReport[]>([]);
   const [expanded,setExpanded]=useState<string|null>(null);
   const [feedback,setFeedback]=useState("");
@@ -23,21 +27,27 @@ export function OwnerRefereeReports({token,competitionId,onApproved}:{
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
   const load=useCallback(async()=>{
+    const version=++generation.current;
     try{const result=await refereePhase2Api.organizerReports(token,competitionId);
+      if(currentScope.current!==scope||generation.current!==version)return;
       setReports(result.reports);setError(null);}
-    catch(e){setError(e instanceof Error?e.message:tr("loadFailed"));}
+    catch(e){if(currentScope.current===scope&&generation.current===version)setError(e instanceof Error?e.message:tr("loadFailed"));}
   },[token,competitionId,t]);
-  useEffect(()=>{void load();},[load]);
+  useEffect(()=>{setReports([]);setExpanded(null);setFeedback("");setConfirmImpact(false);setReviewConfirmation(null);setBusy(null);void load();return()=>{generation.current++;};},[load]);
   async function review(matchId:string,action:"APPROVE"|"RETURN"){
-    if(busy)return;
+    if(busy||requestRef.current===scope)return;
+    const report=reports.find(r=>r.matchId===matchId);
+    if(!report)return;
+    requestRef.current=scope;
     setBusy(matchId);setError(null);
     try{
-      await refereePhase2Api.review(token,matchId,action,feedback,confirmImpact);
+      await refereePhase2Api.review(token,matchId,action,feedback,confirmImpact,report.revision);
+      if(currentScope.current!==scope)return;
       setExpanded(null);setFeedback("");setConfirmImpact(false);
       setReviewConfirmation(null);
-      await load();if(action==="APPROVE")onApproved();
-    }catch(e){setError(e instanceof Error?e.message:tr("actionFailed"));}
-    finally{setBusy(null);}
+      await load();if(currentScope.current===scope&&action==="APPROVE")onApproved();
+    }catch(e){if(currentScope.current===scope)setError(e instanceof Error?e.message:tr("actionFailed"));}
+    finally{if(requestRef.current===scope)requestRef.current=null;if(currentScope.current===scope)setBusy(null);}
   }
   async function download(matchId:string){
     setBusy(matchId);setError(null);
@@ -81,7 +91,7 @@ export function OwnerRefereeReports({token,competitionId,onApproved}:{
         {report.status==="APPROVING"?<Button label={tr("recoverApproval")} variant="secondary"
           disabled={busy!==null} onPress={()=>setReviewConfirmation({
             matchId:report.matchId,action:"APPROVE"})}/>:null}
-        {report.status==="SUBMITTED"?<>
+        {report.status==="SUBMITTED"||report.status==="APPROVING"?<>
           <TextField label={tr("reviewFeedback")} value={feedback}
             onChangeText={setFeedback} maxLength={800}/>
           <Pressable accessibilityRole="checkbox" accessibilityState={{checked:confirmImpact}}
@@ -94,7 +104,7 @@ export function OwnerRefereeReports({token,competitionId,onApproved}:{
               onPress={()=>setReviewConfirmation({
                 matchId:report.matchId,action:"APPROVE"})}/>
             <Button label={tr("returnReport")} variant="secondary"
-              disabled={busy!==null||feedback.trim().length<3}
+              disabled={busy!==null||feedback.trim().length<3||["COMPLETED","CORRECTED"].includes(report.matchStatus)}
               onPress={()=>setReviewConfirmation({
                 matchId:report.matchId,action:"RETURN"})}/>
           </View>
