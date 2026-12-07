@@ -1,7 +1,7 @@
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { CompetitionCreateRequest, CompetitionFormat } from "@leaguekick/contracts";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import { competitionApi } from "../../../../src/lib/api";
 import { AppText } from "../../../../src/components/ui/AppText";
@@ -39,10 +39,13 @@ export default function CreateCompetitionScreen(){
   const [drawPoints,setDrawPoints]=useState("1");
   const [lossPoints,setLossPoints]=useState("0");
   const [busy,setBusy]=useState(false);
+  const submitRef=useRef(false);
+  const tokenRef=useRef(session?.accessToken);tokenRef.current=session?.accessToken;
   const [error,setError]=useState<string|null>(null);
 
   async function submit(){
-    if(!session)return;
+    if(!session||submitRef.current)return;
+    const token=session.accessToken;
     const max=Number(maxTeams);
     const registrationFeeAfn=Number(fee);
     const groups=Number(groupCount);
@@ -53,11 +56,11 @@ export default function CreateCompetitionScreen(){
     const loss=Number(lossPoints);
     if(
       !name.trim()
-      ||!Number.isInteger(max)||max<2
-      ||!Number.isInteger(registrationFeeAfn)||registrationFeeAfn<0
+      ||!Number.isInteger(max)||max<2||max>64
+      ||!Number.isInteger(registrationFeeAfn)||registrationFeeAfn<0||registrationFeeAfn>10_000_000
       ||!Number.isInteger(duration)||duration<20||duration>180
       ||![win,draw,loss].every((value)=>Number.isInteger(value)&&value>=0&&value<=20)
-      ||(format==="GROUP_KNOCKOUT"&&(!Number.isInteger(groups)||groups<2||!Number.isInteger(qualified)||qualified<1))
+      ||(format==="GROUP_KNOCKOUT"&&(!Number.isInteger(groups)||groups<2||groups>16||!Number.isInteger(qualified)||qualified<1||qualified>8||groups*qualified>max))
     ){
       setError(t("competition.createError"));return;
     }
@@ -93,12 +96,13 @@ export default function CreateCompetitionScreen(){
       endsAt:endsAt.trim()||null,
     };
 
-    setBusy(true);setError(null);
+    submitRef.current=true;setBusy(true);setError(null);
     try{
       const {competition}=await competitionApi.create(session.accessToken,input);
+      if(tokenRef.current!==token)return;
       router.replace({pathname:"/owner/competitions/[competitionId]/manage",params:{competitionId:competition.id}});
-    }catch{setError(t("competition.createError"));}
-    finally{setBusy(false);}
+    }catch(e){if(tokenRef.current===token)setError(e instanceof Error?e.message:t("competition.createError"));}
+    finally{submitRef.current=false;setBusy(false);}
   }
 
   return <Screen embedded>

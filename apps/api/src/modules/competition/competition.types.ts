@@ -119,6 +119,7 @@ export interface CompetitionRepository {
     now: Date;
   }): Promise<CompetitionDto>;
   updateCompetition(competitionId: string, input: {
+    ownerUserId?:string;
     name?: string;
     description?: string | null;
     format?: CompetitionFormat;
@@ -140,6 +141,8 @@ export interface CompetitionRepository {
     updatedAt: Date;
   }): Promise<CompetitionDto | null>;
   setCompetitionState(competitionId: string, input: {
+    ownerUserId?:string;
+    expectedStatus?:CompetitionRecord["status"];
     status?: CompetitionRecord["status"];
     published?: boolean;
     publishedAt?: Date | null;
@@ -172,7 +175,7 @@ export interface CompetitionRepository {
   removeTeamByOwner(input: { competitionId: string; teamId: string; ownerUserId: string; now: Date }): Promise<void>;
   countAcceptedTeams(competitionId: string): Promise<number>;
   hasCompletedMatch(competitionId: string): Promise<boolean>;
-  deleteCompetition(competitionId: string): Promise<boolean>;
+  deleteCompetition(competitionId: string,ownerUserId?:string,now?:Date): Promise<boolean>;
   updateTeamFee(input: {
     competitionId: string;
     teamId: string;

@@ -142,6 +142,31 @@ try{
     await assert.rejects(read,{code:"COMPETITION_NOT_FOUND"});
   }
   console.log("Phase 47 PostgreSQL: public profile, media and match visibility, participant integrity and finalized statistics passed.");
+  // Phase 48 — concurrent submissions, stale decisions, entitlement and fee history.
+  const cup48=await service.create(owner,{...baseline,name:"Organizer QA "+stamp,maxTeams:3,registrationFeeAfn:500,tieBreakOrder:[...baseline.tieBreakOrder]});
+  await service.changeState(owner,cup48.id,{action:"OPEN_REGISTRATION"});
+  const same48=await Promise.allSettled([service.apply(managerIds[0]!,cup48.id,{teamId:teams[0]!}),service.apply(managerIds[0]!,cup48.id,{teamId:teams[0]!})]);
+  assert.equal(same48.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal(same48.filter(x=>x.status==="rejected"&&(x.reason as {code?:string}).code==="REGISTRATION_EXISTS").length,1);
+  await service.decideRegistration(owner,cup48.id,teams[0]!,{status:"ACCEPTED"});
+  await assert.rejects(()=>repository.decideRegistration({competitionId:cup48.id,teamId:teams[0]!,ownerUserId:owner,status:"REJECTED",seed:null,now:now()}),{code:"REGISTRATION_NOT_PENDING"});
+  await service.updateFee(owner,cup48.id,teams[0]!,{status:"PAID",paymentReference:"CI48_PRIVATE"});
+  await assert.rejects(()=>service.update(owner,cup48.id,{registrationFeeAfn:800}),{code:"COMPETITION_FEE_LOCKED"});
+  await service.withdraw(managerIds[0]!,cup48.id,teams[0]!);
+  await service.apply(managerIds[0]!,cup48.id,{teamId:teams[0]!});
+  assert.equal((await repository.getRegistration(cup48.id,teams[0]!))?.feePaymentReference,"CI48_PRIVATE");
+  await service.inviteTeam(owner,cup48.id,{teamId:teams[1]!,seed:null});
+  const invitation48=await Promise.allSettled([service.respondInvitation(managerIds[1]!,cup48.id,teams[1]!,{status:"ACCEPTED"}),service.respondInvitation(managerIds[1]!,cup48.id,teams[1]!,{status:"REJECTED"})]);
+  assert.equal(invitation48.filter(x=>x.status==="fulfilled").length,1);
+  await q("update venue_subscriptions set active_until=now()-interval '1 day' where venue_id=$1",[venue.id]);
+  await assert.rejects(()=>repository.updateTeamFee({competitionId:cup48.id,teamId:teams[0]!,ownerUserId:owner,status:"WAIVED",paymentReference:null,now:now()}),{code:"SUBSCRIPTION_REQUIRED"});
+  await assert.rejects(()=>repository.acceptRegistrationWithCapacity({competitionId:cup48.id,teamId:teams[0]!,actorUserId:owner,kind:"APPROVAL",seed:null,now:now()}),{code:"SUBSCRIPTION_REQUIRED"});
+  await q("update venue_subscriptions set active_until=now()+interval '1 year' where venue_id=$1",[venue.id]);
+  await service.changeState(owner,cup48.id,{action:"CLOSE_REGISTRATION"});
+  await assert.rejects(()=>repository.applyTeam({competitionId:cup48.id,teamId:teams[2]!,managerUserId:managerIds[2]!,now:now()}),{code:"REGISTRATION_CLOSED"});
+  await service.changeState(owner,cup48.id,{action:"CANCEL"});
+  await assert.rejects(()=>service.remove(owner,cup48.id),{code:"COMPETITION_FEE_HISTORY_REQUIRED"});
+  console.log("Phase 48 PostgreSQL: concurrent applications, stale decisions, premium entitlement and confirmed fee history passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();

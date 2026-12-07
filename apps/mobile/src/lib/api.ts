@@ -1430,11 +1430,11 @@ export const competitionApi = {
     ),
 
   ownerList: (accessToken: string) =>
-    request<{ competitions: CompetitionListItemDto[] }>("/api/v1/owner/competitions", {}, accessToken),
+    request<{ competitions: CompetitionListItemDto[] }>("/api/v1/owner/competitions", {cache:"no-store"}, accessToken),
   ownerGet: (accessToken: string, competitionId: string) =>
-    request<{ competition: CompetitionDto }>(`/api/v1/owner/competitions/${competitionId}`, {}, accessToken),
+    request<{ competition: CompetitionDto }>(`/api/v1/owner/competitions/${competitionId}`, {cache:"no-store"}, accessToken),
   ownerMedia: (accessToken: string, competitionId: string) =>
-    request<{ posts: CompetitionMediaPostDto[] }>(`/api/v1/owner/competitions/${competitionId}/media`, {}, accessToken),
+    request<{ posts: CompetitionMediaPostDto[] }>(`/api/v1/owner/competitions/${competitionId}/media`, {cache:"no-store"}, accessToken),
   create: (accessToken: string, input: CompetitionCreateRequest) =>
     request<{ competition: CompetitionDto }>(
       "/api/v1/owner/competitions",

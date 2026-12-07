@@ -12,8 +12,8 @@ import type {
   TeamDirectoryItemDto, ManualTeamDto,
   VenueRefereeDto,
 } from "@leaguekick/contracts";
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { competitionApi, ownerApi, teamApi, manualTeamApi, refereeApi,resolveMediaImageUrl,ApiRequestError } from "../../../../../src/lib/api";
 import {MediaImagePicker} from "../../../../../src/components/owner/media/MediaImagePicker";
@@ -73,6 +73,10 @@ export default function ManageCompetitionScreen(){
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
   const [message,setMessage]=useState<string|null>(null);
+  const scope=(session?.accessToken??"")+":"+competitionId;
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const generation=useRef(0),actionGeneration=useRef(0),actionBusy=useRef(false);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
 
   const [feeTeamId,setFeeTeamId]=useState<string|null>(null);
   const [feeReference,setFeeReference]=useState("");
@@ -130,8 +134,10 @@ export default function ManageCompetitionScreen(){
   }
 
   const load=useCallback(async()=>{
-    if(!session||!competitionId)return;
-    setLoading(true);setError(null);
+    const request=++generation.current;
+    const current=()=>scopeRef.current===scope&&request===generation.current;
+    if(!session||!competitionId){setLoading(false);setLoadedScope(null);return;}
+    setLoading(true);setError(null);setLoadedScope(null);
     try{
       const [{competition:next},status,refereeResult,teamResult,mediaResult,manualResult,assignmentResult]=await Promise.all([
         competitionApi.ownerGet(session.accessToken,competitionId),
@@ -142,7 +148,8 @@ export default function ManageCompetitionScreen(){
         manualTeamApi.mine(session.accessToken),
         refereeApi.organizerAssignments(session.accessToken,competitionId),
       ]);
-      setCompetition(next);
+      if(!current())return;
+      setCompetition(next);setLoadedScope(scope);
       syncSettings(next);
       setReferees(refereeResult.referees);
       setRefereeReplies(Object.fromEntries(assignmentResult.assignments.map(a=>[a.matchId,a.status])));
@@ -151,11 +158,24 @@ export default function ManageCompetitionScreen(){
       setMediaPosts(mediaResult.posts);
       const court=status.venue?.areas[0]??null;
       setAreaId((current)=>current||court?.id||"");
-    }catch{setError(t("competition.loadError"));}
-    finally{setLoading(false);}
-  },[competitionId,session,t]);
+    }catch{if(current()){setCompetition(null);setLoadedScope(null);setDirectoryTeams([]);setOfflineTeams([]);setMediaPosts([]);setReferees([]);setRefereeReplies({});setError(t("competition.loadError"));}}
+    finally{if(current())setLoading(false);}
+  },[competitionId,session,t,scope]);
 
-  useEffect(()=>{void load();},[load]);
+  useFocusEffect(useCallback(()=>{
+    actionGeneration.current++;actionBusy.current=false;setBusy(null);setMessage(null);
+    setLoadedScope(null);setFeeTeamId(null);setFeeReference("");setSeedTeamId(null);setSeedDraft("");
+    setActiveMatch(null);setEditMode(null);setMediaBody("");setMediaImageUrl("");setAreaId("");
+    void load();
+    return()=>{generation.current++;actionGeneration.current++;actionBusy.current=false;};
+  },[load]));
+
+  const beginAction=()=>{
+    if(actionBusy.current||loading||loadedScope!==scope||scopeRef.current!==scope)return null;
+    actionBusy.current=true;
+    const epoch=actionGeneration.current;
+    return ()=>scopeRef.current===scope&&actionGeneration.current===epoch;
+  };
 
   const pending=useMemo(
     ()=>competition?.teams.filter((team)=>team.status==="APPLIED"||team.status==="PENDING")??[],
@@ -201,13 +221,15 @@ export default function ManageCompetitionScreen(){
         setError(t("competition.schedule.endAfterStart"));return;
       }
     }
+    const current=beginAction();if(!current)return;
     setBusy(action);setError(null);setMessage(null);
     try{
       const {competition:next}=await competitionApi.changeState(session.accessToken,competitionId,{action});
+      if(!current())return;
       setCompetition(next);syncSettings(next);
       setMessage(t("competition.control.saved"));
-    }catch{setError(t("competition.stateError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.stateError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   function availableActions():CompetitionStateRequest["action"][]{
@@ -247,33 +269,42 @@ export default function ManageCompetitionScreen(){
 
   async function decide(teamId:string,status:"ACCEPTED"|"REJECTED"){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy(`registration:${teamId}`);setError(null);
     try{
       await competitionApi.decideRegistration(session.accessToken,competitionId,teamId,{status});
+      if(!current())return;
       await load();
-    }catch{setError(t("competition.stateError"));}
-    finally{setBusy(null);}
+      if(!current())return;
+    }catch(e){if(!current())return;setError(t("competition.stateError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function invite(teamId:string){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy(`invite:${teamId}`);setError(null);
     try{
       await competitionApi.inviteTeam(session.accessToken,competitionId,{teamId,seed:null});
+      if(!current())return;
       await load();
-    }catch{setError(t("competition.inviteError"));}
-    finally{setBusy(null);}
+      if(!current())return;
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.inviteError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function addOfflineTeam(teamId:string){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy("offline:"+teamId);setError(null);
     try{
       await manualTeamApi.register(session.accessToken,competitionId,teamId);
+      if(!current())return;
       await load();
+      if(!current())return;
       setMessage(t("manualTeams.registered"));
-    }catch(e){setError(e instanceof Error?e.message:t("manualTeams.registrationError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(e instanceof Error?e.message:t("manualTeams.registrationError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
   function beginSeed(team:CompetitionTeamDto){
     setSeedTeamId(team.teamId);
@@ -287,13 +318,16 @@ export default function ManageCompetitionScreen(){
       setError(t("competition.control.seedError"));
       return;
     }
+    const current=beginAction();if(!current)return;
     setBusy(`seed:${teamId}`);setError(null);
     try{
       await competitionApi.updateSeed(session.accessToken,competitionId,teamId,{seed});
+      if(!current())return;
       setSeedTeamId(null);setSeedDraft("");
       await load();
-    }catch{setError(t("competition.control.seedError"));}
-    finally{setBusy(null);}
+      if(!current())return;
+    }catch(e){if(!current())return;setError(t("competition.control.seedError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   function confirmRemoveTeam(team:CompetitionTeamDto){
@@ -309,12 +343,15 @@ export default function ManageCompetitionScreen(){
 
   async function removeTeam(teamId:string){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy(`remove-team:${teamId}`);setError(null);
     try{
       await competitionApi.removeTeam(session.accessToken,competitionId,teamId);
+      if(!current())return;
       await load();
-    }catch{setError(t("competition.control.removeTeamError"));}
-    finally{setBusy(null);}
+      if(!current())return;
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.control.removeTeamError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   function beginFee(team:CompetitionTeamDto){
@@ -324,16 +361,19 @@ export default function ManageCompetitionScreen(){
 
   async function updateFee(teamId:string,status:CompetitionFeeStatus){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy(`fee:${teamId}`);setError(null);
     try{
       await competitionApi.updateFee(session.accessToken,competitionId,teamId,{
         status,
         paymentReference:feeReference.trim(),
       });
+      if(!current())return;
       setFeeTeamId(null);setFeeReference("");
       await load();
-    }catch{setError(t("competition.control.feeError"));}
-    finally{setBusy(null);}
+      if(!current())return;
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.control.feeError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   function openSchedule(match:CompetitionMatchDto){
@@ -363,19 +403,22 @@ export default function ManageCompetitionScreen(){
 
   async function saveSchedule(){
     if(!session||!competitionId||!activeMatch||!areaId||!startsAt||!endsAt)return;
+    const current=beginAction();if(!current)return;
     setBusy("schedule");setError(null);
     try{
       const {competition:next}=await competitionApi.scheduleMatch(session.accessToken,competitionId,activeMatch.id,{areaId,startsAt,endsAt,refereeUserId});
+      if(!current())return;
       setCompetition(next);syncSettings(next);setActiveMatch(null);setEditMode(null);
       setRefereeReplies((current)=>({...current,[activeMatch.id]:refereeUserId?"PENDING":null}));
-    }catch{setError(t("competition.scheduleError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(t("competition.scheduleError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function saveResult(){
     if(!session||!competitionId||!activeMatch)return;
     const home=Number(homeScore),away=Number(awayScore);
     if(!Number.isInteger(home)||home<0||!Number.isInteger(away)||away<0){setError(t("competition.resultError"));return;}
+    const current=beginAction();if(!current)return;
     setBusy("result");setError(null);
     try{
       const trimmedReason=correctionReason.trim();
@@ -386,48 +429,55 @@ export default function ManageCompetitionScreen(){
         confirmImpact,
         playerStats:[],
       });
+      if(!current())return;
       setCompetition(result.competition);syncSettings(result.competition);setActiveMatch(null);setEditMode(null);
-    }catch{setError(t("competition.resultError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(t("competition.resultError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function createMedia(){
     if(!session||!competitionId||!mediaBody.trim())return;
+    const current=beginAction();if(!current)return;
     setBusy("media-create");setError(null);
     try{
       const {post}=await competitionApi.createMediaPost(session.accessToken,competitionId,{
         body:mediaBody.trim(),
         imageUrl:mediaImageUrl.trim()||null,
       });
+      if(!current())return;
       setMediaPosts((current)=>[post,...current]);
       setMediaBody("");setMediaImageUrl("");
       setMessage(t("competition.control.mediaPublished"));
-    }catch{setError(t("competition.control.mediaError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(t("competition.control.mediaError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function toggleMedia(post:CompetitionMediaPostDto){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy(`media:${post.id}`);setError(null);
     try{
       const {post:next}=await competitionApi.setMediaStatus(session.accessToken,competitionId,post.id,{published:post.status!=="PUBLISHED"});
+      if(!current())return;
       setMediaPosts((current)=>current.map((item)=>item.id===next.id?next:item));
-    }catch{setError(t("competition.control.mediaError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(t("competition.control.mediaError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function saveBranding(){
     if(!session||!competitionId||!competition)return;
+    const current=beginAction();if(!current)return;
     setBusy("branding");setError(null);setMessage(null);
     try{
       const {competition:next}=await competitionApi.update(session.accessToken,competitionId,{
         logoUrl:brandLogo||null,coverImageUrl:brandCover||null,
       });
+      if(!current())return;
       setCompetition(next);syncSettings(next);setMessage(t("competition.phase6.saved"));
-    }catch(error){
+    }catch(error){if(!current())return;
       setError(error instanceof ApiRequestError&&error.code==="COMPETITION_BRAND_ASSET_DENIED"
         ?t("competition.phase6.invalidAsset"):t("competition.phase6.saveError"));
-    }finally{setBusy(null);}
+    }finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function saveSettings(){
@@ -439,10 +489,11 @@ export default function ManageCompetitionScreen(){
     const groupCount=Number(settingsGroupCount),qualifiersPerGroup=Number(settingsQualifiers);
     if(
       !settingsName.trim()
-      ||!Number.isInteger(maxTeams)||maxTeams<2
-      ||!Number.isInteger(registrationFeeAfn)||registrationFeeAfn<0
+      ||!Number.isInteger(maxTeams)||maxTeams<2||maxTeams>64
+      ||!Number.isInteger(registrationFeeAfn)||registrationFeeAfn<0||registrationFeeAfn>10_000_000
       ||!Number.isInteger(matchDurationMinutes)||matchDurationMinutes<20||matchDurationMinutes>180
       ||![winPoints,drawPoints,lossPoints].every((value)=>Number.isInteger(value)&&value>=0&&value<=20)
+      ||(settingsFormat==="GROUP_KNOCKOUT"&&(!Number.isInteger(groupCount)||groupCount<2||groupCount>16||!Number.isInteger(qualifiersPerGroup)||qualifiersPerGroup<1||qualifiersPerGroup>8||groupCount*qualifiersPerGroup>maxTeams))
     ){setError(t("competition.control.settingsError"));return;}
 
     const deadlineMs=settingsRegistrationDeadline?Date.parse(settingsRegistrationDeadline):null;
@@ -475,22 +526,26 @@ export default function ManageCompetitionScreen(){
       startsAt:settingsStartsAt.trim()||null,
       endsAt:settingsEndsAt.trim()||null,
     };
+    const current=beginAction();if(!current)return;
     setBusy("settings");setError(null);setMessage(null);
     try{
       const {competition:next}=await competitionApi.update(session.accessToken,competitionId,input);
+      if(!current())return;
       setCompetition(next);syncSettings(next);setMessage(t("competition.control.saved"));
-    }catch{setError(t("competition.control.settingsError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.control.settingsError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   async function duplicateCompetition(){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy("duplicate");setError(null);
     try{
       const {competition:copy}=await competitionApi.duplicate(session.accessToken,competitionId);
+      if(!current())return;
       router.replace({pathname:"/owner/competitions/[competitionId]/manage",params:{competitionId:copy.id}});
-    }catch{setError(t("competition.control.duplicateError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(t("competition.control.duplicateError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
   function confirmDelete(){
@@ -506,21 +561,23 @@ export default function ManageCompetitionScreen(){
 
   async function removeCompetition(){
     if(!session||!competitionId)return;
+    const current=beginAction();if(!current)return;
     setBusy("delete");setError(null);
     try{
       await competitionApi.remove(session.accessToken,competitionId);
+      if(!current())return;
       router.replace("/owner/competitions");
-    }catch{setError(t("competition.control.deleteError"));}
-    finally{setBusy(null);}
+    }catch(e){if(!current())return;setError(e instanceof ApiRequestError?e.message:t("competition.control.deleteError"));}
+    finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
-  if(loading)return <Screen embedded><DataLoadingState variant="dashboard" minHeight={520}/></Screen>;
+  if(loading||loadedScope!==scope&&!error)return <Screen embedded><DataLoadingState variant="dashboard" minHeight={520}/></Screen>;
 
   return <Screen embedded>
-    {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
+    {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>{loadedScope!==scope?<Button label={t("common.retry")} onPress={()=>void load()}/>:null}</Card>:null}
     {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
 
-    {competition?<>
+    {competition&&loadedScope===scope?<>
       <Card style={styles.hero}>
         <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm,alignItems:"flex-start"}}>
           <View style={[styles.heroIcon,{overflow:"hidden"}]}>

@@ -41,14 +41,14 @@ export default function OwnerCompetitionListScreen(){
   const load=useCallback(async()=>{
     const request=++serial.current;
     if(!token){setItems([]);setLoadedToken(null);setLoading(false);return;}
-    setLoading(true);setError(null);
+    setLoading(true);setError(null);setLoadedToken(null);
     try{
       const response=await competitionApi.ownerList(token);
       if(request!==serial.current)return;
       setItems(response.competitions);
       setLoadedToken(token);
     }catch{
-      if(request===serial.current)setError(t("competition.loadError"));
+      if(request===serial.current){setItems([]);setLoadedToken(null);setError(t("competition.loadError"));}
     }finally{
       if(request===serial.current)setLoading(false);
     }

@@ -30,14 +30,14 @@ export function OwnerCompetitionOperations({
   const load=useCallback(async()=>{
     const request=++requestId.current;
     if(!token){setDetail(null);setLoadedKey(null);setLoading(false);return;}
-    setLoading(true);setError(false);
+    setLoading(true);setError(false);setLoadedKey(null);
     try{
       const response=await competitionApi.ownerGet(token,competitionId);
       if(request!==requestId.current)return;
       setDetail(response.competition);
       setLoadedKey(key);
     }catch{
-      if(request===requestId.current)setError(true);
+      if(request===requestId.current){setDetail(null);setLoadedKey(null);setError(true);}
     }finally{if(request===requestId.current)setLoading(false);}
   },[competitionId,key,token]);
   useFocusEffect(useCallback(()=>{
