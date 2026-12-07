@@ -21,10 +21,10 @@ assert(screen.includes("const MAX_VISIBLE_FOLLOWS=10")&&
 assert(screen.includes('testID="venue-most-followed-button"')&&
   screen.includes('testID="venue-nearby-button"'),
   "Existing popular and nearby routes must remain discoverable during phase one.");
-assert(screen.includes('renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard')&&
+assert(screen.includes('renderItem={renderVenueCard}')&&screen.includes('knownWidth={resultCardWidth}')&&
   screen.includes('data={venues}')&&screen.includes('horizontal inverted={isRTL} nestedScrollEnabled')&&
-  screen.includes('snapToInterval={resultCardWidth+spacing.sm}'),
-  "Explore results must scroll horizontally with real venue cards and a consistent snap interval.");
+  screen.includes('getItemLayout={getVenueItemLayout}')&&screen.includes('decelerationRate="normal"')&&!screen.includes('snapToInterval='),
+  "Explore results must scroll horizontally with real venue cards, fixed cell offsets and unrestricted momentum.");
 assert(screen.includes("latestRequest.current===request")&&
   screen.includes("lastSearchRef.current")&&
   screen.includes("useFocusEffect("),
