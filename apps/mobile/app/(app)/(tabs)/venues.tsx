@@ -10,7 +10,7 @@ import { spacing, colors, radius, layout } from "@leaguekick/design-tokens";
 import type { FollowedVenueDto, PublicVenueDto, NearbyVenueDto, VenueSearchSuggestion, VenueDirectoryResult, VenueDirectoryFilters } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
 import { FollowedVenueTile } from "../../../src/components/venues/FollowedVenueTile";
 import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
@@ -30,6 +30,8 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 
 const MAX_VISIBLE_FOLLOWS=10;
 const DEFAULT_PROVINCE="Kabul";
+const venueKey=(venue:PublicVenueDto)=>venue.id;
+function VenueCardSeparator(){return <View style={{width:spacing.sm}}/>;}
 
 export default function VenuesScreen(){
   const {session}=useAuth();
@@ -349,7 +351,7 @@ function VenueDirectory(){
     }catch{setDirectionsError(true);}
   }
 
-  async function toggleVenueFollow(venue:PublicVenueDto){
+  const toggleVenueFollow=useCallback(async(venue:PublicVenueDto)=>{
     if(!token||followLock.current||followsLoading||followsError)return;
     followLock.current=true;setFollowBusy(venue.id);setFollowActionError(null);
     ++followRevision.current;
@@ -371,14 +373,44 @@ function VenueDirectory(){
         setFollowsLoading(true);setFollowRefresh(n=>n+1);
       }
     }
-  }
-  function followProps(venue:PublicVenueDto){
-    return token?{following:followed.some(item=>item.id===venue.id),busy:followBusy===venue.id,
+  },[token,followsLoading,followsError,followed]);
+  const followByVenue=useMemo(()=>{
+    const followedIds=new Set(followed.map(item=>item.id));
+    return new Map(venues.map(venue=>[venue.id,{
+      following:followedIds.has(venue.id),busy:followBusy===venue.id,
       disabled:followsLoading||Boolean(followsError)||followBusy!==null,
       onPress:()=>void toggleVenueFollow(venue),
-      error:followActionError===venue.id?t("feed.followError"):undefined}:undefined;
-  }
-  const preview=followed.slice(0,MAX_VISIBLE_FOLLOWS);
+      error:followActionError===venue.id?t("feed.followError"):undefined,
+    }] as const));
+  },[venues,followed,followBusy,followsLoading,followsError,followActionError,t,toggleVenueFollow]);
+  const followProps=useCallback((venue:PublicVenueDto)=>token?followByVenue.get(venue.id):undefined,[token,followByVenue]);
+  const preview=useMemo(()=>followed.slice(0,MAX_VISIBLE_FOLLOWS),[followed]);
+  const refreshResults=useCallback(()=>{
+    const {query:activeQuery,province:activeProvince,filters:activeFilters}=lastSearchRef.current;
+    void load(activeQuery,activeProvince,activeFilters);
+  },[load]);
+  // All carousel cells have a known horizontal size; no need to measure each
+  // cell before the virtualized list can calculate the visible window.
+  const getVenueItemLayout=useCallback((_data:ArrayLike<PublicVenueDto>|null|undefined,index:number)=>({
+    length:resultCardWidth,offset:index*(resultCardWidth+spacing.sm),index,
+  }),[resultCardWidth]);
+  const renderVenueCard=useCallback(({item:venue}:ListRenderItemInfo<PublicVenueDto>)=><View style={{width:resultCardWidth}}><VenueResultCard
+          knownWidth={resultCardWidth}
+          id={venue.id}
+          name={venue.name}
+          city={venue.city}
+          province={venue.province}
+          address={venue.address} rating={metrics[venue.id]?.rating} follow={followProps(venue)}
+          imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}
+          onlineBookingEnabled={venue.onlineBookingEnabled}
+          availableCount={metrics[venue.id]?.availableCount}
+          distanceKm={metrics[venue.id]?.distanceKm}
+          nextSlots={metrics[venue.id]?.nextSlots}
+          availabilityDate={lastSearch.filters.date}
+          timeZone={venue.timezone}
+          snapshotAt={searchSnapshotAt}
+          onRefreshResults={refreshResults}
+        /></View>,[resultCardWidth,metrics,followProps,lastSearch.filters.date,searchSnapshotAt,refreshResults]);
 
   async function saveFilters(){
     if(!session||savedLock.current)return;
@@ -738,10 +770,7 @@ function VenueDirectory(){
               nextSlots={metrics[mapSelected.id]?.nextSlots}
               availabilityDate={lastSearch.filters.date} timeZone={mapSelected.timezone}
               snapshotAt={searchSnapshotAt}
-              onRefreshResults={()=>{
-                const current=lastSearchRef.current;
-                void load(current.query,current.province,current.filters);
-              }}/>
+              onRefreshResults={refreshResults}/>
             {mapSelected.latitude!==null&&mapSelected.longitude!==null?
               <Button variant="secondary" label={t("booking.mapDirections")}
                 icon={<Ionicons name="navigate-outline" size={18} color={colors.primary}/>}
@@ -755,30 +784,13 @@ function VenueDirectory(){
       {showResults&&viewMode==="list"&&venues.length>0?<FlatList
         testID="venue-results-carousel"
         horizontal inverted={isRTL} nestedScrollEnabled
-        data={venues} keyExtractor={venue=>venue.id}
-        initialNumToRender={3} maxToRenderPerBatch={4} windowSize={5}
+        data={venues} keyExtractor={venueKey}
+        initialNumToRender={3} maxToRenderPerBatch={6} windowSize={9}
+        updateCellsBatchingPeriod={32} getItemLayout={getVenueItemLayout}
         showsHorizontalScrollIndicator={false}
-        snapToInterval={resultCardWidth+spacing.sm} snapToAlignment="start" decelerationRate="fast"
-        ItemSeparatorComponent={()=> <View style={{width:spacing.sm}}/>}
-        renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard
-          id={venue.id}
-          name={venue.name}
-          city={venue.city}
-          province={venue.province}
-          address={venue.address} rating={metrics[venue.id]?.rating} follow={followProps(venue)}
-          imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}
-          onlineBookingEnabled={venue.onlineBookingEnabled}
-          availableCount={metrics[venue.id]?.availableCount}
-          distanceKm={metrics[venue.id]?.distanceKm}
-          nextSlots={metrics[venue.id]?.nextSlots}
-          availabilityDate={lastSearch.filters.date}
-          timeZone={venue.timezone}
-          snapshotAt={searchSnapshotAt}
-          onRefreshResults={()=>{
-            const {query:activeQuery,province:activeProvince,filters:activeFilters}=lastSearchRef.current;
-            void load(activeQuery,activeProvince,activeFilters);
-          }}
-        /></View>}
+        decelerationRate="normal" removeClippedSubviews={false}
+        ItemSeparatorComponent={VenueCardSeparator}
+        renderItem={renderVenueCard}
       />:null}
     </View>
   </Screen>;
