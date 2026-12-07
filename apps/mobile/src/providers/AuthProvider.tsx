@@ -49,7 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const adopt = useCallback(async (next: AuthResponse) => {
     currentSession.current = next;
-    setApiCacheUserScope(next.user.id);
+    setApiCacheUserScope(next.user.id,next.accessToken);
     setSession(next);
     setStatus("authenticated");
     setAccessState("active");
@@ -69,10 +69,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setAccountAccessListener((event, accessToken) => {
-      if (event === "ACCOUNT_SUSPENDED" && accessToken && currentSession.current?.accessToken === accessToken) setAccessState("suspended");
+      if(!accessToken||currentSession.current?.accessToken!==accessToken)return;
+      if(event==="ACCOUNT_SUSPENDED")setAccessState("suspended");
+      else void clearSession().catch(()=>undefined);
     });
     return () => setAccountAccessListener(null);
-  }, []);
+  }, [clearSession]);
 
   // Only one rotation per refresh token; overlapping foreground, periodic
   // and manual checks share the same result. Never replay an ambiguous POST.
@@ -83,7 +85,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return refreshFlight.current.run(snapshot.refreshToken, async () => {
       try {
         const refreshed = await authApi.refresh(snapshot.refreshToken);
-        if (epoch !== actorEpoch.current || currentSession.current?.refreshToken !== snapshot.refreshToken) return "unchanged";
+        if (epoch !== actorEpoch.current || currentSession.current?.refreshToken !== snapshot.refreshToken) {
+          void authApi.logout(refreshed.refreshToken,refreshed.accessToken).catch(()=>undefined);return "unchanged";
+        }
         await adopt(refreshed);
         return "active";
       } catch (error) {
@@ -106,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("anonymous");
         return;
       }
-      setApiCacheUserScope(stored.user.id);
+      setApiCacheUserScope(stored.user.id,stored.accessToken);
       currentSession.current = stored;
       setSession(stored);
       setStatus("authenticated");
@@ -146,7 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiRequestError && error.code === "INVALID_ACCESS_TOKEN") {
         return refreshSession();
       }
-      if (error instanceof ApiRequestError && (error.code === "ACCOUNT_UNAVAILABLE" || error.code === "SESSION_REVOKED")) {
+      if (error instanceof ApiRequestError && (error.code === "ACCOUNT_UNAVAILABLE" || error.code === "SESSION_REVOKED" || error.code==="ADMIN_ACCESS_REVOKED")) {
         await clearSession();
         return "signed_out";
       }
@@ -200,7 +204,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     const current = currentSession.current;
     await clearSession();
-    if (current) authApi.logout(current.refreshToken).catch(() => undefined);
+    if (current) await authApi.logout(current.refreshToken,current.accessToken).catch(() => undefined);
   }, [clearSession, session]);
 
   const value = useMemo(
