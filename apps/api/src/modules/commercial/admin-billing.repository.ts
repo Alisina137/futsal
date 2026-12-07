@@ -54,14 +54,14 @@ function scope(filters:AdminBillingFilters){
   return sql.join(conditions,sql` AND `);
 }
 type ReceiptRow=Omit<AdminBillingReceipt,"createdAt"|"periodStartsAt"|"periodEndsAt"|"voidedAt"> & {
-  createdAt:Date;periodStartsAt:Date;periodEndsAt:Date;voidedAt:Date|null;
-  reconciliationState:"UNREVIEWED"|"MATCHED"|"DISCREPANCY";reviewId:string|null;reviewedAt:Date|null;verifiedAmountAfn:number|null;
+  createdAt:Date|string;periodStartsAt:Date|string;periodEndsAt:Date|string;voidedAt:Date|string|null;
+  reconciliationState:"UNREVIEWED"|"MATCHED"|"DISCREPANCY";reviewId:string|null;reviewedAt:Date|string|null;verifiedAmountAfn:number|null;
 };
 function dto(row:ReceiptRow):AdminBillingReceipt{
   return adminBillingReceiptSchema.parse({...row,
-    amountAfn:Number(row.amountAfn),periodStartsAt:row.periodStartsAt.toISOString(),
-    periodEndsAt:row.periodEndsAt.toISOString(),createdAt:row.createdAt.toISOString(),
-    voidedAt:row.voidedAt?.toISOString()??null,reconciliation:{state:row.reconciliationState,reviewId:row.reviewId,verifiedAmountAfn:row.verifiedAmountAfn,reviewedAt:row.reviewedAt?.toISOString()??null}});
+    amountAfn:Number(row.amountAfn),periodStartsAt:new Date(row.periodStartsAt).toISOString(),
+    periodEndsAt:new Date(row.periodEndsAt).toISOString(),createdAt:new Date(row.createdAt).toISOString(),
+    voidedAt:row.voidedAt==null?null:new Date(row.voidedAt).toISOString(),reconciliation:{state:row.reconciliationState,reviewId:row.reviewId,verifiedAmountAfn:row.verifiedAmountAfn,reviewedAt:row.reviewedAt==null?null:new Date(row.reviewedAt).toISOString()}});
 }
 function safeAfn(raw:unknown){const value=Number(raw??0);if(!Number.isSafeInteger(value))throw errors.conflict("BILLING_TOTAL_OVERFLOW","Select a smaller financial period.");return value;}
 function csvCell(value:unknown){
