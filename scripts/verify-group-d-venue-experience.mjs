@@ -8,7 +8,7 @@ const sections=read("apps/mobile/src/components/venues/VenueDetailSections.tsx")
 const grid=read("apps/mobile/src/components/venues/VenueSlotTimetable.tsx");
 for(const marker of ["venueApi.availabilityLive(venue.id,date)","value.venue.id===venue.id&&value.date===date&&value.live","regularHoursToday(venue)","vd25.scheduleNote","onPolicies","onHours","onFacilities","reconnectVersion"])assert.ok(summary.includes(marker),marker);
 for(const marker of ['<VenueExperienceSummary key={venue.id}','venue.verificationStatus==="VERIFIED"','chooseMain("about","location")','key={venue.id+":"+(session?.user.id??"guest")}','onError={()=>setFailedCover'])assert.ok(detail.includes(marker),marker);
-assert.ok(card.includes("canReserve&&availabilityDate&&nextSlots")&&card.includes("setFailedImage(image)")&&card.includes("vd25.noMatchingSlots"));
+assert.ok(card.includes("canReserve&&availabilityDate&&nextSlots")&&card.includes("setFailedImage(image)")&&read("apps/mobile/src/components/venues/VenueSlotShortcuts.tsx").includes('tr("none")'));
 for(const marker of ["venueDirectionsUrl(venue.latitude,venue.longitude)","insets.top+spacing.md","insets.bottom+spacing.md","photoError===selected.id","vd25.noPublicContact","vd25.noPolicyListed"])assert.ok(sections.includes(marker),marker);
 for(const marker of ["venueApi.availabilityLive(venue.id,date)","slotDayState(days[date])","booking.cachedAvailabilityBody","Date.parse(selected.slot.startsAt)<=Date.now()","isVenueBookingDay(initialDate,today,venue.maximumAdvanceBookingDays)"])assert.ok(grid.includes(marker),marker);
 const locale=read("packages/localization/src/index.ts");

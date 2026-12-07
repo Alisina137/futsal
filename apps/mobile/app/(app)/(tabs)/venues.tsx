@@ -92,6 +92,12 @@ function VenueDirectory(){
   const [followsLoading,setFollowsLoading]=useState(true);
   const [followsError,setFollowsError]=useState<string|null>(null);
   const [followRefresh,setFollowRefresh]=useState(0);
+  const followRevision=useRef(0);
+  const followLock=useRef(false);
+  const [followBusy,setFollowBusy]=useState<string|null>(null);
+  const [followActionError,setFollowActionError]=useState<string|null>(null);
+  const followMounted=useRef(true);
+  useEffect(()=>{followMounted.current=true;return()=>{followMounted.current=false;};},[]);
   const [filters,setFilters]=useState<VenueFilterDraft>(newVenueFilters);
   const [filterError,setFilterError]=useState<string|null>(null);
   const filtersRef=useRef<VenueFilterDraft>(filters);
@@ -259,13 +265,12 @@ function VenueDirectory(){
     let active=true;
     if(!token){setFollowed([]);setFollowsLoading(false);return ()=>{active=false;};}
     setFollowsLoading(true);setFollowsError(null);
+    const revision=++followRevision.current;
     void marketingApi.followedVenues(token).then(({venues:next})=>{
-      if(active)setFollowed(next);
+      if(active&&revision===followRevision.current)setFollowed(next);
     }).catch(()=>{
-      if(active)setFollowsError(t("booking.followedLoadError"));
-    }).finally(()=>{
-      if(active)setFollowsLoading(false);
-    });
+      if(active&&revision===followRevision.current)setFollowsError(t("booking.followedLoadError"));
+    }).finally(()=>{if(active&&revision===followRevision.current)setFollowsLoading(false);});
     return ()=>{active=false;};
   },[token,t,followRefresh]));
 
@@ -292,6 +297,35 @@ function VenueDirectory(){
     }catch{setDirectionsError(true);}
   }
 
+  async function toggleVenueFollow(venue:PublicVenueDto){
+    if(!token||followLock.current||followsLoading||followsError)return;
+    followLock.current=true;setFollowBusy(venue.id);setFollowActionError(null);
+    ++followRevision.current;
+    const following=followed.some(item=>item.id===venue.id);
+    try{
+      const result=following?await marketingApi.socialUnfollow(token,"VENUE",venue.id):
+        await marketingApi.socialFollow(token,"VENUE",venue.id);
+      if(!followMounted.current)return;
+      if(result.entityId!==venue.id||result.entityType!=="VENUE")throw Error("Follow response mismatch");
+      setFollowed(previous=>result.following?
+        [{id:venue.id,name:venue.name,city:venue.city,province:venue.province,imageUrl:venue.pageProfileImageUrl??venue.pageCoverImageUrl},...previous.filter(item=>item.id!==venue.id)]:
+        previous.filter(item=>item.id!==venue.id));
+    }catch{if(followMounted.current)setFollowActionError(venue.id);}
+    finally{
+      followLock.current=false;
+      if(followMounted.current){
+        setFollowBusy(null);
+        // Reconcile even an ambiguous network failure with authoritative server state.
+        setFollowsLoading(true);setFollowRefresh(n=>n+1);
+      }
+    }
+  }
+  function followProps(venue:PublicVenueDto){
+    return token?{following:followed.some(item=>item.id===venue.id),busy:followBusy===venue.id,
+      disabled:followsLoading||Boolean(followsError)||followBusy!==null,
+      onPress:()=>void toggleVenueFollow(venue),
+      error:followActionError===venue.id?t("feed.followError"):undefined}:undefined;
+  }
   const preview=followed.slice(0,MAX_VISIBLE_FOLLOWS);
 
   async function saveFilters(){
@@ -602,7 +636,8 @@ function VenueDirectory(){
           </AppText>:null}
           {mapSelected?<View testID="venue-map-selected-card" style={styles.mapSelected}>
             <VenueResultCard id={mapSelected.id} name={mapSelected.name}
-              city={mapSelected.city} province={mapSelected.province}
+              city={mapSelected.city} province={mapSelected.province} address={mapSelected.address}
+              rating={metrics[mapSelected.id]?.rating} follow={followProps(mapSelected)}
               imageUrl={mapSelected.pageCoverImageUrl??mapSelected.pageProfileImageUrl}
               onlineBookingEnabled={mapSelected.onlineBookingEnabled}
               availableCount={metrics[mapSelected.id]?.availableCount}
@@ -631,6 +666,7 @@ function VenueDirectory(){
           name={venue.name}
           city={venue.city}
           province={venue.province}
+          address={venue.address} rating={metrics[venue.id]?.rating} follow={followProps(venue)}
           imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}
           onlineBookingEnabled={venue.onlineBookingEnabled}
           availableCount={metrics[venue.id]?.availableCount}

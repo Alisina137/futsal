@@ -34,6 +34,12 @@ export class FakeBookingRepository implements BookingRepository {
   promotionPrices: PromotionPriceRecord[] = [];
   followerCounts=new Map<string,number>();
   async countVenueFollowers(){return this.followerCounts;}
+  async venueRatingAggregates(venueIds:string[]){
+    const result=new Map<string,{averageRating:number;reviewCount:number}>();
+    for(const id of venueIds){const rows=[...this.reviews.values()].filter(x=>x.venueId===id);
+      if(rows.length)result.set(id,{averageRating:rows.reduce((sum,row)=>sum+row.rating,0)/rows.length,reviewCount:rows.length});}
+    return result;
+  }
   reviews=new Map<string,import("@leaguekick/contracts").VenueReviewDto>();
   savedTimes=new Map<string,string>();
   watches=new Map<string,import("@leaguekick/contracts").VenueSlotWatchDto&{userId:string}>();

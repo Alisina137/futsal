@@ -699,7 +699,7 @@ export const marketingApi = {
     request<SocialDirectoryDiscoveryResponse>(`/api/v1/social/discovery/${entityType}`,{},accessToken),
   mostFollowedVenues: ()=>request<MostFollowedVenuesResponse>("/api/v1/social/venues/most-followed"),
   followedVenues: (accessToken:string) =>
-    request<FollowedVenuesResponse>("/api/v1/social/venues/followed",{},accessToken),
+    request<FollowedVenuesResponse>("/api/v1/social/venues/followed",{cache:"no-store"},accessToken),
   feed: (accessToken?: string, followingOnly = false) =>
     request<FeedResponse>(followingOnly ? "/api/v1/feed/following" : "/api/v1/feed", {}, followingOnly ? accessToken : undefined),
   venuePromotions:(venueId:string)=>networkRequest<{

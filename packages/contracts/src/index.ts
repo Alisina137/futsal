@@ -1141,6 +1141,8 @@ export type AvailabilitySlotDto = z.infer<typeof availabilitySlotDtoSchema>;
 /** Counts/prices come only from genuinely available matching slots. */
 export const venueDirectoryResultSchema=z.object({
   venue:publicVenueDtoSchema,
+  /** Verified review aggregate only; absent on older servers or unavailable review reads. */
+  rating:z.object({averageRating:z.number().min(0).max(5),reviewCount:z.number().int().nonnegative()}).optional(),
   availableCount:z.number().int().nonnegative(),
   lowestPriceAfn:z.number().int().nonnegative().nullable(),
   earliestStartsAt:isoDateTimeSchema.nullable(),
