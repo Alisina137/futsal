@@ -70,7 +70,7 @@ export function PublicTopNavigation(){
   ];
 
   return <View style={styles.container}>
-    <ScrollView horizontal ref={tabNav.scrollRef} scrollEnabled={!fitTabs} showsHorizontalScrollIndicator={false} onLayout={event=>{setViewportWidth(event.nativeEvent.layout.width);tabNav.onViewport(event);}} onContentSizeChange={tabNav.onContentSize} contentContainerStyle={[styles.row,fitTabs&&styles.fitRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <ScrollView accessibilityRole="tablist" horizontal ref={tabNav.scrollRef} scrollEnabled={!fitTabs} showsHorizontalScrollIndicator={false} onLayout={event=>{setViewportWidth(event.nativeEvent.layout.width);tabNav.onViewport(event);}} onContentSizeChange={tabNav.onContentSize} contentContainerStyle={[styles.row,fitTabs&&styles.fitRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {items.map(item=>{
         const active=selected===item.href;
         const badge=item.key==="notifications"&&unread>0;
@@ -91,9 +91,9 @@ export function PublicTopNavigation(){
               <AppText variant="caption" weight="bold" style={styles.badgeText} forceLtr>{unread>99?"99+":String(unread)}</AppText>
             </View>:null}
           </View>
-          <AppText numberOfLines={2}
+          <AppText numberOfLines={fitTabs?2:undefined}
             variant="caption" weight={active?"bold":"medium"}
-            style={[styles.label,language==="en"&&styles.englishLabel,active&&styles.labelActive]}>{item.label}</AppText>
+            style={[styles.label,language==="en"&&fontScale<=1.3&&styles.englishLabel,active&&styles.labelActive]}>{item.label}</AppText>
           <View style={[styles.indicator,active&&styles.indicatorActive]}/>
         </Pressable>;
       })}
