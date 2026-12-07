@@ -19,7 +19,7 @@ export function AdminConfirmModal({visible,target,reason,busy,error,onCancel,onC
     <SafeAreaView style={styles.backdrop} edges={["top","bottom","left","right"]}>
       <Pressable style={StyleSheet.absoluteFill} accessible={false} importantForAccessibility="no"
         disabled={busy} onPress={onCancel}/>
-      <ScrollView style={[styles.sheet,{flexGrow:0,maxHeight:"100%"}]} contentContainerStyle={[styles.sheetContent,compact&&{padding:spacing.md}]} keyboardShouldPersistTaps="handled" accessibilityViewIsModal>
+      <ScrollView testID="phase67-confirm-dialog" style={[styles.sheet,{flexGrow:0,maxHeight:"100%"}]} contentContainerStyle={[styles.sheetContent,compact&&{padding:spacing.md}]} keyboardShouldPersistTaps="handled" accessibilityViewIsModal>
         <View style={styles.icon}><Ionicons name="shield-checkmark-outline" color={colors.primary} size={28}/></View>
         <AppText accessibilityRole="header" variant="title" weight="bold">{t("phase7.admin.confirm" as never)}</AppText>
         <AppText muted>{t("phase7.admin.confirmBody" as never)}</AppText>
@@ -33,10 +33,10 @@ export function AdminConfirmModal({visible,target,reason,busy,error,onCancel,onC
         <AppText variant="caption" muted>{t("phase7.admin.confirmWarning" as never)}</AppText>
         {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
         <View style={[styles.actions,{flexDirection:compact?"column":isRTL?"row-reverse":"row"}]}>
-          <Button style={compact?styles.fullButton:styles.button} variant="secondary"
+          <Button testID="phase67-confirm-cancel" style={compact?styles.fullButton:styles.button} variant="secondary"
             label={t("phase7.admin.cancelAction" as never)} disabled={busy}
             onPress={onCancel}/>
-          <Button style={compact?styles.fullButton:styles.button} label={t("phase7.admin.confirm" as never)}
+          <Button testID="phase67-confirm-submit" style={compact?styles.fullButton:styles.button} label={t("phase7.admin.confirm" as never)}
             loading={busy} onPress={onConfirm}/>
         </View>
       </ScrollView>
