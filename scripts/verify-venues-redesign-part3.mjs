@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const ui=read("apps/mobile/src/components/venues/VenueAdvancedFilters.tsx");
+const page=read("apps/mobile/app/(app)/(tabs)/venues.tsx");
+const locale=read("packages/localization/src/index.ts");
+for(const key of ["quickAvailable","quickTonight","activeCount","resetAdvanced","removeFilter","savedMenu","restoreChanged","noSaved"])assert.equal(locale.split('"booking.filter.'+key+'"').length,4,key);
+for(const marker of ['testID="venue-quick-available"','testID="venue-quick-tonight"','onApply(tonightVenueFilters(value,today))','activeVenueFilterKeys(value,today)','activeKeys.length','onApply(newVenueFilters())','onApply(clearVenueFilter(value,key,today))','testID="venue-saved-filters-menu"','savedActions.onSave()','savedActions.onRestore()','onPress={()=>set("availableOnly",!value.availableOnly)}','flexDirection:direction'])assert.ok(ui.includes(marker),marker);
+assert.ok(page.includes('onApply={applyFilterAction}')&&page.includes('savedActions={session?'));
+const action=page.slice(page.indexOf('function applyFilterAction('),page.indexOf('function resetSearch('));
+assert.ok(action.includes('filtersRef.current=next;setFilters(next)')&&action.includes('applySearch(query,province,next)'));
+assert.ok(page.includes('revision!==latestRequest.current')&&page.includes('savedLock.current')&&page.includes('savedVenueFiltersKey(session.user.id)'));
+assert.ok(!page.includes('label={copy.saveFilters}')&&!page.includes('label={copy.restoreFilters}'));
+assert.ok(page.includes('if(!validVenueFilterRange(activeFilters))')&&page.includes('setVenues([]);setMetrics({});setSearchSnapshotAt(undefined)'));
+assert.ok(page.indexOf('if(!validVenueFilterRange(activeFilters))')<page.indexOf('lastSearchRef.current={query:nextQuery'));
+assert.ok(page.includes('!loading&&!error&&!filterError&&viewMode==="list"')&&page.includes('!loading&&!error&&!filterError&&viewMode==="map"'));
+console.log("Venues Part 3: immediate quick actions, active chips, reset, account-scoped saved menu, range validation and RTL verified.");
