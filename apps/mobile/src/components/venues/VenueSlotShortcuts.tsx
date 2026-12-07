@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {AvailabilitySlotDto,PublicVenueDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Pressable,StyleSheet,View} from "react-native";
+import {ActivityIndicator,Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
 import {venueApi} from "../../lib/api";
 import {formatAppClock} from "../../lib/clock-display";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -24,6 +24,8 @@ type Props={
  * A chip never performs a booking or trusts a cached public search snapshot. */
 export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,onRefresh,onSeeAll}:Props){
   const {t,language,isRTL}=useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const stackSlots=width<340||fontScale>1.3;
   const tr=(key:string,params?:Record<string,string|number>)=>
     t(("booking.preview."+key) as never,params);
   const [checking,setChecking]=useState<string|null>(null);
@@ -101,7 +103,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
     {!availableCount||slots.length===0?<View testID="venue-preview-empty" style={styles.empty}>
       <AppText variant="caption" muted>{tr("none")}</AppText>
     </View>:
-    <View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <View style={[styles.chips,{flexDirection:stackSlots?"column":isRTL?"row-reverse":"row"}]}>
       {slots.slice(0,3).map(slot=>{
         const key=keyFor(slot),busy=checking===key,blocked=unavailable===key;
         return <Pressable key={key} testID={"venue-preview-slot-"+key}
@@ -128,7 +130,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
       <Ionicons name="alert-circle-outline" size={16} color={colors.danger}/>
       <AppText variant="caption" accessibilityLiveRegion="polite"
         style={{color:colors.danger,flex:1}}>{tr(error)}</AppText>
-      <Pressable accessibilityRole="button" onPress={onRefresh} testID="venue-preview-refresh">
+      <Pressable accessibilityRole="button" onPress={onRefresh} testID="venue-preview-refresh" style={{minHeight:44,justifyContent:"center"}}>
         <AppText variant="caption" weight="bold" style={{color:colors.primary}}>
           {t("common.retry")}
         </AppText>
