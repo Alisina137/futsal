@@ -250,7 +250,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return rows;
   }
 
-  private async listMatchDtos(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionMatchDto[]> {
+  private async listMatchDtos(competitionId: string,db:Pick<Database,"select">=this.db,matchId?:string): Promise<CompetitionMatchDto[]> {
     const rows = await db.select({
       match: competitionMatches,
       groupName: competitionGroups.name,
@@ -258,7 +258,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     }).from(competitionMatches)
       .leftJoin(competitionGroups, eq(competitionMatches.groupId, competitionGroups.id))
       .leftJoin(venueAreas, eq(competitionMatches.areaId, venueAreas.id))
-      .where(eq(competitionMatches.competitionId, competitionId))
+      .where(and(eq(competitionMatches.competitionId, competitionId),matchId?eq(competitionMatches.id,matchId):undefined))
       .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber),asc(competitionMatches.id));
 
     const teamRows = await db.select({
@@ -893,6 +893,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         if(confirmed)throw errors.conflict("COMPETITION_FEE_LOCKED","The registration fee cannot change after a payment or waiver is confirmed.");
       }
       if(input.rewards!==undefined&&["ARCHIVED","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_REWARDS_LOCKED","Archived or cancelled competition rewards cannot be edited.");
+      if(input.status==="CANCELLED"){
+        await tx.update(competitionMatches).set({status:"CANCELLED",updatedAt:input.updatedAt})
+          .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["UNSCHEDULED","SCHEDULED","POSTPONED","IN_PROGRESS"])));
+      }
       await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
     });
     return this.getCompetitionDto(competitionId);
@@ -1035,7 +1039,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if(ownerUserId)await this.assertOrganizer(tx,row.venueId,ownerUserId,now);
       if(!["DRAFT","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_DELETE_BLOCKED","Only draft or cancelled competitions can be deleted.");
       const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
-      if(row.materialPlayStartedAt||played)throw errors.conflict("COMPETITION_HISTORY_REQUIRED","Competition play history must be retained.");
+      const [officiated]=await tx.select({id:refereeMatchReports.matchId}).from(refereeMatchReports)
+        .innerJoin(competitionMatches,eq(competitionMatches.id,refereeMatchReports.matchId))
+        .where(and(eq(competitionMatches.competitionId,competitionId),or(isNotNull(refereeMatchReports.startedAt),ne(refereeMatchReports.status,"DRAFT")))).limit(1);
+      if(row.materialPlayStartedAt||played||officiated)throw errors.conflict("COMPETITION_HISTORY_REQUIRED","Competition play history must be retained.");
       const [fee]=await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,competitionId),inArray(competitionTeams.feeStatus,["PAID","WAIVED"]))).limit(1);
       if(fee)throw errors.conflict("COMPETITION_FEE_HISTORY_REQUIRED","Confirmed fee records must be retained.");
       await tx.delete(socialPosts).where(and(
@@ -1421,8 +1428,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       .where(eq(competitionMatches.id, matchId))
       .limit(1);
     if (!row) return null;
-    const matches = await this.listMatchDtos(row.competitionId);
-    return matches.find((match) => match.id === matchId) ?? null;
+    const matches = await this.listMatchDtos(row.competitionId,this.db,matchId);
+    return matches[0] ?? null;
   }
 
   async saveMatchResult(input: Parameters<CompetitionRepository["saveMatchResult"]>[0]) {
