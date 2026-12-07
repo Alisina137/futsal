@@ -1596,7 +1596,7 @@ export type RefereeMatchReport={
 };
 export type RefereeReportMatch={
   id:string;competitionId:string;homeTeamId:string|null;awayTeamId:string|null;
-  matchStatus:string;stage:string;startsAt:string|null;durationMinutes:number;
+  matchStatus:string;stage:string;startsAt:string|null;durationMinutes:number;authorized?:boolean;
 };
 export type RefereeReportMember={teamId:string;userId:string;name:string;shirtNumber:number|null};
 export type OrganizerRefereeReport=RefereeMatchReport&{
