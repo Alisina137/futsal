@@ -758,35 +758,6 @@ try{
     console.log("Phase 66 benchmark "+JSON.stringify({days,baselineQueries:23,updatedQueries:3,baselineMedianMs:median(oldTimes),updatedMedianMs:median(newTimes),explainPlans:planCount,scope:"disposable PostgreSQL synthetic dataset, three warmed runs"}));
   }
   console.log("Phase 66 PostgreSQL: live authorization in one query, immediate revocation, cross-session rejection, analytics parity across all four periods, query budgets and EXPLAIN verified.");
-  // Phase 66: real live authorization and independent legacy aggregation parity.
-  const snapshot66=await auth65.accessSnapshot(actor65,sess65.id);
-  assert.equal(snapshot66.status,"ACTIVE");assert.equal(snapshot66.sessionActive,true);
-  assert.equal((await auth65.accessSnapshot(actor65,sess65b.id)).sessionActive,false);
-  assert.equal((await auth65.accessSnapshot(other65,sess65b.id)).sessionActive,false);
-  assert.equal((await auth65.accessSnapshot(randomUUID(),sess65.id)).status,null);
-  const t66=new TokenService("qa-secret-at-least-32-characters-long","qa","qa");
-  let calls66=0;t66.setSnapshotValidator(async(id,sid)=>{calls66++;return auth65.accessSnapshot(id,sid);});
-  const normal66=await t66.createAccessToken(actor65,[],sess65.id);
-  assert.deepEqual((await t66.verifyAccessToken(normal66.token)).roles,[]);
-  assert.equal(calls66,1);
-  await q("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[actor65]);
-  assert.deepEqual((await t66.verifyAccessToken(normal66.token)).roles,[]);
-  const admin66=await t66.createAccessToken(actor65,["PLATFORM_ADMIN"],sess65.id);
-  assert.deepEqual((await t66.verifyAccessToken(admin66.token)).roles,["PLATFORM_ADMIN"]);
-  await q("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[actor65]);
-  await assert.rejects(()=>t66.verifyAccessToken(admin66.token),{code:"ADMIN_ACCESS_REVOKED"});
-  await auth65.revokeSessionById(actor65,sess65.id);
-  await assert.rejects(()=>t66.verifyAccessToken(normal66.token),{code:"SESSION_REVOKED"});
-  assert.equal(calls66,5);
-  const at66=new Date(),s66=await new DrizzleAdminAnalyticsRepository(db).snapshot(at66,30);
-  const counts66=await one("select count(*)::int as total,count(*) filter(where status='ACTIVE')::int as active from users");
-  assert.equal(s66.totals.users,counts66.total);assert.equal(s66.totals.activeAccounts,counts66.active);
-  const bounds66=[s66.period.from+"T00:00:00+04:30",s66.period.to+"T00:00:00+04:30"];
-  const b66=await one("select count(*)::int as n,coalesce(sum(price_afn),0)::int as gmv from bookings where status='CONFIRMED' and starts_at >= $1::timestamptz and starts_at < $2::timestamptz+interval '1 day'",bounds66);
-  assert.equal(s66.metrics.confirmedBookings,b66.n);assert.equal(s66.metrics.bookingGmvAfn,b66.gmv);
-  const p66=await one("select count(*)::int as n,coalesce(sum(amount_afn),0)::int as total from subscription_payments where status='RECORDED' and created_at >= $1::timestamptz and created_at < $2::timestamptz+interval '1 day'",bounds66);
-  assert.equal(s66.metrics.recordedVenuePaymentsCount,p66.n);assert.equal(s66.metrics.recordedVenuePaymentsAfn,p66.total);
-  console.log("Phase 66 PostgreSQL: live authorization projection, fresh revocation checks and independent analytics parity passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
