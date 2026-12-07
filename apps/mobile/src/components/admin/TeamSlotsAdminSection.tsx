@@ -75,6 +75,6 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
         <Button label={t("common.cancel")} variant="secondary" onPress={()=>setConfirmSlot(null)}/>
       </Card>:null}
     </View>)}
-    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.prev} variant="secondary" disabled={loading||busy!==null||page<=1} onPress={()=>setPage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={loading||busy!==null||page*20>=total} onPress={()=>setPage(p=>p+1)}/></View>
+    <AppText muted variant="caption">{t("phase67.page",{page,pages:Math.max(1,Math.ceil(total/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.prev} variant="secondary" disabled={loading||busy!==null||page<=1} onPress={()=>setPage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={loading||busy!==null||page*20>=total} onPress={()=>setPage(p=>p+1)}/></View>
   </Card>;
 }
