@@ -19,6 +19,7 @@ import type {
 } from "../src/modules/competition/competition.types.js";
 
 export class FakeCompetitionRepository implements CompetitionRepository {
+  withCompetitionWrite<T>(_id:string,_owner:string,_now:Date,_matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>{return write(this);}
   publicSnapshot<T>(read:(reader:import("../src/modules/competition/competition.types.js").PublicCompetitionReader)=>Promise<T>){return read(this);}
   venues = new Map<string, CompetitionVenueRecord>();
   competitions = new Map<string, CompetitionRecord & { venueName: string }>();
