@@ -4,7 +4,7 @@ import { router } from "expo-router";
 import type {AvailabilitySlotDto} from "@leaguekick/contracts";
 import {VenueSlotShortcuts} from "./VenueSlotShortcuts";
 import {useState} from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { resolveMediaImageUrl } from "../../lib/api";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
@@ -45,7 +45,8 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
   const [cardWidth,setCardWidth]=useState(0);
   // Measure the card rather than the screen: the same component is also used
   // in map selections, discovery lists and narrow carousel slides.
-  const stacked=cardWidth<520;
+  const {fontScale}=useWindowDimensions();
+  const stacked=cardWidth<520||fontScale>1.3;
   const canReserve=onlineBookingEnabled!==false;
   const direction=isRTL?"row-reverse":"row";
   const location=[...new Set([address?.trim(),city,province].filter(Boolean))].join(", ");
@@ -113,7 +114,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
         <Pressable testID={`venue-details-${id}`} accessibilityRole="button"
           accessibilityLabel={t("booking.venueDetails")} onPress={openDetails}
           style={({pressed})=>[styles.action,styles.detailsButton,pressed&&styles.pressed]}>
-          <AppText variant="caption" weight="semibold" numberOfLines={2}
+          <AppText variant="caption" weight="semibold" numberOfLines={fontScale>1.3?undefined:2}
             style={styles.detailsLabel}>{t("booking.card.viewDetails")}</AppText>
         </Pressable>
         <Pressable testID={`venue-reserve-${id}`} accessibilityRole="button"
@@ -122,7 +123,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
           accessibilityState={{disabled:!canReserve}} disabled={!canReserve}
           onPress={openBooking}
           style={({pressed})=>[styles.action,styles.reserveButton,!canReserve&&styles.reserveDisabled,pressed&&styles.pressed]}>
-          <AppText variant="caption" weight="bold" numberOfLines={2}
+          <AppText variant="caption" weight="bold" numberOfLines={fontScale>1.3?undefined:2}
             style={styles.reserveLabel}>{t("booking.reserveOnline")}</AppText>
         </Pressable>
       </View>
