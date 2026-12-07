@@ -285,7 +285,7 @@ export class CompetitionService {
       throw errors.conflict("COMPETITION_REWARDS_LOCKED","Archived or cancelled competition rewards cannot be edited.");
     }
     const updated=await this.repository.updateCompetition(competitionId,{
-      rewards,updatedAt:this.now(),
+      rewards,ownerUserId,updatedAt:this.now(),
     });
     if(!updated)throw errors.badRequest("COMPETITION_NOT_FOUND","Competition not found.");
     return this.derive(updated);
@@ -311,7 +311,7 @@ export class CompetitionService {
       if (groups * qualifiers < 2) {
         throw errors.badRequest("INVALID_GROUP_QUALIFICATION", "Group qualification must produce at least two knockout teams.");
       }
-      if (groups > input.maxTeams) {
+      if (groups > input.maxTeams || groups * qualifiers > input.maxTeams) {
         throw errors.badRequest("INVALID_GROUP_COUNT", "Group count cannot exceed the team limit.");
       }
     }
@@ -390,7 +390,7 @@ export class CompetitionService {
     const nextQualifiers = input.qualifiersPerGroup !== undefined ? input.qualifiersPerGroup : competition.qualifiersPerGroup;
     const nextMaxTeams = input.maxTeams ?? competition.maxTeams;
     if (nextFormat === "GROUP_KNOCKOUT") {
-      if (!nextGroupCount || !nextQualifiers || nextGroupCount * nextQualifiers < 2 || nextGroupCount > nextMaxTeams) {
+      if (!nextGroupCount || !nextQualifiers || nextGroupCount * nextQualifiers < 2 || nextGroupCount * nextQualifiers > nextMaxTeams) {
         throw errors.badRequest("INVALID_GROUP_CONFIGURATION", "Enter a valid group and qualification configuration.");
       }
     }
@@ -428,6 +428,7 @@ export class CompetitionService {
     }
 
     const updated = await this.repository.updateCompetition(competitionId, {
+      ownerUserId,
       ...(input.name !== undefined ? { name: input.name.trim() } : {}),
       ...(input.description !== undefined ? { description: input.description.trim() || null } : {}),
       ...(input.format !== undefined ? { format: input.format } : {}),
@@ -459,7 +460,7 @@ export class CompetitionService {
     if (await this.repository.hasCompletedMatch(competitionId)) {
       throw errors.conflict("COMPETITION_HISTORY_REQUIRED", "A competition with completed matches must be kept for history.");
     }
-    const deleted = await this.repository.deleteCompetition(competitionId);
+    const deleted = await this.repository.deleteCompetition(competitionId,ownerUserId,this.now());
     if (!deleted) throw errors.badRequest("COMPETITION_NOT_FOUND", "Competition not found.");
     return { deleted: true };
   }
@@ -627,6 +628,7 @@ export class CompetitionService {
       }
       this.assertRegistrationReleaseWindow(competition, now);
       const updated = await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "REGISTRATION_OPEN",
         published: true,
         publishedAt: now,
@@ -646,6 +648,7 @@ export class CompetitionService {
         throw errors.conflict("INVALID_COMPETITION_STATE", "Registration is not open.");
       }
       const updated = await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "REGISTRATION_CLOSED",
         updatedAt: now,
       });
@@ -666,6 +669,7 @@ export class CompetitionService {
         this.assertRegistrationReleaseWindow(competition, now);
       }
       return this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         published: true,
         publishedAt: now,
         updatedAt: now,
@@ -677,6 +681,7 @@ export class CompetitionService {
         throw errors.conflict("PUBLIC_HISTORY_REQUIRED", "An active or completed competition cannot be unpublished.");
       }
       return this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         published: false,
         publishedAt: null,
         updatedAt: now,
@@ -729,6 +734,7 @@ export class CompetitionService {
       }
 
       await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "SCHEDULED",
         updatedAt: now,
       });
@@ -785,6 +791,7 @@ export class CompetitionService {
         throw errors.conflict("MATCHES_INCOMPLETE", "Complete all required matches before finishing the competition.");
       }
       await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "COMPLETED",
         completedAt: now,
         updatedAt: now,
@@ -803,6 +810,7 @@ export class CompetitionService {
         throw errors.conflict("COMPETITION_NOT_COMPLETED", "Only completed competitions can be archived.");
       }
       await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "ARCHIVED",
         archivedAt: now,
         updatedAt: now,
@@ -815,6 +823,7 @@ export class CompetitionService {
         throw errors.conflict("INVALID_COMPETITION_STATE", "This competition can no longer be cancelled.");
       }
       const updated = await this.repository.setCompetitionState(competitionId, {
+        ownerUserId,expectedStatus:competition.status,
         status: "CANCELLED",
         updatedAt: now,
       });
@@ -1143,7 +1152,7 @@ export class CompetitionService {
       throw errors.forbidden("TEAM_MANAGER_REQUIRED", "Only the team manager can withdraw this team.");
     }
     const registration = await this.repository.getRegistration(competitionId, teamId);
-    if (!registration || !["APPLIED", "ACCEPTED", "INVITED"].includes(registration.status)) {
+    if (!registration || !["APPLIED", "PENDING", "ACCEPTED", "INVITED"].includes(registration.status)) {
       throw errors.badRequest("REGISTRATION_NOT_FOUND", "Active competition registration not found.");
     }
     await this.repository.withdrawTeam({ competitionId, teamId, managerUserId: userId, now: this.now() });
