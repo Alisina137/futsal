@@ -31,7 +31,7 @@ assert.ok(repo.includes('db.selectDistinctOn([socialPosts.entityId]')&&
 assert.ok(repo.includes('eq(socialPosts.visibility,"PUBLIC")')&&
   repo.includes('includeUnpublished?undefined:eq(socialPosts.visibility,"PUBLIC")')&&
   service.includes('feePaymentReference:null')&&
-  service.includes('playerStats:playerStats.filter(stat=>acceptedTeamIds.has(stat.teamId))'),
+  service.includes('playerStats:playerStats.filter(stat=>acceptedTeamIds.has(stat.teamId)&&(stat.teamId===match.homeTeamId||stat.teamId===match.awayTeamId))'),
   "Public image fallback, posts, fees, and match player statistics must stay private when required");
 assert.ok(routes.includes('router.get("/competitions/discover/private",auth,')&&
   routes.includes('router.post("/competitions/:competitionId/register", auth, writeLimiter,')&&
