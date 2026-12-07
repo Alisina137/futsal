@@ -17,9 +17,9 @@ for(const marker of [
   'publicMediaQuerySchema.parse(request.query)','service.listPublicMediaPage(competitionId,options)',
 ])assert.ok(route.includes(marker),"Media route invariant missing: "+marker);
 for(const marker of [
-  'this.repository.getCompetitionRecord(competitionId)',
+  'reader.getCompetitionRecord(competitionId)',
   '!competition.published||competition.status==="DRAFT"',
-  'this.repository.listPublicCompetitionMediaPage(competitionId,options)',
+  'reader.listPublicCompetitionMediaPage(competitionId,options)',
 ])assert.ok(service.includes(marker),"Competition public service permission missing: "+marker);
 const paging=repository.split('async listPublicCompetitionMediaPage(')[1]?.split('async listCompetitionMedia(')[0]??"";
 for(const marker of [
