@@ -18,7 +18,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
   const {language}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const [panelWidth,setPanelWidth]=useState(0);
-  const wide=billingWide(panelWidth||Math.max(0,width-64),fontScale);
+  const wide=billingWide(panelWidth?Math.max(0,panelWidth-2*spacing.lg):Math.max(0,width-96),fontScale);
   const dir=isRTL?"row-reverse":"row";
   const fieldStyle=wide?styles.smallField:styles.fullField;
   const statusLabel=(v:string)=>t(subscriptionStatusKey(v));
@@ -68,12 +68,12 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
           {subscription.username?<AppText variant="caption" muted forceLtr>@{subscription.username}</AppText>:null}
           <AppText variant="caption" muted>{t(subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")} · {subscription.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
           <AppText variant="caption" muted>{copy.expires}: {date(subscription.activeUntil)}</AppText>
-          {subscription.paymentReference?<AppText variant="caption" muted forceLtr>{t("roles.paymentReference")}: {subscription.paymentReference}</AppText>:null}
+          {subscription.paymentReference?<AppText variant="caption" muted>{t("roles.paymentReference")}: <AppText variant="caption" forceLtr>{subscription.paymentReference}</AppText></AppText>:null}
         </View>
         <View style={subscription.status==="ACTIVE"?styles.statusSuccess:styles.statusDanger}>
-          <AppText variant="caption" weight="bold" style={{color:subscription.status==="ACTIVE"?colors.success:colors.warning}}>{t(`roles.subscription.${subscription.status}` as never)}</AppText>
+          <AppText variant="caption" weight="bold" style={{color:subscription.status==="ACTIVE"?colors.success:colors.warning}}>{statusLabel(subscription.status)}</AppText>
         </View>
-        <Button label={target===subscription.userId+":"+subscription.role?t("phase67.selected"):subscription.status==="ACTIVE"?copy.renew:copy.select} variant="secondary" disabled={busy||target===subscription.userId+":"+subscription.role} onPress={()=>select(subscription.userId+":"+subscription.role,subscription.status==="PENDING"?subscription.paymentReference??"":"")}/>
+        <Button label={target===subscription.userId+":"+subscription.role?t("phase67.selected"):subscription.status==="ACTIVE"?copy.renew:copy.select} variant="secondary" selected={target===subscription.userId+":"+subscription.role} disabled={busy||target===subscription.userId+":"+subscription.role} onPress={()=>select(subscription.userId+":"+subscription.role,subscription.status==="PENDING"?subscription.paymentReference??"":"")}/>
         {target===subscription.userId+":"+subscription.role?<View style={{gap:spacing.sm,width:"100%",minWidth:0}}><TextField label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr/><TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/><AppText weight="semibold">{Number(months)>0?Number(months)*subscription.monthlyPriceAfn:0} AFN</AppText><Button
           label={subscription.status==="ACTIVE"?copy.renew:t("roles.confirmPaymentActivate")}
           onPress={()=>void action(
@@ -86,7 +86,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
           disabled={busy||paymentRef.trim().length<3||Number(months)<1||Number(months)>24||!Number.isInteger(Number(months))}
         /></View>:null}
       </View>)}
-      <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={roleLoading||rolePage<=1} onPress={()=>setRolePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={roleLoading||rolePage*20>=roleTotal} onPress={()=>setRolePage(p=>p+1)}/></View>
+      <AppText variant="caption" muted>{t("phase67.page",{page:rolePage,pages:Math.max(1,Math.ceil(roleTotal/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={roleLoading||rolePage<=1} onPress={()=>setRolePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={roleLoading||rolePage*20>=roleTotal} onPress={()=>setRolePage(p=>p+1)}/></View>
     </Card>
     <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.payments")}</AppText>
@@ -104,7 +104,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         </View>
         <AppText variant="caption" muted forceLtr>{venue.id}</AppText>
       </View>
-      <Button label={copy.select} variant="secondary" disabled={busy||target===venue.id} onPress={()=>select(venue.id)}/>
+      <Button label={target===venue.id?t("phase67.selected"):copy.select} variant="secondary" selected={target===venue.id} disabled={busy||target===venue.id} onPress={()=>select(venue.id)}/>
       {target===venue.id?<><View style={[styles.formGrid,{flexDirection:wide?dir:"column",alignItems:wide?"flex-end":"stretch"}]}>
         <TextField label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr containerStyle={fieldStyle}/>
         <TextField label={t("phase7.admin.amount")} value={amountAfn} onChangeText={setAmountAfn} keyboardType="number-pad" forceLtr containerStyle={fieldStyle}/>
@@ -129,7 +129,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         }, t("phase7.admin.paymentsLoaded"), false)} variant="secondary"/>
       </View></>:null}
     </Card>)}
-    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={venueLoading||venuePage<=1} onPress={()=>setVenuePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={venueLoading||venuePage*20>=venueTotal} onPress={()=>setVenuePage(p=>p+1)}/></View>
+    <AppText variant="caption" muted>{t("phase67.page",{page:venuePage,pages:Math.max(1,Math.ceil(venueTotal/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={venueLoading||venuePage<=1} onPress={()=>setVenuePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={venueLoading||venuePage*20>=venueTotal} onPress={()=>setVenuePage(p=>p+1)}/></View>
 
     {paymentVenueId ? <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.paymentHistory")}</AppText>
