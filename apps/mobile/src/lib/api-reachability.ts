@@ -65,3 +65,15 @@ export function advanceApiProbe(
   return {state:{reachable:isConfirmed?false:previous.reachable,
     failures,firstFailureAt,recoveries:0},recovered:false};
 }
+
+// Healthy idle monitoring is slower; failures and recovery retain the short cadence.
+export const API_HEALTHY_INTERVAL_MS=30_000;
+export const ACCOUNT_HEALTHY_INTERVAL_MS=30_000;
+export function apiProbeDelay(state:ApiProbeState){
+ return state.reachable===true&&state.failures===0?API_HEALTHY_INTERVAL_MS:API_PROBE_INTERVAL_MS;
+}
+export function accountCheckDelay(result:string,failures:number,expiresInMs:number){
+ if(result==="suspended")return 10_000;
+ if(result==="offline")return Math.min(60_000,10_000*2**Math.min(3,Math.max(0,failures-1)));
+ return Math.max(5_000,Math.min(ACCOUNT_HEALTHY_INTERVAL_MS,Number.isFinite(expiresInMs)?expiresInMs:ACCOUNT_HEALTHY_INTERVAL_MS));
+}
