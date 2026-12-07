@@ -72,7 +72,7 @@ assert(list.includes("venues.map(venue=><VenueResultCard")&&list.includes("image
   &&resultCard.includes('pathname:"/venues/[venueId]"')
   &&resultCard.includes("resolveMediaImageUrl(imageUrl)"),
   "Show-more destination must display every followed venue with its identity and shared venue card.");
-assert(api.includes('request<FollowedVenuesResponse>("/api/v1/social/venues/followed",{},accessToken)'),
+assert(api.includes('request<FollowedVenuesResponse>("/api/v1/social/venues/followed",{cache:"no-store"},accessToken)'),
   "Followed venues cannot be guessed from the public venue search results.");
 assert(contract.includes("followedVenueDtoSchema")&&contract.includes("followedVenuesResponseSchema"),
   "The followed venue API requires a typed public card payload.");
