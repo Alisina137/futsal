@@ -77,7 +77,10 @@ export type CompetitionTeamRecord = {
   feeConfirmedAt: Date | null;
 };
 
+export type PublicCompetitionReader=Pick<CompetitionRepository,"getCompetitionRecord"|"getCompetitionDto"|"listPublicMatchPlayerStats"|"listCompetitionMedia"|"listPublicCompetitionMediaPage">;
+
 export interface CompetitionRepository {
+  publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>;
   getOwnerVenue(ownerUserId: string): Promise<CompetitionVenueRecord | null>;
   isVenueReferee(venueId: string, userId: string): Promise<boolean>;
   getCompetitionRecord(competitionId: string): Promise<CompetitionRecord | null>;

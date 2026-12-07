@@ -91,7 +91,7 @@ check(sections.includes('if(activeTab==="TEAMS")return <CompetitionTeams competi
   "Distinct Teams subtabs must isolate private registration from public participants; old entry links must work.");
 check(page.includes("setInterval(()=>void refreshScore(),25000)")
   &&page.includes('AppState.currentState!=="active"')
-  &&page.includes('"HOME","MATCHES","STANDINGS","STATS"')
+  &&page.includes('if(!competitionId)return;')&&page.includes('COMPETITION_NOT_FOUND')
   &&page.includes("appState.remove()")
   &&page.includes("actor!==lastActorIdentity.current||generation!==loadGeneration.current"),
   "Live scores must refresh safely for Home, Matches and standing/stats tabs while in the foreground.");

@@ -116,6 +116,32 @@ try{
   // Archiving a participating team must not hide the whole public competition.
   assert.ok((await service.discoverPublic(competitionDiscoveryQuerySchema.parse({q:stamp,scope:"all"}))).competitions.some(x=>x.id===cup.id));
   console.log("Phase 46 PostgreSQL: consistent current membership, archived team exclusion and public discovery passed.");
+  // Phase 47: public visibility and official participant integrity.
+  await q("update teams set status='ACTIVE' where id=$1",[teams[0]]);
+  const cup47=await service.create(owner,{...baseline,name:"Profile privacy "+stamp,maxTeams:3,tieBreakOrder:[...baseline.tieBreakOrder]});
+  await service.changeState(owner,cup47.id,{action:"OPEN_REGISTRATION"});
+  for(let i=0;i<3;i++){await service.apply(managerIds[i]!,cup47.id,{teamId:teams[i]!});await service.decideRegistration(owner,cup47.id,teams[i]!,{status:"ACCEPTED",seed:i+1});}
+  const match47=await one("insert into competition_matches(competition_id,stage,round_number,slot_number,home_team_id,away_team_id,status,home_score,away_score) values($1,'LEAGUE',1,1,$2,$3,'COMPLETED',2,1) returning id",[cup47.id,teams[0],teams[1]]);
+  const good47=await insertUser("good47"),wrong47=await insertUser("wrong47");
+  for(const [player,team,goals] of [[good47,teams[0],2],[wrong47,teams[2],99]]){
+    await q("insert into player_profiles(user_id,public_display_name) values($1,'QA profile')",[player]);
+    await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'PLAYER')",[team,player]);
+    await q("insert into player_match_stats(match_id,player_user_id,team_id,goals) values($1,$2,$3,$4)",[match47.id,player,team,goals]);
+  }
+  assert.deepEqual((await service.getPublic(cup47.id)).playerStats.map(x=>x.playerUserId),[good47]);
+  assert.deepEqual((await service.getPublicMatch(cup47.id,match47.id)).playerStats.map(x=>x.playerUserId),[good47]);
+  await q("update player_profiles set visibility='PRIVATE' where user_id=$1",[good47]);
+  assert.equal((await service.getPublic(cup47.id)).playerStats.length,0);
+  assert.equal((await service.getPublicMatch(cup47.id,match47.id)).playerStats.length,0);
+  await q("update player_profiles set visibility='PUBLIC' where user_id=$1",[good47]);
+  await q("update competition_matches set status='SCHEDULED' where id=$1",[match47.id]);
+  assert.equal((await repository.listPublicMatchPlayerStats(match47.id)).length,0);
+  assert.equal((await service.getPublic(cup47.id)).playerStats.length,0);
+  await q("update competitions set published=false where id=$1",[cup47.id]);
+  for(const read of [()=>service.getPublic(cup47.id),()=>service.getPublicMatch(cup47.id,match47.id),()=>service.listPublicMedia(cup47.id),()=>service.listPublicMediaPage(cup47.id,{page:1,limit:12,kind:"all",sort:"newest"})]){
+    await assert.rejects(read,{code:"COMPETITION_NOT_FOUND"});
+  }
+  console.log("Phase 47 PostgreSQL: public profile, media and match visibility, participant integrity and finalized statistics passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();

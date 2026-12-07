@@ -18,6 +18,7 @@ import { errors } from "../../lib/errors.js";
 import type {
   CompetitionRecord,
   CompetitionRepository,
+  PublicCompetitionReader,
 } from "./competition.types.js";
 import {
   assignGroups,
@@ -238,11 +239,15 @@ export class CompetitionService {
   }
 
   async getPublic(competitionId: string) {
-    const record = await this.repository.getCompetitionRecord(competitionId);
+    return this.repository.publicSnapshot(reader=>this.readPublic(competitionId,reader));
+  }
+
+  private async readPublic(competitionId:string,reader:PublicCompetitionReader){
+    const record = await reader.getCompetitionRecord(competitionId);
     if (!record || !record.published || record.status === "DRAFT") {
       throw errors.badRequest("COMPETITION_NOT_FOUND", "Competition not found.");
     }
-    const competition = this.derive(await this.repository.getCompetitionDto(competitionId));
+    const competition = this.derive(await reader.getCompetitionDto(competitionId));
     if (!competition) throw errors.badRequest("COMPETITION_NOT_FOUND", "Competition not found.");
     const publicTeams=competition.teams.filter(team=>team.status==="ACCEPTED");
     const acceptedIds=new Set(publicTeams.map(team=>team.teamId));
@@ -259,15 +264,17 @@ export class CompetitionService {
   }
 
   async getPublicMatch(competitionId:string,matchId:string){
-    const competition=await this.getPublic(competitionId);
+    return this.repository.publicSnapshot(async reader=>{
+    const competition=await this.readPublic(competitionId,reader);
     const match=competition.matches.find(x=>x.id===matchId);
     if(!match)throw errors.badRequest("MATCH_NOT_FOUND","Match not found in this competition.");
     const playerStats=match.status==="COMPLETED"||match.status==="CORRECTED"
-      ?await this.repository.listPublicMatchPlayerStats(match.id):[];
+      ?await reader.listPublicMatchPlayerStats(match.id):[];
     const acceptedTeamIds=new Set(competition.teams.map(team=>team.teamId));
     // Corrections/old match events can retain stats for a team subsequently
     // removed from registration: never expose that team's private player data.
-    return {match,playerStats:playerStats.filter(stat=>acceptedTeamIds.has(stat.teamId))};
+    return {match,playerStats:playerStats.filter(stat=>acceptedTeamIds.has(stat.teamId)&&(stat.teamId===match.homeTeamId||stat.teamId===match.awayTeamId))};
+    });
   }
 
   async replaceRewards(ownerUserId:string,competitionId:string,
@@ -549,19 +556,23 @@ export class CompetitionService {
   }
 
   async listPublicMedia(competitionId: string) {
-    const competition=await this.repository.getCompetitionRecord(competitionId);
+    return this.repository.publicSnapshot(async reader=>{
+    const competition=await reader.getCompetitionRecord(competitionId);
     if(!competition||!competition.published||competition.status==="DRAFT")
       throw errors.badRequest("COMPETITION_NOT_FOUND","Competition not found.");
-    return {posts:await this.repository.listCompetitionMedia(competitionId,false)};
+    return {posts:await reader.listCompetitionMedia(competitionId,false)};
+    });
   }
 
   async listPublicMediaPage(competitionId:string,options:{
     page:number;limit:number;kind:"all"|"photos";sort:"newest"|"oldest";
   }){
-    const competition=await this.repository.getCompetitionRecord(competitionId);
+    return this.repository.publicSnapshot(async reader=>{
+    const competition=await reader.getCompetitionRecord(competitionId);
     if(!competition||!competition.published||competition.status==="DRAFT")
       throw errors.badRequest("COMPETITION_NOT_FOUND","Competition not found.");
-    return this.repository.listPublicCompetitionMediaPage(competitionId,options);
+    return reader.listPublicCompetitionMediaPage(competitionId,options);
+    });
   }
 
   async createMediaPost(

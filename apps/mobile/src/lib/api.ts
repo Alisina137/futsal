@@ -1390,12 +1390,12 @@ export const competitionApi = {
     request<{ generatedAt:string; competitions:CompetitionListItemDto[] }>(
       "/api/v1/competitions/mine",{cache:"no-store"},accessToken),
   get: (competitionId: string) =>
-    request<{ competition: CompetitionDto }>(`/api/v1/competitions/${competitionId}`),
+    request<{ competition: CompetitionDto }>(`/api/v1/competitions/${competitionId}`,{cache:"no-store"}),
   match: (competitionId:string,matchId:string)=>
     request<CompetitionPublicMatchDetail>(
-      `/api/v1/competitions/${competitionId}/matches/${matchId}`),
+      `/api/v1/competitions/${competitionId}/matches/${matchId}`,{cache:"no-store"}),
   media: (competitionId: string) =>
-    request<{ posts: CompetitionMediaPostDto[] }>(`/api/v1/competitions/${competitionId}/media`),
+    request<{ posts: CompetitionMediaPostDto[] }>(`/api/v1/competitions/${competitionId}/media`,{cache:"no-store"}),
   mediaPage:(competitionId:string,options:{
     page?:number;limit?:number;kind?:"all"|"photos";sort?:"newest"|"oldest";
   }={})=>

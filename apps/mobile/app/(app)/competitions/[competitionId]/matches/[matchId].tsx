@@ -2,9 +2,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionDto,CompetitionMatchDto,CompetitionPublicMatchPlayer} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
-import {useCallback,useState} from "react";
+import {useCallback,useRef,useState} from "react";
 import {AppState,Image,Pressable,StyleSheet,View} from "react-native";
-import {competitionApi,resolveMediaImageUrl} from "../../../../../src/lib/api";
+import {ApiRequestError,competitionApi,resolveMediaImageUrl} from "../../../../../src/lib/api";
 import {formatLocalDateTimeParts} from "../../../../../src/lib/date-time";
 import {AppText} from "../../../../../src/components/ui/AppText";
 import {Button} from "../../../../../src/components/ui/Button";
@@ -91,22 +91,31 @@ export default function MatchDetailScreen(){
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
+  const scope=competitionId+":"+matchId;
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const generation=useRef(0),pendingRef=useRef(false);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
 
   const load=useCallback(async(silent=false)=>{
     if(!competitionId||!matchId){setLoading(false);return;}
-    if(!silent)setLoading(true);
+    if(scopeRef.current!==scope||pendingRef.current)return;
+    pendingRef.current=true;const request=++generation.current;
+    const current=()=>scopeRef.current===scope&&generation.current===request;
+    if(!silent){setLoading(true);setLoadedScope(null);setCompetition(null);setMatch(null);setPlayerStats([]);setError(null);}
     try{
       const [{competition:next},{match:nextMatch,playerStats:stats}]=await Promise.all([
         competitionApi.get(competitionId),competitionApi.match(competitionId,matchId),
       ]);
-      setCompetition(next);setMatch(nextMatch);setPlayerStats(stats);setError(null);
-    }catch{
-      if(!silent){setError(t("competition.loadError"));setMatch(null);}
-    }finally{if(!silent)setLoading(false);}
-  },[competitionId,matchId,t]);
+      if(!current())return;
+      setCompetition(next);setMatch(nextMatch);setPlayerStats(stats);setError(null);setLoadedScope(scope);
+    }catch(e){
+      if(!current())return;
+      if(!silent||e instanceof ApiRequestError&&["COMPETITION_NOT_FOUND","MATCH_NOT_FOUND","FORBIDDEN"].includes(e.code)){setError(t("competition.loadError"));setMatch(null);setCompetition(null);setPlayerStats([]);}
+    }finally{if(current()){pendingRef.current=false;setLoading(false);}}
+  },[competitionId,matchId,t,scope]);
 
   useFocusEffect(useCallback(()=>{
-    void load();
+    generation.current++;pendingRef.current=false;void load();
     let active=true;
     let pending=false;
     const update=async()=>{
@@ -118,7 +127,7 @@ export default function MatchDetailScreen(){
     const resume=AppState.addEventListener("change",state=>{
       if(state==="active")void update();
     });
-    return()=>{active=false;clearInterval(timer);resume.remove();};
+    return()=>{active=false;generation.current++;pendingRef.current=false;clearInterval(timer);resume.remove();};
   },[load,retry]));
 
   const home=competition?.teams.find(team=>team.teamId===match?.homeTeamId);
@@ -129,7 +138,7 @@ export default function MatchDetailScreen(){
   const end=match?.endsAt?formatLocalDateTimeParts(match.endsAt,language):null;
   const date=scheduled?`${scheduled.date} · ${scheduled.time}`:t("competition.matchList.unscheduled");
 
-  if(loading)return <Screen showHeader><DataLoadingState variant="detail" minHeight={500}/></Screen>;
+  if(loading||loadedScope!==scope&&!error)return <Screen showHeader><DataLoadingState variant="detail" minHeight={500}/></Screen>;
   if(!competition||!match)return <Screen showHeader>
     <Card>
       <AppText>{error??t("competition.loadError")}</AppText>

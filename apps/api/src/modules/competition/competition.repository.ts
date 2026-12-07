@@ -39,6 +39,7 @@ import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
 import type {
   CompetitionRecord,
   CompetitionRepository,
+  PublicCompetitionReader,
   CompetitionTeamRecord,
   CompetitionVenueRecord,
 } from "./competition.types.js";
@@ -75,6 +76,16 @@ function toRecord(row: typeof competitions.$inferSelect): CompetitionRecord {
 
 export class DrizzleCompetitionRepository implements CompetitionRepository {
   constructor(private readonly db: Database) {}
+
+  publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>{
+    return this.db.transaction(tx=>read({
+      getCompetitionRecord:id=>this.getCompetitionRecord(id,tx),
+      getCompetitionDto:id=>this.getCompetitionDto(id,tx),
+      listPublicMatchPlayerStats:id=>this.listPublicMatchPlayerStats(id,tx),
+      listCompetitionMedia:(id,include)=>this.listCompetitionMedia(id,include,tx),
+      listPublicCompetitionMediaPage:(id,options)=>this.listPublicCompetitionMediaPage(id,options,tx),
+    }),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
 
   async isOwnedBrandAsset(input:{venueId:string;ownerUserId:string;imageUrl:string;purpose:"PROFILE"|"COVER"}):Promise<boolean>{
     const match=/^\/api\/v1\/media-assets\/([0-9a-f-]{36})\/([A-Za-z0-9_-]{32,64})$/.exec(input.imageUrl);
@@ -131,15 +142,15 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return Boolean(row);
   }
 
-  async getCompetitionRecord(competitionId: string) {
-    const [row] = await this.db.select().from(competitions)
+  async getCompetitionRecord(competitionId: string,db:Pick<Database,"select">=this.db) {
+    const [row] = await db.select().from(competitions)
       .where(eq(competitions.id, competitionId))
       .limit(1);
     return row ? toRecord(row) : null;
   }
 
-  async listCompetitionTeams(competitionId: string): Promise<CompetitionTeamRecord[]> {
-    const rows = await this.db.select({
+  async listCompetitionTeams(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionTeamRecord[]> {
+    const rows = await db.select({
       competitionId: competitionTeams.competitionId,
       teamId: competitionTeams.teamId,
       teamName: teams.name,
@@ -163,17 +174,18 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return rows;
   }
 
-  private async listMatchDtos(competitionId: string): Promise<CompetitionMatchDto[]> {
-    const rows = await this.db.select({
+  private async listMatchDtos(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionMatchDto[]> {
+    const rows = await db.select({
       match: competitionMatches,
       groupName: competitionGroups.name,
       areaName: venueAreas.name,
     }).from(competitionMatches)
       .leftJoin(competitionGroups, eq(competitionMatches.groupId, competitionGroups.id))
       .leftJoin(venueAreas, eq(competitionMatches.areaId, venueAreas.id))
-      .where(eq(competitionMatches.competitionId, competitionId));
+      .where(eq(competitionMatches.competitionId, competitionId))
+      .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber),asc(competitionMatches.id));
 
-    const teamRows = await this.db.select({
+    const teamRows = await db.select({
       id: teams.id,
       name: teams.name,
     }).from(competitionTeams)
@@ -207,8 +219,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     }));
   }
 
-  private async listPlayerStats(competitionId: string): Promise<CompetitionDto["playerStats"]> {
-    const rows = await this.db.select({
+  private async listPlayerStats(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionDto["playerStats"]> {
+    const rows = await db.select({
       playerUserId: playerMatchStats.playerUserId,
       publicDisplayName: playerProfiles.publicDisplayName,
       fallbackName: users.displayName,
@@ -238,6 +250,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         inArray(competitionMatches.status, ["COMPLETED", "CORRECTED"]),
         eq(playerProfiles.visibility,"PUBLIC"),eq(teamMemberships.status,"ACTIVE"),
         eq(users.status,"ACTIVE"),
+        or(eq(playerMatchStats.teamId,competitionMatches.homeTeamId),eq(playerMatchStats.teamId,competitionMatches.awayTeamId)),
       ))
       .groupBy(
         playerMatchStats.playerUserId,
@@ -265,9 +278,9 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   /** Team-only card totals are separate from privacy-gated player leaderboards.
    * A private profile still contributes recorded yellow/red cards to its team;
    * no player user ID, name, contact or profile visibility is returned. */
-  private async listTeamDiscipline(competitionId:string):
+  private async listTeamDiscipline(competitionId:string,db:Pick<Database,"select">=this.db):
     Promise<NonNullable<CompetitionDto["teamDisciplineStats"]>>{
-    const rows=await this.db.select({
+    const rows=await db.select({
       teamId:playerMatchStats.teamId,
       yellowCards:sql<number>`sum(${playerMatchStats.yellowCards})`,
       redCards:sql<number>`sum(${playerMatchStats.redCards})`,
@@ -292,8 +305,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     }));
   }
 
-  async getCompetitionDto(competitionId: string): Promise<CompetitionDto | null> {
-    const [row] = await this.db.select({
+  async getCompetitionDto(competitionId: string,db:Pick<Database,"select">=this.db): Promise<CompetitionDto | null> {
+    const [row] = await db.select({
       competition: competitions,
       venueName: venues.name,
     }).from(competitions)
@@ -303,10 +316,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if (!row) return null;
 
     const [teamRows, matches, playerStats, teamDisciplineStats] = await Promise.all([
-      this.listCompetitionTeams(competitionId),
-      this.listMatchDtos(competitionId),
-      this.listPlayerStats(competitionId),
-      this.listTeamDiscipline(competitionId),
+      this.listCompetitionTeams(competitionId,db),
+      this.listMatchDtos(competitionId,db),
+      this.listPlayerStats(competitionId,db),
+      this.listTeamDiscipline(competitionId,db),
     ]);
 
     const teamsDto: CompetitionTeamDto[] = teamRows.map((team) => ({
@@ -989,9 +1002,9 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   /** Filter audience and attachment presence BEFORE limit/offset to avoid leaking private rows. */
   async listPublicCompetitionMediaPage(competitionId:string,options:{
     page:number;limit:number;kind:"all"|"photos";sort:"newest"|"oldest";
-  }):Promise<{posts:CompetitionMediaPostDto[];page:number;limit:number;hasMore:boolean}>{
+  },db:Pick<Database,"select">=this.db):Promise<{posts:CompetitionMediaPostDto[];page:number;limit:number;hasMore:boolean}>{
     const {page,limit,kind,sort}=options;
-    const rows=await this.db.select({
+    const rows=await db.select({
       id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
       status:socialPosts.status,publishedAt:socialPosts.publishedAt,
       unpublishedAt:socialPosts.unpublishedAt,
@@ -1013,8 +1026,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     })),page,limit,hasMore:rows.length>limit};
   }
 
-  async listCompetitionMedia(competitionId: string, includeUnpublished: boolean): Promise<CompetitionMediaPostDto[]> {
-    const rows = await this.db.select().from(socialPosts)
+  async listCompetitionMedia(competitionId: string, includeUnpublished: boolean,db:Pick<Database,"select">=this.db): Promise<CompetitionMediaPostDto[]> {
+    const rows = await db.select().from(socialPosts)
       .where(and(
         eq(socialPosts.entityType, "COMPETITION"),
         eq(socialPosts.entityId, competitionId),
@@ -1022,7 +1035,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         includeUnpublished?undefined:eq(socialPosts.status,"PUBLISHED"),
         includeUnpublished?undefined:eq(socialPosts.visibility,"PUBLIC"),
       ))
-      .orderBy(desc(socialPosts.publishedAt));
+      .orderBy(desc(socialPosts.publishedAt),desc(socialPosts.id));
     return rows
       .map((row) => ({
         id: row.id,
@@ -1280,8 +1293,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     });
   }
 
-  async listPublicMatchPlayerStats(matchId:string):Promise<CompetitionPublicMatchPlayer[]>{
-    const rows=await this.db.select({
+  async listPublicMatchPlayerStats(matchId:string,db:Pick<Database,"select">=this.db):Promise<CompetitionPublicMatchPlayer[]>{
+    const rows=await db.select({
       playerUserId:playerMatchStats.playerUserId,
       teamId:playerMatchStats.teamId,teamName:teams.name,
       publicDisplayName:playerProfiles.publicDisplayName,
@@ -1290,6 +1303,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       yellowCards:playerMatchStats.yellowCards,redCards:playerMatchStats.redCards,
       cleanSheet:playerMatchStats.cleanSheet,playerOfMatch:playerMatchStats.playerOfMatch,
     }).from(playerMatchStats)
+      .innerJoin(competitionMatches,eq(playerMatchStats.matchId,competitionMatches.id))
       .innerJoin(users,eq(playerMatchStats.playerUserId,users.id))
       .innerJoin(teams,eq(playerMatchStats.teamId,teams.id))
       .innerJoin(playerProfiles,eq(playerMatchStats.playerUserId,playerProfiles.userId))
@@ -1297,6 +1311,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         eq(teamMemberships.userId,playerMatchStats.playerUserId)))
       // A finalized score does not override a private or deactivated player.
       .where(and(eq(playerMatchStats.matchId,matchId),
+        inArray(competitionMatches.status,["COMPLETED","CORRECTED"]),
+        or(eq(playerMatchStats.teamId,competitionMatches.homeTeamId),eq(playerMatchStats.teamId,competitionMatches.awayTeamId)),
         eq(playerProfiles.visibility,"PUBLIC"),eq(teamMemberships.status,"ACTIVE"),
         eq(users.status,"ACTIVE")));
     return rows.map(row=>({

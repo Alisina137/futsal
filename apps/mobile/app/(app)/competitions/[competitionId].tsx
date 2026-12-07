@@ -4,7 +4,7 @@ import type {CompetitionDto,CompetitionMediaPostDto,CompetitionParticipationDto,
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Image,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions,type LayoutChangeEvent} from "react-native";
-import {competitionApi,marketingApi,ownerApi,resolveMediaImageUrl,teamApi} from "../../../src/lib/api";
+import {ApiRequestError,competitionApi,marketingApi,ownerApi,resolveMediaImageUrl,teamApi} from "../../../src/lib/api";
 import {formatCompetitionDateTime} from "../../../src/lib/date-time";
 import {competitionHomeSnapshot,competitionShareMessage} from "../../../src/lib/competition-detail-home";
 import {emptyCompetitionMatchPreferences,type CompetitionMatchPreferences}
@@ -72,6 +72,8 @@ export default function CompetitionDetailScreen(){
   const [shareBusy,setShareBusy]=useState(false);
   const [refreshingPublic,setRefreshingPublic]=useState(false);
   const publicRefreshBusy=useRef(false);
+  const mutationRef=useRef(false),followRef=useRef(false),shareRef=useRef(false);
+  const [mediaError,setMediaError]=useState(false);
   const [matchPreferences,setMatchPreferences]=useState<CompetitionMatchPreferences>(
     emptyCompetitionMatchPreferences);
   const [extraMatchStatus,setExtraMatchStatus]=useState<"POSTPONED"|"CANCELLED"|null>(null);
@@ -100,7 +102,7 @@ export default function CompetitionDetailScreen(){
     loadGeneration.current++;
     setCompetition(null);setMediaPosts([]);setParticipations([]);setMyTeams([]);
     setSelectedTeamId(null);setParticipationError(false);setOrganizerCanManage(false);
-    setIntent(null);
+    setIntent(null);mutationRef.current=false;followRef.current=false;shareRef.current=false;setShareBusy(false);setMediaError(false);
     setFollowState(null);setFollowBusy(false);setBusy(false);setMessage(null);
     setError(null);setLoading(true);
   },[actorIdentity]);
@@ -108,8 +110,8 @@ export default function CompetitionDetailScreen(){
   const load=useCallback(async()=>{
     if(!competitionId){setLoading(false);return;}
     const generation=++loadGeneration.current;
-    const valid=()=>generation===loadGeneration.current;
-    setLoading(true);setError(null);
+    const valid=()=>generation===loadGeneration.current&&lastActorIdentity.current===actorIdentity;
+    setLoading(true);setError(null);setMediaError(false);
     // A permission may have been revoked while this page was away. Clear
     // privileged data before each focused reload or retry.
     setParticipations([]);setMyTeams([]);setOrganizerCanManage(false);
@@ -123,7 +125,7 @@ export default function CompetitionDetailScreen(){
       void competitionApi.media(competitionId).then(result=>{
         if(valid())setMediaPosts(result.posts.filter(post=>
           post.competitionId===competitionId&&post.status==="PUBLISHED"));
-      }).catch(()=>{if(valid())setMediaPosts([]);});
+      }).catch(()=>{if(valid()){setMediaPosts([]);setMediaError(true);}});
       let owned:TeamListItemDto[]=[];
       let registrations:CompetitionParticipationDto[]=[];
       let registrationFailed=false,canManage=false;
@@ -153,7 +155,7 @@ export default function CompetitionDetailScreen(){
       setOrganizerCanManage(canManage);
     }catch{if(valid()){setCompetition(null);setError(t("competition.loadError"));}}
     finally{if(valid())setLoading(false);}
-  },[competitionId,session?.accessToken,session?.user.id,retry,t]);
+  },[competitionId,session?.accessToken,session?.user.id,retry,t,actorIdentity]);
 
   useFocusEffect(useCallback(()=>{
     let mounted=true;
@@ -179,8 +181,14 @@ export default function CompetitionDetailScreen(){
       const {competition:fresh}=await competitionApi.get(competitionId);
       if(actor!==lastActorIdentity.current||generation!==loadGeneration.current)return;
       setCompetition(current=>current?.id===fresh.id?fresh:current);
+      if(!silent||activeTab==="HOME")void competitionApi.media(competitionId).then(result=>{
+        if(actor===lastActorIdentity.current&&generation===loadGeneration.current){setMediaPosts(result.posts.filter(post=>post.competitionId===competitionId&&post.status==="PUBLISHED"));setMediaError(false);}
+      }).catch(()=>{if(actor===lastActorIdentity.current&&generation===loadGeneration.current){setMediaPosts([]);setMediaError(true);}});
       if(!silent)setError(null);
-    }catch{
+    }catch(e){
+      if(actor===lastActorIdentity.current&&generation===loadGeneration.current&&e instanceof ApiRequestError&&["COMPETITION_NOT_FOUND","FORBIDDEN"].includes(e.code)){
+        setCompetition(null);setMediaPosts([]);setParticipations([]);setMyTeams([]);setOrganizerCanManage(false);setFollowState(null);setIntent(null);setError(t("competition.loadError"));return;
+      }
       // Background polling cannot replace valid data with a transient error.
       if(!silent&&actor===lastActorIdentity.current&&generation===loadGeneration.current)
         setError(t("competition.loadError"));
@@ -189,12 +197,12 @@ export default function CompetitionDetailScreen(){
       if(actor===lastActorIdentity.current&&generation===loadGeneration.current)
         setRefreshingPublic(false);
     }
-  },[competitionId,actorIdentity,t]);
+  },[competitionId,actorIdentity,t,activeTab]);
 
   // Foreground updates serve Home, Matches, Standings and the verified stats view.
   // Keep the previously selected match/date/team facets and existing scroll.
   useFocusEffect(useCallback(()=>{
-    if(!competitionId||!["HOME","MATCHES","STANDINGS","STATS"].includes(activeTab))return;
+    if(!competitionId)return;
     let active=true;
     const refreshScore=async()=>{
       if(!active||AppState.currentState!=="active")return;
@@ -208,19 +216,21 @@ export default function CompetitionDetailScreen(){
   },[competitionId,activeTab,refreshCompetitionPublic]));
 
   async function shareCompetition(){
-    if(!competition||shareBusy)return;
-    setShareBusy(true);
+    if(!competition||shareBusy||shareRef.current||lastActorIdentity.current!==actorIdentity)return;
+    const actor=actorIdentity;shareRef.current=true;setShareBusy(true);
     try{
-      await Share.share({message:competitionShareMessage(
-        competition.name,competition.id,competition.venueName)});
+      const {competition:fresh}=await competitionApi.get(competition.id);
+      if(actor!==lastActorIdentity.current)return;
+      await Share.share({message:competitionShareMessage(fresh.name,fresh.id,fresh.venueName)});
     }catch{
       // Do not claim a share succeeded when the operating system refused it.
-      setError(t("competition.detail.shareError"));
-    }finally{setShareBusy(false);}
+      if(actor===lastActorIdentity.current)setError(t("competition.detail.shareError"));
+    }finally{if(actor===lastActorIdentity.current){shareRef.current=false;setShareBusy(false);}}
   }
 
   async function toggleFollow(){
-    if(!session||!competitionId||!followState||followBusy)return;
+    if(!session||!competitionId||!followState||followBusy||followRef.current||loading||!competition||lastActorIdentity.current!==actorIdentity)return;
+    followRef.current=true;
     const actor=actorIdentity;
     setFollowBusy(true);setError(null);
     try{
@@ -229,11 +239,12 @@ export default function CompetitionDetailScreen(){
         :await marketingApi.socialFollow(session.accessToken,"COMPETITION",competitionId);
       if(actor===lastActorIdentity.current)setFollowState(next);
     }catch{if(actor===lastActorIdentity.current)setError(t("social.followError"));}
-    finally{if(actor===lastActorIdentity.current)setFollowBusy(false);}
+    finally{if(actor===lastActorIdentity.current){followRef.current=false;setFollowBusy(false);}}
   }
 
   async function executeIntent(){
-    if(!session||!competitionId||!intent||busy||participationError)return;
+    if(!session||!competitionId||!intent||busy||mutationRef.current||loading||!competition||participationError||lastActorIdentity.current!==actorIdentity)return;
+    mutationRef.current=true;
     const item=intent;
     const actor=actorIdentity;
     setBusy(true);setError(null);setMessage(null);
@@ -260,7 +271,7 @@ export default function CompetitionDetailScreen(){
       setError(e instanceof Error?e.message:t("competition.phase3.actionError"));
       setIntent(null);
       await load();
-    }finally{if(actor===lastActorIdentity.current)setBusy(false);}
+    }finally{if(actor===lastActorIdentity.current){mutationRef.current=false;setBusy(false);}}
   }
   function focusSelectedTab(target:CompetitionProfileTab,animated=true){
     const bounds=tabPositions.current.get(target);
@@ -695,6 +706,7 @@ export default function CompetitionDetailScreen(){
       </Pressable>:null}
     <View testID="competition-tab-content" style={{minHeight:viewportHeight}}
       onLayout={e=>{contentY.current=e.nativeEvent.layout.y;}}>
+      {mediaError&&activeTab==="HOME"?<Card><AppText muted>{t("competition.detail.phase7.pageError")}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void refreshCompetitionPublic()}/></Card>:null}
       <CompetitionProfileSections
         key={activeTab+"-"+selectedSubtab+"-"+(extraMatchStatus??"")}
         competition={competition}

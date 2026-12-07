@@ -1,9 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionDto,CompetitionMediaPostDto} from "@leaguekick/contracts";
-import {useEffect,useRef,useState} from "react";
-import {Image,Modal,Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
-import {competitionApi,resolveMediaImageUrl} from "../../lib/api";
+import {useCallback,useRef,useState} from "react";
+import {useFocusEffect} from "expo-router";
+import {AppState,Image,Modal,Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
+import {ApiRequestError,competitionApi,resolveMediaImageUrl} from "../../lib/api";
 import {formatPostTimeAgo} from "../../lib/date-time";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
@@ -28,27 +29,32 @@ export function CompetitionMediaPanel({competition,view}:{
   const [retry,setRetry]=useState(0);
   const [photoId,setPhotoId]=useState<string|null>(null);
   const [shareError,setShareError]=useState(false);
-  const generation=useRef(0);
+  const generation=useRef(0),pageBusy=useRef(false),shareBusy=useRef(false);
+  const scope=competition.id+":"+kind+":"+sort;
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
 
   // Switching competition, media tab, sorting or refreshing invalidates in-flight pages.
-  useEffect(()=>{
-    const token=++generation.current;
+  useFocusEffect(useCallback(()=>{
+    const token=++generation.current;pageBusy.current=false;shareBusy.current=false;setLoadedScope(null);
     setItems([]);setPage(0);setHasMore(false);setError(false);
     setPhotoId(null);setLoading(true);setLoadingMore(false);setShareError(false);
     void competitionApi.mediaPage(competition.id,{
       page:1,limit:PAGE_SIZE,kind:kind==="PHOTOS"?"photos":"all",sort,
     }).then(result=>{
-      if(token!==generation.current)return;
+      if(token!==generation.current||scopeRef.current!==scope)return;
       setItems(result.posts.filter(post=>post.competitionId===competition.id&&
         post.status==="PUBLISHED"));
-      setPage(result.page);setHasMore(result.hasMore);
+      setPage(result.page);setHasMore(result.hasMore);setLoadedScope(scope);
     }).catch(()=>{if(token===generation.current)setError(true);})
       .finally(()=>{if(token===generation.current)setLoading(false);});
-    return()=>{generation.current++;};
-  },[competition.id,kind,sort,retry]);
+    const resume=AppState.addEventListener("change",state=>{if(state==="active")setRetry(n=>n+1);});
+    return()=>{generation.current++;resume.remove();};
+  },[competition.id,kind,sort,retry,scope]));
 
   async function loadMore(){
-    if(loading||loadingMore||!hasMore)return;
+    if(loading||loadingMore||pageBusy.current||!hasMore||loadedScope!==scope)return;
+    pageBusy.current=true;
     const token=generation.current,nextPage=page+1;
     setLoadingMore(true);
     try{
@@ -65,16 +71,26 @@ export function CompetitionMediaPanel({competition,view}:{
         })];
       });
       setPage(result.page);setHasMore(result.hasMore);setError(false);
-    }catch{if(token===generation.current)setError(true);}
-    finally{if(token===generation.current)setLoadingMore(false);}
+    }catch(e){if(token===generation.current&&scopeRef.current===scope){
+      if(e instanceof ApiRequestError&&["COMPETITION_NOT_FOUND","FORBIDDEN"].includes(e.code)){setItems([]);setPhotoId(null);setPage(0);setHasMore(false);}
+      setError(true);
+    }}finally{if(token===generation.current&&scopeRef.current===scope){pageBusy.current=false;setLoadingMore(false);}}
   }
-  const photos=items.filter(post=>Boolean(resolveMediaImageUrl(post.imageUrl)));
+  const visibleItems=loadedScope===scope?items:[];
+  const photos=visibleItems.filter(post=>Boolean(resolveMediaImageUrl(post.imageUrl)));
   const photoIndex=photos.findIndex(post=>post.id===photoId);
   const selectedPhoto=photoIndex>=0?photos[photoIndex]:null;
   async function sharePost(post:CompetitionMediaPostDto){
-    setShareError(false);
-    try{await Share.share({message:post.body.trim()||competition.name});}
-    catch{setShareError(true);}
+    if(shareBusy.current||loadedScope!==scope)return;
+    shareBusy.current=true;const token=generation.current;setShareError(false);
+    try{
+      const {posts}=await competitionApi.media(competition.id);
+      if(token!==generation.current||scopeRef.current!==scope)return;
+      const fresh=posts.find(p=>p.id===post.id&&p.status==="PUBLISHED");
+      if(!fresh){setItems(old=>old.filter(p=>p.id!==post.id));setPhotoId(null);setShareError(true);return;}
+      await Share.share({message:fresh.body.trim()||competition.name});
+    }catch{if(token===generation.current)setShareError(true);}
+    finally{if(token===generation.current)shareBusy.current=false;}
   }
   const empty=kind==="PHOTOS"?t("competition.phase4.noPhotos"):t("competition.publicMediaEmpty");
   return <View testID="competition-phase7-media" style={styles.stack}>
@@ -110,12 +126,12 @@ export function CompetitionMediaPanel({competition,view}:{
     </AppText></Card>:null}
     {loading?<Card style={styles.empty}><Ionicons name="hourglass-outline" size={24}
       color={colors.primary}/><AppText muted>{t("competition.detail.phase7.loading")}</AppText></Card>:null}
-    {!loading&&items.length===0&&!error?<Card style={styles.empty}>
+    {!loading&&visibleItems.length===0&&!error?<Card style={styles.empty}>
       <Ionicons name={kind==="PHOTOS"?"images-outline":"newspaper-outline"}
         color={colors.primary} size={26}/>
       <AppText muted style={{textAlign:"center"}}>{empty}</AppText>
     </Card>:null}
-    {!loading&&kind==="UPDATES"?items.map(post=><Card key={post.id}
+    {!loading&&kind==="UPDATES"?visibleItems.map(post=><Card key={post.id}
       testID={`competition-media-post-${post.id}`} style={styles.post}>
       <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="trophy-outline" color={colors.primary} size={23}/>
