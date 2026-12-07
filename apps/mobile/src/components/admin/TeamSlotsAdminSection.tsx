@@ -54,7 +54,7 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
     <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/>
     {error?<AppText accessibilityLiveRegion="polite" style={{color:colors.danger}}>{error}</AppText>:null}
     {loading?<AppText muted>{t("common.loading")}</AppText>:!error&&slots.length===0?<AppText muted>{t("tmBilling.noRequests")}</AppText>:null}
-    {slots.map(slot=><View key={slot.id} style={{gap:spacing.xs,paddingVertical:spacing.md,
+    {slots.map(slot=><View testID={`phase67-slot-${slot.id}`} key={slot.id} style={{gap:spacing.xs,paddingVertical:spacing.md,
       borderTopWidth:1,borderColor:colors.border}}>
       <AppText weight="bold">{slot.displayName??slot.username??slot.userId}</AppText>
       <AppText variant="caption" muted>{slot.teamName??t("tmBilling.newTeamSlot")}</AppText>
@@ -63,9 +63,9 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
       <AppText variant="caption" muted>{t("tm1.expires")}: {slot.activeUntil?
         formatCompetitionDateTime(slot.activeUntil,language):t("tmBilling.awaiting")}</AppText>
       {slot.paymentReference?<AppText variant="caption" muted forceLtr>{slot.paymentReference}</AppText>:null}
-      {slot.status==="PENDING"?<Button label={t("roles.confirmPaymentActivate")}
+      {slot.status==="PENDING"?<Button testID="phase67-select-slot" label={t("roles.confirmPaymentActivate")}
         disabled={busy!==null} loading={busy===slot.id} onPress={()=>{setConfirmSlot(slot);setPaymentRef(slot.paymentReference??"");setMonths("1");}}/>:null}
-      {confirmSlot?.id===slot.id?<Card style={{gap:spacing.sm,backgroundColor:colors.primarySoft}}>
+      {confirmSlot?.id===slot.id?<Card testID="phase67-slot-form" style={{gap:spacing.sm,backgroundColor:colors.primarySoft}}>
         <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" forceLtr onChangeText={setMonths}/>
         <TextField label={t("roles.paymentReference")} value={paymentRef} forceLtr onChangeText={setPaymentRef}/>
         <AppText weight="bold">{slot.displayName??slot.username??slot.userId} · {t("phase67.paymentSummary",{months:countOrOne(months),amount:countOrOne(months)*slot.monthlyPriceAfn})}</AppText>
