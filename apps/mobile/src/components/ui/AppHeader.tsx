@@ -16,7 +16,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 export function AppHeader(){
   const {session}=useAuth();
-  const {t,isRTL}=useLocale();
+  const {t,isRTL,language}=useLocale();
   const insets=useSafeAreaInsets();
   const {height:windowHeight}=useWindowDimensions();
   const pathname=usePathname();
@@ -65,6 +65,7 @@ export function AppHeader(){
     <View style={styles.header}>
       <Pressable
         accessibilityRole="button"
+        accessibilityLanguage={language==="en"?"en-GB":language}
         accessibilityLabel={t("navigation.openMenu")}
         accessibilityState={{expanded:menuOpen}}
         onPress={()=>setMenuOpen(true)}
@@ -88,6 +89,7 @@ export function AppHeader(){
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLanguage={language==="en"?"en-GB":language}
         accessibilityLabel={t("profile.openProfile")}
         onPress={()=>router.navigate("/settings")}
         style={({pressed})=>[styles.profileButton,pressed&&styles.buttonPressed]}
@@ -106,18 +108,19 @@ export function AppHeader(){
       onRequestClose={()=>setMenuOpen(false)}
     >
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("navigation.closeMenu")}
+        accessible={false}
         style={styles.modalRoot}
         onPress={()=>setMenuOpen(false)}
       >
         <Pressable
           onPress={(event)=>event.stopPropagation()}
+          accessible={false}
+          accessibilityViewIsModal
           style={[
             styles.drawer,
             {
               marginTop:insets.top+spacing.sm+20,
-              marginLeft:spacing.sm,
+              marginLeft:insets.left+spacing.sm,
               maxHeight:drawerMaxHeight(windowHeight,insets.top,insets.bottom),
             },
           ]}
@@ -125,6 +128,7 @@ export function AppHeader(){
           <View style={styles.drawerHeader}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLanguage={language==="en"?"en-GB":language}
               accessibilityLabel={t("navigation.closeMenu")}
               onPress={()=>setMenuOpen(false)}
               style={({pressed})=>[styles.closeButton,pressed&&styles.buttonPressed]}
@@ -147,6 +151,7 @@ export function AppHeader(){
               return <Pressable
                 key={item.key}
                 accessibilityRole="button"
+                accessibilityLanguage={language==="en"?"en-GB":language}
                 accessibilityLabel={item.label}
                 accessibilityState={{selected:active}}
                 onPress={()=>navigate(item.href)}
