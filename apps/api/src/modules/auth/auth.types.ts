@@ -130,6 +130,8 @@ export interface AuthRepository {
   createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date }): Promise<SessionRecord>;
   findSessionByRefreshHash(refreshTokenHash: string): Promise<SessionRecord | null>;
   rotateSession(sessionId: string, currentHash: string, refreshTokenHash: string, expiresAt: Date): Promise<boolean>;
+  isSessionActive(userId:string,sessionId:string):Promise<boolean>;
+  revokeSessionById(userId:string,sessionId:string):Promise<void>;
   revokeSessionByRefreshHash(refreshTokenHash: string): Promise<void>;
   revokeAllSessionsForUser(userId: string): Promise<void>;
 }
