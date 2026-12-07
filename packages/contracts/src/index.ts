@@ -595,6 +595,14 @@ export type AdminUserStatusRequest = z.infer<typeof adminUserStatusRequestSchema
 
 /** The ledger reports manually recorded subscription receipts only.
  * It is NOT a payment-processor reconciliation or verified bank balance. */
+export const adminSubscriptionDirectoryFilterSchema=z.object({
+ kind:z.enum(["VENUE","PAID_ROLE","EXTRA_TEAM"]),
+ status:z.enum(["PENDING","ACTIVE","EXPIRED","CANCELLED","TRIAL","NOT_STARTED"]).optional(),
+ q:z.string().trim().max(100).optional(),
+ page:z.coerce.number().int().min(1).max(100000).default(1),
+ pageSize:z.coerce.number().int().min(10).max(100).default(20),
+});
+export type AdminSubscriptionDirectoryFilter=z.infer<typeof adminSubscriptionDirectoryFilterSchema>;
 export const adminBillingKindSchema=z.enum(["VENUE","PAID_ROLE","EXTRA_TEAM"]);
 export const adminBillingStateSchema=z.enum(["RECORDED","VOIDED"]);
 export const adminBillingFiltersSchema=z.object({

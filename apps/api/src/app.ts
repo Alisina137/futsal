@@ -77,6 +77,7 @@ export type AppDependencies = {
   groupFReadiness?:()=>Promise<void>;
   platformOperationsReadiness?:()=>Promise<void>;
   trustReadiness?:()=>Promise<void>;
+  subscriptionReadiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -180,6 +181,14 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  app.get("/release/phase-60",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.readinessCheck||!deps.subscriptionReadiness||!deps.commercialService||!deps.teamSlots)throw Error("Unavailable");
+      await deps.readinessCheck();await deps.subscriptionReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:60});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:60});}
+  });
   app.get("/release/phase-59",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{

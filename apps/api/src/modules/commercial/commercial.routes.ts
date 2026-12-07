@@ -1,5 +1,6 @@
 import {
   adminBillingFiltersSchema,
+  adminSubscriptionDirectoryFilterSchema,
   adminAuditFilterSchema,
   adminCaseCreateSchema,
   adminCaseFilterSchema,
@@ -98,6 +99,9 @@ export function createAdminRouter(service: CommercialService, tokens: TokenServi
 
   // Phase 5: financial oversight. Sources are manually recorded subscription
   // receipts, not bookings GMV or processor-verified revenue.
+  router.get("/subscriptions/directory",async(request,response,next)=>{
+    try{response.json(await service.subscriptionDirectory(adminSubscriptionDirectoryFilterSchema.parse(request.query)));}catch(error){next(error);}
+  });
   router.get("/billing/receipts",async(request,response,next)=>{
     try{response.json(await service.billingReceipts(adminBillingFiltersSchema.parse(request.query)));}
     catch(error){next(error);}

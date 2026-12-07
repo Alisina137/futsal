@@ -49,9 +49,11 @@ import { errors } from "../../lib/errors.js";
 import {DrizzleAdminAnalyticsRepository} from "./admin-analytics.repository.js";
 import { DrizzleAdminUsersRepository } from "./admin-users.repository.js";
 import { DrizzleAdminOperationsRepository } from "./admin-operations.repository.js";
+import {DrizzleSubscriptionDirectory} from "./subscription-directory.repository.js";
 import { DrizzleAdminBillingRepository } from "./admin-billing.repository.js";
 import {DrizzleAdminGovernanceRepository} from "./admin-governance.repository.js";
-import { hasPremiumWriteAccess } from "../billing/entitlement.js";
+import { evaluateVenueEntitlement,hasPremiumWriteAccess } from "../billing/entitlement.js";
+import {addSubscriptionMonths,lockBillingAccounts} from "../billing/subscription-lifecycle.js";
 import type {
   CommercialRepository,
   CommercialSettingsRecord,
@@ -104,11 +106,6 @@ function auditDto(row: typeof auditLogs.$inferSelect): AdminAuditLogDto {
   };
 }
 
-function addMonthsUtc(date: Date, months: number): Date {
-  const next = new Date(date);
-  next.setUTCMonth(next.getUTCMonth() + months);
-  return next;
-}
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error &&
@@ -486,6 +483,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     return new DrizzleAdminUsersRepository(this.db).addNote(actorUserId,userId,note,reason,now);
   }
 
+  subscriptionDirectory(filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,now:Date){return new DrizzleSubscriptionDirectory(this.db).page(filters,now);}
   billingReceipts(filters:import("@leaguekick/contracts").AdminBillingFilters){
     return new DrizzleAdminBillingRepository(this.db).list(filters);
   }
@@ -541,16 +539,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
         .from(venueSubscriptions)
         .where(eq(venueSubscriptions.venueId, row.id))
         .limit(1);
-      let subscriptionState: AdminVenueDto["subscriptionState"] = "NOT_STARTED";
-      if (subscription) {
-        if (subscription.status === "TRIAL" && subscription.trialEndsAt && subscription.trialEndsAt.getTime() <= Date.now()) {
-          subscriptionState = "EXPIRED";
-        } else if (subscription.status === "ACTIVE" && subscription.activeUntil && subscription.activeUntil.getTime() <= Date.now()) {
-          subscriptionState = "EXPIRED";
-        } else {
-          subscriptionState = subscription.status;
-        }
-      }
+      const subscriptionState=evaluateVenueEntitlement(subscription,new Date()).state;
       return {
         id: row.id,
         ownerUserId: row.ownerUserId,
@@ -651,26 +640,30 @@ export class DrizzleCommercialRepository implements CommercialRepository {
   }) {
     try {
       await this.db.transaction(async (tx) => {
+        await lockBillingAccounts(tx,input.actorUserId);
         if(input.providerReference){
+          input.providerReference=input.providerReference.trim();
           await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing:"+input.providerReference}))`);
           const [oldPaid]=await tx.select({id:paidEntitlementPayments.id})
             .from(paidEntitlementPayments)
             .where(eq(paidEntitlementPayments.providerReference,input.providerReference)).limit(1);
-          if(oldPaid)throw errors.conflict("PAYMENT_REFERENCE_EXISTS",
+          const [oldVenue]=await tx.select({id:subscriptionPayments.id}).from(subscriptionPayments).where(eq(subscriptionPayments.providerReference,input.providerReference)).limit(1);
+          if(oldVenue||oldPaid)throw errors.conflict("PAYMENT_REFERENCE_EXISTS",
             "This payment reference was already recorded.");
         }
-        const [venue] = await tx.select().from(venues).where(eq(venues.id, input.venueId)).limit(1);
+        const [venue] = await tx.select().from(venues).where(eq(venues.id, input.venueId)).for("update").limit(1);
         if (!venue) throw errors.badRequest("VENUE_NOT_FOUND", "Venue not found.");
 
         const [current] = await tx
           .select()
           .from(venueSubscriptions)
           .where(eq(venueSubscriptions.venueId, input.venueId))
-          .limit(1);
+          .for("update").limit(1);
+        if(current?.status==="ACTIVE"&&!current.activeUntil)throw errors.conflict("UNLIMITED_SUBSCRIPTION_ACTIVE","Existing unlimited venue access must be reviewed before recording a finite renewal.");
         const startsAt = current?.status === "ACTIVE" && current.activeUntil && current.activeUntil.getTime() > input.now.getTime()
           ? current.activeUntil
           : input.now;
-        const endsAt = addMonthsUtc(startsAt, input.months);
+        const endsAt = addSubscriptionMonths(startsAt, input.months);
 
         await tx.insert(subscriptionPayments).values({
           venueId: input.venueId,
@@ -730,11 +723,11 @@ export class DrizzleCommercialRepository implements CommercialRepository {
   }
 
   async extendTrial(actorUserId: string, venueId: string, hours: number, reason: string, now: Date) {
-    const [current] = await this.db
-      .select()
-      .from(venueSubscriptions)
-      .where(eq(venueSubscriptions.venueId, venueId))
-      .limit(1);
+    await this.db.transaction(async (tx) => {
+    await lockBillingAccounts(tx,actorUserId);
+    const [venue]=await tx.select({status:venues.status}).from(venues).where(eq(venues.id,venueId)).for("update").limit(1);
+    if(!venue)throw errors.badRequest("VENUE_NOT_FOUND","Venue not found.");
+    const [current] = await tx.select().from(venueSubscriptions).where(eq(venueSubscriptions.venueId, venueId)).for("update").limit(1);
     if (!current) throw errors.badRequest("TRIAL_NOT_FOUND", "This venue has no trial to extend.");
     if (current.status === "ACTIVE" && (!current.activeUntil || current.activeUntil.getTime() > now.getTime())) {
       throw errors.conflict("PAID_SUBSCRIPTION_ACTIVE", "An active paid subscription does not need a trial extension.");
@@ -742,7 +735,6 @@ export class DrizzleCommercialRepository implements CommercialRepository {
 
     const base = current.trialEndsAt && current.trialEndsAt.getTime() > now.getTime() ? current.trialEndsAt : now;
     const trialEndsAt = new Date(base.getTime() + hours * 60 * 60 * 1000);
-    await this.db.transaction(async (tx) => {
       await tx.update(venueSubscriptions).set({
         status: "TRIAL",
         trialStartedAt: current.trialStartedAt ?? now,
@@ -751,8 +743,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
         cancelledAt: null,
         updatedAt: now,
       }).where(eq(venueSubscriptions.venueId, venueId));
-      const [venue] = await tx.select({ status: venues.status }).from(venues).where(eq(venues.id, venueId)).limit(1);
-      if (venue && venue.status !== "SUSPENDED") {
+      if (venue.status !== "SUSPENDED") {
         await tx.update(venues).set({ status: "ACTIVE", updatedAt: now }).where(eq(venues.id, venueId));
       }
       await tx.insert(auditLogs).values({

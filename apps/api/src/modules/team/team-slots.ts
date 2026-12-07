@@ -2,6 +2,7 @@ import {and,asc,eq,isNull,or,sql} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
 import {roleSubscriptions,teamExtraSubscriptions,teams,users,auditLogs,paidEntitlementPayments,subscriptionPayments} from "@leaguekick/database";
 import {errors} from "../../lib/errors.js";
+import {addSubscriptionMonths,lockBillingAccounts} from "../billing/subscription-lifecycle.js";
 export const EXTRA_TEAM_PRICE_AFN=300;
 export const isPaid=(row:{status:string;activeUntil:Date|null}|undefined,now:Date)=>
   !!row&&row.status==="ACTIVE"&&!!row.activeUntil&&row.activeUntil>now;
@@ -41,6 +42,9 @@ function displaySlot(s:typeof teamExtraSubscriptions.$inferSelect,teamName:strin
 export class TeamSlotsService{
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date()){}
   async capacity(userId:string){
+    return this.db.transaction(tx=>new TeamSlotsService(tx as unknown as Database,this.now).capacitySnapshot(userId),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async capacitySnapshot(userId:string){
     const now=this.now();
     const [owned,rows,baseActive]=await Promise.all([
       this.db.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,userId),
@@ -63,6 +67,8 @@ export class TeamSlotsService{
     return this.db.transaction(async tx=>{
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
       const now=this.now();
+      const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).for("update").limit(1);
+      if(account?.status!=="ACTIVE")throw errors.forbidden("ACCOUNT_UNAVAILABLE","An active account is required.");
       if(!await teamRolePaid(tx,userId,now))throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED","Activate the Team Manager subscription before requesting another team.");
       if(renewSlotId){
         const [slot]=await tx.select().from(teamExtraSubscriptions).where(and(
@@ -104,9 +110,14 @@ export class TeamSlotsService{
       username:x.username,displayName:x.displayName}))};
   }
   async activate(adminUserId:string,slotId:string,months:number,paymentReference:string|null){
-    if(!paymentReference?.trim())throw errors.badRequest("PAYMENT_REFERENCE_REQUIRED",
+    paymentReference=paymentReference?.trim()||null;
+    if(!paymentReference)throw errors.badRequest("PAYMENT_REFERENCE_REQUIRED",
       "A verified payment reference is required.");
     return this.db.transaction(async tx=>{
+      const [target]=await tx.select({userId:teamExtraSubscriptions.userId}).from(teamExtraSubscriptions).where(eq(teamExtraSubscriptions.id,slotId)).limit(1);
+      if(!target)throw errors.badRequest("TEAM_SLOT_NOT_FOUND","Subscription request not found.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${target.userId}))`);
+      await lockBillingAccounts(tx,adminUserId,target.userId);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing:"+paymentReference}))`);
       const [oldVenue]=await tx.select({id:subscriptionPayments.id}).from(subscriptionPayments)
         .where(eq(subscriptionPayments.providerReference,paymentReference)).limit(1);
@@ -114,18 +125,17 @@ export class TeamSlotsService{
         .where(eq(paidEntitlementPayments.providerReference,paymentReference)).limit(1);
       if(oldVenue||oldPaid)throw errors.conflict("PAYMENT_REFERENCE_EXISTS",
         "This payment reference was already recorded.");
-      const [actor]=await tx.select({id:users.id}).from(users).where(eq(users.id,adminUserId)).limit(1);
-      if(!actor)throw errors.forbidden("ROLE_REQUIRED","Platform admin required.");
       const [slot]=await tx.select().from(teamExtraSubscriptions)
         .where(eq(teamExtraSubscriptions.id,slotId)).for("update").limit(1);
       if(!slot)throw errors.badRequest("TEAM_SLOT_NOT_FOUND","Subscription request not found.");
       const now=this.now();
+      if(!await teamRolePaid(tx,slot.userId,now))throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED","Activate the base Team Manager subscription first.");
       if(slot.status==="ACTIVE"&&isPaid(slot,now))
         throw errors.conflict("TEAM_SLOT_ACTIVE","An active team subscription cannot be activated again without a renewal request.");
       if(slot.status!=="PENDING")
         throw errors.conflict("TEAM_SLOT_PAYMENT_NOT_REQUESTED","The manager must request this subscription before payment is approved.");
       const base=slot.activeUntil&&slot.activeUntil>now?slot.activeUntil:now;
-      const until=new Date(base);until.setUTCMonth(until.getUTCMonth()+months);
+      const until=addSubscriptionMonths(base,months);
       const [updated]=await tx.update(teamExtraSubscriptions).set({status:"ACTIVE",
         activeUntil:until,activatedAt:now,activatedByUserId:adminUserId,
         paymentReference:paymentReference??slot.paymentReference,updatedAt:now})
