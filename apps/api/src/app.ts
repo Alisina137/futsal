@@ -74,6 +74,7 @@ export type AppDependencies = {
   groupCReadiness?:()=>Promise<void>;
   groupDReadiness?:()=>Promise<void>;
   groupEReadiness?:()=>Promise<void>;
+  groupFReadiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -178,6 +179,18 @@ export function createApp(deps: AppDependencies) {
   });
 
   // Public deployment gate: fixed boolean status only, no data or credentials.
+  app.get("/release/group-f",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.readinessCheck||!deps.groupFReadiness||!deps.competitionService||
+        !deps.refereeService||!deps.refereePhase2||!deps.refereeCareer||
+        !deps.bookingService||!deps.teamManagerPhase2||!deps.teamManagerPhase3||
+        !deps.playerDashboardPhase2||!deps.playerDashboardPhase3||!deps.notificationService)
+        throw Error("Unavailable");
+      await deps.readinessCheck();await deps.groupFReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:55});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:55});}
+  });
   app.get("/release/group-e",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{
