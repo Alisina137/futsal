@@ -42,7 +42,7 @@ export function AdminAnalyticsSection({data,days,onDays}:{
   const {t,language,isRTL}=useLocale();
   const [interval,setInterval]=useState<AnalyticsInterval>(days===365?"month":days===90?"week":"day");
   const n=(v:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(v);
-  if(!data)return <AppText muted>{t("admin2.empty" as never)}</AppText>;
+  if(!data)return <View style={{gap:spacing.md}}><AdminPeriodPicker value={days} onChange={onDays}/><AppText muted>{t("admin2.empty" as never)}</AppText></View>;
   const m=data.metrics,k=data.totals;
   const stats=[
     {key:"income",value:n(m.recordedVenuePaymentsAfn)+" AFN",sub:n(m.recordedVenuePaymentsCount)+" "+t("admin2.receipts" as never)},
