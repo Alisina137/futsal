@@ -76,14 +76,15 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
         <View style={[styles.locationRow,{flexDirection:direction}]}>
           <Ionicons name="location-outline" size={15} color={colors.textMuted}/>
           <AppText variant="caption" muted style={styles.locationText}>{location}</AppText>
-          {distanceKm!==null&&distanceKm!==undefined&&Number.isFinite(distanceKm)&&distanceKm>=0?<AppText variant="caption" muted forceLtr>
-            {distanceKm.toFixed(1)} km
-          </AppText>:null}
+          {distanceKm!==null&&distanceKm!==undefined&&Number.isFinite(distanceKm)&&distanceKm>=0?<View style={[styles.distance,{flexDirection:direction}]}>
+            <View style={styles.distanceDivider}/>
+            <AppText variant="caption" muted>{t("booking.nearbyDistance",{distance:distanceKm.toFixed(1)})}</AppText>
+          </View>:null}
         </View>
         {onlineBookingEnabled!==undefined?<View style={[styles.bookingCue,{flexDirection:direction}]}>
           <View style={[styles.statusDot,{backgroundColor:onlineBookingEnabled===true?colors.success:colors.textMuted}]}/>
           <AppText variant="caption" weight="semibold" style={[styles.bookingCueText,{color:onlineBookingEnabled===true?colors.success:colors.textMuted}]}>
-            {t(onlineBookingEnabled===true?"venueSettings.onlineBooking":"booking.onlineBookingUnavailable")}
+            {t(onlineBookingEnabled===true?"venueSettings.onlineBooking":"booking.card.paused")}
           </AppText>
         </View>:null}
         {knownRating?<View style={[styles.ratingRow,{flexDirection:direction}]}>
@@ -105,7 +106,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
           accessibilityLabel={t("booking.venueDetails")} onPress={openDetails}
           style={({pressed})=>[styles.action,styles.detailsButton,pressed&&styles.pressed]}>
           <AppText variant="caption" weight="semibold" numberOfLines={2}
-            style={styles.detailsLabel}>{t("booking.venueDetails")}</AppText>
+            style={styles.detailsLabel}>{t("booking.card.viewDetails")}</AppText>
         </Pressable>
         <Pressable testID={`venue-reserve-${id}`} accessibilityRole="button"
           accessibilityLabel={t("booking.reserveOnline")}
@@ -135,6 +136,8 @@ const styles=StyleSheet.create({
   name:{fontSize:17,lineHeight:23},
   locationRow:{alignItems:"center",gap:4,flexWrap:"wrap",minWidth:0},
   locationText:{flexGrow:1,flexShrink:1,minWidth:48},
+  distance:{alignItems:"center",gap:4},
+  distanceDivider:{width:1,height:12,backgroundColor:colors.border},
   bookingCue:{alignItems:"center",gap:5},
   bookingCueText:{flex:1},
   statusDot:{width:8,height:8,borderRadius:4},
