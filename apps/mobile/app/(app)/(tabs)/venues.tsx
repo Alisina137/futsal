@@ -5,11 +5,11 @@ import {groupCText} from "../../../src/lib/group-c-text";
 import {validVenueFilterRange} from "../../../src/lib/venue-filter-actions";
 import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { spacing, colors, radius } from "@leaguekick/design-tokens";
+import { spacing, colors, radius, layout } from "@leaguekick/design-tokens";
 import type { FollowedVenueDto, PublicVenueDto, NearbyVenueDto, VenueSearchSuggestion, VenueDirectoryResult, VenueDirectoryFilters } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
 import { FollowedVenueTile } from "../../../src/components/venues/FollowedVenueTile";
 import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
@@ -23,6 +23,7 @@ import { Card } from "../../../src/components/ui/Card";
 import { DataLoadingState } from "../../../src/components/ui/DataLoadingState";
 import { Screen } from "../../../src/components/ui/Screen";
 import { Button } from "../../../src/components/ui/Button";
+import { pagePadding } from "../../../src/lib/responsive-layout";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
 
@@ -46,7 +47,9 @@ function VenueDirectory(){
   const {width:windowWidth,fontScale}=useWindowDimensions();
   const stackSearch=windowWidth<340||fontScale>1.3;
   const [searchFocused,setSearchFocused]=useState(false);
-  const twoColumns=windowWidth>=670;
+  const resultsContentWidth=Math.min(windowWidth,layout.contentMaxWidth)-2*pagePadding(windowWidth);
+  // Leave a visible edge of the next card so horizontal scrolling is discoverable.
+  const resultCardWidth=Math.min(420,Math.max(0,resultsContentWidth-(resultsContentWidth>320?28:16)));
   const [viewMode,setViewMode]=useState<VenueViewMode>("list");
   const viewRevision=useRef(0);
   const viewStorageQueue=useRef<Promise<unknown>>(Promise.resolve());
@@ -693,9 +696,15 @@ function VenueDirectory(){
           </View>:null}
         </>}
       </View>:null}
-      {!loading&&!error&&!filterError&&viewMode==="list"?<View testID="venue-results-grid" style={[styles.resultsGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {venues.map(venue=><VenueResultCard
-          key={venue.id}
+      {!loading&&!error&&!filterError&&viewMode==="list"&&venues.length>0?<FlatList
+        testID="venue-results-carousel"
+        horizontal nestedScrollEnabled
+        data={venues} keyExtractor={venue=>venue.id}
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={resultCardWidth+spacing.sm} snapToAlignment="start" decelerationRate="fast"
+        contentContainerStyle={{flexDirection:isRTL?"row-reverse":"row"}}
+        ItemSeparatorComponent={()=> <View style={{width:spacing.sm}}/>}
+        renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard
           id={venue.id}
           name={venue.name}
           city={venue.city}
@@ -713,9 +722,8 @@ function VenueDirectory(){
             const {query:activeQuery,province:activeProvince,filters:activeFilters}=lastSearchRef.current;
             void load(activeQuery,activeProvince,activeFilters);
           }}
-          twoColumn={twoColumns}
-        />)}
-      </View>:null}
+        /></View>}
+      />:null}
     </View>
   </Screen>;
 }
@@ -746,7 +754,6 @@ const styles=StyleSheet.create({
   resultsToolbar:{alignItems:"center",gap:spacing.sm},
   refreshButton:{width:44,height:44,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface,borderRadius:radius.md,alignItems:"center",justifyContent:"center"},
-  resultsGrid:{flexWrap:"wrap",gap:spacing.sm,alignItems:"stretch"},
   mapToggleRow:{flex:1,minWidth:0,gap:3,padding:3,alignItems:"stretch",borderRadius:radius.md,
     backgroundColor:colors.surfaceMuted,borderWidth:1,borderColor:colors.border},
   mapToggleButton:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center",gap:spacing.xs,

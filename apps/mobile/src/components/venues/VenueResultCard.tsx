@@ -42,6 +42,10 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(imageUrl);
   const [failedImage,setFailedImage]=useState<string|null>(null);
+  const [cardWidth,setCardWidth]=useState(0);
+  // Measure the card rather than the screen: the same component is also used
+  // in map selections, discovery lists and narrow carousel slides.
+  const stacked=cardWidth<520;
   const canReserve=onlineBookingEnabled!==false;
   const direction=isRTL?"row-reverse":"row";
   const location=[...new Set([address?.trim(),city,province].filter(Boolean))].join(", ");
@@ -52,11 +56,15 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
       ...(availabilityDate?{bookingDate:availabilityDate}:{})}});
 
   return <View testID={testID??`venue-result-card-${id}`}
+    onLayout={event=>{
+      const width=event.nativeEvent.layout.width;
+      if(Math.abs(width-cardWidth)>1)setCardWidth(width);
+    }}
     style={[styles.card,twoColumn&&styles.gridCard]}>
-    <View style={[styles.identityRow,{flexDirection:direction}]}>
-      <View style={styles.imageColumn}>
+    <View style={[styles.identityRow,{flexDirection:stacked?"column":direction}]}>
+      <View style={[styles.imageColumn,stacked?styles.imageColumnStacked:styles.imageColumnWide]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${t("booking.venueDetails")}: ${name}`}
-          onPress={openDetails} style={({pressed})=>[styles.imageButton,pressed&&styles.pressed]}>
+          onPress={openDetails} style={({pressed})=>[styles.imageButton,stacked&&styles.imageButtonStacked,pressed&&styles.pressed]}>
           {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover" onError={()=>setFailedImage(image)}/>:
             <View style={styles.imageFallback}><Ionicons name="football-outline" size={28} color={colors.primary}/></View>}
         </Pressable>
@@ -64,23 +72,23 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
           accessibilityLabel={t(follow.following?"feed.unfollow":"feed.follow")+": "+name}
           accessibilityState={{selected:follow.following,busy:follow.busy,disabled:follow.disabled||follow.busy}}
           disabled={follow.disabled||follow.busy} onPress={follow.onPress}
-          style={[styles.followButton,isRTL?{left:4}:{right:4},follow.disabled&&styles.reserveDisabled]}>
+          style={[styles.followButton,isRTL?{left:8}:{right:8},follow.disabled&&styles.reserveDisabled]}>
           {follow.busy?<ActivityIndicator size="small" color={colors.primary}/>:
             <Ionicons name={follow.following?"heart":"heart-outline"} size={21} color={follow.following?colors.danger:colors.primary}/>}
         </Pressable>:null}
       </View>
-      <View style={styles.identity}>
+      <View style={[styles.identity,stacked&&styles.identityStacked]}>
         <Pressable accessibilityRole="button" accessibilityLabel={name} onPress={openDetails}>
           <AppText weight="bold" variant="bodyLarge" style={styles.name}>{name}</AppText>
         </Pressable>
         <View style={[styles.locationRow,{flexDirection:direction}]}>
           <Ionicons name="location-outline" size={15} color={colors.textMuted}/>
           <AppText variant="caption" muted style={styles.locationText}>{location}</AppText>
-          {distanceKm!==null&&distanceKm!==undefined&&Number.isFinite(distanceKm)&&distanceKm>=0?<View style={[styles.distance,{flexDirection:direction}]}>
-            <View style={styles.distanceDivider}/>
-            <AppText variant="caption" muted>{t("booking.nearbyDistance",{distance:distanceKm.toFixed(1)})}</AppText>
-          </View>:null}
         </View>
+        {distanceKm!==null&&distanceKm!==undefined&&Number.isFinite(distanceKm)&&distanceKm>=0?<View style={[styles.distance,{flexDirection:direction}]}>
+          <Ionicons name="navigate-outline" size={15} color={colors.textMuted}/>
+          <AppText variant="caption" muted>{t("booking.nearbyDistance",{distance:distanceKm.toFixed(1)})}</AppText>
+        </View>:null}
         {onlineBookingEnabled!==undefined?<View style={[styles.bookingCue,{flexDirection:direction}]}>
           <View style={[styles.statusDot,{backgroundColor:onlineBookingEnabled===true?colors.success:colors.textMuted}]}/>
           <AppText variant="caption" weight="semibold" style={[styles.bookingCueText,{color:onlineBookingEnabled===true?colors.success:colors.textMuted}]}>
@@ -126,18 +134,21 @@ const styles=StyleSheet.create({
     backgroundColor:colors.surface,gap:spacing.sm,padding:12},
   gridCard:{width:"48%"},
   identityRow:{alignItems:"flex-start",gap:spacing.sm},
-  imageColumn:{width:"33%",maxWidth:160,position:"relative"},
+  imageColumn:{position:"relative"},
+  imageColumnWide:{width:"33%",maxWidth:160},
+  imageColumnStacked:{width:"100%"},
   imageButton:{width:"100%",aspectRatio:1.6,minHeight:76,borderRadius:radius.md,overflow:"hidden",backgroundColor:colors.surfaceMuted},
+  imageButtonStacked:{aspectRatio:2,minHeight:150},
   image:{width:"100%",height:"100%"},
   imageFallback:{width:"100%",height:"100%",alignItems:"center",justifyContent:"center",backgroundColor:colors.primarySoft},
   followButton:{position:"absolute",top:4,width:44,height:44,borderRadius:22,backgroundColor:colors.surface,
     alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:colors.border},
   identity:{flex:1,minWidth:0,gap:4},
+  identityStacked:{width:"100%",flex:0},
   name:{fontSize:17,lineHeight:23},
   locationRow:{alignItems:"center",gap:4,flexWrap:"wrap",minWidth:0},
   locationText:{flexGrow:1,flexShrink:1,minWidth:48},
   distance:{alignItems:"center",gap:4},
-  distanceDivider:{width:1,height:12,backgroundColor:colors.border},
   bookingCue:{alignItems:"center",gap:5},
   bookingCueText:{flex:1},
   statusDot:{width:8,height:8,borderRadius:4},
