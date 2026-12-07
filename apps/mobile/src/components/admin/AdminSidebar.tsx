@@ -67,7 +67,7 @@ export function AdminSidebar({
         const open=!collapsed.includes(group.id);
         return <View key={group.id} style={{gap:4}} onLayout={e=>{groupPositions.current.set(group.id,e.nativeEvent.layout.y);}}>
           <Pressable onPress={()=>toggle(group.id)}
-            accessibilityRole="button" accessibilityLanguage={language==="en"?"en-GB":language} disabled={group.id===activeGroup} accessibilityState={{expanded:open,disabled:group.id===activeGroup}}
+            accessibilityRole="button" accessibilityLabel={t(("phase7.admin.nav."+group.id) as never)} testID={"admin-group-"+group.id} accessibilityLanguage={language==="en"?"en-GB":language} disabled={group.id===activeGroup} accessibilityState={{expanded:open,disabled:group.id===activeGroup}}
             style={[styles.adminGroupHeader,{flexDirection:rowDirection}]}>
             <Ionicons name={group.icon} size={16} color="#AFC5E8"/>
             <AppText variant="caption" weight="bold"
@@ -76,7 +76,7 @@ export function AdminSidebar({
           </Pressable>
           {open?adminNavItems.filter(item=>(group.sections as readonly string[]).includes(item.key)).map(item=>{
             const active=item.key===section;
-            return <Pressable key={item.key} accessibilityRole="button" accessibilityLanguage={language==="en"?"en-GB":language}
+            return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={adminPhase4Label(item.key,language)??t(item.labelKey as never)} testID={"admin-nav-"+item.key} accessibilityLanguage={language==="en"?"en-GB":language}
               onLayout={event=>{positions.current.set(item.key,event.nativeEvent.layout.y);}}
               accessibilityState={{selected:active}} onPress={()=>{
                 onSelect(item.key);if(!desktop)setMobileOpen(false);
