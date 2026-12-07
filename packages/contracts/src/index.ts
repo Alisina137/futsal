@@ -639,7 +639,7 @@ export const adminReportCreateSchema=z.object({
 export const adminReportStatusSchema=z.enum(["OPEN","REVIEWING","RESOLVED","DISMISSED"]);
 export const adminReportReviewSchema=z.object({
   status:adminReportStatusSchema.exclude(["OPEN"]),
-  note:z.string().trim().min(3).max(1500),
+  note:z.string().trim().min(3).max(1500),expectedUpdatedAt:isoDateTimeSchema.optional(),
 }).strict();
 export const supportTicketStatusSchema=z.enum(["OPEN","IN_PROGRESS","WAITING_FOR_USER","RESOLVED","CLOSED"]);
 export const supportTicketCreateSchema=z.object({
@@ -651,7 +651,7 @@ export const supportTicketUpdateSchema=z.object({
   status:supportTicketStatusSchema,
   priority:z.enum(["LOW","NORMAL","HIGH","URGENT"]),
   assignedToUserId:z.string().uuid().nullable(),
-  note:z.string().trim().min(3).max(2000),
+  note:z.string().trim().min(3).max(2000),expectedUpdatedAt:isoDateTimeSchema.optional(),
 }).strict();
 export const supportTicketMessageSchema=z.object({
   note:z.string().trim().min(3).max(2000),
