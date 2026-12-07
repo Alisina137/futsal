@@ -766,6 +766,7 @@ export const marketingApi = {
 };
 
 export const notificationApi = {
+  openPush:(token:string,id:string)=>request<{notification:NotificationDto}>("/api/v1/notifications/push/"+encodeURIComponent(id),{cache:"no-store"},token),
   venue:(accessToken:string,venueId:string,page=1)=>
     networkRequest<import("@leaguekick/contracts").VenueNotificationPage>(
       `/api/v1/notifications/venues/${encodeURIComponent(venueId)}?page=${page}&limit=12`,
