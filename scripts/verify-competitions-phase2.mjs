@@ -45,7 +45,7 @@ for(const marker of ['testID="competition-province-select"',
 }
 assert.ok(mobile.includes("setTimeout(()=>{timer.current=null;submit(value);},2000)")&&
  mobile.includes("},300)")&&mobile.includes("++requestId.current")&&
- mobile.includes("if(requestId.current!==id)return"),
+ mobile.includes("if(requestId.current!==id||scopeRef.current!==scope)return"),
  "Two-second search, 300ms suggestion debounce, and stale response guard required");
 assert.ok(mobile.includes("setProvince(value);")&&
  mobile.includes('province:value,city:""')&&

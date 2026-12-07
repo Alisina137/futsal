@@ -1388,7 +1388,7 @@ export const competitionApi = {
     request<{ generatedAt: string; competitions: CompetitionListItemDto[] }>("/api/v1/competitions"),
   mine: (accessToken:string) =>
     request<{ generatedAt:string; competitions:CompetitionListItemDto[] }>(
-      "/api/v1/competitions/mine",{},accessToken),
+      "/api/v1/competitions/mine",{cache:"no-store"},accessToken),
   get: (competitionId: string) =>
     request<{ competition: CompetitionDto }>(`/api/v1/competitions/${competitionId}`),
   match: (competitionId:string,matchId:string)=>

@@ -23,8 +23,8 @@ assert.ok(repo.includes('.for("update").limit(1)')&&
   service.includes("async decideRegistration(")&&
   repo.includes("async acceptRegistrationWithCapacity("),
   "Team-limit reduction and approvals must share a locked competition row");
-assert.ok(repo.includes('this.db.selectDistinctOn([socialPosts.entityId]')&&
-  repo.includes('this.db.select({id:competitionTeams.competitionId,total:sql<number>')&&
+assert.ok(repo.includes('db.selectDistinctOn([socialPosts.entityId]')&&
+  repo.includes('db.select({id:competitionTeams.competitionId,total:sql<number>')&&
   repo.includes('groupBy(competitionTeams.competitionId)')&&
   !repo.includes('for (const row of rows) {\n      const [accepted]'),
   "Competition legacy list must batch counts and only read one fallback photo per competition");
@@ -61,4 +61,6 @@ assert.ok(fake.includes("activeMemberships")&&
   db.includes("accepted.n<=stored.max_teams")&&
   ci.includes("pnpm --filter @leaguekick/api exec tsx scripts/competition-phase7-db.ts"),
   "Release must exercise role privacy, paging, and real transaction races on a disposable PostgreSQL database");
+assert.ok(repo.includes('isolationLevel:"repeatable read",accessMode:"read only"')&&repo.includes('or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt))'),"Phase 46 snapshot and active claimed team gates");
+assert.ok(directory.includes('loadedScope===scope')&&directory.includes('participationScope!==scope')&&directory.includes('mutationRef.current')&&directory.includes('#{index+1}'),"Phase 46 scoped directory and accumulated rank");
 console.log("Competition Phase 7 verified: cross-role privacy, concurrent registration capacity, batched discovery, resilient paging, RTL and branding regressions, CI database release gate.");

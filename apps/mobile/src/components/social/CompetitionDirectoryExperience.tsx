@@ -88,67 +88,82 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const followPage={...defaults,scope:"following" as const,limit:11};
   const privateScope=["following","mine","ongoingFollowedVenues"].includes(modeScope);
   const mainToken=privateScope?token:undefined;
+  const scope=mode+":"+(token??"anonymous");
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
+  const [followedScope,setFollowedScope]=useState<string|null>(null);
+  const [participationScope,setParticipationScope]=useState<string|null>(null);
+  const [followedLoading,setFollowedLoading]=useState(false);
+  const [followedError,setFollowedError]=useState(false);
+  const mutationRef=useRef(false);
+  const generation=useRef(0);
 
   function clearTimer(){
     if(timer.current){clearTimeout(timer.current);timer.current=null;}
   }
   const load=useCallback(async(filters:CompetitionDiscoveryQuery,page=1,append=false)=>{
+    if(scopeRef.current!==scope)return;
     const id=++requestId.current;
     if(append){setLoadingMore(true);setLoadMoreError(false);}
-    else{setLoading(true);setError(null);setLoadMoreError(false);}
+    else{setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
     if(privateScope&&!token){
-      if(requestId.current===id){
-        setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);
+      if(requestId.current===id&&scopeRef.current===scope){
+        setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);setLoadedScope(scope);
       }
       return;
     }
     try{
       const result=await competitionApi.discover({...filters,scope:modeScope,page},mainToken);
-      if(requestId.current!==id)return;
+      if(requestId.current!==id||scopeRef.current!==scope)return;
       setItems(previous=>append?[...previous.filter(x=>!result.competitions.some(y=>y.id===x.id)),
         ...result.competitions]:result.competitions);
       setTotal(result.total);setCurrentPage(page);setHasMore(result.hasMore);
-      setFacets(result.facets);
+      setFacets(result.facets);setLoadedScope(scope);
     }catch{
-      if(requestId.current===id){
+      if(requestId.current===id&&scopeRef.current===scope){
         // A failed next page must never erase already-loaded competitions.
         if(append)setLoadMoreError(true);
         else setError(t("competition.loadError"));
       }
     }finally{
-      if(requestId.current===id){setLoading(false);setLoadingMore(false);}
+      if(requestId.current===id&&scopeRef.current===scope){setLoading(false);setLoadingMore(false);}
     }
-  },[mainToken,modeScope,privateScope,token,t]);
+  },[mainToken,modeScope,privateScope,token,t,scope]);
 
   const loadFollowed=useCallback(async()=>{
+    if(scopeRef.current!==scope)return;
     const id=++followedRequestId.current;
-    if(!token){setFollowed([]);setFollowedTotal(0);return;}
+    setFollowedScope(null);setFollowedError(false);setFollowedLoading(true);
+    if(!token){setFollowed([]);setFollowedTotal(0);setFollowedScope(scope);setFollowedLoading(false);return;}
     try{
       const result=await competitionApi.discover(followPage,token);
-      if(id!==followedRequestId.current)return;
-      setFollowed(result.competitions);setFollowedTotal(result.total);
+      if(id!==followedRequestId.current||scopeRef.current!==scope)return;
+      setFollowed(result.competitions);setFollowedTotal(result.total);setFollowedScope(scope);
     }catch{
-      if(id===followedRequestId.current){setFollowed([]);setFollowedTotal(0);}
-    }
-  },[token]);
+      if(id===followedRequestId.current&&scopeRef.current===scope){setFollowed([]);setFollowedTotal(0);setFollowedError(true);setFollowedScope(scope);}
+    }finally{if(id===followedRequestId.current&&scopeRef.current===scope)setFollowedLoading(false);}
+  },[token,scope]);
 
   const loadParticipations=useCallback(async()=>{
-    const id=++participationRequestId.current;
-    if(!token){setParticipations([]);setParticipationError(false);return;}
+    if(scopeRef.current!==scope)return;
+    const id=++participationRequestId.current;setParticipationScope(null);
+    if(!token){setParticipations([]);setParticipationError(false);setParticipationScope(scope);return;}
     try{
       const result=await competitionApi.myParticipations(token);
-      if(id===participationRequestId.current){
-        setParticipations(result.participations);setParticipationError(false);
+      if(id===participationRequestId.current&&scopeRef.current===scope){
+        setParticipations(result.participations);setParticipationError(false);setParticipationScope(scope);
       }
     }catch{
-      if(id===participationRequestId.current){
+      if(id===participationRequestId.current&&scopeRef.current===scope){
         setParticipations([]);setParticipationError(true);
       }
     }
-  },[token]);
+  },[token,scope]);
 
   async function confirmRegistrationIntent(){
-    if(!registrationIntent||!token||registrationBusy||participationError)return;
+    if(!registrationIntent||!token||registrationBusy||mutationRef.current||participationError||participationScope!==scope||loadedScope!==scope)return;
+    mutationRef.current=true;const actionGeneration=generation.current;
+    const current=()=>scopeRef.current===scope&&generation.current===actionGeneration;
     const request=registrationIntent;
     setRegistrationBusy(true);setRegistrationMessage(null);
     try{
@@ -159,21 +174,25 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           status:request.kind==="accept"?"ACCEPTED":"REJECTED",
         });
       }
+      if(!current())return;
       setRegistrationIntent(null);
       await Promise.all([load(applied.current,1),loadParticipations()]);
-      setRegistrationMessage(t("competition.phase3.actionCompleted"));
+      if(current())setRegistrationMessage(t("competition.phase3.actionCompleted"));
     }catch(e){
+      if(!current())return;
       setError(e instanceof Error?e.message:t("competition.phase3.actionError"));
       setRegistrationIntent(null);
       await loadParticipations();
-    }finally{setRegistrationBusy(false);}
+    }finally{if(current()){mutationRef.current=false;setRegistrationBusy(false);}}
   }
 
   useFocusEffect(useCallback(()=>{
+    generation.current++;mutationRef.current=false;setRegistrationBusy(false);setRegistrationIntent(null);setRegistrationMessage(null);
+    setParticipationScope(null);setFollowedScope(null);
     void load(applied.current,1);
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
-    return()=>{clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
+    return()=>{generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
   },[load,loadFollowed,loadParticipations,mode,retry]));
 
   useEffect(()=>()=>{clearTimer();++requestId.current;++followedRequestId.current;},[]);
@@ -248,14 +267,14 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     const next=action(item,t,canRegister);
     return <View key={item.id} style={[styles.result,twoColumns&&styles.gridItem]}>
       {mode==="popular"?<AppText variant="caption" weight="semibold" style={styles.accent}>
-        #{(currentPage-1)*applied.current.limit+index+1} · {t("social.followers",{count:item.followerCount})}
+        #{index+1} · {t("social.followers",{count:item.followerCount})}
       </AppText>:null}
       <CompetitionDirectoryCard competition={item}
         detailsLabel={t("competition.viewCompetition")}
         actionLabel={next.label} onDetails={()=>open(item.id)} onAction={next.to}/>
       {mode==="mine"?<CompetitionParticipationPanel compact
-        participations={participations.filter(x=>x.competitionId===item.id)}
-        busy={registrationBusy||participationError}
+        participations={participationScope===scope?participations.filter(x=>x.competitionId===item.id):[]}
+        busy={registrationBusy||participationError||participationScope!==scope}
         onAccept={teamId=>setRegistrationIntent({kind:"accept",competitionId:item.id,teamId})}
         onDecline={teamId=>setRegistrationIntent({kind:"decline",competitionId:item.id,teamId})}
         onWithdraw={teamId=>setRegistrationIntent({kind:"withdraw",competitionId:item.id,teamId})}
@@ -301,7 +320,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             <AppText variant="bodyLarge" weight="bold">{t("competition.followedCompetitions")}</AppText>
             <AppText variant="caption" muted>{t("competition.phase1.followedSubtitle")}</AppText>
           </View>
-          {followedTotal>0?<Pressable accessibilityRole="button"
+          {followedScope===scope&&followedTotal>0?<Pressable accessibilityRole="button"
             testID="competitions-followed-all" onPress={()=>router.push("/competitions/following")}
             style={styles.headerAction}>
             <AppText variant="caption" weight="semibold" style={styles.accent}>
@@ -310,7 +329,8 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
           </Pressable>:null}
         </View>
-        {loading&&followed.length===0?<DataLoadingState variant="list" minHeight={120}/>:
+        {followedLoading||followedScope!==scope?<DataLoadingState variant="list" minHeight={120}/>:
+        followedError?<Card style={styles.message}><AppText muted>{t("competition.loadError")}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void loadFollowed()}/></Card>:
         followedTotal===0?<AppText muted variant="caption">{t("competition.followedEmpty")}</AppText>:
           <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="competitions-followed-carousel"
             contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -410,8 +430,8 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         <AppText style={{color:colors.danger}}>{t("competition.phase3.reloadError")}</AppText>
         <Button label={t("common.retry")} variant="secondary" onPress={()=>void loadParticipations()}/>
       </Card>:null}
-      {registrationMessage?<AppText style={{color:colors.success}}>{registrationMessage}</AppText>:null}
-      {registrationIntent?<Card style={styles.advanced}>
+      {registrationMessage&&loadedScope===scope?<AppText style={{color:colors.success}}>{registrationMessage}</AppText>:null}
+      {registrationIntent&&participationScope===scope&&loadedScope===scope?<Card style={styles.advanced}>
         <AppText weight="bold">{t("competition.phase3.confirmTitle")}</AppText>
         <AppText>{t(registrationIntent.kind==="accept"?"competition.phase3.confirmAccept":
           registrationIntent.kind==="decline"?"competition.phase3.confirmDecline":
@@ -429,7 +449,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           <AppText variant="bodyLarge" weight="bold">
             {mode==="directory"?t("competition.phase1.explore"):title}
           </AppText>
-          {!loading&&!error?<AppText variant="caption" muted>
+          {!loading&&!error&&loadedScope===scope?<AppText variant="caption" muted>
             {t("competition.phase1.resultsCount",{count:total})}
           </AppText>:null}
         </View>
@@ -445,7 +465,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         <AppText style={{color:colors.danger,textAlign:"center"}}>{error}</AppText>
         <Button label={t("common.retry")} variant="secondary" onPress={()=>setRetry(n=>n+1)}/>
       </Card>:null}
-      {!loading&&!error&&total===0?<Card style={styles.message}>
+      {!loading&&!error&&loadedScope===scope&&total===0?<Card style={styles.message}>
         <Ionicons name="trophy-outline" size={30} color={colors.primary}/>
         <AppText style={{textAlign:"center"}}>{mode==="ongoing"?
           t("competition.noOngoingFollowed"):privateScope&&!token?
@@ -453,11 +473,11 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         {mode==="directory"&&filtersActive?<Button
           label={t("competition.phase1.clearFilters")} variant="secondary" onPress={clearFilters}/>:null}
       </Card>:null}
-      {!loading&&!error?<View testID="competitions-results-grid"
+      {!loading&&!error&&loadedScope===scope?<View testID="competitions-results-grid"
         style={[styles.grid,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {items.map(render)}
       </View>:null}
-      {!loading&&!error&&hasMore?<View testID="competitions-show-more" style={{gap:spacing.sm}}>
+      {!loading&&!error&&loadedScope===scope&&hasMore?<View testID="competitions-show-more" style={{gap:spacing.sm}}>
         {loadMoreError?<Card testID="competitions-pagination-error">
           <AppText style={{color:colors.danger}} accessibilityLiveRegion="polite">
             {t("competition.loadError")}

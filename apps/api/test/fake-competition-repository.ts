@@ -121,8 +121,10 @@ export class FakeCompetitionRepository implements CompetitionRepository {
     const cities=["Kabul"];
     const q=filters.q.toLocaleLowerCase();
     let found=publicItems.filter(item=>{
-      const involved=[...this.registrations.values()].some(reg=>
-        reg.competitionId===item.id&&this.teams.get(reg.teamId)?.managerUserId===userId);
+      const involved=[...this.registrations.values()].some(reg=>{
+        const team=this.teams.get(reg.teamId);
+        return reg.competitionId===item.id&&team?.status==="ACTIVE"&&(team.managerUserId===userId||Boolean(userId&&this.activeMemberships.get(userId)?.has(team.id)));
+      });
       const isFollowed=Boolean(userId&&this.followedCompetitions.get(userId)?.has(item.id));
       const venueFollowed=Boolean(userId&&this.followedVenues.get(userId)?.has(item.venueId));
       return (!filters.province||filters.province==="Kabul")&&
@@ -250,7 +252,7 @@ export class FakeCompetitionRepository implements CompetitionRepository {
     return [...this.registrations.values()].filter(reg=>{
       const comp=this.competitions.get(reg.competitionId),team=this.teams.get(reg.teamId);
       return comp?.published&&comp.status!=="DRAFT"&&(!competitionId||comp.id===competitionId)&&
-        Boolean(team&&(team.managerUserId===userId||this.activeMemberships.get(userId)?.has(team.id)));
+        Boolean(team?.status==="ACTIVE"&&(team.managerUserId===userId||this.activeMemberships.get(userId)?.has(team.id)));
     }).map(reg=>{
       const team=this.teams.get(reg.teamId)!,comp=this.competitions.get(reg.competitionId)!;
       const isManager=team.managerUserId===userId;

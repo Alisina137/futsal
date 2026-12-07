@@ -99,6 +99,23 @@ try{
   await q("update competition_teams set fee_payment_reference='CI7_PRIVATE_REFERENCE',fee_status='PAID' where competition_id=$1",[cup.id]);
   assert.ok(!JSON.stringify(await service.getPublic(cup.id)).includes("CI7_PRIVATE_REFERENCE"),
     "Public competition response must redact payment references.");
+  // Phase 46: all personalized discovery surfaces agree on current team access.
+  const member46=await insertUser("member46");
+  await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'PLAYER')",[teams[0],member46]);
+  const mine46=competitionDiscoveryQuerySchema.parse({q:stamp,scope:"mine",page:1,limit:12});
+  const visible46=async(userId:string)=>{
+    const [page,list,participation]=await Promise.all([service.discoverPublic(mine46,userId),service.listMyPublic(userId),service.myParticipations(userId,cup.id)]);
+    return [page.competitions.some(x=>x.id===cup.id),list.competitions.some(x=>x.id===cup.id),participation.participations.some(x=>x.teamId===teams[0])];
+  };
+  assert.deepEqual(await visible46(member46),[true,true,true]);
+  await q("update team_memberships set status='REMOVED',left_at=now() where team_id=$1 and user_id=$2",[teams[0],member46]);
+  assert.deepEqual(await visible46(member46),[false,false,false]);
+  assert.deepEqual(await visible46(managerIds[0]!),[true,true,true]);
+  await q("update teams set status='ARCHIVED' where id=$1",[teams[0]]);
+  assert.deepEqual(await visible46(managerIds[0]!),[false,false,false]);
+  // Archiving a participating team must not hide the whole public competition.
+  assert.ok((await service.discoverPublic(competitionDiscoveryQuerySchema.parse({q:stamp,scope:"all"}))).competitions.some(x=>x.id===cup.id));
+  console.log("Phase 46 PostgreSQL: consistent current membership, archived team exclusion and public discovery passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
