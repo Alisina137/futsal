@@ -10,7 +10,13 @@ type CacheEntry<T> = {
   cachedAt: number;
 };
 
-const STORAGE_PREFIX = "futsal.api-read-cache.v1";
+const STORAGE_PREFIX = "futsal.api-read-cache.v2";
+const LEGACY_PREFIX="futsal.api-read-cache.v1";
+const MAX_MEMORY_ENTRIES=100,MAX_PERSISTENT_ENTRIES=50,MAX_STALE_MS=15*60_000;
+let activeAccessToken:string|null=null;
+let storageQueue=Promise.resolve();
+function storageTask<T>(action:()=>Promise<T>):Promise<T>{const pending=storageQueue.then(action);storageQueue=pending.then(()=>undefined,()=>undefined);return pending;}
+function remember(key:string,entry:CacheEntry<unknown>){memoryCache.delete(key);memoryCache.set(key,entry);while(memoryCache.size>MAX_MEMORY_ENTRIES){const oldest=memoryCache.keys().next().value;if(oldest===undefined)break;memoryCache.delete(oldest);}}
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inFlightReads = new Map<string, Promise<unknown>>();
 const inFlightRequestIds = new Map<string, number>();
@@ -18,13 +24,16 @@ let nextInFlightRequestId = 0;
 let activeUserId: string | null = null;
 let cacheEpoch = 0;
 
-export function setApiCacheUserScope(userId: string | null) {
-  activeUserId = userId;
+export function setApiCacheUserScope(userId: string | null,accessToken:string|null=null) {
+  if(activeUserId!==userId||activeAccessToken!==accessToken){cacheEpoch++;memoryCache.clear();inFlightReads.clear();inFlightRequestIds.clear();}
+  activeUserId = userId;activeAccessToken=accessToken;
+  // v1 persisted authenticated feed records; remove all legacy cache on upgrade.
+  void storageTask(async()=>{const keys=(await AsyncStorage.getAllKeys()).filter(k=>k.startsWith(LEGACY_PREFIX+"|")||k.startsWith(STORAGE_PREFIX+"|user:"));if(keys.length)await AsyncStorage.multiRemove(keys);}).catch(()=>undefined);
 }
 
 function scopeFor(accessToken?: string) {
   if (!accessToken) return "public";
-  return activeUserId ? `user:${activeUserId}` : null;
+  return activeUserId&&accessToken===activeAccessToken ? `user:${activeUserId}` : null;
 }
 
 function pathOnly(path: string) {
@@ -117,6 +126,8 @@ async function readPersistent<T>(key: string): Promise<CacheEntry<T> | null> {
 
 async function writePersistent<T>(key: string, entry: CacheEntry<T>) {
   await AsyncStorage.setItem(key, JSON.stringify(entry)).catch(() => undefined);
+  const keys=(await AsyncStorage.getAllKeys().catch(()=>[] as string[])).filter(k=>k.startsWith(STORAGE_PREFIX+"|public|"));
+  if(keys.length>MAX_PERSISTENT_ENTRIES)await AsyncStorage.multiRemove(keys.filter(k=>k!==key).slice(0,keys.length-MAX_PERSISTENT_ENTRIES)).catch(()=>undefined);
 }
 
 async function removeKeysMatching(predicate: (key: string) => boolean) {
@@ -129,10 +140,10 @@ async function removeKeysMatching(predicate: (key: string) => boolean) {
       inFlightRequestIds.delete(key);
     }
   }
-  const keys = (await AsyncStorage.getAllKeys().catch(() => [] as string[])).filter((key) =>
+  await storageTask(async()=>{const keys = (await AsyncStorage.getAllKeys().catch(() => [] as string[])).filter((key) =>
     key.startsWith(`${STORAGE_PREFIX}|`) && predicate(key)
   );
-  if (keys.length) await AsyncStorage.multiRemove(keys).catch(() => undefined);
+  if (keys.length) await AsyncStorage.multiRemove(keys).catch(() => undefined);});
 }
 
 async function clearScope(scope: string) {
@@ -174,39 +185,43 @@ export async function cachedApiRead<T>(
   const scope = scopeFor(accessToken);
   if (!policy || !scope) return loader();
 
+  const requestEpoch=cacheEpoch;
+  const current=()=>cacheEpoch===requestEpoch&&scopeFor(accessToken)===scope;
+  const persist=policy.persist&&!accessToken;
   const key = storageKey(scope, path);
   let cached = memoryCache.get(key) as CacheEntry<T> | undefined;
 
-  if (!cached && policy.persist) {
-    const persisted = await readPersistent<T>(key);
-    if (persisted) {
+  if (!cached && persist) {
+    const persisted = await storageTask(()=>readPersistent<T>(key));
+    if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+    if (persisted&&Date.now()-persisted.cachedAt<=MAX_STALE_MS&&persisted.cachedAt<=Date.now()) {
       cached = persisted;
-      memoryCache.set(key, persisted);
+      remember(key,persisted);
     }
   }
+  if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
 
-  if (cached && Date.now() - cached.cachedAt <= policy.ttlMs) {
+  if (cached && cached.cachedAt<=Date.now() && Date.now() - cached.cachedAt <= policy.ttlMs) {
     return cached.value;
   }
 
   const existing = inFlightReads.get(key) as Promise<T> | undefined;
   if (existing) return existing;
 
-  const requestEpoch = cacheEpoch;
   const requestId = ++nextInFlightRequestId;
   const request = (async () => {
     try {
       const value = await loader();
-      if (cacheEpoch === requestEpoch) {
-        const entry: CacheEntry<T> = { value, cachedAt: Date.now() };
-        memoryCache.set(key, entry);
-        if (policy.persist) await writePersistent(key, entry);
-      }
+      if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+      const entry: CacheEntry<T> = { value, cachedAt: Date.now() };
+      remember(key,entry);
+      if(persist)await storageTask(async()=>{if(current())await writePersistent(key,entry);});
+      if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
       return value;
     } catch (error) {
       // Stale cache is a network-only fallback. Authorization, suspension,
       // validation, and server business-rule errors are never hidden.
-      if (cached && isNetworkFailure(error)) return cached.value;
+      if (current()&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;
       throw error;
     } finally {
       if (inFlightRequestIds.get(key) === requestId) {
@@ -234,12 +249,12 @@ export async function invalidateApiCacheAfterMutation(path: string, accessToken?
 
 export async function clearActiveUserApiCache() {
   const userId = activeUserId;
-  activeUserId = null;
+  activeUserId = null;activeAccessToken=null;cacheEpoch++;memoryCache.clear();inFlightReads.clear();inFlightRequestIds.clear();
   if (userId) await clearScope(`user:${userId}`);
 }
 
 export async function clearAllApiReadCache() {
-  activeUserId = null;
+  activeUserId = null;activeAccessToken=null;
   cacheEpoch += 1;
   inFlightReads.clear();
   inFlightRequestIds.clear();
