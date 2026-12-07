@@ -29,7 +29,7 @@ assert(login.includes('router.replace(adminPortal?"/admin":"/home")'), "Login mu
 assert(login.includes('params.next==="/admin"||process.env.EXPO_PUBLIC_ADMIN_MODE==="true"'), "Admin login must remain in admin mode even after auth routing.");
 assert(protectedLayout.includes('params: { next: "/admin" }'), "Protected admin routes must preserve /admin when redirecting to login.");
 assert(authLayout.includes('adminMode ? "/admin" : "/home"'), "Authenticated admin mode must redirect to /admin.");
-assert(authStorage.includes('Platform.OS !== "web"'), "Auth storage must have a browser-specific persistence path.");
+assert(authStorage.includes('Platform.OS==="web"'), "Auth storage must have a browser-specific persistence path.");
 assert(authStorage.includes('localStorage'), "Admin web sessions must persist in browser storage.");
 assert(admin.includes('roles.includes("PLATFORM_ADMIN")'), "Admin screen must remain PLATFORM_ADMIN-gated.");
 assert(nav.includes('const adminNavItems'), "Admin must provide typed dedicated management navigation.");
