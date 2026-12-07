@@ -1,6 +1,6 @@
 import { colors, elevation, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { ActivityIndicator, Pressable, StyleSheet, type ViewStyle, type TextStyle } from "react-native";
-import type { ReactNode } from "react";
+import {useState,type ReactNode} from "react";
 import {useLocale} from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
 
@@ -9,6 +9,7 @@ type Props = {
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
+  selected?: boolean;
   variant?: "primary" | "secondary" | "ghost" | "danger";
   icon?: ReactNode;
   style?: ViewStyle;
@@ -22,6 +23,7 @@ export function Button({
   onPress,
   loading = false,
   disabled = false,
+  selected,
   variant = "primary",
   icon,
   style,
@@ -29,7 +31,8 @@ export function Button({
   accessibilityHint,
   testID,
 }: Props) {
-  const {isRTL}=useLocale();
+  const {isRTL,language}=useLocale();
+  const [focused,setFocused]=useState(false);
   const blocked = disabled || loading;
 
   return <Pressable
@@ -37,7 +40,9 @@ export function Button({
     accessibilityRole="button"
     accessibilityLabel={label}
     accessibilityHint={accessibilityHint}
-    accessibilityState={{ disabled: blocked, busy: loading }}
+    accessibilityLanguage={language==="en"?"en-GB":language}
+    accessibilityState={{ disabled: blocked, busy: loading,...(selected===undefined?{}:{selected}) }}
+    onFocus={()=>setFocused(true)} onBlur={()=>setFocused(false)}
     disabled={blocked}
     onPress={onPress}
     style={({ pressed }) => [
@@ -57,8 +62,10 @@ export function Button({
             ? styles.dangerPressed
             : styles.pressed
       ),
+      selected && styles.selected,
       blocked && styles.disabled,
       style,
+      focused&&!blocked&&styles.focused,
     ]}
   >
     {loading
@@ -78,6 +85,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     minWidth: 0,
+    maxWidth:"100%",
     borderRadius: radius.md,
     flexDirection: "row",
     gap: spacing.sm,
@@ -113,6 +121,8 @@ const styles = StyleSheet.create({
     opacity: 0.78,
     transform: [{ scale: 0.99 }],
   },
+  selected:{borderWidth:2,borderColor:colors.primary,backgroundColor:colors.primarySoft},
+  focused:{borderWidth:2,borderColor:colors.text},
   disabled: {
     opacity: 0.48,
     shadowOpacity: 0,
