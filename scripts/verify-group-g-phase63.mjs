@@ -12,7 +12,7 @@ assert.ok(manual.includes("lockBillingAccounts(tx,adminUserId,target.id,true)"))
 assert.ok(governance.includes('isolationLevel:"repeatable read"')&&governance.includes("process.env.RENDER_GIT_COMMIT"));
 for(const key of ["groupGReadiness","platformOperationsReadiness","trustReadiness","subscriptionReadiness","ledgerReadiness","businessReadiness"])assert.ok(app.includes(key),key);
 assert.ok(app.includes('"/release/group-g"')&&app.includes("groupGProbe")&&app.includes("phase:63"));
-assert.ok(workflow.indexOf('node scripts/smoke-render.mjs --group-g --commit="$GITHUB_SHA"')<workflow.indexOf("run: eas update"));
+assert.ok(workflow.indexOf('node scripts/smoke-render.mjs --phase-65 --commit="$GITHUB_SHA"')<workflow.indexOf("run: eas update"));
 assert.ok(read("scripts/smoke-render.mjs").includes("--group-g"));
 assert.ok(read("apps/api/test/group-g-release.test.ts").includes("every non-admin role"));
 assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 63 PostgreSQL"));
