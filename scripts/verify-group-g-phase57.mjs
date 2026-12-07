@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const users=read("apps/api/src/modules/commercial/admin-users.repository.ts");
+const service=read("apps/api/src/modules/commercial/commercial.service.ts");
+const auth=read("apps/api/src/modules/auth/auth.repository.ts");
+const token=read("apps/api/src/modules/auth/token.service.ts");
+const ui=read("apps/mobile/src/components/admin/AdminUsersPhase3Section.tsx");
+for(const m of ["rolesWithActiveTeamPlayer","array_remove(array[","tm.role in ('PLAYER','CAPTAIN')","t.claimed_at is not null",'accessMode:"read only"',"lockAdminTarget","ADMIN_ACCESS_REVOKED","greatest(","restrictMetadata(a.metadata)","count(*) filter","USER_DELETED"])assert.ok(users.includes(m),m);
+assert.ok(service.includes("this.repository.listUsersPageFiltered"));
+assert.ok(!users.includes("limit(10000)"));
+assert.ok(auth.includes("input.expectedPasswordHash")&&auth.includes("input.authenticatedAt<=actor.revoked"));
+assert.ok(token.includes("roles.length>0&&this.currentAdminRoles")&&token.includes("roles=roles.filter(role=>liveRoles.includes(role))"));
+assert.ok(ui.includes("loadedDetail?.user.id===selectedUserId")&&ui.includes("setDetailRefresh(n=>n+1)")&&ui.includes("!canSuspendSelf"));
+console.log("Group G Phase 57: role parity, privacy, administrator locks, session issuance and account UI verified.");

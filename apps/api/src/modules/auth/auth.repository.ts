@@ -608,15 +608,23 @@ export class DrizzleAuthRepository implements AuthRepository {
     return user;
   }
 
-  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string }): Promise<SessionRecord> {
-    const [row] = await this.db.insert(sessions).values({
-      userId: input.userId,
-      refreshTokenHash: input.refreshTokenHash,
-      expiresAt: input.expiresAt,
-      ...(input.deviceLabel ? { deviceLabel: input.deviceLabel } : {}),
-    }).returning();
-    if (!row) throw new Error("Failed to create session.");
-    return { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, expiresAt: row.expiresAt, revokedAt: row.revokedAt };
+  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date }): Promise<SessionRecord> {
+    return this.db.transaction(async tx=>{
+      const [actor]=await tx.select({status:users.status,passwordHash:users.passwordHash,revoked:users.sessionsRevokedAt})
+        .from(users).where(eq(users.id,input.userId)).for("update").limit(1);
+      if(!actor||actor.status!=="ACTIVE")throw errors.unauthorized("ACCOUNT_UNAVAILABLE","This account is unavailable.");
+      if((input.expectedPasswordHash!==undefined&&actor.passwordHash!==input.expectedPasswordHash)||
+        (input.authenticatedAt&&actor.revoked&&input.authenticatedAt<=actor.revoked))
+        throw errors.unauthorized("SESSION_REVOKED","Account credentials or sessions changed. Sign in again.");
+      const [row] = await tx.insert(sessions).values({
+        userId: input.userId,
+        refreshTokenHash: input.refreshTokenHash,
+        expiresAt: input.expiresAt,
+        ...(input.deviceLabel ? { deviceLabel: input.deviceLabel } : {}),
+      }).returning();
+      if (!row) throw new Error("Failed to create session.");
+      return { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, expiresAt: row.expiresAt, revokedAt: row.revokedAt };
+    });
   }
 
   async findSessionByRefreshHash(refreshTokenHash: string): Promise<SessionRecord | null> {

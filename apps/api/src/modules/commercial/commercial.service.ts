@@ -516,6 +516,7 @@ export class CommercialService {
 
   listUsers(query?: string) {return this.repository.listUsers(query);}
   async listUsersPage(query:string|undefined,page:number,pageSize:number,sort:"newest"|"oldest"="newest",filters:import("@leaguekick/contracts").AdminUserDirectoryFilter={}){
+    if(this.repository.listUsersPageFiltered)return this.repository.listUsersPageFiltered(query,page,pageSize,sort,filters);
     const [users,total]=await Promise.all([
       this.repository.listUsersFiltered?.(query,page,pageSize,sort,filters)??this.repository.listUsers(query,page,pageSize,sort),
       this.repository.countUsersFiltered?.(query,filters)??this.repository.countUsers?.(query)??Promise.resolve(0),
