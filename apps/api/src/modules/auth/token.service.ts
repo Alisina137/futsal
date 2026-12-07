@@ -68,7 +68,7 @@ export class TokenService {
         throw errors.unauthorized("SESSION_REVOKED", "Your sessions have been revoked. Sign in again.");
     }
 
-    if((roles.includes("PLATFORM_ADMIN")||roles.includes("VENUE_OWNER"))&&this.currentAdminRoles){
+    if(roles.length>0&&this.currentAdminRoles){
       const liveRoles=await this.currentAdminRoles(userId);
       if(roles.includes("PLATFORM_ADMIN")&&!liveRoles.includes("PLATFORM_ADMIN"))
         throw errors.forbidden("ADMIN_ACCESS_REVOKED",
