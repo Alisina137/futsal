@@ -23,7 +23,9 @@ export function DashboardSection({data,days,onDays,setSection}:{
   const n=(value:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(value);
   const money=(value:number)=>n(value)+" AFN";
   const m=data.metrics,k=data.totals,a=data.attention;
-  const stats:{key:string;value:string;icon:Icon;detail?:string}[]=[
+  const allReceiptsLabel=language==="fa-AF"?"تمام رسیدهای ثبت‌شده اشتراک":language==="ps-AF"?"ټول ثبت شوي ګډون رسیدونه":"All recorded subscription receipts";
+  const activityLabel=language==="fa-AF"?"کاربران با فعالیت ثبت‌شده":language==="ps-AF"?"کاروونکي له ثبت شوي فعالیت سره":"Users with recorded actions";
+  const stats:{key:string;value:string;icon:Icon;detail?:string;label?:string}[]=[
     {key:"users",value:n(k.users),icon:"people-outline",detail:n(k.activeAccounts)+" "+t("admin2.activeAccounts" as never)},
     {key:"venues",value:n(k.venues),icon:"business-outline",detail:n(k.activeVenues)+" "+t("admin2.activeVenues" as never)},
     {key:"payingVenues",value:n(k.payingVenues),icon:"checkmark-circle-outline"},
@@ -31,7 +33,8 @@ export function DashboardSection({data,days,onDays,setSection}:{
     {key:"competitions",value:n(k.activeCompetitions),icon:"trophy-outline"},
     {key:"newUsers",value:n(m.newUsers),icon:"person-add-outline"},
     {key:"bookings",value:n(m.confirmedBookings),icon:"calendar-outline"},
-    {key:"income",value:money(m.recordedVenuePaymentsAfn),icon:"wallet-outline"},
+    {key:"income",value:money(data.business?.current.recordedRevenueAfn??m.recordedVenuePaymentsAfn),icon:"wallet-outline",...(data.business?{label:allReceiptsLabel}:{})},
+    ...(data.business?[{key:"engaged",label:activityLabel,value:n(data.business.current.engagedUsers),icon:"pulse-outline" as Icon}]:[]),
     {key:"gmv",value:money(m.bookingGmvAfn),icon:"analytics-outline"},
   ];
   const queues:{key:string;count:number;section:SectionKey;icon:Icon}[]=[
@@ -58,7 +61,7 @@ export function DashboardSection({data,days,onDays,setSection}:{
         <View style={[styles.metricIcon,{backgroundColor:"#E7F0FF"}]}>
           <Ionicons name={stat.icon} size={22} color={colors.primary}/>
         </View>
-        <AppText variant="caption" muted>{t(("admin2."+stat.key) as never)}</AppText>
+        <AppText variant="caption" muted>{stat.label??t(("admin2."+stat.key) as never)}</AppText>
         <AppText variant="title" weight="bold" forceLtr>{stat.value}</AppText>
         {stat.detail?<AppText variant="caption" muted>{stat.detail}</AppText>:null}
       </View>)}
@@ -92,13 +95,13 @@ export function DashboardSection({data,days,onDays,setSection}:{
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
       <AdminMetricChart data={data} title={t("admin2.newUsers" as never)}
         field="newUsers" interval={days<=30?"day":days===90?"week":"month"}/>
-      <AdminMetricChart data={data} title={t("admin2.income" as never)}
-        field="recordedVenuePaymentsAfn" interval={days<=30?"day":days===90?"week":"month"} currency
+      <AdminMetricChart data={data} title={data.business?allReceiptsLabel:t("admin2.income" as never)}
+        field="recordedVenuePaymentsAfn" {...(data.business?{businessField:"recordedRevenueAfn" as const}:{})} interval={days<=30?"day":days===90?"week":"month"} currency
         color="#0F766E"/>
     </View>
     <Card style={{gap:spacing.sm,padding:spacing.lg}}>
       <AppText weight="bold">{t("admin2.financialNote" as never)}</AppText>
-      <AppText variant="caption" muted>{t("admin2.revenueScope" as never)}</AppText>
+      <AppText variant="caption" muted>{data.business?(language==="fa-AF"?"رسیدهای دستی هر سه منبع، نه واریز بانکی یا ارزش رزرو.":language==="ps-AF"?"د درې سرچینو لاسي رسیدونه، نه بانکي تادیه یا د ریزرف ارزښت.":"Manual receipts from all three sources, not verified bank deposits or booking value."):t("admin2.revenueScope" as never)}</AppText>
       <Pressable accessibilityRole="button" onPress={()=>setSection("analytics")}
         style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm,
           alignSelf:"flex-start",minHeight:42}}>
