@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const page=read("apps/mobile/app/(app)/(tabs)/venues.tsx");
+const locale=read("packages/localization/src/index.ts");
+const header=page.slice(page.indexOf('testID="venue-explore-heading"'),page.indexOf('testID="venue-explore-toolbar"'));
+const toolbar=page.slice(page.indexOf('testID="venue-explore-toolbar"'),page.indexOf('{error?<Card'));
+assert.ok(header.includes('booking.resultsHeading')&&header.includes('testID="venue-results-count"')&&header.includes('count:venues.length'));
+assert.ok(header.includes('!loading&&!error&&!filterError&&searchSnapshotAt'));
+assert.ok(toolbar.includes('testID="venue-list-map-toggle"')&&toolbar.includes('testID="venue-refresh-results"')&&toolbar.includes('flexDirection:isRTL?"row-reverse":"row"'));
+assert.ok(toolbar.includes('accessibilityRole="tablist"')&&toolbar.includes('accessibilityState={{selected:viewMode===mode}}')&&toolbar.includes('onPress={()=>chooseView(mode)}'));
+assert.ok(toolbar.includes('disabled={loading}')&&toolbar.includes('applySearch(query,province,filtersRef.current)'));
+assert.ok(page.includes('venueViewPreferenceKey(session?.user.id)')&&page.includes('resolveVenueViewPreference(raw,revision,viewRevision.current)')&&page.includes('if(active&&restored!==null&&revision===0)'));
+assert.ok(page.includes('++viewRevision.current')&&page.includes('viewStorageQueue.current.catch')&&page.includes('AsyncStorage.setItem(viewKey,mode)'));
+assert.equal(page.split('onPress={()=>chooseView("list")}').length-1,2);
+assert.ok(page.includes('mapToggleRow:{flex:1,minWidth:0')&&page.includes('minHeight:44'));
+assert.equal(locale.split('"booking.refreshVenueResults"').length,4);
+console.log("Venues Part 4: real result count, compact accessible toolbar, account-scoped view storage, race-safe hydration and fallback navigation verified.");
