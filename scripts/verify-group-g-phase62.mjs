@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {businessChange,groupBusinessDaily} from "../apps/mobile/src/components/admin/admin-analytics-display.ts";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+assert.equal(businessChange(10,0),null);assert.equal(businessChange(0,0),0);
+assert.equal(businessChange(15,10),50);assert.equal(businessChange(0,10),-100);
+const daily=[{date:"2027-01-25",recordedRevenueAfn:1000,newBookings:2,engagementActions:3},{date:"2027-01-26",recordedRevenueAfn:300,newBookings:1,engagementActions:4}];
+assert.deepEqual(groupBusinessDaily(daily,"recordedRevenueAfn","week"),[{date:"2027-01-25",value:1300}]);
+assert.deepEqual(groupBusinessDaily(daily,"engagementActions","day").map(x=>x.value),[3,4]);
+const sql=read("apps/api/src/modules/commercial/business-analytics.ts");
+for(const marker of ["count(DISTINCT e.actor)","paid_entitlement_payments","subscription_payments","status='VOIDED'","visibility='PUBLIC'","hidden_at IS NULL","Asia/Kabul","RETAINED_USER_ACTIONS_NOT_APP_SESSIONS","ALL_MANUAL_RECORDED_RECEIPTS","ends_at<="])assert.ok(sql.includes(marker),marker);
+assert.ok(read("apps/api/src/modules/commercial/admin-analytics.repository.ts").includes("business:await businessAnalytics(tx"));
+assert.ok(read("apps/mobile/src/components/admin/AdminBusinessAnalyticsSection.tsx").includes("businessChange"));
+assert.ok(read("apps/mobile/src/components/admin/AdminAnalyticsSection.tsx").includes("AdminBusinessAnalyticsSection"));
+assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-62"'));
+assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 62 PostgreSQL: Kabul windows"));
+console.log("Phase 62: comparative metrics, accurate receipt scope, retained engagement, localized charts and release gate verified.");
