@@ -1644,11 +1644,11 @@ export type RefereeCareerResponse={
   history:Array<{matchId:string;competitionId:string;competitionName:string;
     venueId:string;venueName:string;
     homeName:string;awayName:string;finishedAt:string|null;
-    homeScore:number|null;awayScore:number|null}>;
+    homeScore:number|null;awayScore:number|null;reportScore?:{homeScore:number;awayScore:number};resultCorrected?:boolean}>;
 };
 export const refereeCareerApi={
   career:(token:string,period:RefereeCareerWindow,calendar:RefereeCareerCalendar="gregory")=>
-    request<RefereeCareerResponse>(`/api/v1/referee/career?period=${period}&calendar=${calendar}`,{},token),
+    request<RefereeCareerResponse>(`/api/v1/referee/career?period=${period}&calendar=${calendar}`,{cache:"no-store"},token),
   pdfTicket:(token:string,matchId:string,owner=false)=>
     request<{token:string;expiresAt:string}>(owner?
       `/api/v1/owner/referee-reports/${matchId}/pdf-ticket`:
