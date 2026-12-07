@@ -6,7 +6,7 @@ import { spacing, colors, radius } from "@leaguekick/design-tokens";
 import type { FollowedVenueDto, PublicVenueDto, NearbyVenueDto, VenueSearchSuggestion, VenueDirectoryResult, VenueDirectoryFilters } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
 import { FollowedVenueTile } from "../../../src/components/venues/FollowedVenueTile";
 import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
@@ -19,7 +19,6 @@ import { AppText } from "../../../src/components/ui/AppText";
 import { Card } from "../../../src/components/ui/Card";
 import { DataLoadingState } from "../../../src/components/ui/DataLoadingState";
 import { Screen } from "../../../src/components/ui/Screen";
-import { TextField } from "../../../src/components/ui/TextField";
 import { Button } from "../../../src/components/ui/Button";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
@@ -39,7 +38,9 @@ function VenueDirectory(){
   const [savedNotice,setSavedNotice]=useState<string|null>(null);
   const {session}=useAuth();
   const token=session?.accessToken;
-  const {width:windowWidth}=useWindowDimensions();
+  const {width:windowWidth,fontScale}=useWindowDimensions();
+  const stackSearch=windowWidth<340||fontScale>1.3;
+  const [searchFocused,setSearchFocused]=useState(false);
   const twoColumns=windowWidth>=670;
   const [viewMode,setViewMode]=useState<"list"|"map">("list");
   const [mapSelectedId,setMapSelectedId]=useState<string|null>(null);
@@ -373,39 +374,46 @@ function VenueDirectory(){
 
     <View testID="venue-search-panel" style={styles.searchSection}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="options-outline" size={21} color={colors.primary}/>
-        <AppText weight="bold" style={{flex:1}}>{t("booking.search")}</AppText>
+        <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("booking.venueSearchHeading")}</AppText>
       </View>
-      <View style={styles.selectField}>
-        <AppText weight="medium">{t("booking.provinceFilter")}</AppText>
+      <View testID="venue-primary-search-row" style={[styles.primarySearchRow,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
         <Pressable testID="venue-province-select" accessibilityRole="button"
           accessibilityLabel={t("booking.provinceFilter")}
+          accessibilityValue={{text:province||t("booking.allProvinces")}}
           accessibilityHint={t("booking.chooseProvince")}
           accessibilityState={{expanded:provincePickerOpen}}
           onPress={()=>setProvincePickerOpen(true)}
-          style={[styles.selectButton,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Ionicons name="location-outline" size={19} color={colors.primary}/>
-          <AppText style={{flex:1}} weight="medium" numberOfLines={1}>
-            {province||t("booking.allProvinces")}
-          </AppText>
-          <Ionicons name="chevron-down" size={19} color={colors.textMuted}/>
+          style={[styles.selectButton,stackSearch?styles.stackedField:styles.provinceWidth,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <Ionicons name="location-outline" size={19} color={colors.textMuted}/>
+          <View style={styles.provinceCopy}>
+            <AppText variant="caption" muted style={styles.provinceLabel}>{t("booking.provinceFilter")}</AppText>
+            <AppText weight="semibold" numberOfLines={2} style={styles.provinceValue}>{province||t("booking.allProvinces")}</AppText>
+          </View>
+          <Ionicons name="chevron-down" size={16} color={colors.textMuted}/>
         </Pressable>
-        {optionsError?<AppText variant="caption" style={{color:colors.danger}}>{t("booking.provinceOptionsError")}</AppText>:null}
+        <View style={[styles.searchInputShell,stackSearch?styles.stackedField:styles.searchWidth,
+          {flexDirection:isRTL?"row-reverse":"row"},searchFocused&&styles.searchInputFocused]}>
+          <Ionicons name="search-outline" size={20} color={colors.textMuted}/>
+          <TextInput
+            testID="venue-name-location-search"
+            accessibilityLabel={t("booking.venueNameLocation")}
+            placeholder={t("booking.compactSearchPlaceholder")}
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.primary}
+            style={[styles.searchInput,{textAlign:isRTL?"right":"left",writingDirection:isRTL?"rtl":"ltr",
+              fontFamily:isRTL?"Vazirmatn_400Regular":undefined}]}
+            value={query}
+            maxLength={120}
+            autoCorrect={false}
+            returnKeyType="search"
+            onFocus={()=>{setSearchFocused(true);setSuggestionsVisible(true);}}
+            onBlur={()=>setSearchFocused(false)}
+            onSubmitEditing={()=>applySearch()}
+            onChangeText={changeVenueQuery}
+          />
+        </View>
       </View>
-
-
-      <TextField
-        testID="venue-name-location-search"
-        label={t("booking.venueNameLocation")}
-        placeholder={t("booking.searchVenuePlaceholder")}
-        value={query}
-        maxLength={120}
-        autoCorrect={false}
-        returnKeyType="search"
-        onFocus={()=>setSuggestionsVisible(true)}
-        onSubmitEditing={()=>applySearch()}
-        onChangeText={changeVenueQuery}
-      />
+      {optionsError?<AppText variant="caption" accessibilityLiveRegion="polite" style={{color:colors.danger}}>{t("booking.provinceOptionsError")}</AppText>:null}
 
       {suggestionsVisible&&query.trim().length>0&&suggestions.length>0?
         <View testID="venue-search-suggestions" style={styles.suggestionsBox}>
@@ -435,7 +443,6 @@ function VenueDirectory(){
         <Button variant="secondary" style={{flexGrow:1,flexBasis:140}} label={copy.restoreFilters} onPress={()=>void restoreFilters()}/>
       </View>:null}
       {savedNotice?<AppText muted variant="caption" accessibilityLiveRegion="polite">{savedNotice}</AppText>:null}
-      <Button label={t("booking.search")} onPress={()=>applySearch()} loading={loading}/>
     </View>
 
     <Modal visible={provincePickerOpen} transparent animationType="fade"
@@ -651,10 +658,19 @@ const styles=StyleSheet.create({
   suggestionRow:{alignItems:"center",gap:spacing.sm,minHeight:54,
     paddingHorizontal:spacing.md,paddingVertical:spacing.sm,
     borderBottomWidth:1,borderBottomColor:colors.border},
-  selectField:{gap:spacing.sm},
-  selectButton:{minHeight:51,borderWidth:1,borderColor:colors.border,
-    borderRadius:radius.md,backgroundColor:colors.surface,
-    alignItems:"center",paddingHorizontal:spacing.md,gap:spacing.sm},
+  primarySearchRow:{gap:spacing.sm,alignItems:"stretch"},
+  stackedField:{width:"100%"},
+  provinceWidth:{flex:2,minWidth:0},
+  searchWidth:{flex:3,minWidth:0},
+  selectButton:{minHeight:50,borderWidth:1,borderColor:colors.controlBorder,
+    borderRadius:radius.md,backgroundColor:colors.surface,alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.xs},
+  provinceCopy:{flex:1,minWidth:0,paddingVertical:spacing.xs},
+  provinceLabel:{fontSize:11,lineHeight:15},
+  provinceValue:{fontSize:13,lineHeight:18},
+  searchInputShell:{minHeight:50,borderWidth:1,borderColor:colors.controlBorder,borderRadius:radius.md,
+    backgroundColor:colors.surface,alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.xs},
+  searchInputFocused:{borderColor:colors.primary,backgroundColor:colors.fieldFocused},
+  searchInput:{flex:1,minWidth:0,minHeight:48,paddingVertical:spacing.xs,paddingHorizontal:0,color:colors.text,fontSize:13},
   modalRoot:{flex:1,justifyContent:"center",alignItems:"center",padding:spacing.md},
   modalBackdrop:{position:"absolute",top:0,bottom:0,left:0,right:0,
     backgroundColor:"rgba(0,0,0,.55)"},

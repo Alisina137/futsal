@@ -12,6 +12,8 @@ assert.ok(row.includes('label={tr("date")} testID="venue-date-select"'));
 assert.ok(row.includes('label={tr("time")} testID="venue-time-select"'));
 assert.equal(row.match(/containerStyle=\{styles.halfField\}/g)?.length,2);
 assert.ok(!row.includes("inlineLabel"));
+assert.ok(row.includes('leadingIcon="calendar-outline"')&&row.includes('leadingIcon="time-outline"'));
+assert.ok(select.includes('name={leadingIcon}'));
 assert.ok(page.includes('halfField:{flex:1,minWidth:0}'));
 const advanced=page.slice(page.indexOf('testID="venue-advanced-panel"'));
 assert.ok(advanced.includes('label={tr("sort")} testID="venue-sort-select" inlineLabel'));

@@ -9,12 +9,12 @@ import {AppText} from "./AppText";
 export type SelectOption<T extends string>={value:T;label:string;testID?:string};
 type Props<T extends string>={
   label:string;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
-  testID?:string;displayValue?:string;inlineLabel?:boolean;containerStyle?:StyleProp<ViewStyle>;
+  testID?:string;displayValue?:string;inlineLabel?:boolean;leadingIcon?:keyof typeof Ionicons.glyphMap;containerStyle?:StyleProp<ViewStyle>;
 };
 
 /** A controlled select. Only choosing an option changes the value. Dismissal
  * via backdrop, close button or Android back leaves the selection unchanged. */
-export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,containerStyle}:Props<T>){
+export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle}:Props<T>){
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
   const {height}=useWindowDimensions();
@@ -28,6 +28,7 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
       accessibilityValue={{text:current}} accessibilityState={{expanded:open}}
       onPress={()=>setOpen(true)}
       style={({pressed})=>[styles.field,{flexDirection:direction},inlineLabel&&styles.inlineField,pressed&&styles.pressed]}>
+      {leadingIcon?<Ionicons name={leadingIcon} size={19} color={colors.textMuted}/>:null}
       <AppText weight="medium" numberOfLines={2} style={styles.value}>{current}</AppText>
       <Ionicons name="chevron-down" size={18} color={colors.textMuted}/>
     </Pressable>
