@@ -1,5 +1,6 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
+import {verifyGroupFRelease} from "./group-f-release.js";
 import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
@@ -175,6 +176,7 @@ const app = createApp({
     await pool.query("select updated_at from team_activities limit 0");
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
+  groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
   reputationReadiness:async()=>verifyReputationRelease(pool,env.DATABASE_URL),
   readinessCheck: async () => {
     await pool.query("select 1");
