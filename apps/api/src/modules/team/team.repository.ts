@@ -29,7 +29,7 @@ import {
 } from "@leaguekick/database";
 import { and, asc, count, desc, eq, ilike, isNull, isNotNull, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
-import {requireTeamLicense} from "./team-slots.js";
+import {requireTeamLicense,reserveTeamCapacity,consumeTeamCapacity} from "./team-slots.js";
 import type {
   TeamIdentityUser,
   TeamMembershipRecord,
@@ -291,24 +291,7 @@ export class DrizzleTeamRepository implements TeamRepository {
     const teamId = await this.db.transaction(async (tx) => {
       // Lock by actor so concurrent requests cannot claim the same base subscription or paid slot.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.managerUserId}))`);
-      const [role]=await tx.select({status:roleSubscriptions.status,activeUntil:roleSubscriptions.activeUntil})
-        .from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,input.managerUserId),
-          eq(roleSubscriptions.role,"TEAM_MANAGER"))).limit(1);
-      if(role?.status!=="ACTIVE"||!role.activeUntil||role.activeUntil<=input.now)
-        throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED","An active Team Manager subscription is required.");
-      const existing=await tx.select({id:teams.id}).from(teams)
-        .leftJoin(teamExtraSubscriptions,eq(teamExtraSubscriptions.teamId,teams.id))
-        .where(and(eq(teams.managerUserId,input.managerUserId),eq(teams.status,"ACTIVE"),
-          or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)),isNull(teamExtraSubscriptions.id)));
-      const needsExtra=existing.length>0;
-      const [available]=needsExtra?await tx.select({id:teamExtraSubscriptions.id})
-        .from(teamExtraSubscriptions).where(and(eq(teamExtraSubscriptions.userId,input.managerUserId),
-          isNull(teamExtraSubscriptions.teamId),eq(teamExtraSubscriptions.status,"ACTIVE"),
-          sql`${teamExtraSubscriptions.activeUntil} > ${input.now}`))
-        .orderBy(asc(teamExtraSubscriptions.requestedAt)).limit(1):[];
-      if(needsExtra&&!available)
-        throw errors.forbidden("TEAM_ADDITIONAL_SUBSCRIPTION_REQUIRED",
-          "A separate paid and activated team subscription is required to create another team.");
+      const slotId=await reserveTeamCapacity(tx,input.managerUserId,input.now);
       const [created] = await tx.insert(teams).values({
         name: input.name,
         logoUrl: input.logoUrl,
@@ -321,15 +304,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       }).returning({ id: teams.id });
       if (!created) throw new Error("Team could not be created.");
 
-      if(available){
-        // Atomic one-time consumption: an extra subscription can license only one team.
-        const [assigned]=await tx.update(teamExtraSubscriptions).set({teamId:created.id,updatedAt:input.now})
-          .where(and(eq(teamExtraSubscriptions.id,available.id),isNull(teamExtraSubscriptions.teamId),
-            eq(teamExtraSubscriptions.status,"ACTIVE"),
-            sql`${teamExtraSubscriptions.activeUntil} > ${input.now}`))
-          .returning({id:teamExtraSubscriptions.id});
-        if(!assigned)throw errors.conflict("TEAM_SLOT_CONSUMED","This subscription was already used. Refresh.");
-      }
+      await consumeTeamCapacity(tx,input.managerUserId,created.id,slotId,input.now);
       await tx.insert(teamMemberships).values({
         teamId: created.id,
         userId: input.managerUserId,
