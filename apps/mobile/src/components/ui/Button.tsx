@@ -62,7 +62,7 @@ export function Button({
             ? styles.dangerPressed
             : styles.pressed
       ),
-      selected && styles.selected,
+      selected && variant==="secondary" && styles.selected,
       blocked && styles.disabled,
       style,
       focused&&!blocked&&styles.focused,
@@ -86,6 +86,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     minWidth: 0,
     maxWidth:"100%",
+    borderWidth:2,borderColor:"transparent",
     borderRadius: radius.md,
     flexDirection: "row",
     gap: spacing.sm,
@@ -102,7 +103,7 @@ const styles = StyleSheet.create({
   },
   secondary: {
     backgroundColor: colors.primarySoft,
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: colors.primaryBorder,
   },
   danger: {
