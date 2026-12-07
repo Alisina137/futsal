@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {venueViewPreferenceKey,resolveVenueViewPreference,type VenueViewMode} from "../../../src/lib/venue-view-preference";
 import {useVenueRecentSearches} from "../../../src/lib/use-venue-recent-searches";
 import {groupCText} from "../../../src/lib/group-c-text";
+import {venueDirectoryCriteriaKey} from "../../../src/lib/venue-directory-refresh";
 import {validVenueFilterRange} from "../../../src/lib/venue-filter-actions";
 import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -9,7 +10,7 @@ import { spacing, colors, radius, layout } from "@leaguekick/design-tokens";
 import type { FollowedVenueDto, PublicVenueDto, NearbyVenueDto, VenueSearchSuggestion, VenueDirectoryResult, VenueDirectoryFilters } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Linking, Modal, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, FlatList, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
 import { FollowedVenueTile } from "../../../src/components/venues/FollowedVenueTile";
 import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
@@ -86,6 +87,7 @@ function VenueDirectory(){
   const [suggestionStatus,setSuggestionStatus]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const [province,setProvince]=useState(DEFAULT_PROVINCE);
   const [provinceOptions,setProvinceOptions]=useState<string[]>([]);
+  const discoveryAt=useRef(0);
   const [provincePickerOpen,setProvincePickerOpen]=useState(false);
   const [optionsError,setOptionsError]=useState(false);
   const [suggestions,setSuggestions]=useState<VenueSearchSuggestion[]>([]);
@@ -161,7 +163,7 @@ function VenueDirectory(){
         ...(max!==undefined?{maxPriceAfn:max}:{}),
         availableOnly:activeFilters.availableOnly,sort:activeFilters.sort,...location,
       };
-    const key=JSON.stringify({...criteria,amenities:[...(criteria.amenities??[])].sort()});
+    const key=venueDirectoryCriteriaKey(criteria);
     if(inFlight.current?.key===key&&inFlight.current.request===latestRequest.current)return;
     const request=++latestRequest.current;
     inFlight.current={key,request};
@@ -231,8 +233,10 @@ function VenueDirectory(){
   // never maintain an outdated hard-coded Afghanistan province list.
   useFocusEffect(useCallback(()=>{
     let active=true;
+    // Briefly reuse metadata, never slot availability or booking quotes.
+    if(Date.now()-discoveryAt.current<30_000)return ()=>{active=false;};
     void venueApi.discovery().then(result=>{
-      if(active){setProvinceOptions(result.provinces);setOptionsError(false);}
+      if(active){discoveryAt.current=Date.now();setProvinceOptions(result.provinces);setOptionsError(false);}
     }).catch(()=>{if(active)setOptionsError(true);});
     return ()=>{active=false;};
   },[]));
@@ -678,7 +682,7 @@ function VenueDirectory(){
             {t(geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
           </AppText>
           <View style={{gap:spacing.xs}}>
-            {geo.failure==="denied"?<Button variant="secondary" label={t("booking.locationSettings")}
+            {geo.failure==="denied"&&Platform.OS!=="web"?<Button variant="secondary" label={t("booking.locationSettings")}
               onPress={()=>{void Linking.openSettings().catch(()=>{});}}/>:null}
             <Button variant="secondary" label={t("booking.setDefaultLocation")}
               onPress={()=>router.push("/profile/account")}/>
@@ -705,7 +709,7 @@ function VenueDirectory(){
               <Button variant="secondary" label={t("common.retry")} onPress={()=>{setMapFailed(false);setMapRetry(n=>n+1);}}/>
               <Button variant="secondary" label={t("booking.listView")} onPress={()=>chooseView("list")}/>
             </View>
-          </View>:<AppText variant="caption" muted>{t("booking.nearbySelectPin")}</AppText>}
+          </View>:<AppText variant="caption" muted>{t("booking.mapSelectGroupedPin")}</AppText>}
           {mappedVenues.length>25?<AppText variant="caption" muted>
             {t("booking.mapPinLimit")}
           </AppText>:null}
