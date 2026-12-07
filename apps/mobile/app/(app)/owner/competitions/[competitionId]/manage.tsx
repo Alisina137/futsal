@@ -57,6 +57,15 @@ function after(value:string,offsetMs:number){
   return Number.isFinite(parsed)?new Date(parsed+offsetMs):undefined;
 }
 
+const scheduleErrorKeys:Record<string,string>={
+  SLOT_UNAVAILABLE:"competition.schedule.slotUnavailable",OUTSIDE_TIMETABLE:"competition.schedule.outsideTimetable",
+  TEAM_MATCH_TIME_CONFLICT:"competition.schedule.teamMatch",TEAM_ACTIVITY_TIME_CONFLICT:"competition.schedule.teamActivity",
+  TEAM_FRIENDLY_TIME_CONFLICT:"competition.schedule.teamFriendly",REFEREE_TIME_CONFLICT:"competition.schedule.refereeBusy",
+  REFEREE_UNAVAILABLE_TIME:"competition.schedule.refereeUnavailable",REFEREE_CONFLICT_OF_INTEREST:"competition.schedule.refereeInterest",
+  VENUE_REFEREE_REQUIRED:"competition.schedule.refereeUnavailable",MATCH_PARTICIPANTS_CHANGED:"competition.schedule.changed",
+  MATCH_NOT_READY:"competition.schedule.changed",REFEREE_MATCH_LOCKED:"competition.schedule.changed",
+};
+
 export default function ManageCompetitionScreen(){
   const {competitionId,tab}=useLocalSearchParams<{competitionId:string;tab?:string}>();
   const {session}=useAuth();
@@ -403,14 +412,16 @@ export default function ManageCompetitionScreen(){
 
   async function saveSchedule(){
     if(!session||!competitionId||!activeMatch||!areaId||!startsAt||!endsAt)return;
+    if(!Number.isFinite(Date.parse(startsAt))||!Number.isFinite(Date.parse(endsAt))||Date.parse(startsAt)<=Date.now()||Date.parse(endsAt)<=Date.parse(startsAt)){setError(t("competition.scheduleError"));return;}
     const current=beginAction();if(!current)return;
     setBusy("schedule");setError(null);
     try{
       const {competition:next}=await competitionApi.scheduleMatch(session.accessToken,competitionId,activeMatch.id,{areaId,startsAt,endsAt,refereeUserId});
       if(!current())return;
       setCompetition(next);syncSettings(next);setActiveMatch(null);setEditMode(null);
-      setRefereeReplies((current)=>({...current,[activeMatch.id]:refereeUserId?"PENDING":null}));
-    }catch(e){if(!current())return;setError(t("competition.scheduleError"));}
+      const unchanged=activeMatch.areaId===areaId&&Date.parse(activeMatch.startsAt??"")===Date.parse(startsAt)&&Date.parse(activeMatch.endsAt??"")===Date.parse(endsAt)&&activeMatch.refereeUserId===refereeUserId;
+      if(!unchanged)setRefereeReplies((current)=>({...current,[activeMatch.id]:refereeUserId?"PENDING":null}));
+    }catch(e){if(!current())return;const key=e instanceof ApiRequestError?scheduleErrorKeys[e.code]:undefined;setError(key?t(key):t("competition.scheduleError"));}
     finally{if(current()){actionBusy.current=false;setBusy(null);}}
   }
 
