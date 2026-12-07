@@ -1517,6 +1517,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
 
   async scheduleMatchAtomic(input: Parameters<CompetitionRepository["scheduleMatchAtomic"]>[0]) {
     await this.db.transaction(async (tx) => {
+      // Use the same competition-row lock as state and result mutations.
+      const competition=await this.lockedCompetition(tx,input.competitionId);
+      if(!["SCHEDULED","IN_PROGRESS"].includes(competition.status)||competition.venueId!==input.venueId)
+        throw errors.conflict("COMPETITION_NOT_SCHEDULED","Generate fixtures before scheduling matches.");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
       // Coordinate fixture reassignment with the referee's report mutations.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.matchId}))`);
@@ -1553,11 +1557,13 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       )).limit(1);
       if (match) throw errors.conflict("SLOT_UNAVAILABLE", "That time is occupied by another competition match.");
 
-      const [ownedMatch] = await tx.select({ id: competitionMatches.id }).from(competitionMatches).where(and(
+      const [ownedMatch] = await tx.select().from(competitionMatches).where(and(
         eq(competitionMatches.id, input.matchId),
         eq(competitionMatches.competitionId, input.competitionId),
       )).limit(1);
       if (!ownedMatch) throw errors.badRequest("MATCH_NOT_FOUND", "Competition match not found.");
+      if(!["UNSCHEDULED","SCHEDULED"].includes(ownedMatch.status)||!ownedMatch.homeTeamId||!ownedMatch.awayTeamId)
+        throw errors.conflict("MATCH_NOT_READY","A completed, started or unresolved fixture cannot be scheduled.");
 
       const [inProgressReport]=await tx.select({status:refereeMatchReports.status,
         startedAt:refereeMatchReports.startedAt}).from(refereeMatchReports)
