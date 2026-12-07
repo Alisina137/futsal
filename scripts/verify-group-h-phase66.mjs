@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {apiProbeDelay,accountCheckDelay,initialApiProbeState,advanceApiProbe} from "../apps/mobile/src/lib/api-reachability.ts";
 import {createStartupGate,STARTUP_BUDGET_MS} from "../apps/mobile/src/lib/api-startup.ts";
 import {createSingleFlight} from "../apps/mobile/src/lib/session-recovery.ts";
@@ -27,3 +29,11 @@ assert.ok(api.includes("ensureApiConfig()")&&api.includes("validCriticalResponse
 assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-66"'));
 assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 66 PostgreSQL"));
 console.log("Phase 66: bounded adaptive scheduling, shared flights, startup budget and 3-statement aggregate budget passed.");
+
+const releaseCheck=new URL("./check-release-api-url.mjs",import.meta.url);
+for(const url of ["","http://localhost:4000","https://localhost","https://user:pass@example.com","https://example.com/api","https://example.com?x=1"]){
+ const checked=spawnSync(process.execPath,[fileURLToPath(releaseCheck)],{encoding:"utf8",env:{...process.env,EXPO_PUBLIC_API_URL:url}});assert.equal(checked.status,1,url);
+}
+const checked=spawnSync(process.execPath,[fileURLToPath(releaseCheck)],{encoding:"utf8",env:{...process.env,EXPO_PUBLIC_API_URL:"https://futsal-api-u8qu.onrender.com"}});assert.equal(checked.status,0,checked.stderr);
+assert.ok(read(".github/workflows/eas-android-update.yml").includes('eas env:exec "$TARGET_CHANNEL" "node ../../scripts/check-release-api-url.mjs"'));
+console.log("Phase 66: selected EAS environment API-origin validation passed.");
