@@ -44,7 +44,7 @@ assert.ok(database.includes('this.filtered(userId,"ALL")')&&
   database.includes("isNull(notifications.readAt)")&&
   fake.includes("if(this.notifications[index]!.readAt)return this.notifications[index]!"),
   "Inbox mutation scopes must exclude push-only events and preserve original read timestamp");
-assert.ok(bridge.includes("safeNotificationDeepLink(data?.url)")&&
+assert.ok(bridge.includes("safeNotificationDeepLink(notification.deepLink)")&&
   deeplinks.includes("allowedRoutes")&&deeplinks.includes('value.startsWith("//")')&&
   deeplinks.includes("queryParts.length>1"),
   "Native push deep links must reject arbitrary external paths and malformed input");
