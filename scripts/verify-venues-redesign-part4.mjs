@@ -4,7 +4,7 @@ const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const page=read("apps/mobile/app/(app)/(tabs)/venues.tsx");
 const locale=read("packages/localization/src/index.ts");
 const header=page.slice(page.indexOf('testID="venue-explore-heading"'),page.indexOf('testID="venue-explore-toolbar"'));
-const toolbar=page.slice(page.indexOf('testID="venue-explore-toolbar"'),page.indexOf('{error?<Card'));
+const toolbar=page.slice(page.indexOf('testID="venue-explore-toolbar"'),page.indexOf('{loading&&showResults?'));
 assert.ok(header.includes('booking.resultsHeading')&&header.includes('testID="venue-results-count"')&&header.includes('count:venues.length'));
 assert.ok(header.includes('!loading&&!error&&!filterError&&searchSnapshotAt'));
 assert.ok(toolbar.includes('testID="venue-list-map-toggle"')&&toolbar.includes('testID="venue-refresh-results"')&&toolbar.includes('flexDirection:isRTL?"row-reverse":"row"'));

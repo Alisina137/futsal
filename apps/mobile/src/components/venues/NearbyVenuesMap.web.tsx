@@ -27,6 +27,9 @@ function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,s
     '.venue-bubble{width:110px;min-height:56px;box-sizing:border-box;background:white;border:2px solid #145BD5;box-shadow:0 3px 9px rgba(20,35,64,.18);border-radius:12px;padding:4px;display:flex;align-items:center;gap:5px}'+
     '.venue-bubble img,.venue-fallback{flex:0 0 34px;width:34px;height:34px;object-fit:cover;border-radius:7px;background:#E5EEFF;display:flex;align-items:center;justify-content:center}'+
     '.venue-label{font-size:11px;line-height:13px;font-weight:700;color:#14233c;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}'+
+    '.venue-group{box-sizing:border-box;width:44px;height:44px;border:3px solid white;border-radius:22px;background:#145BD5;color:white;font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px #14233c55}'+
+    '.venue-group-list{max-height:210px;overflow:auto;display:flex;flex-direction:column;gap:6px}'+
+    '.venue-group-list button{min-height:44px;text-align:start;background:#f1f5fb;color:#14233c;border:1px solid #d3dfec;border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer;overflow-wrap:anywhere}'+
     '.venue-bubble:after{content:"";position:absolute;left:49px;bottom:-9px;border-left:8px solid transparent;border-right:8px solid transparent;border-top:9px solid #145BD5}'+
     '</style></head><body><div id="map" role="application" aria-label="Nearby futsal venue map"></div>'+
     '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>'+
@@ -42,15 +45,24 @@ function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,s
     'setTimeout(function(){if(!loaded)send("error");},12000);'+
     'var features=[];if(model.showOrigin)features.push(L.circleMarker(origin,{radius:9,fillColor:"#145BD5",color:"white",weight:3,fillOpacity:1}).addTo(map));'+
     
-    'model.venues.forEach(function(venue){'+
+    'var pins=L.layerGroup().addTo(map);'+
+    'model.venues.forEach(function(v){features.push(L.latLng(v.latitude,v.longitude));});'+
+    'function renderPins(){pins.clearLayers();var groups=[];'+
+    'model.venues.forEach(function(v){var p=map.latLngToLayerPoint([v.latitude,v.longitude]);var hits=groups.filter(function(g){return g.some(function(m){return Math.abs(m.p.x-p.x)<116&&Math.abs(m.p.y-p.y)<68;});});var merged=[{v:v,p:p}];hits.forEach(function(g){merged=merged.concat(g);groups.splice(groups.indexOf(g),1);});groups.push(merged);});'+
+    'groups.forEach(function(group){var venue=group[0].v;'+
+    'if(group.length>1){var list=document.createElement("div");list.className="venue-group-list";'+
+    'group.forEach(function(item){var button=document.createElement("button");button.type="button";button.dir="auto";button.textContent=item.v.name;button.addEventListener("click",function(){send("select",item.v.id);map.closePopup();});list.appendChild(button);});'+
+    'var count=document.createElement("div");count.className="venue-group";count.textContent=String(group.length);'+
+    'L.marker([venue.latitude,venue.longitude],{title:group.map(function(m){return m.v.name;}).join(", "),icon:L.divIcon({html:count.outerHTML,className:"venue-pin",iconSize:[44,44],iconAnchor:[22,22]})}).addTo(pins).bindPopup(list,{maxWidth:220});return;}'+
     'var bubble=document.createElement("div");bubble.className="venue-bubble";'+
-    'if(venue.imageUrl){var photo=document.createElement("img");photo.src=venue.imageUrl;photo.alt="";bubble.appendChild(photo);}'+
+    'if(venue.imageUrl){var photo=document.createElement("img");photo.loading="lazy";photo.src=venue.imageUrl;photo.alt="";bubble.appendChild(photo);}'+
     'else{var fallback=document.createElement("div");fallback.className="venue-fallback";fallback.textContent="⚽";bubble.appendChild(fallback);}'+
     'var label=document.createElement("span");label.className="venue-label";label.textContent=venue.name;bubble.appendChild(label);'+
-    'var marker=L.marker([venue.latitude,venue.longitude],{icon:L.divIcon({html:bubble.outerHTML,className:"venue-pin",iconSize:[110,64],iconAnchor:[55,64]})}).addTo(map);'+
-    'marker.on("click",function(){send("select",venue.id);});features.push(marker);'+
-    '});'+
-    'if(features.length>1)map.fitBounds(L.featureGroup(features).getBounds().pad(.25),{maxZoom:14});'+
+    'var marker=L.marker([venue.latitude,venue.longitude],{title:venue.name,icon:L.divIcon({html:bubble.outerHTML,className:"venue-pin",iconSize:[110,64],iconAnchor:[55,64]})}).addTo(pins);'+
+    'marker.on("click",function(){send("select",venue.id);});'+
+    '});}'+
+    'if(features.length>1)map.fitBounds(L.latLngBounds(features.map(function(f){return f.getLatLng?f.getLatLng():f;})).pad(.25),{maxZoom:14});'+
+    'renderPins();map.on("zoomend",renderPins);'+
     'setTimeout(function(){map.invalidateSize();},300);'+
     '}catch(error){send("error");}'+
     '})();</script></body></html>';

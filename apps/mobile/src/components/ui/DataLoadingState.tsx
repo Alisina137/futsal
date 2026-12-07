@@ -4,7 +4,7 @@ import {useReducedMotion} from "../../hooks/useReducedMotion";
 import { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, StyleSheet, View, type DimensionValue } from "react-native";
 
-type LoadingVariant="list"|"detail"|"dashboard"|"form"|"calendar"|"followedVenues";
+type LoadingVariant="list"|"detail"|"dashboard"|"form"|"calendar"|"followedVenues"|"venueResults"|"venueMap";
 
 type Props={
   variant?:LoadingVariant;
@@ -37,6 +37,8 @@ export function DataLoadingState({variant="list",minHeight=360}:Props){
   >
     <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.skeleton,{opacity}]}>
       {variant==="followedVenues"?<FollowedVenuesSkeleton isRTL={isRTL}/>
+        :variant==="venueResults"?<VenueResultsSkeleton isRTL={isRTL}/>
+        :variant==="venueMap"?<Skeleton width="100%" height={420} radiusValue={radius.lg}/>
         :variant==="calendar"?<CalendarSkeleton/>
         :variant==="dashboard"?<DashboardSkeleton/>
           :variant==="detail"?<DetailSkeleton/>
@@ -58,6 +60,21 @@ function FollowedVenuesSkeleton({isRTL}:{isRTL:boolean}){
       <Skeleton width="100%" height={72} radiusValue={0}/>
       <View style={styles.followedName}><Skeleton width="65%" height={12}/></View>
     </View>)}
+  </View>;
+}
+
+function VenueResultsSkeleton({isRTL}:{isRTL:boolean}){
+  return <View style={styles.card}>
+    <Skeleton width="100%" height={160} radiusValue={radius.md}/>
+    <Skeleton width="65%" height={20}/>
+    <Skeleton width="85%" height={14}/>
+    <Skeleton width="42%" height={14}/>
+    <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {[0,1,2].map(i=><View key={i} style={{flex:1}}><Skeleton width="100%" height={60} radiusValue={radius.md}/></View>)}
+    </View>
+    <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {[0,1].map(i=><View key={i} style={{flex:1}}><Skeleton width="100%" height={46} radiusValue={radius.md}/></View>)}
+    </View>
   </View>;
 }
 
