@@ -521,6 +521,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   /** Server-side filtering before pagination. Facets describe all published,
    * physically hosted matches in the active scope, not only page 1. */
   async listPublicVenueMatches(venueId:string,query:import("@leaguekick/contracts").VenueMatchQuery,now:Date){
+    return this.db.transaction(async tx=>{
     const statuses=query.scope==="results"
       ?inArray(competitionMatches.status,["COMPLETED","CORRECTED"])
       :or(eq(competitionMatches.status,"IN_PROGRESS"),
@@ -537,7 +538,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if(query.month!==undefined)extra.push(sql`extract(month from ${local}) = ${query.month}`);
     if(query.week!==undefined)extra.push(sql`extract(week from ${local}) = ${query.week}`);
     const filtered=and(base,...extra)!;
-    const source=()=>this.db.select({match:competitionMatches,competitionName:competitions.name,
+    const source=()=>tx.select({match:competitionMatches,competitionName:competitions.name,
       homeName:sql<string|null>`(select name from teams where id=${competitionMatches.homeTeamId})`,
       awayName:sql<string|null>`(select name from teams where id=${competitionMatches.awayTeamId})`,
       homeLogo:sql<string|null>`(select logo_url from teams where id=${competitionMatches.homeTeamId})`,
@@ -545,7 +546,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       .from(competitionMatches)
       .innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
       .innerJoin(venues,eq(competitionMatches.venueId,venues.id));
-    const countSource=()=>this.db.select({total:sql<number>`count(*)::int`})
+    const countSource=()=>tx.select({total:sql<number>`count(*)::int`})
       .from(competitionMatches)
       .innerJoin(competitions,eq(competitionMatches.competitionId,competitions.id))
       .innerJoin(venues,eq(competitionMatches.venueId,venues.id));
@@ -555,7 +556,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
           asc(competitionMatches.id))
         .limit(query.limit).offset((query.page-1)*query.limit),
       countSource().where(filtered),
-      this.db.select({
+      tx.selectDistinct({
         competitionId:competitionMatches.competitionId,competitionName:competitions.name,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         homeName:sql<string|null>`(select name from teams where id=${competitionMatches.homeTeamId})`,
@@ -600,6 +601,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       awayScore:["COMPLETED","CORRECTED","IN_PROGRESS"].includes(match.status)?match.awayScore:null,
       status:match.status,
     })),total,page:query.page,limit:query.limit,hasMore:query.page*query.limit<total,facets};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
   async listMyPublicCompetitions(userId:string):Promise<CompetitionListItemDto[]>{
