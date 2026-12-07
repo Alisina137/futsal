@@ -105,6 +105,12 @@ export async function syncRefereeOffline(userId:string,matchId:string,token:stri
       const report=current.report;
       if(!report)throw new Error("Match has not started. Saved events remain on this device.");
       const exists=partitionRefereeReplay([queued],report.events).acknowledged.length===1;
+      const matchesPayload=(saved:RefereeMatchEvent)=>saved.id===queued.id&&saved.kind===queued.kind&&
+        saved.side===queued.side&&saved.playerUserId===queued.playerUserId&&
+        (saved.assistingUserId??null)===(queued.assistingUserId??null)&&saved.period===queued.period&&
+        saved.elapsedSeconds===queued.elapsedSeconds&&saved.details===queued.details.trim();
+      if(exists&&!report.events.some(matchesPayload))
+        throw new Error("Event ID conflicts with the server report. Saved event remains on this device.");
       if(!exists&&(!report.startedAt||
           !["DRAFT","CHANGES_REQUESTED"].includes(report.status)||
           !!report.finishedAt&&report.status!=="CHANGES_REQUESTED"))
@@ -112,7 +118,7 @@ export async function syncRefereeOffline(userId:string,matchId:string,token:stri
       if(!exists){
         const result=await refereePhase2Api.event(token,matchId,{...queued,recordedOffline:true});
         current={...current,report:result.report};
-        if(!result.report.events.some(e=>e.id===queued.id))
+        if(!result.report.events.some(matchesPayload))
           throw new Error("Event acknowledgement did not include its ID.");
       }
       // Remove only after confirmed persisted or already present on the server.
