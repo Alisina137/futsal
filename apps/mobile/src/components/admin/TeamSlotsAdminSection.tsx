@@ -12,6 +12,9 @@ function countOrOne(value:string){const n=Number(value);return Number.isInteger(
 export function TeamSlotsAdminSection({token}:{token:string}){
   const {t,language}=useLocale();
   const [slots,setSlots]=useState<TeamExtraSlot[]>([]);
+  const [q,setQ]=useState(""),[filter,setFilter]=useState<"ALL"|"PENDING"|"ACTIVE"|"EXPIRED"|"CANCELLED">("ALL");
+  const [page,setPage]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true);
+  const copy=language==="fa-AF"?{search:"جستجوی اشتراک تیم",all:"همه",prev:"قبلی",next:"بعدی"}:language==="ps-AF"?{search:"د ټیم ګډون ولټوئ",all:"ټول",prev:"مخکینی",next:"بل"}:{search:"Search team subscriptions",all:"All",prev:"Previous",next:"Next"};
   const [error,setError]=useState<string|null>(null);
   const [busy,setBusy]=useState<string|null>(null);
   const [months,setMonths]=useState("1");
@@ -21,11 +24,12 @@ export function TeamSlotsAdminSection({token}:{token:string}){
   const sequence=useRef(0);
   const activationLock=useRef(false);
   const load=useCallback(async()=>{
-    const request=++sequence.current;setSlots([]);setConfirmSlot(null);setPaymentRef("");
-    try{const data=await adminApi.teamSlots(token);if(request===sequence.current){setSlots(data.slots);setError(null);}}
+    const request=++sequence.current;setSlots([]);setTotal(0);setLoading(true);setConfirmSlot(null);setPaymentRef("");setError(null);
+    try{const data=await adminApi.subscriptionDirectory<TeamExtraSlot>(token,{kind:"EXTRA_TEAM",q:q.trim(),page,pageSize:20,...(filter==="ALL"?{}:{status:filter})});if(request===sequence.current){if(page>1&&data.items.length===0){setPage(Math.max(1,Math.ceil(data.total/20)));return;}setSlots(data.items);setTotal(data.total);}}
     catch(e){if(request===sequence.current)setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
-  },[token,t]);
-  useEffect(()=>{void load();return()=>{sequence.current++;};},[load,refresh]);
+    finally{if(request===sequence.current)setLoading(false);}
+  },[token,t,page,q,filter]);
+  useEffect(()=>{const timer=setTimeout(()=>void load(),250);return()=>{clearTimeout(timer);sequence.current++;};},[load,refresh]);
   async function activate(slot:TeamExtraSlot){
     if(busy||activationLock.current||confirmSlot?.id!==slot.id)return;
     const count=Number(months);
@@ -43,10 +47,11 @@ export function TeamSlotsAdminSection({token}:{token:string}){
   return <Card style={{gap:spacing.md}}>
     <AppText variant="bodyLarge" weight="bold">{t("tmBilling.adminTitle")}</AppText>
     <AppText muted>{t("tmBilling.adminHint")}</AppText>
-    <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" onChangeText={setMonths}/>
+    <TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setPage(1);setConfirmSlot(null);setSlots([]);}}/>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","EXPIRED","CANCELLED"] as const).map(v=><Button key={v} label={v==="ALL"?copy.all:v} variant="secondary" disabled={busy!==null||filter===v} onPress={()=>{setFilter(v);setPage(1);setSlots([]);setConfirmSlot(null);}}/>)}</View>
     <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/>
     {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
-    {slots.length===0?<AppText muted>{t("tmBilling.noRequests")}</AppText>:null}
+    {loading?<AppText muted>{t("common.loading")}</AppText>:!error&&slots.length===0?<AppText muted>{t("tmBilling.noRequests")}</AppText>:null}
     {slots.map(slot=><View key={slot.id} style={{gap:spacing.xs,paddingVertical:spacing.md,
       borderTopWidth:1,borderColor:colors.border}}>
       <AppText weight="bold">{slot.displayName??slot.username??slot.userId}</AppText>
@@ -57,8 +62,9 @@ export function TeamSlotsAdminSection({token}:{token:string}){
         formatCompetitionDateTime(slot.activeUntil,language):t("tmBilling.awaiting")}</AppText>
       {slot.paymentReference?<AppText variant="caption" muted forceLtr>{slot.paymentReference}</AppText>:null}
       {slot.status==="PENDING"?<Button label={t("roles.confirmPaymentActivate")}
-        disabled={busy!==null} loading={busy===slot.id} onPress={()=>{setConfirmSlot(slot);setPaymentRef(slot.paymentReference??"");}}/>:null}
+        disabled={busy!==null} loading={busy===slot.id} onPress={()=>{setConfirmSlot(slot);setPaymentRef(slot.paymentReference??"");setMonths("1");}}/>:null}
       {confirmSlot?.id===slot.id?<Card style={{gap:spacing.sm,backgroundColor:colors.primarySoft}}>
+        <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" onChangeText={setMonths}/>
         <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
         <AppText weight="bold">{slot.displayName??slot.username??slot.userId} · {countOrOne(months)} × {slot.monthlyPriceAfn} AFN</AppText>
         <AppText muted variant="caption" forceLtr>{paymentRef.trim()||slot.paymentReference||"Payment reference required"}</AppText>
@@ -67,5 +73,6 @@ export function TeamSlotsAdminSection({token}:{token:string}){
         <Button label={t("common.cancel")} variant="secondary" onPress={()=>setConfirmSlot(null)}/>
       </Card>:null}
     </View>)}
+    <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.prev} variant="secondary" disabled={loading||busy!==null||page<=1} onPress={()=>setPage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={loading||busy!==null||page*20>=total} onPress={()=>setPage(p=>p+1)}/></View>
   </Card>;
 }
