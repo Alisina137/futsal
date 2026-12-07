@@ -1,7 +1,7 @@
 import type { AdminRoleSubscriptionDto, PaidRole, RoleSubscriptionOfferDto, UserRole } from "@leaguekick/contracts";
 import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
-import { accountProfileImages, auditLogs, paidEntitlementPayments, subscriptionPayments, passwordResetChallenges, emailVerificationChallenges, roleSubscriptions, sessions, userRoles, users, venueReferees, venueSubscriptions, venues, teamMemberships, teams } from "@leaguekick/database";
+import { accountProfileImages, auditLogs, paidEntitlementPayments, subscriptionPayments, passwordResetChallenges, emailVerificationChallenges, roleSubscriptions, sessions, userRoles, users, venueReferees, venueSubscriptions, venues, teams } from "@leaguekick/database";
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import type { AuthRepository, AuthUserRecord, CreateUserInput, EmailVerificationChallengeRecord, PasswordResetChallengeRecord, SessionRecord, UpdateAccountProfileInput } from "./auth.types.js";
@@ -20,43 +20,23 @@ function uniqueConstraint(error: unknown, depth = 0): string | null {
 export class DrizzleAuthRepository implements AuthRepository {
   constructor(private readonly db: Database) {}
 
-  private async rolesFor(userId: string): Promise<UserRole[]> {
-    const [roleRows, paidRows, venueRoles, teamPlayerMemberships] = await Promise.all([
-      this.db.select({ role: userRoles.role }).from(userRoles).where(eq(userRoles.userId, userId)),
-      this.db.select({
-        role: roleSubscriptions.role,
-        status: roleSubscriptions.status,
-        activeUntil: roleSubscriptions.activeUntil,
-      }).from(roleSubscriptions).where(eq(roleSubscriptions.userId, userId)),
-      // A venue's grant automatically supplies the free Referee role;
-      // removing the final grant removes this derived role at next refresh.
-      this.db.select({userId:venueReferees.userId}).from(venueReferees)
-        .where(eq(venueReferees.userId,userId)).limit(1),
-      // Derive the Player role from a real ACTIVE roster membership. This
-      // also fixes members accepted before this deployment (such as shams);
-      // no backfill or stale one-time role assignment is required.
-      // MANAGER membership alone must not imply the PLAYER role.
-      this.db.select({userId:teamMemberships.userId}).from(teamMemberships)
-        .innerJoin(teams,eq(teamMemberships.teamId,teams.id))
-        .where(and(
-          eq(teamMemberships.userId,userId),
-          eq(teamMemberships.status,"ACTIVE"),
-          or(eq(teamMemberships.role,"PLAYER"),eq(teamMemberships.role,"CAPTAIN")),
-          eq(teams.status,"ACTIVE"),
-          or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)),
-        )).limit(1),
-    ]);
-    const activePaid = new Set(
-      paidRows
-        .filter((row) => row.status === "ACTIVE" && row.activeUntil && row.activeUntil.getTime() > Date.now())
-        .map((row) => row.role),
-    );
-    const granted=roleRows.map(row=>row.role as UserRole)
-      .filter(role=>(role!=="VENUE_OWNER"&&role!=="TEAM_MANAGER")||activePaid.has(role));
-    if(venueRoles.length>0&&!granted.includes("REFEREE"))granted.push("REFEREE");
-    // Explicit user_roles and paid/referee authorities still take priority.
-    // Role is dynamically added/removed as player team membership changes.
-    return rolesWithActiveTeamPlayer(granted,teamPlayerMemberships.length>0);
+  /** One live snapshot of only authorization facts, never a password/profile payload. */
+  async accessSnapshot(userId:string,sessionId?:string,at=new Date()){
+    const [row]=await this.db.select({
+      status:users.status,revokedAt:users.sessionsRevokedAt,
+      sessionActive:sql<boolean>`exists(select 1 from ${sessions} where ${sessions.userId}=${users.id} and ${sessions.id}=${sessionId??null}::uuid and ${sessions.revokedAt} is null and ${sessions.expiresAt}>${at})`,
+      grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${users.id} and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
+      referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${users.id})`,
+      player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${users.id} and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
+    }).from(users).where(eq(users.id,userId)).limit(1);
+    if(!row)return {status:null,revokedAt:null,sessionActive:false,roles:[] as UserRole[]};
+    const granted=[...row.grants];
+    if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
+    return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,roles:rolesWithActiveTeamPlayer(granted,row.player)};
+  }
+
+  private async rolesFor(userId:string):Promise<UserRole[]>{
+    return (await this.accessSnapshot(userId)).roles;
   }
 
   private async hydrate(row: typeof users.$inferSelect): Promise<AuthUserRecord> {
