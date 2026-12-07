@@ -83,6 +83,7 @@ function VenueDirectory(){
   const geo=useVenueMapLocation(defaultPoint);
   const activePoint=useRef<VenueMapPoint|null>(null);
   const [query,setQuery]=useState("");
+  const draftSearch=useRef({query:"",province:DEFAULT_PROVINCE});
   const history=useVenueRecentSearches(session?.user.id);
   const [suggestionStatus,setSuggestionStatus]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const [province,setProvince]=useState(DEFAULT_PROVINCE);
@@ -125,8 +126,8 @@ function VenueDirectory(){
   useEffect(()=>()=>cancelScheduledSearch(),[cancelScheduledSearch]);
   const latestRequest=useRef(0);
   const snapshotKey=useRef<string|null>(null);
-  const inFlight=useRef<{key:string;request:number}|null>(null);
-  useEffect(()=>()=>{++latestRequest.current;inFlight.current=null;},[]);
+  const inFlight=useRef<{key:string;request:number;controller:AbortController}|null>(null);
+  useEffect(()=>()=>{++latestRequest.current;inFlight.current?.controller.abort();inFlight.current=null;},[]);
   const lastSearchRef=useRef({query:"",province:DEFAULT_PROVINCE,filters});
   const [lastSearch,setLastSearch]=useState({query:"",province:DEFAULT_PROVINCE,filters});
 
@@ -144,7 +145,7 @@ function VenueDirectory(){
       activeFilters.period==="custom"?{startTime:activeFilters.startTime,endTime:activeFilters.endTime}:{};
     if(!validVenueFilterRange(activeFilters)){
       const request=++latestRequest.current;
-      inFlight.current=null;snapshotKey.current=null;setError(null);
+      inFlight.current?.controller.abort();inFlight.current=null;snapshotKey.current=null;setError(null);
       if(latestRequest.current===request){
         setFilterError(t("booking.filter.invalidRange"));setLoading(false);
         setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);setMapSelectedId(null);
@@ -166,7 +167,9 @@ function VenueDirectory(){
     const key=venueDirectoryCriteriaKey(criteria);
     if(inFlight.current?.key===key&&inFlight.current.request===latestRequest.current)return;
     const request=++latestRequest.current;
-    inFlight.current={key,request};
+    inFlight.current?.controller.abort();
+    const controller=new AbortController();
+    inFlight.current={key,request,controller};
     setLoading(true);setError(null);setFilterError(null);
     if(snapshotKey.current!==key){
       snapshotKey.current=null;setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);
@@ -175,7 +178,7 @@ function VenueDirectory(){
     lastSearchRef.current={query:nextQuery,province:nextProvince,filters:activeFilters};
     setLastSearch(lastSearchRef.current);
     try{
-      const result=await venueApi.search(criteria);
+      const result=await venueApi.search(criteria,controller.signal);
       if(latestRequest.current===request){
         snapshotKey.current=key;
         setVenues(result.results.map(x=>x.venue));
@@ -192,25 +195,30 @@ function VenueDirectory(){
 
 
 
+  const handledLocation=useRef(0);
   // A successful foreground-only location lookup also updates distance sorting
   // for the exact same applied query, date and price filters.
   useEffect(()=>{
+    if((!geo.point&&!geo.failure)||handledLocation.current===geo.attempt)return;
+    handledLocation.current=geo.attempt;
+    cancelScheduledSearch();
     if(!geo.point){
       if(geo.failure){
         activePoint.current=null;
-        const current=lastSearchRef.current;
-        void load(current.query,current.province,current.filters);
+        const current=draftSearch.current;
+        void load(current.query,current.province,filtersRef.current);
       }
       return;
     }
     activePoint.current=geo.point;
-    const {query:activeQuery,filters:applied}=lastSearchRef.current;
+    const {query:activeQuery}=draftSearch.current;
+    const applied=filtersRef.current;
     // "Use my location" means discover nearest across provinces, while
     // retaining the same chosen date/time/price and availability filters.
     const sorted={...applied,sort:"nearest" as const};
-    filtersRef.current=sorted;setFilters(sorted);setProvince("");
+    filtersRef.current=sorted;setFilters(sorted);setProvince("");draftSearch.current.province="";
     void load(activeQuery,"",sorted);
-  },[geo.point,geo.failure,load]);
+  },[geo.point,geo.failure,geo.attempt,load,cancelScheduledSearch]);
 
   // Screen state remains mounted while opening a venue profile. Refresh real
   // results on return without resetting the selected province/query or scroll.
@@ -219,11 +227,13 @@ function VenueDirectory(){
     if(quick==="tonight"&&searchNonce&&handledQuick.current!==searchNonce){
       handledQuick.current=searchNonce;initialFocus.current=false;cancelScheduledSearch();
       const next:VenueFilterDraft={...newVenueFilters(),period:"evening",availableOnly:true,sort:"availableSoonest"};
-      filtersRef.current=next;setFilters(next);setQuery("");setProvince(DEFAULT_PROVINCE);
+      filtersRef.current=next;setFilters(next);setQuery("");setProvince(DEFAULT_PROVINCE);draftSearch.current={query:"",province:DEFAULT_PROVINCE};
       setSuggestionsVisible(false);setSuggestions([]);void load("",DEFAULT_PROVINCE,next);return;
     }
     if(initialFocus.current){initialFocus.current=false;void load("",DEFAULT_PROVINCE);return;}
-    const {query:activeQuery,province:activeProvince,filters:applied}=lastSearchRef.current;
+    cancelScheduledSearch();
+    const {query:activeQuery,province:activeProvince}=draftSearch.current;
+    const applied=filtersRef.current;
     const updated=applied.date<venueToday()?{...applied,date:venueToday()}:applied;
     if(updated!==applied){filtersRef.current=updated;setFilters(updated);}
     void load(activeQuery,activeProvince,updated);
@@ -249,18 +259,20 @@ function VenueDirectory(){
       return;
     }
     let active=true;
+    const controller=new AbortController();
     setSuggestionStatus("loading");
     const timer=setTimeout(()=>{
-      void venueApi.discovery({q:query.trim(),...(province?{province}:{})})
+      void venueApi.discovery({q:query.trim(),...(province?{province}:{})},controller.signal)
         .then(result=>{if(active){setSuggestions(result.suggestions);setSuggestionStatus("ready");}})
         .catch(()=>{if(active){setSuggestions([]);setSuggestionStatus("error");}});
     },260);
-    return ()=>{active=false;clearTimeout(timer);};
+    return ()=>{active=false;controller.abort();clearTimeout(timer);};
   },[query,province,suggestionsVisible]);
 
   function applySearch(nextQuery=query,nextProvince=province,
     nextFilters:VenueFilterDraft=filtersRef.current){
     cancelScheduledSearch();
+    draftSearch.current={query:nextQuery,province:nextProvince};
     setSuggestionsVisible(false);
     setSuggestions([]);
     void load(nextQuery,nextProvince,nextFilters);
@@ -268,12 +280,13 @@ function VenueDirectory(){
 
   function changeVenueQuery(nextQuery:string){
     setQuery(nextQuery);
+    draftSearch.current.query=nextQuery;
     setSuggestionsVisible(true);
     setSuggestions([]);
     cancelScheduledSearch();
     // A previous search for older text must not replace newer typed criteria.
     ++latestRequest.current;
-    inFlight.current=null;snapshotKey.current=null;
+    inFlight.current?.controller.abort();inFlight.current=null;snapshotKey.current=null;
     setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);setMapSelectedId(null);
     setLoading(true);
     setError(null);setFilterError(null);
@@ -325,7 +338,7 @@ function VenueDirectory(){
   }),[venues,metrics]);
   const center=geo.point??defaultPoint??(mappedVenues[0]?
     {latitude:mappedVenues[0].latitude,longitude:mappedVenues[0].longitude}:null);
-  const mapSelected=venues.find(venue=>venue.id===mapSelectedId&&mappedVenues.some(pin=>pin.id===venue.id));
+  const mapSelected=venues.find(venue=>venue.id===mapSelectedId&&mappedVenues.slice(0,25).some(pin=>pin.id===venue.id));
   const showResults=Boolean(searchSnapshotAt)&&!filterError;
   const initialLoading=loading&&!showResults;
   async function openDirections(latitude:number,longitude:number){
@@ -408,7 +421,7 @@ function VenueDirectory(){
     if(priceChanged){
       cancelScheduledSearch();
       ++latestRequest.current;
-      inFlight.current=null;snapshotKey.current=null;
+      inFlight.current?.controller.abort();inFlight.current=null;snapshotKey.current=null;
       setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);setMapSelectedId(null);
       setLoading(true);setError(null);
       priceSearchTimer.current=setTimeout(()=>{
@@ -421,6 +434,8 @@ function VenueDirectory(){
   }
 
   return <Screen showHeader publicNav style={styles.page}>
+    {geo.state==="locating"?<NearbyDeviceLocation key={geo.attempt}
+      onLocation={geo.onLocation} onError={geo.onError}/>:null}
     <View testID="venue-followed-strip" style={styles.followedSection}>
       <View style={[styles.followedHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("booking.followedVenues")}</AppText>
@@ -454,7 +469,7 @@ function VenueDirectory(){
         {preview.map(venue=><FollowedVenueTile key={venue.id} venue={venue}/>)}
       </ScrollView>:null}
 
-      <View testID="venue-discovery-shortcuts" style={[styles.discoveryShortcuts,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View testID="venue-discovery-shortcuts" style={[styles.discoveryShortcuts,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
         <Pressable testID="venue-most-followed-button" accessibilityRole="button"
           accessibilityLabel={t("booking.mostFollowed")}
           onPress={()=>router.push("/venues/popular")}
@@ -571,8 +586,7 @@ function VenueDirectory(){
 
 
       <VenueAdvancedFilters value={filters} onChange={editFilters} onApply={applyFilterAction}
-        hasSavedLocation={typeof session?.user.defaultLatitude==="number"&&
-          typeof session?.user.defaultLongitude==="number"} error={filterError}
+        hasSavedLocation={Boolean(geo.point||defaultPoint)} error={filterError}
         savedActions={session?{busy:savedBusy,saveLabel:copy.saveFilters,restoreLabel:copy.restoreFilters,
           onSave:()=>void saveFilters(),onRestore:()=>void restoreFilters()}:undefined}/>
       {savedNotice?<AppText muted variant="caption" accessibilityLiveRegion="polite">{savedNotice}</AppText>:null}
@@ -583,7 +597,7 @@ function VenueDirectory(){
       <View style={styles.modalRoot}>
         <Pressable style={styles.modalBackdrop} accessibilityRole="button"
           accessibilityLabel={t("common.cancel")} onPress={()=>setProvincePickerOpen(false)}/>
-        <View style={styles.provincePanel}>
+        <View accessibilityViewIsModal style={styles.provincePanel}>
           <View style={[styles.pickerHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>{t("booking.chooseProvince")}</AppText>
             <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")}
@@ -653,12 +667,12 @@ function VenueDirectory(){
         <Button label={t("common.retry")} onPress={()=>applySearch(query,province,filtersRef.current)}/>
       </Card>:null}
       {initialLoading?<DataLoadingState variant={viewMode==="map"?"venueMap":"venueResults"} minHeight={viewMode==="map"?420:370}/>:null}
-      {!loading&&!error&&!filterError&&venues.length===0?<Card style={styles.resultsMessage}>
+      {!loading&&!error&&!filterError&&venues.length===0&&viewMode==="list"?<Card style={styles.resultsMessage}>
         <Ionicons name="search-outline" size={30} color={colors.primary}/>
         <AppText weight="medium" style={{textAlign:"center"}}>{t("booking.noVenues")}</AppText>
         <Button variant="secondary" label={t("booking.resetSearch")} onPress={resetSearch}/>
       </Card>:null}
-      {showResults&&viewMode==="map"&&venues.length>0?<View testID="venue-directory-map"
+      {showResults&&viewMode==="map"?<View testID="venue-directory-map"
         style={styles.mapSection}>
         <View style={[styles.mapActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={{flex:1,gap:3}}>
@@ -671,13 +685,12 @@ function VenueDirectory(){
             disabled={geo.state==="asking"||geo.state==="locating"}
             onPress={geo.locate}/>
         </View>
-        {(geo.state==="asking"||geo.state==="locating")?<View style={styles.mapNotice}>
+        {(geo.state==="asking"||geo.state==="locating")?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <Ionicons name="navigate-circle-outline" size={21} color={colors.primary}/>
           <AppText variant="caption" muted style={{flex:1}}>{t("booking.nearbyLocating")}</AppText>
         </View>:null}
-        {geo.state==="locating"?<NearbyDeviceLocation key={geo.attempt}
-          onLocation={geo.onLocation} onError={geo.onError}/>:null}
-        {geo.failure?<View style={styles.mapNotice}>
+
+        {geo.failure?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <AppText variant="caption" style={{color:colors.danger,flex:1}}>
             {t(geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
           </AppText>
@@ -693,15 +706,16 @@ function VenueDirectory(){
         </AppText>:null}
         {mappedVenues.length===0||!center?<Card style={styles.resultsMessage}>
           <Ionicons name="location-outline" size={26} color={colors.textMuted}/>
-          <AppText muted style={{textAlign:"center"}}>{t("booking.mapNoPins")}</AppText>
+          <AppText muted style={{textAlign:"center"}}>{t(venues.length===0?"booking.noVenues":"booking.mapNoPins")}</AppText>
           <Button variant="secondary" label={t("booking.listView")}
             onPress={()=>chooseView("list")}/>
+          {venues.length===0?<Button variant="secondary" label={t("booking.resetSearch")} onPress={resetSearch}/>:null}
         </Card>:<>
           <NearbyVenuesMap key={mapRetry} position={center} venues={mappedVenues}
             maxPins={25} showOrigin={Boolean(geo.point||defaultPoint)}
             onSelect={id=>{setMapSelectedId(id);setDirectionsError(false);}}
             onFailed={()=>setMapFailed(true)} onReady={()=>setMapFailed(false)}/>
-          {mapFailed?<View style={styles.mapNotice}>
+          {mapFailed?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
             <AppText variant="caption" style={{color:colors.danger,flex:1}}>
               {t("booking.nearbyMapUnavailable")}
             </AppText>
