@@ -32,7 +32,7 @@ export function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
           <Ionicons name="heart" color={colors.danger} size={15}/>
         </View>
       </View>
-      <AppText weight="semibold" variant="caption" numberOfLines={2} style={styles.name}>{venue.name}</AppText>
+      <AppText weight="semibold" variant="caption" numberOfLines={2} style={[styles.name,isRTL?{paddingLeft:48}:{paddingRight:48}]}>{venue.name}</AppText>
     </Pressable>
     <Pressable testID={`followed-venue-reserve-${venue.id}`}
       accessibilityRole="button" accessibilityLabel={`${t("booking.reserveOnline")}: ${venue.name}`}
@@ -51,7 +51,7 @@ const styles=StyleSheet.create({
   heart:{position:"absolute",top:6,width:25,height:25,borderRadius:13,backgroundColor:colors.surface,
     alignItems:"center",justifyContent:"center"},
   name:{minHeight:50,paddingVertical:spacing.xs,paddingHorizontal:spacing.sm,
-    paddingEnd:48,textAlign:"auto",textAlignVertical:"center"},
+    textAlignVertical:"center"},
   reserveButton:{position:"absolute",bottom:3,width:44,minHeight:44,borderRadius:radius.sm,
     backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   pressed:{opacity:.72},
