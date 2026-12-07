@@ -4,7 +4,7 @@ import {useReducedMotion} from "../../hooks/useReducedMotion";
 import { useEffect, useRef } from "react";
 import { ActivityIndicator, Animated, StyleSheet, View, type DimensionValue } from "react-native";
 
-type LoadingVariant="list"|"detail"|"dashboard"|"form"|"calendar";
+type LoadingVariant="list"|"detail"|"dashboard"|"form"|"calendar"|"followedVenues";
 
 type Props={
   variant?:LoadingVariant;
@@ -14,7 +14,7 @@ type Props={
 export function DataLoadingState({variant="list",minHeight=360}:Props){
   const opacity=useRef(new Animated.Value(.42)).current;
   const reduced=useReducedMotion();
-  const {t}=useLocale();
+  const {t,isRTL}=useLocale();
 
   useEffect(()=>{
     if(reduced){opacity.setValue(.75);return;}
@@ -36,7 +36,8 @@ export function DataLoadingState({variant="list",minHeight=360}:Props){
     style={[styles.root,{minHeight}]}
   >
     <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.skeleton,{opacity}]}>
-      {variant==="calendar"?<CalendarSkeleton/>
+      {variant==="followedVenues"?<FollowedVenuesSkeleton isRTL={isRTL}/>
+        :variant==="calendar"?<CalendarSkeleton/>
         :variant==="dashboard"?<DashboardSkeleton/>
           :variant==="detail"?<DetailSkeleton/>
             :variant==="form"?<FormSkeleton/>
@@ -48,6 +49,15 @@ export function DataLoadingState({variant="list",minHeight=360}:Props){
         <ActivityIndicator size="small" color={colors.primary}/>
       </View>
     </View>
+  </View>;
+}
+
+function FollowedVenuesSkeleton({isRTL}:{isRTL:boolean}){
+  return <View style={[styles.followedRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    {[0,1,2].map(index=><View key={index} style={styles.followedTile}>
+      <Skeleton width="100%" height={72} radiusValue={0}/>
+      <View style={styles.followedName}><Skeleton width="65%" height={12}/></View>
+    </View>)}
   </View>;
 }
 
@@ -170,6 +180,10 @@ const styles=StyleSheet.create({
     width:"100%",
     gap:spacing.md,
   },
+  followedRow:{width:"100%",gap:spacing.sm,overflow:"hidden"},
+  followedTile:{width:144,minHeight:122,borderRadius:radius.md,borderWidth:1,
+    borderColor:colors.border,backgroundColor:colors.surface,overflow:"hidden"},
+  followedName:{padding:spacing.sm},
   calendarSkeleton:{
     width:"100%",
     gap:spacing.xs,

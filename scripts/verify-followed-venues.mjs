@@ -24,10 +24,11 @@ assert(directory.indexOf('testID="venue-followed-strip"')<
 assert(directory.includes("const MAX_VISIBLE_FOLLOWS=10")
   &&directory.includes("followed.slice(0,MAX_VISIBLE_FOLLOWS)"),
   "Carousel must display no more than ten followed venue cards.");
-assert(directory.includes("additionalCount>0")
-  &&directory.includes('testID="venue-followed-show-more"')
-  &&directory.includes('router.push("/venues/following")'),
-  "Show more must be the last slide, only if a user follows more than ten venues.");
+const heading=directory.slice(directory.indexOf("styles.followedHeading"),directory.indexOf("{followsLoading?"));
+assert(heading.includes('testID="venue-followed-view-all"')&&heading.includes('router.push("/venues/following")')&&heading.includes('t("booking.followedViewAll")'),
+  "View all belongs in the heading and must open the full account-scoped collection.");
+assert(!directory.includes('venue-followed-show-more')&&!directory.includes("additionalCount>0"),
+  "No duplicate overflow tile is required once View all is in the heading.");
 assert(directory.includes("preview.map(venue=><FollowedVenueTile"),
   "Only actual followed venue data may appear in the top carousel.");
 assert(tile.includes("resolveMediaImageUrl(venue.imageUrl)")
@@ -43,16 +44,22 @@ assert(tile.includes('const openDetails=()=>router.push(')
   &&tile.includes('const openBooking=()=>router.push(')
   &&tile.includes('focusAvailability:"1"'),
   "Reserve Online must deep-link to availability and not book directly; details must remain a distinct action.");
-assert(tile.includes('name={isRTL?"chevron-back":"chevron-forward"}')
-  &&tile.includes("styles.detailsCue")
-  &&tile.includes("styles.reserveButton")
-  &&tile.includes("minHeight:44"),
-  "The details affordance must be recognizable and RTL-aware; booking needs a clear accessible button.");
+assert(tile.includes('name="calendar-outline"')&&tile.includes("styles.reserveButton")&&tile.includes("minHeight:44")&&tile.includes('isRTL?{left:3}:{right:3}'),
+  "Compact booking shortcut must be recognizable, accessible and mirrored in RTL.");
+assert(tile.includes('name="heart"')&&tile.includes('pointerEvents="none"')&&tile.includes("setFailedImage(image)"),
+  "Follow status is informational, and unavailable photos show a fallback.");
 assert(tile.indexOf('style={styles.tile}')<tile.indexOf('testID={`followed-venue-details-')
   &&tile.indexOf("</Pressable>")<tile.indexOf('testID={`followed-venue-reserve-'),
   "The tile must use sibling touch targets so booking does not trigger venue details.");
-assert(directory.includes('showMore:{width:148,minHeight:208'),
-  "Show-more tile must align visually with the taller followed-venue cards.");
+assert(tile.includes("width:144")&&tile.includes("photo:{height:72")&&tile.includes("minHeight:50"),
+  "Compact followed tiles should fit photos and names without the previous tall layout.");
+const loader=read("apps/mobile/src/components/ui/DataLoadingState.tsx");
+assert(directory.includes('<DataLoadingState variant="followedVenues" minHeight={122}/>')&&loader.includes("FollowedVenuesSkeleton")&&loader.includes('height={72}')&&loader.includes('accessibilityRole="progressbar"'),
+  "Loading rail should match compact tile dimensions and remain accessible.");
+assert(!directory.includes("venue-divider-shortcuts")&&!directory.includes("venue-divider-search-panel")&&!directory.includes("venue-divider-results-section"),
+  "Avoid redundant section dividers.");
+assert(directory.includes('shortcutIcon:')&&directory.includes('shortcutCopy:')&&directory.includes('booking.popularShortcutHint')&&directory.includes('booking.nearbyShortcutHint'),
+  "Discovery shortcuts retain destinations with compact icon, label and subtitle.");
 assert(directory.includes("useFocusEffect")&&list.includes("useFocusEffect")
   &&directory.includes("marketingApi.followedVenues")
   &&list.includes("marketingApi.followedVenues"),
@@ -86,9 +93,9 @@ assert(tests.includes("returns all account-scoped followed venue cards")
   &&tests.includes("tokenB"),
   "Integration tests must cover zero/10/>10 follows, isolation and unfollows.");
 for(const key of ["booking.followedVenues","booking.followedVenuesEmpty",
-  "booking.followedLoadError","booking.followedShowMore",
+  "booking.followedLoadError","booking.followedShowMore","booking.followedViewAll","booking.popularShortcutHint","booking.nearbyShortcutHint",
   "booking.followedVenuesCount","booking.backToVenues"]){
   assert(locales.split(`"${key}"`).length-1===3,
     `Missing English/Dari/Pashto translation for ${key}`);
 }
-console.log("Followed Venues verified: no directory heading, authenticated 10-card RTL carousel, overflow-only Show more, complete collection page, focus refresh, logos, isolation and localization.");
+console.log("Followed Venues verified: no directory heading, authenticated 10-card RTL carousel, heading View all, complete collection page, focus refresh, compact photos, isolation and localization.");

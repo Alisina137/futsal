@@ -1,82 +1,58 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { FollowedVenueDto } from "@leaguekick/contracts";
-import { router } from "expo-router";
-import { Image, Pressable, StyleSheet, View } from "react-native";
-import { resolveMediaImageUrl } from "../../lib/api";
-import { useLocale } from "../../providers/LocaleProvider";
-import { AppText } from "../ui/AppText";
+import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import type {FollowedVenueDto} from "@leaguekick/contracts";
+import {router} from "expo-router";
+import {useState} from "react";
+import {Image,Pressable,StyleSheet,View} from "react-native";
+import {resolveMediaImageUrl} from "../../lib/api";
+import {useLocale} from "../../providers/LocaleProvider";
+import {AppText} from "../ui/AppText";
 
-/** Two independent actions: the upper card opens details and the blue CTA jumps
- *  to live booking availability. Neither action can accidentally trigger the other. */
+/** Compact photo-first tile. The photo/name and calendar shortcut remain
+ * independent touch targets; the heart indicates an existing follow only. */
 export function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(venue.imageUrl);
+  const [failedImage,setFailedImage]=useState<string|null>(null);
   const openDetails=()=>router.push({pathname:"/venues/[venueId]",params:{venueId:venue.id}});
   const openBooking=()=>router.push({pathname:"/venues/[venueId]",params:{venueId:venue.id,focusAvailability:"1"}});
-
   return <View testID={`followed-venue-${venue.id}`} style={styles.tile}>
-    <Pressable
-      testID={`followed-venue-details-${venue.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={`${t("booking.venueDetails")}: ${venue.name}`}
-      accessibilityHint={venue.city}
-      onPress={openDetails}
-      style={({pressed})=>[styles.detailsTarget,pressed&&styles.pressed]}
-    >
-      {image?<Image source={{uri:image}} style={styles.logo} resizeMode="cover"/>:
-        <View style={[styles.logo,styles.logoPlaceholder]}>
-          <Ionicons name="football-outline" color={colors.primary} size={24}/>
+    <Pressable testID={`followed-venue-details-${venue.id}`}
+      accessibilityRole="button" accessibilityLabel={`${t("booking.venueDetails")}: ${venue.name}`}
+      accessibilityHint={venue.city} onPress={openDetails}
+      style={({pressed})=>[styles.detailsTarget,pressed&&styles.pressed]}>
+      <View style={styles.photo}>
+        {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover"
+          onError={()=>setFailedImage(image)}/>:<View style={styles.fallback}>
+          <Ionicons name="football-outline" size={28} color={colors.primary}/>
         </View>}
-      <AppText weight="semibold" variant="caption" numberOfLines={2} style={styles.name}>
-        {venue.name}
-      </AppText>
-      <View style={[styles.detailsCue,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText weight="semibold" variant="caption" numberOfLines={2} style={styles.detailsLabel}>
-          {t("booking.venueDetails")}
-        </AppText>
-        <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/>
+        <View pointerEvents="none" accessible={false} accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.heart,isRTL?{left:6}:{right:6}]}>
+          <Ionicons name="heart" color={colors.danger} size={15}/>
+        </View>
       </View>
+      <AppText weight="semibold" variant="caption" numberOfLines={2} style={[styles.name,isRTL?{paddingLeft:48}:{paddingRight:48}]}>{venue.name}</AppText>
     </Pressable>
-    <Pressable
-      testID={`followed-venue-reserve-${venue.id}`}
-      accessibilityRole="button"
-      accessibilityLabel={`${t("booking.reserveOnline")}: ${venue.name}`}
-      onPress={openBooking}
-      style={({pressed})=>[styles.reserveButton,pressed&&styles.reservePressed]}
-    >
-      <AppText weight="bold" variant="caption" numberOfLines={2} style={styles.reserveLabel}>
-        {t("booking.reserveOnline")}
-      </AppText>
+    <Pressable testID={`followed-venue-reserve-${venue.id}`}
+      accessibilityRole="button" accessibilityLabel={`${t("booking.reserveOnline")}: ${venue.name}`}
+      onPress={openBooking} style={({pressed})=>[styles.reserveButton,isRTL?{left:3}:{right:3},pressed&&styles.pressed]}>
+      <Ionicons name="calendar-outline" size={19} color={colors.primary}/>
     </Pressable>
   </View>;
 }
-
 const styles=StyleSheet.create({
-  tile:{
-    width:148,minHeight:208,borderRadius:radius.md,borderWidth:1,
-    borderColor:colors.border,backgroundColor:colors.surface,
-    padding:6,gap:6,justifyContent:"space-between",
-  },
-  detailsTarget:{
-    flex:1,minHeight:148,alignItems:"center",justifyContent:"flex-start",
-    borderRadius:radius.sm,backgroundColor:colors.surface,
-    paddingHorizontal:4,paddingTop:8,paddingBottom:5,gap:5,
-  },
-  logo:{width:64,height:64,borderRadius:32,backgroundColor:colors.surfaceMuted},
-  logoPlaceholder:{alignItems:"center",justifyContent:"center"},
-  name:{width:"100%",textAlign:"center",minHeight:35},
-  detailsCue:{
-    alignItems:"center",justifyContent:"center",gap:2,
-    width:"100%",minHeight:28,marginTop:"auto",
-    borderRadius:radius.sm,backgroundColor:colors.primarySoft,paddingHorizontal:3,
-  },
-  detailsLabel:{color:colors.primary,textAlign:"center",flexShrink:1},
-  reserveButton:{
-    width:"100%",minHeight:44,borderRadius:radius.sm,backgroundColor:colors.primary,
-    alignItems:"center",justifyContent:"center",paddingHorizontal:4,paddingVertical:4,
-  },
-  reserveLabel:{color:"#FFFFFF",textAlign:"center"},
-  pressed:{opacity:.73,backgroundColor:colors.primarySoft},
-  reservePressed:{opacity:.75},
+  tile:{width:144,borderRadius:radius.md,borderWidth:1,borderColor:colors.border,
+    backgroundColor:colors.surface,overflow:"hidden",position:"relative"},
+  detailsTarget:{flex:1},
+  photo:{height:72,backgroundColor:colors.surfaceMuted,overflow:"hidden"},
+  image:{width:"100%",height:"100%"},
+  fallback:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:colors.primarySoft},
+  heart:{position:"absolute",top:6,width:25,height:25,borderRadius:13,backgroundColor:colors.surface,
+    alignItems:"center",justifyContent:"center"},
+  name:{minHeight:50,paddingVertical:spacing.xs,paddingHorizontal:spacing.sm,
+    textAlignVertical:"center"},
+  reserveButton:{position:"absolute",bottom:3,width:44,minHeight:44,borderRadius:radius.sm,
+    backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
+  pressed:{opacity:.72},
 });

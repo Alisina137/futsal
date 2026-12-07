@@ -270,7 +270,6 @@ function VenueDirectory(){
   }
 
   const preview=followed.slice(0,MAX_VISIBLE_FOLLOWS);
-  const additionalCount=followed.length-MAX_VISIBLE_FOLLOWS;
 
   async function saveFilters(){
     if(!session)return;
@@ -315,11 +314,16 @@ function VenueDirectory(){
   return <Screen showHeader publicNav style={styles.page}>
     <View testID="venue-followed-strip" style={styles.followedSection}>
       <View style={[styles.followedHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="heart-circle-outline" size={21} color={colors.primary}/>
-        <AppText weight="bold" style={{flex:1}}>{t("booking.followedVenues")}</AppText>
+        <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("booking.followedVenues")}</AppText>
+        {session?<Pressable testID="venue-followed-view-all" accessibilityRole="button"
+          accessibilityLabel={t("booking.followedViewAll")} onPress={()=>router.push("/venues/following")}
+          style={({pressed})=>[styles.viewAll,{flexDirection:isRTL?"row-reverse":"row"},pressed&&styles.pressed]}>
+          <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("booking.followedViewAll")}</AppText>
+          <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={17} color={colors.primary}/>
+        </Pressable>:null}
       </View>
 
-      {followsLoading?<DataLoadingState variant="list" minHeight={120}/>:null}
+      {followsLoading?<DataLoadingState variant="followedVenues" minHeight={122}/>:null}
       {!followsLoading&&followsError?<View style={styles.inlineError}>
         <AppText variant="caption" style={{color:colors.danger,flex:1}}>{followsError}</AppText>
         <Pressable accessibilityRole="button" onPress={()=>setFollowRefresh(value=>value+1)}
@@ -339,44 +343,34 @@ function VenueDirectory(){
         contentContainerStyle={[styles.followedRow,{flexDirection:isRTL?"row-reverse":"row"}]}
       >
         {preview.map(venue=><FollowedVenueTile key={venue.id} venue={venue}/>)}
-        {additionalCount>0?<Pressable
-          testID="venue-followed-show-more"
-          accessibilityRole="button"
-          accessibilityLabel={t("booking.followedShowMore")}
-          onPress={()=>router.push("/venues/following")}
-          style={({pressed})=>[styles.showMore,pressed&&styles.pressed]}
-        >
-          <View style={styles.showMoreIcon}><Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={26} color={colors.primary}/></View>
-          <AppText weight="semibold" variant="caption" numberOfLines={2} style={styles.showMoreLabel}>
-            {t("booking.followedShowMore")}
-          </AppText>
-          <AppText variant="caption" muted>+{additionalCount}</AppText>
-        </Pressable>:null}
       </ScrollView>:null}
-      <View testID="venue-divider-shortcuts" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
+
       <View testID="venue-discovery-shortcuts" style={[styles.discoveryShortcuts,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Pressable testID="venue-most-followed-button" accessibilityRole="button"
           accessibilityLabel={t("booking.mostFollowed")}
           onPress={()=>router.push("/venues/popular")}
-          style={({pressed})=>[styles.discoveryShortcut,pressed&&styles.pressed]}>
-          <Ionicons name="trending-up-outline" size={20} color={colors.primary}/>
-          <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.discoveryShortcutText}>
-            {t("booking.mostFollowed")}
-          </AppText>
+          style={({pressed})=>[styles.discoveryShortcut,{flexDirection:isRTL?"row-reverse":"row"},pressed&&styles.pressed]}>
+          <View style={styles.shortcutIcon}><Ionicons name="trending-up-outline" size={21} color={colors.primary}/></View>
+          <View style={styles.shortcutCopy}>
+            <AppText variant="caption" weight="bold" style={styles.discoveryShortcutText}>{t("booking.mostFollowed")}</AppText>
+            <AppText variant="caption" muted style={styles.shortcutHint}>{t("booking.popularShortcutHint")}</AppText>
+          </View>
+          <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/>
         </Pressable>
         <Pressable testID="venue-nearby-button" accessibilityRole="button"
           accessibilityLabel={t("booking.venuesNearby")}
           onPress={()=>router.push("/venues/nearby")}
-          style={({pressed})=>[styles.discoveryShortcut,pressed&&styles.pressed]}>
-          <Ionicons name="navigate-outline" size={20} color={colors.primary}/>
-          <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.discoveryShortcutText}>
-            {t("booking.venuesNearby")}
-          </AppText>
+          style={({pressed})=>[styles.discoveryShortcut,{flexDirection:isRTL?"row-reverse":"row"},pressed&&styles.pressed]}>
+          <View style={styles.shortcutIcon}><Ionicons name="navigate-outline" size={21} color={colors.primary}/></View>
+          <View style={styles.shortcutCopy}>
+            <AppText variant="caption" weight="bold" style={styles.discoveryShortcutText}>{t("booking.venuesNearby")}</AppText>
+            <AppText variant="caption" muted style={styles.shortcutHint}>{t("booking.nearbyShortcutHint")}</AppText>
+          </View>
+          <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/>
         </Pressable>
       </View>
     </View>
 
-    <View testID="venue-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
     <View testID="venue-search-panel" style={styles.searchSection}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="options-outline" size={21} color={colors.primary}/>
@@ -474,7 +468,6 @@ function VenueDirectory(){
       </View>
     </Modal>
 
-    <View testID="venue-divider-results-section" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
     <View testID="venue-results-section" style={styles.resultsSection}>
       <View style={[styles.resultsHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.resultsIdentity}>
@@ -616,31 +609,25 @@ function VenueDirectory(){
 }
 
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.sm,gap:spacing.md},
-  followedSection:{gap:spacing.sm,backgroundColor:colors.surface,borderRadius:radius.lg,
-    paddingVertical:spacing.md,paddingHorizontal:spacing.sm,borderWidth:1,borderColor:colors.border},
-  followedHeading:{alignItems:"center",gap:spacing.xs,paddingHorizontal:spacing.sm},
-  followedRow:{gap:spacing.sm,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,alignItems:"stretch"},
-  emptyFollowed:{paddingHorizontal:spacing.sm,paddingVertical:spacing.md},
-  showMore:{width:148,minHeight:208,borderWidth:1,borderColor:colors.border,borderRadius:radius.md,
-    backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",
-    paddingVertical:spacing.sm,paddingHorizontal:spacing.xs,gap:spacing.xs},
-  showMoreIcon:{width:54,height:54,borderRadius:27,backgroundColor:colors.surface,alignItems:"center",justifyContent:"center"},
-  showMoreLabel:{textAlign:"center",color:colors.primary,width:"100%"},
-  inlineError:{flexDirection:"row",alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
+  page:{paddingTop:spacing.sm,gap:12},
+  followedSection:{gap:spacing.sm},
+  followedHeading:{alignItems:"center",gap:spacing.sm},
+  viewAll:{minHeight:44,alignItems:"center",gap:spacing.xs,paddingHorizontal:spacing.xs},
+  followedRow:{gap:spacing.sm,alignItems:"stretch"},
+  emptyFollowed:{paddingVertical:spacing.sm},
+  inlineError:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
   inlineRetry:{flexDirection:"row",gap:spacing.xs,alignItems:"center",minHeight:44},
-  discoveryShortcuts:{gap:spacing.sm,marginTop:spacing.xs},
-  discoveryShortcut:{
-    flex:1,minHeight:50,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,
-    borderRadius:radius.md,borderWidth:1,borderColor:colors.primary,
-    backgroundColor:colors.primarySoft,flexDirection:"row",
-    alignItems:"center",justifyContent:"center",gap:6,
-  },
-  discoveryShortcutText:{color:colors.primary,textAlign:"center",flexShrink:1},
+  discoveryShortcuts:{gap:spacing.sm},
+  discoveryShortcut:{flex:1,minHeight:50,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,minWidth:0,borderRadius:radius.md,
+    borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,alignItems:"center",gap:6},
+  shortcutIcon:{width:32,height:32,borderRadius:16,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
+  shortcutCopy:{flex:1,minWidth:0,gap:1},
+  discoveryShortcutText:{color:colors.text},
+  shortcutHint:{fontSize:10,lineHeight:15},
   searchSection:{gap:spacing.sm,backgroundColor:colors.surface,borderWidth:1,
-    borderColor:colors.border,borderRadius:radius.lg,padding:spacing.md},
+    borderColor:colors.border,borderRadius:radius.lg,padding:12},
   sectionHeading:{alignItems:"center",gap:spacing.xs,marginBottom:spacing.xs},
-  resultsSection:{gap:spacing.md},
+  resultsSection:{gap:12},
   resultsHeading:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
   resultsIdentity:{flex:1,gap:2},
   refreshButton:{width:44,height:44,borderWidth:1,borderColor:colors.border,
