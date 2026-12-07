@@ -54,7 +54,16 @@ check(pure.includes("hasPremiumWriteAccess(")&&pure.includes("items.length>=8")
 check(tests.includes("lists provinces dynamically from active subscribed venues")
   &&tests.includes('q:"Kart-e"')&&tests.includes('province:"Herat"'),
   "Tests must cover real dynamic provinces and venue/location search.");
+const rowStart=page.indexOf('testID="venue-primary-search-row"');
+const rowEnd=page.indexOf("{optionsError?",rowStart);
+const row=page.slice(rowStart,rowEnd);
+check(rowStart>=0&&rowEnd>rowStart&&row.includes('testID="venue-province-select"')&&row.includes('testID="venue-name-location-search"'),"Province and search must share the primary row.");
+check(row.includes('flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"')&&page.includes("windowWidth<340||fontScale>1.3"),"Primary row must mirror RTL and stack for narrow or enlarged text.");
+check(row.includes('name="location-outline"')&&row.includes('name="search-outline"')&&row.includes('accessibilityLabel={t("booking.venueNameLocation")}')&&row.includes('onSubmitEditing={()=>applySearch()}'),"Primary fields require icons, accessible labels and keyboard submission.");
+check(!page.includes('<Button label={t("booking.search")}'),"Auto search must not display a duplicate large Search button.");
+check(page.includes("provinceWidth:{flex:2,minWidth:0}")&&page.includes("searchWidth:{flex:3,minWidth:0}"),"Search field should receive more space than the province.");
 for(const key of [
+  "booking.findVenue","booking.compactSearchPlaceholder",
   "booking.venueNameLocation","booking.searchVenueHint","booking.searchVenuePlaceholder",
   "booking.provinceFilter","booking.allProvinces","booking.chooseProvince",
   "booking.provinceOptionsError","booking.suggestionVenue","booking.suggestionLocation",
