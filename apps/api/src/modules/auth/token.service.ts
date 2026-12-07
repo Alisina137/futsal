@@ -6,9 +6,11 @@ import { errors } from "../../lib/errors.js";
 
 export type AccessClaims = { userId: string; roles: UserRole[]; sessionId?:string };
 export type AccessAccountStatus = "ACTIVE" | "SUSPENDED" | "DELETED" | null;
+export type AccessSnapshot={status:AccessAccountStatus;revokedAt:Date|null;sessionActive:boolean;roles:UserRole[]};
 
 export class TokenService {
   private readonly key: Uint8Array;
+  private snapshotValidator:((userId:string,sessionId?:string)=>Promise<AccessSnapshot>)|null=null;
   private accessValidator: ((userId: string) => Promise<AccessAccountStatus>) | null = null;
   private currentAdminRoles:((userId:string)=>Promise<UserRole[]>)|null=null;
   private sessionValidator:((userId:string,sessionId:string)=>Promise<boolean>)|null=null;
@@ -54,8 +56,10 @@ export class TokenService {
       throw errors.unauthorized("INVALID_ACCESS_TOKEN", "The access token is invalid or expired.");
     }
 
-    if (this.accessValidator) {
-      const status = await this.accessValidator(userId);
+    // One fresh snapshot per authenticated request. No cross-request authorization cache.
+    const snapshot=this.snapshotValidator?await this.snapshotValidator(userId,sessionId):null;
+    if (snapshot||this.accessValidator) {
+      const status = snapshot?snapshot.status:await this.accessValidator!(userId);
       if (status === "SUSPENDED") {
         throw errors.forbidden("ACCOUNT_SUSPENDED", "This account is suspended. Contact the platform administrator.");
       }
@@ -64,20 +68,20 @@ export class TokenService {
       }
     }
 
-    if (this.sessionsRevokedAt) {
-      const watermark = await this.sessionsRevokedAt(userId);
+    if (snapshot||this.sessionsRevokedAt) {
+      const watermark = snapshot?snapshot.revokedAt:await this.sessionsRevokedAt!(userId);
       const issuedAt = typeof payloadAuthTimeMs === "number" ? payloadAuthTimeMs : 0;
       if (watermark && issuedAt <= watermark.getTime())
         throw errors.unauthorized("SESSION_REVOKED", "Your sessions have been revoked. Sign in again.");
     }
 
-    if(this.sessionValidator){
+    if(snapshot||this.sessionValidator){
       // Legacy access JWTs refresh transparently into session-bound tokens.
       if(!sessionId)throw errors.unauthorized("INVALID_ACCESS_TOKEN","Refresh your session.");
-      if(!await this.sessionValidator(userId,sessionId))throw errors.unauthorized("SESSION_REVOKED","Your session has been revoked. Sign in again.");
+      if(!(snapshot?snapshot.sessionActive:await this.sessionValidator!(userId,sessionId)))throw errors.unauthorized("SESSION_REVOKED","Your session has been revoked. Sign in again.");
     }
-    if(roles.length>0&&this.currentAdminRoles){
-      const liveRoles=await this.currentAdminRoles(userId);
+    if(roles.length>0&&(snapshot||this.currentAdminRoles)){
+      const liveRoles=snapshot?snapshot.roles:await this.currentAdminRoles!(userId);
       if(roles.includes("PLATFORM_ADMIN")&&!liveRoles.includes("PLATFORM_ADMIN"))
         throw errors.forbidden("ADMIN_ACCESS_REVOKED",
           "Administrator privileges have been revoked. Sign in again.");
@@ -87,6 +91,8 @@ export class TokenService {
 
     return { userId, roles,...(sessionId?{sessionId}:{}) };
   }
+
+  setSnapshotValidator(validator:(userId:string,sessionId?:string)=>Promise<AccessSnapshot>){this.snapshotValidator=validator;}
 
   setSessionValidator(validator:(userId:string,sessionId:string)=>Promise<boolean>){this.sessionValidator=validator;}
 
