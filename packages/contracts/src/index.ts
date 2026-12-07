@@ -1100,6 +1100,7 @@ export type VenueSlotWatchDto=z.infer<typeof venueSlotWatchDtoSchema>;
 export const venueDirectorySortSchema=z.enum(["recommended","nearest","lowestPrice","mostFollowed","availableSoonest"]);
 export const venueDirectoryFiltersSchema=z.object({
   date:dateOnlySchema,
+  amenities:venueAmenitiesSchema.optional(),
   province:z.string().trim().max(80).optional(),
   q:z.string().trim().max(120).optional(),
   startTime:z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
