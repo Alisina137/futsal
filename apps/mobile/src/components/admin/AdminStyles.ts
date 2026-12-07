@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
+import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
@@ -11,15 +11,15 @@ export const styles = StyleSheet.create({
   brandMark: { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   nav: { gap: spacing.xs, flex: 1 },
   navCompact: { flexDirection: "row", flexWrap: "wrap", flex: 0 },
-  navItem: { minHeight: 46, alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md },
+  navItem: { minHeight: touchTarget, alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md },
   navItemCompact: { flexGrow: 1, flexBasis: 150 },
   navItemActive: { backgroundColor: "#17447A" },
   navItemPressed: { opacity: 0.8 },
   adminNavScroll:{flex:1,maxHeight:"100%"},
   adminNavGroups:{gap:spacing.md,paddingBottom:spacing.lg},
-  adminMenuButton:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center",
+  adminMenuButton:{minWidth:touchTarget,minHeight:touchTarget,alignItems:"center",justifyContent:"center",
     borderRadius:radius.md,backgroundColor:"#17447A"},
-  adminGroupHeader:{minHeight:34,alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
+  adminGroupHeader:{minHeight:touchTarget,alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
   adminActiveDot:{width:6,height:6,borderRadius:3,backgroundColor:"#FFFFFF"},
   adminBreadcrumb:{alignItems:"center",gap:spacing.xs},
     sidebarFooter: { gap: spacing.md, borderTopWidth: 1, borderTopColor: "#173451", paddingTop: spacing.lg },
