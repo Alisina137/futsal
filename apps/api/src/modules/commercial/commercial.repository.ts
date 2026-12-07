@@ -640,11 +640,13 @@ export class DrizzleCommercialRepository implements CommercialRepository {
       await this.db.transaction(async (tx) => {
         await lockBillingAccounts(tx,input.actorUserId);
         if(input.providerReference){
+          input.providerReference=input.providerReference.trim();
           await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing:"+input.providerReference}))`);
           const [oldPaid]=await tx.select({id:paidEntitlementPayments.id})
             .from(paidEntitlementPayments)
             .where(eq(paidEntitlementPayments.providerReference,input.providerReference)).limit(1);
-          if(oldPaid)throw errors.conflict("PAYMENT_REFERENCE_EXISTS",
+          const [oldVenue]=await tx.select({id:subscriptionPayments.id}).from(subscriptionPayments).where(eq(subscriptionPayments.providerReference,input.providerReference)).limit(1);
+          if(oldVenue||oldPaid)throw errors.conflict("PAYMENT_REFERENCE_EXISTS",
             "This payment reference was already recorded.");
         }
         const [venue] = await tx.select().from(venues).where(eq(venues.id, input.venueId)).for("update").limit(1);
