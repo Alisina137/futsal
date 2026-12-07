@@ -15,7 +15,7 @@ type ScreenProps = ViewProps & {
   onRefresh?:()=>void;
 };
 
-export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh }: ScreenProps) {
+export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
   const content = <>
     {!embedded && showHeader ? <AppHeader/> : null}
@@ -25,6 +25,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
         ref={scrollRef}
         refreshControl={onRefresh?<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]}/>:undefined}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, style]}
       >
@@ -33,9 +34,9 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
     </KeyboardAvoidingView>
   </>;
 
-  if (embedded) return <View style={styles.safe}>{content}</View>;
+  if (embedded) return <View {...viewProps} style={styles.safe}>{content}</View>;
 
-  return <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
+  return <SafeAreaView {...viewProps} style={styles.safe} edges={["top", "left", "right", "bottom"]}>
     {content}
   </SafeAreaView>;
 }
