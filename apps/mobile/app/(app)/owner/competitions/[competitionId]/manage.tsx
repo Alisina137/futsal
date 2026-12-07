@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import type {TranslationKey} from "@leaguekick/localization";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type {
   CompetitionDto,
@@ -57,7 +58,7 @@ function after(value:string,offsetMs:number){
   return Number.isFinite(parsed)?new Date(parsed+offsetMs):undefined;
 }
 
-const scheduleErrorKeys:Record<string,string>={
+const scheduleErrorKeys:Record<string,TranslationKey>={
   SLOT_UNAVAILABLE:"competition.schedule.slotUnavailable",OUTSIDE_TIMETABLE:"competition.schedule.outsideTimetable",
   TEAM_MATCH_TIME_CONFLICT:"competition.schedule.teamMatch",TEAM_ACTIVITY_TIME_CONFLICT:"competition.schedule.teamActivity",
   TEAM_FRIENDLY_TIME_CONFLICT:"competition.schedule.teamFriendly",REFEREE_TIME_CONFLICT:"competition.schedule.refereeBusy",
