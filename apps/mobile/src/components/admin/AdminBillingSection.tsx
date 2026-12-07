@@ -9,33 +9,53 @@ import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { TextField } from "../ui/TextField";
-import { adminApi } from "../../lib/api";
+import { adminApi,ApiRequestError } from "../../lib/api";
+import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 
 export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL }: any) {
   const {language}=useLocale();
   const copy=language==="fa-AF"?{search:"جستجوی اشتراک",all:"همه",select:"انتخاب",renew:"تمدید",expires:"تاریخ انقضا",previous:"قبلی",next:"بعدی",unlimited:"بدون تاریخ انقضا",hint:"مرجع پرداخت و مدت را برای مورد انتخاب‌شده بررسی کنید."}:language==="ps-AF"?{search:"ګډون ولټوئ",all:"ټول",select:"وټاکئ",renew:"تمدید",expires:"د پای نېټه",previous:"مخکینی",next:"بل",unlimited:"بې پای نېټې",hint:"د ټاکل شوي حساب لپاره موده او د تادیې مرجع وګورئ."}:{search:"Search subscriptions",all:"All",select:"Select",renew:"Renew",expires:"Expires",previous:"Previous",next:"Next",unlimited:"No expiry date",hint:"Review the duration and payment reference for the selected record."};
   const [target,setTarget]=useState("");
-  const [q,setQ]=useState(""),[status,setStatus]=useState("ALL");
+  const [q,setQ]=useState(""),[status,setStatus]=useState<"ALL"|NonNullable<AdminSubscriptionDirectoryFilter["status"]>>("ALL");
   const [rolePage,setRolePage]=useState(1),[venuePage,setVenuePage]=useState(1);
   const select=(key:string,ref="")=>{setTarget(key);setPaymentRef(ref);setMonths("1");setReason("");setAmountAfn("");setTrialHours("72");setPaymentVenueId("");setPayments([]);};
   useEffect(()=>{setTarget("");setPaymentRef("");setReason("");},[token]);
-  const matches=(...fields:(string|null|undefined)[])=>fields.some(value=>value?.toLowerCase().includes(q.trim().toLowerCase()));
-  const roles=(roleSubscriptions as AdminRoleSubscriptionDto[]).filter(r=>(status==="ALL"||r.status===status)&&matches(r.displayName,r.username,r.userId,r.role));
-  const venueRows=(venues as AdminVenueDto[]).filter(v=>(status==="ALL"||v.subscriptionState===status)&&matches(v.name,v.city,v.id));
-  useEffect(()=>{if(target&&!roles.some(r=>r.userId+":"+r.role===target)&&!venueRows.some(v=>v.id===target)){setTarget("");setPaymentRef("");setReason("");}},[target,roleSubscriptions,venues]);
+  const [roles,setRoles]=useState<AdminRoleSubscriptionDto[]>([]);
+  const [venueRows,setVenueRows]=useState<AdminVenueDto[]>([]);
+  const [roleTotal,setRoleTotal]=useState(0),[venueTotal,setVenueTotal]=useState(0);
+  const [roleLoading,setRoleLoading]=useState(true),[venueLoading,setVenueLoading]=useState(true);
+  const [roleError,setRoleError]=useState(""),[venueError,setVenueError]=useState("");
+  const [revision,setRevision]=useState(0);
+  useEffect(()=>{
+    const ctrl=new AbortController();setRoles([]);setRoleTotal(0);setRoleLoading(true);setRoleError("");
+    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminRoleSubscriptionDto>(token,{kind:"PAID_ROLE",q:q.trim(),page:rolePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
+      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(Math.max(1,Math.ceil(data.total/20)));return;}setRoles(data.items);setRoleTotal(data.total);})
+      .catch(e=>{if(!ctrl.signal.aborted)setRoleError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
+      .finally(()=>{if(!ctrl.signal.aborted)setRoleLoading(false);});},250);
+    return()=>{clearTimeout(timer);ctrl.abort();};
+  },[token,q,status,rolePage,revision]);
+  useEffect(()=>{
+    const ctrl=new AbortController();setVenueRows([]);setVenueTotal(0);setVenueLoading(true);setVenueError("");
+    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminVenueDto>(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
+      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(Math.max(1,Math.ceil(data.total/20)));return;}setVenueRows(data.items);setVenueTotal(data.total);})
+      .catch(e=>{if(!ctrl.signal.aborted)setVenueError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
+      .finally(()=>{if(!ctrl.signal.aborted)setVenueLoading(false);});},250);
+    return()=>{clearTimeout(timer);ctrl.abort();};
+  },[token,q,status,venuePage,revision]);
+  useEffect(()=>{setTarget("");setPaymentRef("");setReason("");setPaymentVenueId("");setPayments([]);},[q,status,rolePage,venuePage,revision]);
   const date=(raw:string|null)=>raw?formatCompetitionDateTime(raw,language):"—";
   return <>
-    <Card style={styles.panel}><TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setRolePage(1);setVenuePage(1);}}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>{["ALL","PENDING","ACTIVE","TRIAL","EXPIRED","CANCELLED","NOT_STARTED"].map(v=><Button key={v} label={v==="ALL"?copy.all:v} variant="secondary" disabled={status===v} onPress={()=>{setStatus(v);setRolePage(1);setVenuePage(1);}}/>)}</View><AppText muted>{copy.hint}</AppText></Card>
+    <Card style={styles.panel}><TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setRolePage(1);setVenuePage(1);}}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","TRIAL","EXPIRED","CANCELLED","NOT_STARTED"] as const).map(v=><Button key={v} label={v==="ALL"?copy.all:v} variant="secondary" disabled={status===v} onPress={()=>{setStatus(v);setRolePage(1);setVenuePage(1);}}/>)}</View><AppText muted>{copy.hint}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>setRevision(r=>r+1)} disabled={busy}/></Card>
     <Card style={styles.panel}>
       <View style={styles.tableHeader}>
         <View style={{flex:1}}>
           <AppText variant="bodyLarge" weight="bold">{t("roles.paidRoleRequests")}</AppText>
           <AppText muted>{t("roles.paidRoleRequestsBody")}</AppText>
         </View>
-        <View style={styles.countBadge}><AppText variant="caption" weight="bold">{roleSubscriptions.length}</AppText></View>
+        <View style={styles.countBadge}><AppText variant="caption" weight="bold">{roleTotal}</AppText></View>
       </View>
-      {roles.length===0?<AppText muted>{t("roles.noPaidRoleRequests")}</AppText>:roles.slice((rolePage-1)*20,rolePage*20).map((subscription:AdminRoleSubscriptionDto)=><View key={`${subscription.userId}:${subscription.role}`} style={[styles.dataRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {roleError?<AppText style={{color:colors.danger}}>{roleError}</AppText>:roleLoading?<AppText muted>{t("common.loading")}</AppText>:roles.length===0?<AppText muted>{t("roles.noPaidRoleRequests")}</AppText>:roles.map((subscription:AdminRoleSubscriptionDto)=><View key={`${subscription.userId}:${subscription.role}`} style={[styles.dataRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={{flex:1,minWidth:240}}>
           <AppText weight="bold">{subscription.displayName}</AppText>
           {subscription.username?<AppText variant="caption" muted forceLtr>@{subscription.username}</AppText>:null}
@@ -52,14 +72,14 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
           onPress={()=>void action(
             ()=>adminApi.activateRoleSubscription(token,subscription.userId,subscription.role,{
               months:Number(months),
-              paymentReference:paymentRef.trim()||(subscription.status==="PENDING"?subscription.paymentReference?.trim():"")||"",
+              paymentReference:paymentRef.trim(),
             }),
-            t("phase7.admin.activated"),true,subscription.displayName+" · "+subscription.role+" · "+months+" × "+subscription.monthlyPriceAfn+" AFN · "+(paymentRef.trim()||(subscription.status==="PENDING"?subscription.paymentReference:"")),
+            t("phase7.admin.activated"),true,subscription.displayName+" · "+subscription.role+" · "+months+" × "+subscription.monthlyPriceAfn+" AFN · "+paymentRef.trim(),
           )}
-          disabled={busy||!(paymentRef.trim()||(subscription.status==="PENDING"?subscription.paymentReference:""))||Number(months)<1||Number(months)>24||!Number.isInteger(Number(months))}
+          disabled={busy||paymentRef.trim().length<3||Number(months)<1||Number(months)>24||!Number.isInteger(Number(months))}
         /></View>:null}
       </View>)}
-      <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={rolePage<=1} onPress={()=>setRolePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={rolePage*20>=roles.length} onPress={()=>setRolePage(p=>p+1)}/></View>
+      <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={roleLoading||rolePage<=1} onPress={()=>setRolePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={roleLoading||rolePage*20>=roleTotal} onPress={()=>setRolePage(p=>p+1)}/></View>
     </Card>
     <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.payments")}</AppText>
@@ -67,7 +87,8 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
       <AppText variant="caption" muted>Choose a venue below to activate a subscription, extend a trial, or inspect payment history.</AppText>
     </Card>
 
-    {venueRows.slice((venuePage-1)*20,venuePage*20).map((venue: AdminVenueDto) => <Card key={venue.id} style={styles.panel}>
+    {venueError?<AppText style={{color:colors.danger}}>{venueError}</AppText>:venueLoading?<AppText muted>{t("common.loading")}</AppText>:null}
+    {venueRows.map((venue: AdminVenueDto) => <Card key={venue.id} style={styles.panel}>
       <View style={[styles.tableHeader, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
         <View style={{ flex: 1 }}>
           <AppText weight="bold">{venue.name}</AppText>
@@ -101,7 +122,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         }, t("phase7.admin.paymentsLoaded"), false)} variant="secondary"/>
       </View></>:null}
     </Card>)}
-    <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={venuePage<=1} onPress={()=>setVenuePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={venuePage*20>=venueRows.length} onPress={()=>setVenuePage(p=>p+1)}/></View>
+    <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={venueLoading||venuePage<=1} onPress={()=>setVenuePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={venueLoading||venuePage*20>=venueTotal} onPress={()=>setVenuePage(p=>p+1)}/></View>
 
     {paymentVenueId ? <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.paymentHistory")}</AppText>
