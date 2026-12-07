@@ -165,7 +165,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
   const report=data?.report??null,clock=report?.clock??{elapsedSeconds:0,period:1,runningSince:null};
   const seconds=clock.elapsedSeconds+(clock.runningSince?
     Math.max(0,Math.floor((now-Date.parse(clock.runningSince))/1000)):0);
-  const editable=!report||refereeReportCanEdit(report);
+  const editable=!!data&&(data.match.authorized??match.authorized)&&(!report||refereeReportCanEdit(report));
   const active=!!report?.startedAt&&!report.finishedAt;
   const recording=editable&&(active||report?.status==="CHANGES_REQUESTED");
   const canStart=editable&&!report?.startedAt;
@@ -175,9 +175,9 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
   ];
   const scores=stagedScore(visibleEvents);
   const eventTotals=refereeMatchEventTotals(visibleEvents);
-  const canFinish=refereeWorkspaceAllowsFinish(report,pending.length,connected,busy);
+  const canFinish=editable&&refereeWorkspaceAllowsFinish(report,pending.length,connected,busy);
   const summaryDirty=refereeReportUnsavedSummary(report,summary);
-  const canSubmit=refereeReportCanSubmit(report,summary,pending.length,connected,busy)&&
+  const canSubmit=editable&&refereeReportCanSubmit(report,summary,pending.length,connected,busy)&&
     !syncing&&!draftPersisting&&!draftError;
   const unsafeExit=refereeReportNeedsExitWarning(
     pending.length,summaryDirty,syncing,draftPersisting);
@@ -208,7 +208,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       (acc[e.playerUserId!]??0)+1}),{});
   const secondCaution=Object.entries(repeatCautions).some(([,count])=>count>=2);
   async function perform(fn:()=>Promise<{report:RefereeMatchReport}>){
-    if(busy||!token||actionRef.current||syncRef.current)return;
+    if(busy||!token||!editable||actionRef.current||syncRef.current)return;
     if(!connected||pending.length>0){setError(tr("syncBeforeChanges"));return;}
     const scope=accountScope.current;
     actionRef.current=scope;loadGeneration.current++;setLoading(false);
