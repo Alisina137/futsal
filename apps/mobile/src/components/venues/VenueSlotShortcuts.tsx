@@ -115,11 +115,11 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
           style={({pressed})=>[styles.chip,blocked&&styles.disabled,pressed&&styles.pressed]}>
           {busy?<ActivityIndicator size="small" color={colors.primary}/>:null}
           <AppText weight="bold" variant="caption" forceLtr
-            numberOfLines={1} style={styles.time}>
+            style={styles.time}>
             {formatAppClock(slot.startsAt,venue.timezone)}
           </AppText>
           <AppText weight="bold" variant="caption" forceLtr
-            numberOfLines={1} style={styles.price}>{slot.priceAfn} AFN</AppText>
+            style={styles.price}>{slot.priceAfn} AFN</AppText>
         </Pressable>;
       })}
     </View>
