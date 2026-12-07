@@ -33,7 +33,7 @@ assert.ok(apply.includes("cancelScheduledSearch();")&&
   apply.includes("void load(nextQuery,nextProvince,nextFilters);"),
   "Immediate actions and Search button must cancel pending auto searches, not repeat requests.");
 assert.ok(page.includes("onChangeText={changeVenueQuery}")&&
-  page.includes('onSubmitEditing={()=>applySearch()}'),
+  page.includes('onSubmitEditing={()=>{history.remember(query);applySearch();}}'),
   "Typing and keyboard Submit must use the shared search workflow.");
 assert.ok(page.includes("applySearch(suggestion.query,province)")&&
   page.includes("applySearch(query,nextProvince)"),
