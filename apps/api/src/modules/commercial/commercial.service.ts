@@ -562,9 +562,9 @@ export class CommercialService {
     return {item:await this.repository.openAdminCase(actor,input.targetType,
       input.targetId,input.reason,input.note,this.now())};
   }
-  async updateAdminCase(actor:string,id:string,input:{state:"OPEN"|"UNDER_REVIEW"|"RESOLVED";reason:string;note:string}){
+  async updateAdminCase(actor:string,id:string,input:{state:"OPEN"|"UNDER_REVIEW"|"RESOLVED";reason:string;note:string;expectedUpdatedAt?:string|undefined}){
     if(!this.repository.updateAdminCase)throw errors.badRequest("OPERATIONS_UNAVAILABLE","Review module is unavailable.");
-    return {item:await this.repository.updateAdminCase(actor,id,input.state,input.reason,input.note,this.now())};
+    return {item:await this.repository.updateAdminCase(actor,id,input.state,input.reason,input.note,this.now(),input.expectedUpdatedAt)};
   }
 
   listVenues(query?: string) {return this.repository.listVenues(query);}
