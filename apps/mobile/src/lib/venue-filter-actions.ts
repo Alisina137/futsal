@@ -1,5 +1,6 @@
 import type {VenueFilterDraft} from "../components/venues/VenueAdvancedFilters";
-export type VenueFilterKey="date"|"period"|"availableOnly"|"minPrice"|"maxPrice"|"sort";
+import type {VenueAmenity} from "@leaguekick/contracts";
+export type VenueFilterKey="date"|"period"|"availableOnly"|"minPrice"|"maxPrice"|"sort"|`amenity:${VenueAmenity}`;
 export function activeVenueFilterKeys(value:VenueFilterDraft,today:string):VenueFilterKey[]{
   const keys:VenueFilterKey[]=[];
   if(value.date!==today)keys.push("date");
@@ -8,6 +9,7 @@ export function activeVenueFilterKeys(value:VenueFilterDraft,today:string):Venue
   if(value.minPrice!=="")keys.push("minPrice");
   if(value.maxPrice!=="")keys.push("maxPrice");
   if(value.sort!=="recommended")keys.push("sort");
+  for(const amenity of value.amenities??[])keys.push(`amenity:${amenity}`);
   return keys;
 }
 export function clearVenueFilter(value:VenueFilterDraft,key:VenueFilterKey,today:string):VenueFilterDraft{
@@ -18,6 +20,7 @@ export function clearVenueFilter(value:VenueFilterDraft,key:VenueFilterKey,today
     case "minPrice":return {...value,minPrice:""};
     case "maxPrice":return {...value,maxPrice:""};
     case "sort":return {...value,sort:"recommended"};
+    default:return {...value,amenities:(value.amenities??[]).filter(amenity=>key!==`amenity:${amenity}`)};
   }
 }
 export function tonightVenueFilters(value:VenueFilterDraft,today:string):VenueFilterDraft{
