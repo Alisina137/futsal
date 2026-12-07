@@ -217,7 +217,7 @@ export class RefereeService{
       // Serializes all acceptance checks by this referee across different matches.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${matchId}))`);
-      const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+      const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1).for("share");
       if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
       const [row]=await tx.select({
         match:competitionMatches,venueId:competitions.venueId,competitionStatus:competitions.status,
@@ -229,7 +229,7 @@ export class RefereeService{
       const {match,venueId}=row;
       if(!["SCHEDULED","IN_PROGRESS"].includes(row.competitionStatus))throw errors.conflict("REFEREE_INVITATION_CLOSED","This competition is no longer open for appointment changes.");
       const [authorized]=await tx.select({userId:venueReferees.userId}).from(venueReferees)
-        .where(and(eq(venueReferees.venueId,venueId),eq(venueReferees.userId,userId))).limit(1);
+        .where(and(eq(venueReferees.venueId,venueId),eq(venueReferees.userId,userId))).limit(1).for("share");
       if(!authorized)throw errors.forbidden("REFEREE_VENUE_REQUIRED","You no longer have permission at this venue.");
       const [previous]=await tx.select().from(refereeMatchResponses).where(and(
         eq(refereeMatchResponses.matchId,matchId),eq(refereeMatchResponses.refereeUserId,userId))).limit(1);
