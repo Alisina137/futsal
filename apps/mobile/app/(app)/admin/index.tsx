@@ -148,10 +148,7 @@ function AdminWorkspace() {
     }
     else if(section==="subscriptions"){
       setRoleSubscriptions([]);setVenues([]);setPayments([]);setPaymentVenueId("");
-      await Promise.all([
-      loadPart("subscriptions",()=>adminApi.roleSubscriptions(token),data=>setRoleSubscriptions(data.subscriptions)),
-      loadPart("venues",()=>adminApi.venues(token),data=>setVenues(data.venues)),
-    ]);
+      // Phase 60: child subscription directories load bounded server pages.
     }
     else if(section==="configuration"||section==="audit"||section==="readiness"){
       // Phase 7 child views independently own stale-safe, paginated reads.
