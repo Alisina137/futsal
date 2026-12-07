@@ -1624,9 +1624,9 @@ export const refereePhase2Api={
       {method:"POST",body:JSON.stringify({revision})},token),
   organizerReports:(token:string,competitionId:string)=>
     request<{reports:OrganizerRefereeReport[]}>(`/api/v1/owner/referee-reports/${competitionId}`,{},token),
-  review:(token:string,matchId:string,action:"APPROVE"|"RETURN",feedback:string,confirmImpact=false)=>
+  review:(token:string,matchId:string,action:"APPROVE"|"RETURN",feedback:string,confirmImpact=false,revision?:number)=>
     request<{report:RefereeMatchReport}>(`/api/v1/owner/referee-reports/${matchId}/review`,
-      {method:"POST",body:JSON.stringify({action,feedback,confirmImpact})},token),
+      {method:"POST",body:JSON.stringify({action,feedback,confirmImpact,revision})},token),
 };
 export type RefereeCareerWindow="7d"|"30d"|"90d"|"year"|"all";
 export type RefereeCareerCalendar="gregory"|"persian";
