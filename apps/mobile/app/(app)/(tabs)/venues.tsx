@@ -323,12 +323,7 @@ function VenueDirectory(){
         </Pressable>:null}
       </View>
 
-      {followsLoading?<View accessible accessibilityRole="progressbar" accessibilityLabel={t("common.loading")}
-        accessibilityState={{busy:true}} style={[styles.followedRow,{flexDirection:isRTL?"row-reverse":"row",overflow:"hidden"}]}>
-        {[0,1,2].map(index=><View key={index} style={styles.followedSkeleton}>
-          <View style={styles.followedSkeletonPhoto}/><View style={styles.followedSkeletonName}/>
-        </View>)}
-      </View>:null}
+      {followsLoading?<DataLoadingState variant="followedVenues" minHeight={122}/>:null}
       {!followsLoading&&followsError?<View style={styles.inlineError}>
         <AppText variant="caption" style={{color:colors.danger,flex:1}}>{followsError}</AppText>
         <Pressable accessibilityRole="button" onPress={()=>setFollowRefresh(value=>value+1)}
@@ -619,10 +614,6 @@ const styles=StyleSheet.create({
   followedHeading:{alignItems:"center",gap:spacing.sm},
   viewAll:{minHeight:44,alignItems:"center",gap:spacing.xs,paddingHorizontal:spacing.xs},
   followedRow:{gap:spacing.sm,alignItems:"stretch"},
-  followedSkeleton:{width:144,borderWidth:1,borderColor:colors.border,borderRadius:radius.md,
-    overflow:"hidden",backgroundColor:colors.surface,minHeight:122},
-  followedSkeletonPhoto:{height:72,backgroundColor:colors.surfaceMuted},
-  followedSkeletonName:{height:12,width:"65%",margin:spacing.sm,backgroundColor:colors.surfaceMuted,borderRadius:radius.sm},
   emptyFollowed:{paddingVertical:spacing.sm},
   inlineError:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
   inlineRetry:{flexDirection:"row",gap:spacing.xs,alignItems:"center",minHeight:44},
