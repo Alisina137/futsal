@@ -186,15 +186,17 @@ export class RefereeService{
     return {profile:await this.profile(userId)};
   }
   async organizerAssignments(ownerId:string,competitionId:string){
-    const [c]=await this.db.select({id:competitions.id}).from(competitions)
+    return this.db.transaction(async tx=>{
+    const [c]=await tx.select({id:competitions.id}).from(competitions)
       .innerJoin(venues,eq(venues.id,competitions.venueId))
-      .where(and(eq(competitions.id,competitionId),eq(venues.ownerUserId,ownerId))).limit(1);
+      .innerJoin(users,eq(users.id,venues.ownerUserId))
+      .where(and(eq(competitions.id,competitionId),eq(venues.ownerUserId,ownerId),eq(users.status,"ACTIVE"))).limit(1);
     if(!c)throw errors.forbidden("COMPETITION_OWNER_REQUIRED","Only the competition owner can inspect assignments.");
-    const matches=await this.db.select({id:competitionMatches.id,refereeUserId:competitionMatches.refereeUserId,
+    const matches=await tx.select({id:competitionMatches.id,refereeUserId:competitionMatches.refereeUserId,
       startsAt:competitionMatches.startsAt}).from(competitionMatches)
       .where(eq(competitionMatches.competitionId,competitionId));
     const ids=matches.map(m=>m.id);
-    const responses=ids.length?await this.db.select().from(refereeMatchResponses)
+    const responses=ids.length?await tx.select().from(refereeMatchResponses)
       .where(inArray(refereeMatchResponses.matchId,ids)):[];
     const byKey=new Map(responses.map(r=>[r.matchId+":"+r.refereeUserId,r]));
     return {assignments:matches.map(m=>({
@@ -202,10 +204,16 @@ export class RefereeService{
       status:m.refereeUserId?byKey.get(m.id+":"+m.refereeUserId)?.status??"PENDING":null,
       reason:m.refereeUserId?byKey.get(m.id+":"+m.refereeUserId)?.reason??null:null,
     }))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async respond(userId:string,matchId:string,input:z.infer<typeof replySchema>){
     const now=this.now();
     return this.db.transaction(async tx=>{
+      // Match lifecycle writes lock the competition before referee and match.
+      const [source]=await tx.select({competitionId:competitionMatches.competitionId}).from(competitionMatches)
+        .where(and(eq(competitionMatches.id,matchId),eq(competitionMatches.refereeUserId,userId))).limit(1);
+      if(!source)throw errors.forbidden("REFEREE_MATCH_REQUIRED","You are not assigned to this match.");
+      await tx.select({id:competitions.id}).from(competitions).where(eq(competitions.id,source.competitionId)).for("update");
       // Serializes all acceptance checks by this referee across different matches.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${matchId}))`);
@@ -294,6 +302,7 @@ export function createRefereeRouter(service:RefereeService,tokens:TokenService){
 export function createOwnerRefereeReportRouter(service:RefereeService,tokens:TokenService){
   const router=Router(),auth=requireAuth(tokens);
   router.get("/referee-assignments/:competitionId",auth,async(req,res,next)=>{
+    res.setHeader("Cache-Control","no-store");
     try{res.json(await service.organizerAssignments(req.auth!.userId,uuid.parse(req.params.competitionId)));}
     catch(e){next(e);}
   });
