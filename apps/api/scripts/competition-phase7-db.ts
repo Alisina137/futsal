@@ -319,6 +319,10 @@ try{
   const checked52=await live52.update(ref50,m50.id,{revision:0,checks:{homePresent:true,awayPresent:true,rosterChecked:true,venueReady:true}});
   const started52=await live52.clockAction(ref50,m50.id,{action:"START",revision:checked52.report.revision});
   assert.ok(started52.report.startedAt);
+  assert.equal((await service.getOwner(owner,cup49.id)).status,"IN_PROGRESS");
+  assert.equal((await service.getPublicMatch(cup49.id,m50.id)).match.status,"IN_PROGRESS");
+  assert.equal((await one("select status,material_play_started_at from competitions where id=$1",[cup49.id])).status,"IN_PROGRESS");
+  await assert.rejects(()=>referee50.respond(ref50,m50.id,{action:"WITHDRAW_REQUESTED"}),{code:"REFEREE_INVITATION_CLOSED"});
   const player53=await insertUser("player53");
   await q("insert into player_profiles(user_id,public_display_name) values($1,'QA referee player')",[player53]);
   await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'PLAYER')",[m50.homeTeamId,player53]);
@@ -369,7 +373,21 @@ try{
   assert.deepEqual(history53.reportScore,{homeScore:1,awayScore:0});assert.equal(history53.resultCorrected,true);
   assert.equal((await live52.get(ref50,m50.id)).report?.status,"APPROVED");
   console.log("Phase 53 PostgreSQL: return/re-submit, stale revision, concurrent approval, correction, discipline, rewards and career provenance passed.");
-  await q("update competitions set status='CANCELLED' where id=$1",[cup49.id]);
+  // Phase 54: secure downloads reauthorize even if issued before suspension.
+  const ticket54=await career53.newTicket(ref50,m50.id,false);
+  await q("update users set status='SUSPENDED' where id=$1",[ref50]);
+  await assert.rejects(()=>career53.download(ticket54.token),{code:"REFEREE_PDF_FORBIDDEN"});
+  await q("update users set status='ACTIVE' where id=$1",[ref50]);
+  await assert.rejects(()=>career53.download(ticket54.token),{code:"PDF_LINK_EXPIRED"});
+  const fresh54=await career53.newTicket(ref50,m50.id,false);
+  assert.ok((await career53.download(fresh54.token)).toString("ascii").startsWith("%PDF-1.4"));
+  await assert.rejects(()=>review53.listReports(owner50,cup49.id),{code:"COMPETITION_OWNER_REQUIRED"});
+  await service.changeState(owner,cup49.id,{action:"CANCEL"});
+  const cancelled54=await service.getOwner(owner,cup49.id);
+  assert.equal(cancelled54.matches.find(m=>m.id===m50.id)?.status,"CORRECTED");
+  assert.ok(cancelled54.matches.filter(m=>m.id!==m50.id).every(m=>m.status==="CANCELLED"));
+  await assert.rejects(()=>service.remove(owner,cup49.id),{code:"COMPETITION_HISTORY_REQUIRED"});
+  console.log("Phase 54 PostgreSQL: synchronized kickoff, blocked withdrawal, ticket revocation, owner isolation, cancellation and history retention passed.");
   assert.equal((await live52.get(ref50,m50.id)).match.authorized,false);
   await assert.rejects(()=>live52.update(ref50,m50.id,{revision:submitted52.report.revision,summary:"Blocked"}),{code:"MATCH_ALREADY_OFFICIAL"});
   console.log("Phase 52 PostgreSQL: kickoff, concurrent events, idempotency, stale revisions, audit and closed competition passed.");
