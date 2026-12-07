@@ -200,6 +200,7 @@ export function RefereeCareerPanel({token,section}:{token:string;section:Section
           <AppText weight="bold">{item.homeName} VS {item.awayName}</AppText>
           <AppText variant="title" weight="bold" forceLtr>
             {item.homeScore} – {item.awayScore}</AppText>
+          {item.resultCorrected&&item.reportScore?<AppText variant="caption" muted>{tr("correctedReportScore")}: {item.reportScore.homeScore} – {item.reportScore.awayScore}</AppText>:null}
           <AppText variant="caption" muted>{tr("outcome."+
             refereeHistoryOutcome(item))}</AppText>
           <AppText variant="caption" muted>{item.competitionName} · {item.venueName}</AppText>

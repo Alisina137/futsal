@@ -7,7 +7,7 @@ type ExportEvent={kind:string;side:string|null;playerUserId:string|null;elapsedS
 export type ExportReport={
  matchId:string;competitionName:string;venueName:string;refereeName:string;
  homeName:string;awayName:string;startedAt:Date|null;finishedAt:Date|null;reviewedAt:Date|null;
- score:{homeScore:number;awayScore:number};events:ExportEvent[];summary:string;
+ score:{homeScore:number;awayScore:number};reportScore?:{homeScore:number;awayScore:number};resultCorrected?:boolean;events:ExportEvent[];summary:string;
 };
 function portable(value:string){
  const latin=value.normalize("NFKD").replace(/[\u0300-\u036f]/g,"");
@@ -35,6 +35,10 @@ export function createRefereeReportPdf(data:ExportReport):Buffer{
  add("Referee",data.refereeName);
  add("Teams",data.homeName+"  VS  "+data.awayName);
  add("Official score",data.score.homeScore+" - "+data.score.awayScore);
+ if(data.resultCorrected&&data.reportScore){
+   add("Original approved referee score",data.reportScore.homeScore+" - "+data.reportScore.awayScore);
+   lines.push("Official result was subsequently corrected. Events are from the approved report.");
+ }
  add("Kickoff",stamp(data.startedAt));add("Final whistle",stamp(data.finishedAt));
  add("Approved",stamp(data.reviewedAt));
  lines.push("","OFFICIATING EVENTS");
@@ -47,7 +51,7 @@ export function createRefereeReportPdf(data:ExportReport):Buffer{
  });
  lines.push("","REFEREE SUMMARY");
  for(const l of wrap(portable(data.summary)||"No additional notes."))lines.push(l);
- lines.push("","Signed digitally by approval workflow. Source data is attached.");
+ lines.push("","Approved through the application workflow. Source data is attached.");
  lines.push("Non-Latin original names/notes are preserved in full-report.txt.");
  const perPage=43;
  const pages:Array<string[]>=[];for(let i=0;i<lines.length;i+=perPage)pages.push(lines.slice(i,i+perPage));
@@ -59,7 +63,7 @@ export function createRefereeReportPdf(data:ExportReport):Buffer{
  const raw=Buffer.from(JSON.stringify({
    matchId:data.matchId,competition:data.competitionName,venue:data.venueName,
    referee:data.refereeName,homeTeam:data.homeName,awayTeam:data.awayName,
-   score:data.score,startedAt:data.startedAt,finishedAt:data.finishedAt,
+   score:data.score,reportScore:data.reportScore??data.score,resultCorrected:data.resultCorrected??false,startedAt:data.startedAt,finishedAt:data.finishedAt,
    approvedAt:data.reviewedAt,summary:data.summary,events:data.events,
  },null,2),"utf8");
  set(embedded,Buffer.concat([Buffer.from(`<< /Type /EmbeddedFile /Subtype /text#2Fplain /Length ${raw.length} >>\nstream\n`),

@@ -41,6 +41,7 @@ const reviewSchema=z.object({
   action:z.enum(["APPROVE","RETURN"]),
   feedback:z.string().trim().max(800).default(""),
   confirmImpact:z.boolean().default(false),
+  revision:z.number().int().min(0).optional(),
 }).strict();
 
 export type RefereeEvent=z.infer<typeof refereeEventSchema> & {elapsedSeconds:number};
@@ -363,87 +364,68 @@ export class RefereePhase2Service{
     }))};
   }
   async review(ownerId:string,matchId:string,input:z.infer<typeof reviewSchema>){
-    const [row]=await this.db.select({report:refereeMatchReports,match:competitionMatches})
-      .from(refereeMatchReports).innerJoin(competitionMatches,eq(refereeMatchReports.matchId,competitionMatches.id))
-      .where(eq(refereeMatchReports.matchId,matchId)).limit(1);
-    if(!row)throw errors.badRequest("REFEREE_REPORT_NOT_FOUND","This match has no referee report.");
-    await this.organizer(ownerId,row.match.competitionId);
-    if(input.action==="APPROVE"&&row.report.status==="APPROVED")
-      return {report:this.format(row.report)}; // Idempotent retry after a lost response.
-    if(row.report.status==="APPROVING"){
-      if(this.now().getTime()-row.report.updatedAt.getTime()<120_000)
+    const [source]=await this.db.select({competitionId:competitionMatches.competitionId})
+      .from(competitionMatches).where(eq(competitionMatches.id,matchId)).limit(1);
+    if(!source)throw errors.badRequest("REFEREE_REPORT_NOT_FOUND","This match has no referee report.");
+    const outcome=await this.competitionsService.withRefereeReview(ownerId,source.competitionId,matchId,async(tx,publish)=>{
+      const [row]=await tx.select({report:refereeMatchReports,match:competitionMatches})
+        .from(refereeMatchReports).innerJoin(competitionMatches,eq(refereeMatchReports.matchId,competitionMatches.id))
+        .where(eq(refereeMatchReports.matchId,matchId)).limit(1);
+      if(!row)throw errors.badRequest("REFEREE_REPORT_NOT_FOUND","This match has no referee report.");
+      if(input.action==="APPROVE"&&row.report.status==="APPROVED")
+        return {row:row.report,changed:false};
+      if(input.action==="RETURN"&&row.report.status==="CHANGES_REQUESTED"&&row.report.feedback===input.feedback)
+        return {row:row.report,changed:false};
+      if(input.revision!==undefined&&input.revision!==row.report.revision)
+        throw errors.conflict("REPORT_REVIEW_CONFLICT","Refresh the report before reviewing.");
+      const legacy=row.report.status==="APPROVING";
+      if(legacy&&this.now().getTime()-row.report.updatedAt.getTime()<120_000)
         throw errors.conflict("REPORT_REVIEW_IN_PROGRESS","The result is being published. Try again shortly.");
-      const score=reportScore(row.report.events as RefereeEvent[]);
-      if(["COMPLETED","CORRECTED"].includes(row.match.status)){
-        if(row.match.homeScore!==score.homeScore||row.match.awayScore!==score.awayScore)
-          throw errors.conflict("REPORT_OFFICIAL_SCORE_DIFFERENT",
-            "The official result differs from the referee report. Contact the organizer.");
-        // Recover an approval interrupted after the official competition write.
-        const [recovered]=await this.db.update(refereeMatchReports).set({
-          status:"APPROVED",reviewedAt:this.now(),reviewedByUserId:ownerId,
-          revision:row.report.revision+1,updatedAt:this.now(),
-        }).where(and(eq(refereeMatchReports.matchId,matchId),
-          eq(refereeMatchReports.status,"APPROVING"),eq(refereeMatchReports.revision,row.report.revision))).returning();
-        if(!recovered)throw errors.conflict("REPORT_REVIEW_CONFLICT","Refresh the report.");
-        return {report:this.format(recovered)};
+      if(row.report.status!=="SUBMITTED"&&!legacy)
+        throw errors.conflict("REPORT_NOT_SUBMITTED","Only submitted reports can be reviewed.");
+      const official=["COMPLETED","CORRECTED"].includes(row.match.status);
+      if(input.action==="RETURN"){
+        if(official)throw errors.conflict("MATCH_ALREADY_OFFICIAL","An official result exists. Review the correction instead.");
+        if(input.feedback.length<3)throw errors.badRequest("REVIEW_REASON_REQUIRED","Provide a correction reason.");
+      }else{
+        if(!row.report.startedAt||!row.report.finishedAt||!checksComplete(row.report.checks))
+          throw errors.conflict("REPORT_NOT_READY","The report is incomplete.");
+        // Legacy interrupted approvals never infer a complete publication from score alone.
+        // An existing official result must be explicitly corrected, including its player statistics.
+        if(official&&(!input.confirmImpact||input.feedback.trim().length<3))
+          throw errors.conflict("IMPACT_CONFIRMATION_REQUIRED","Confirm the impact and provide a correction reason before replacing an official result.");
+        await publish({...reportScore(row.report.events as RefereeEvent[]),
+          playerStats:reportPlayerStats(row.report.events as RefereeEvent[],row.match),
+          confirmImpact:input.confirmImpact,...(official?{correctionReason:input.feedback.trim()}:{})},row.report.revision);
       }
-      await this.db.update(refereeMatchReports).set({status:"SUBMITTED",updatedAt:this.now()})
-        .where(and(eq(refereeMatchReports.matchId,matchId),eq(refereeMatchReports.status,"APPROVING"),
-          eq(refereeMatchReports.revision,row.report.revision)));
-      throw errors.conflict("REPORT_REVIEW_RECOVERED","The interrupted approval has been reset. Retry approval.");
-    }
-    if(input.action==="RETURN"){
-      if(input.feedback.length<3)throw errors.badRequest("REVIEW_REASON_REQUIRED","Provide a correction reason.");
-      const [changed]=await this.db.update(refereeMatchReports).set({status:"CHANGES_REQUESTED",
-        feedback:input.feedback,reviewedAt:this.now(),reviewedByUserId:ownerId,
-        revision:row.report.revision+1,updatedAt:this.now()})
-        .where(and(eq(refereeMatchReports.matchId,matchId),eq(refereeMatchReports.status,"SUBMITTED"),
-          eq(refereeMatchReports.revision,row.report.revision))).returning();
+      const now=this.now();
+      const [changed]=await tx.update(refereeMatchReports).set({
+        status:input.action==="APPROVE"?"APPROVED":"CHANGES_REQUESTED",
+        feedback:input.feedback||null,reviewedAt:now,reviewedByUserId:ownerId,
+        revision:row.report.revision+1,updatedAt:now,
+      }).where(and(eq(refereeMatchReports.matchId,matchId),
+        eq(refereeMatchReports.status,row.report.status),eq(refereeMatchReports.revision,row.report.revision))).returning();
       if(!changed)throw errors.conflict("REPORT_REVIEW_CONFLICT","Refresh the report before reviewing.");
-      try{await this.db.insert(auditLogs).values({actorUserId:ownerId,
-        action:"REFEREE_REPORT_RETURNED",targetType:"competition_match",targetId:matchId,
-        metadata:{revision:changed.revision,feedback:input.feedback},
-        createdAt:this.now()});}
-      catch(error){console.error(JSON.stringify({event:"referee_return_audit_failed",
-        errorType:error instanceof Error?error.name:typeof error}));}
-      void this.notify(changed.refereeUserId,row.match.competitionId,"Referee report correction requested",
-        "The competition organizer returned your report with feedback.",
-        "referee-report-returned:"+matchId+":"+changed.revision);
-      return {report:this.format(changed)};
+      if(input.action==="APPROVE"){
+        await tx.insert(auditLogs).values({actorUserId:ownerId,action:"REFEREE_REPORT_APPROVED",
+          targetType:"competition_match",targetId:matchId,
+          metadata:{competitionId:row.match.competitionId,refereeUserId:row.report.refereeUserId,
+            revision:changed.revision,score:reportScore(changed.events as RefereeEvent[])},createdAt:now});
+      }else{
+        await tx.insert(auditLogs).values({actorUserId:ownerId,action:"REFEREE_REPORT_RETURNED",
+          targetType:"competition_match",targetId:matchId,
+          metadata:{revision:changed.revision,feedback:input.feedback},createdAt:now});
+      }
+      return {row:changed,changed:true};
+    });
+    if(outcome.changed){
+      const approved=input.action==="APPROVE";
+      void this.notify(outcome.row.refereeUserId,source.competitionId,
+        approved?"Referee report approved":"Referee report correction requested",
+        approved?"Your match report was approved and the official result is published.":"The competition organizer returned your report with feedback.",
+        (approved?"referee-report-approved:":"referee-report-returned:")+matchId+":"+outcome.row.revision);
     }
-    if(row.report.status!=="SUBMITTED")
-      throw errors.conflict("REPORT_NOT_SUBMITTED","Only submitted reports can be approved.");
-    const [locked]=await this.db.update(refereeMatchReports).set({status:"APPROVING",updatedAt:this.now()})
-      .where(and(eq(refereeMatchReports.matchId,matchId),eq(refereeMatchReports.status,"SUBMITTED"),
-        eq(refereeMatchReports.revision,row.report.revision))).returning();
-    if(!locked)throw errors.conflict("REPORT_REVIEW_CONFLICT","This report is being reviewed.");
-    try{
-      const scores=reportScore(locked.events as RefereeEvent[]);
-      await this.competitionsService.enterResult(ownerId,row.match.competitionId,matchId,{
-        ...scores,playerStats:reportPlayerStats(locked.events as RefereeEvent[],row.match),
-        confirmImpact:input.confirmImpact,
-        ...(row.match.status==="COMPLETED"||row.match.status==="CORRECTED"
-          ?{correctionReason:input.feedback.trim()||"Approved referee report"}:{}),
-      });
-      const [approved]=await this.db.update(refereeMatchReports).set({
-        status:"APPROVED",feedback:input.feedback||null,reviewedAt:this.now(),reviewedByUserId:ownerId,
-        revision:locked.revision+1,updatedAt:this.now(),
-      }).where(and(eq(refereeMatchReports.matchId,matchId),eq(refereeMatchReports.status,"APPROVING"))).returning();
-      try{await this.db.insert(auditLogs).values({actorUserId:ownerId,action:"REFEREE_REPORT_APPROVED",
-        targetType:"competition_match",targetId:matchId,
-        metadata:{competitionId:row.match.competitionId,refereeUserId:row.report.refereeUserId,
-          score:reportScore(approved!.events as RefereeEvent[])},createdAt:this.now()});}
-      catch(error){console.error(JSON.stringify({event:"referee_approval_audit_failed",
-        errorType:error instanceof Error?error.name:typeof error}));}
-      void this.notify(approved!.refereeUserId,row.match.competitionId,"Referee report approved",
-        "Your match report was approved and the official result is published.",
-        "referee-report-approved:"+matchId+":"+approved!.revision);
-      return {report:this.format(approved!)};
-    }catch(error){
-      await this.db.update(refereeMatchReports).set({status:"SUBMITTED",updatedAt:this.now()})
-        .where(and(eq(refereeMatchReports.matchId,matchId),eq(refereeMatchReports.status,"APPROVING")));
-      throw error;
-    }
+    return {report:this.format(outcome.row)};
   }
 }
 

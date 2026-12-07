@@ -14,6 +14,7 @@ import type {
   CompetitionTeamRegisterRequest,
   CompetitionUpdateRequest,
 } from "@leaguekick/contracts";
+import type {Database} from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
 import type {
   CompetitionRecord,
@@ -71,6 +72,16 @@ export class CompetitionService {
       run(new CompetitionService(repository,this.now,this.notifications,args=>queued.push(args))));
     for(const args of queued)await this.notifyCompetition(...args);
     return result;
+  }
+
+  /** Report and official result share the existing competition transaction. */
+  async withRefereeReview<T>(ownerUserId:string,competitionId:string,matchId:string,
+    run:(db:Database,publish:(input:CompetitionMatchResultRequest,revision:number)=>Promise<unknown>)=>Promise<T>):Promise<T>{
+    return this.competitionWrite(ownerUserId,competitionId,matchId,async service=>{
+      const db=service.repository.refereeReviewConnection?.();
+      if(!db)throw new Error("Referee review requires a transactional repository.");
+      return run(db,(input,revision)=>service.enterResultLocked(ownerUserId,competitionId,matchId,input,revision));
+    });
   }
 
   private derive(competition: Awaited<ReturnType<CompetitionRepository["getCompetitionDto"]>>) {
@@ -1045,7 +1056,7 @@ export class CompetitionService {
     return this.competitionWrite(ownerUserId,competitionId,matchId,service=>service.enterResultLocked(ownerUserId,competitionId,matchId,input));
   }
 
-  private async enterResultLocked(ownerUserId:string,competitionId:string,matchId:string,input:CompetitionMatchResultRequest){
+  private async enterResultLocked(ownerUserId:string,competitionId:string,matchId:string,input:CompetitionMatchResultRequest,refereeReviewRevision?:number){
     const { competition } = await this.ownerCompetition(ownerUserId, competitionId);
     if(!["SCHEDULED","IN_PROGRESS","COMPLETED","ARCHIVED"].includes(competition.status))throw errors.conflict("COMPETITION_NOT_SCHEDULED","Competition results are unavailable in this state.");
     const match = await this.repository.getMatch(matchId);
@@ -1111,6 +1122,7 @@ export class CompetitionService {
       awayScore: input.awayScore,
       winnerTeamId,
       correctionReason: input.correctionReason?.trim() || null,
+      ...(refereeReviewRevision!==undefined?{refereeReviewRevision}:{}),
       playerStats,
       now,
     });

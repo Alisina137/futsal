@@ -80,6 +80,8 @@ function toRecord(row: typeof competitions.$inferSelect): CompetitionRecord {
 export class DrizzleCompetitionRepository implements CompetitionRepository {
   constructor(private readonly db: Database) {}
 
+  refereeReviewConnection(){return this.db;}
+
   // The scoped repository uses this transaction's connection; its existing
   // nested transactions are PostgreSQL savepoints, not independent commits.
   withCompetitionWrite<T>(competitionId:string,ownerUserId:string,now:Date,matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>{
@@ -1435,7 +1437,18 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         throw errors.badRequest("MATCH_NOT_READY", "This match does not have two teams.");
       }
 
+      const [report]=await tx.select({status:refereeMatchReports.status,revision:refereeMatchReports.revision,
+        startedAt:refereeMatchReports.startedAt}).from(refereeMatchReports).where(eq(refereeMatchReports.matchId,input.matchId)).limit(1);
+      if(input.refereeReviewRevision!==undefined){
+        if(!report||report.revision!==input.refereeReviewRevision||!["SUBMITTED","APPROVING"].includes(report.status))
+          throw errors.conflict("REPORT_REVIEW_CONFLICT","Refresh the report before reviewing.");
+      }else if(report&&report.status!=="APPROVED"&&(report.startedAt||report.status!=="DRAFT")){
+        throw errors.conflict("REFEREE_REPORT_LOCKED","Review the referee report before entering an official result.");
+      }
+      const statIds=new Set<string>();
       for (const stat of input.playerStats) {
+        if(statIds.has(stat.playerUserId))throw errors.badRequest("STAT_PLAYER_DUPLICATE","Each player may have only one statistic row.");
+        statIds.add(stat.playerUserId);
         if (stat.teamId !== match.homeTeamId && stat.teamId !== match.awayTeamId) {
           throw errors.badRequest("STAT_TEAM_MISMATCH", "Player statistics must belong to a team in this match.");
         }

@@ -1624,9 +1624,9 @@ export const refereePhase2Api={
       {method:"POST",body:JSON.stringify({revision})},token),
   organizerReports:(token:string,competitionId:string)=>
     request<{reports:OrganizerRefereeReport[]}>(`/api/v1/owner/referee-reports/${competitionId}`,{},token),
-  review:(token:string,matchId:string,action:"APPROVE"|"RETURN",feedback:string,confirmImpact=false)=>
+  review:(token:string,matchId:string,action:"APPROVE"|"RETURN",feedback:string,confirmImpact=false,revision?:number)=>
     request<{report:RefereeMatchReport}>(`/api/v1/owner/referee-reports/${matchId}/review`,
-      {method:"POST",body:JSON.stringify({action,feedback,confirmImpact})},token),
+      {method:"POST",body:JSON.stringify({action,feedback,confirmImpact,revision})},token),
 };
 export type RefereeCareerWindow="7d"|"30d"|"90d"|"year"|"all";
 export type RefereeCareerCalendar="gregory"|"persian";
@@ -1644,11 +1644,11 @@ export type RefereeCareerResponse={
   history:Array<{matchId:string;competitionId:string;competitionName:string;
     venueId:string;venueName:string;
     homeName:string;awayName:string;finishedAt:string|null;
-    homeScore:number|null;awayScore:number|null}>;
+    homeScore:number|null;awayScore:number|null;reportScore?:{homeScore:number;awayScore:number};resultCorrected?:boolean}>;
 };
 export const refereeCareerApi={
   career:(token:string,period:RefereeCareerWindow,calendar:RefereeCareerCalendar="gregory")=>
-    request<RefereeCareerResponse>(`/api/v1/referee/career?period=${period}&calendar=${calendar}`,{},token),
+    request<RefereeCareerResponse>(`/api/v1/referee/career?period=${period}&calendar=${calendar}`,{cache:"no-store"},token),
   pdfTicket:(token:string,matchId:string,owner=false)=>
     request<{token:string;expiresAt:string}>(owner?
       `/api/v1/owner/referee-reports/${matchId}/pdf-ticket`:
