@@ -1,7 +1,7 @@
 import type { Database } from "@leaguekick/database";
 import {
   adminCases,auditLogs,bookings,competitionMatches,competitionTeams,competitions,
-  playerProfiles,roleSubscriptions,teamExtraSubscriptions,teamMemberships,teams,
+  playerProfiles,roleSubscriptions,teamExtraSubscriptions,teamMemberships,teams,teamJoinRequests,teamInvitations,teamCompetitionRoster,teamMatchLineups,refereeMatchReports,
   userRoles,users,venueAreas,venueReferees,venueSubscriptions,venueTimetablePeriods,
   venueTimetables,venues,
 } from "@leaguekick/database";
@@ -218,7 +218,7 @@ export class DrizzleAdminOperationsRepository {
         .from(teams).innerJoin(users,eq(teams.managerUserId,users.id))
         .where(eq(teams.id,id)).limit(1);
       if(!t)return null;
-      const [roster,registered,paid,extra,firstTeam]=await Promise.all([
+      const [roster,registered,paid,extra,firstTeam,memberCounts,joinCounts,invitationCounts,rosterCounts,lineupCounts]=await Promise.all([
         this.db.select({userId:users.id,name:users.displayName,
           role:teamMemberships.role,status:teamMemberships.status})
           .from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
@@ -235,14 +235,20 @@ export class DrizzleAdminOperationsRepository {
             eq(teamExtraSubscriptions.teamId,id))).limit(1),
         this.db.select({id:teams.id}).from(teams).where(eq(teams.managerUserId,t.team.managerUserId))
           .orderBy(asc(teams.createdAt),asc(teams.id)).limit(1),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMemberships).where(and(eq(teamMemberships.teamId,id),eq(teamMemberships.status,"ACTIVE"))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamJoinRequests).where(and(eq(teamJoinRequests.teamId,id),eq(teamJoinRequests.status,"PENDING"))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamInvitations).where(and(eq(teamInvitations.teamId,id),eq(teamInvitations.status,"PENDING"),gt(teamInvitations.expiresAt,sql`now()`))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamCompetitionRoster).where(eq(teamCompetitionRoster.teamId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMatchLineups).where(eq(teamMatchLineups.teamId,id)),
       ]);
+      const managedTeam=t.team.offlineVenueId===null||t.team.claimedAt!==null;
       const activeBase=paid.some(p=>p.status==="ACTIVE"&&!!p.until&&p.until.getTime()>Date.now());
       const needsExtra=!!firstTeam[0]&&firstTeam[0].id!==id;
       const extraValid=extra.some(e=>e.status==="ACTIVE"&&!!e.activeUntil&&e.activeUntil.getTime()>Date.now());
       const warnings=[
-        ...(t.team.status==="ACTIVE"&&!activeBase
+        ...(managedTeam&&t.team.status==="ACTIVE"&&!activeBase
           ?["Manager paid role is not active; review its subscription."]:[]),
-        ...(t.team.status==="ACTIVE"&&needsExtra&&!extraValid
+        ...(managedTeam&&t.team.status==="ACTIVE"&&needsExtra&&!extraValid
           ?["Additional managed team has no active individually paid team slot."]:[]),
       ];
       return {item:{id,kind,title:t.team.name,subtitle:t.team.city,status:t.team.status,
@@ -255,7 +261,7 @@ export class DrizzleAdminOperationsRepository {
           fact("Requires extra team slot",needsExtra?"Yes":"No"),
           fact("Team-specific extra subscription",extra[0]?.status??"NONE"),
           fact("Extra slot paid until",fmt(extra[0]?.activeUntil)),
-          fact("Roster (shown)",roster.length)],
+          fact("Active members",memberCounts[0]?.count??0),fact("Pending join requests",joinCounts[0]?.count??0),fact("Live pending invitations",invitationCounts[0]?.count??0),fact("Competition roster entries",rosterCounts[0]?.count??0),fact("Match lineups",lineupCounts[0]?.count??0),fact("Roster (shown)",roster.length)],
         groups:[{title:"Team roster",rows:roster.map(r=>record(r.userId,r.name,r.role,r.status))},
           {title:"Competitions",rows:registered.map(r=>record(r.id,r.name,"Fee: "+r.fee,r.status))}],
         warnings};
@@ -267,7 +273,7 @@ export class DrizzleAdminOperationsRepository {
         .innerJoin(users,eq(users.id,competitions.createdByUserId))
         .where(eq(competitions.id,id)).limit(1);
       if(!c)return null;
-      const [registrations,matches,acceptedCounts,matchIssues]=await Promise.all([
+      const [registrations,matches,acceptedCounts,matchIssues,reportCounts,competitionLineups,competitionRoster]=await Promise.all([
         this.db.select({id:teams.id,name:teams.name,status:competitionTeams.status,
           fee:competitionTeams.feeStatus}).from(competitionTeams)
           .innerJoin(teams,eq(teams.id,competitionTeams.teamId))
@@ -279,7 +285,10 @@ export class DrizzleAdminOperationsRepository {
           .from(competitionMatches).where(eq(competitionMatches.competitionId,id))
           .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber),asc(competitionMatches.id)).limit(110),
         this.db.select({count:sql<number>`count(*)::int`}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,id),eq(competitionTeams.status,"ACCEPTED"))),
-        this.db.select({unscheduled:sql<number>`count(*) filter(where ${competitionMatches.status}=\'UNSCHEDULED\')::int`,missingScores:sql<number>`count(*) filter(where ${competitionMatches.status}=\'COMPLETED\' and (${competitionMatches.homeScore} is null or ${competitionMatches.awayScore} is null))::int`}).from(competitionMatches).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({unscheduled:sql<number>`count(*) filter(where ${competitionMatches.status}=\'UNSCHEDULED\')::int`,missingScores:sql<number>`count(*) filter(where ${competitionMatches.status} in ('COMPLETED','CORRECTED') and (${competitionMatches.homeScore} is null or ${competitionMatches.awayScore} is null))::int`}).from(competitionMatches).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({submitted:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'SUBMITTED\')::int`,returned:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'CHANGES_REQUESTED\')::int`,approved:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'APPROVED\')::int`}).from(refereeMatchReports).innerJoin(competitionMatches,eq(refereeMatchReports.matchId,competitionMatches.id)).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMatchLineups).innerJoin(competitionMatches,eq(teamMatchLineups.matchId,competitionMatches.id)).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamCompetitionRoster).where(eq(teamCompetitionRoster.competitionId,id)),
       ]);
       const accepted=acceptedCounts[0]?.count??0;
       const warnings=[
@@ -294,7 +303,7 @@ export class DrizzleAdminOperationsRepository {
         venueName:c.venue,location:c.city,startsAt:fmt(c.competition.startsAt),
         createdAt:c.competition.createdAt.toISOString(),warningCount:warnings.length},
         facts:[fact("Organizer",c.owner),fact("Venue",c.venue),fact("Format",c.competition.format),
-          fact("Max teams",c.competition.maxTeams),fact("Accepted teams (shown)",accepted),
+          fact("Max teams",c.competition.maxTeams),fact("Accepted teams",accepted),fact("Competition roster entries",competitionRoster[0]?.count??0),fact("Match lineups",competitionLineups[0]?.count??0),fact("Reports awaiting review",reportCounts[0]?.submitted??0),fact("Reports returned for correction",reportCounts[0]?.returned??0),fact("Approved reports",reportCounts[0]?.approved??0),
           fact("Starts",fmt(c.competition.startsAt)),fact("Ends",fmt(c.competition.endsAt)),
           fact("Published",c.competition.published?"Yes":"No")],
         groups:[{title:"Registered teams",rows:registrations.map(t=>record(t.id,t.name,"Fee "+t.fee,t.status))},
@@ -305,7 +314,7 @@ export class DrizzleAdminOperationsRepository {
     if(kind==="REFEREE"){
       const [u]=await this.db.select().from(users).where(eq(users.id,id)).limit(1);
       if(!u)return null;
-      const [venuesAssigned,matches,stored,profile,members,owned,managed,paid]=await Promise.all([
+      const [venuesAssigned,matches,stored,profile,members,owned,managed,paid,refereeReports]=await Promise.all([
         this.db.select({id:venues.id,name:venues.name,city:venues.city})
           .from(venueReferees).innerJoin(venues,eq(venueReferees.venueId,venues.id))
           .where(eq(venueReferees.userId,id)).limit(70),
@@ -319,7 +328,8 @@ export class DrizzleAdminOperationsRepository {
           .where(and(eq(teamMemberships.userId,id),eq(teamMemberships.status,"ACTIVE"))).limit(1),
         this.db.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,id)).limit(1),
         this.db.select({id:teams.id}).from(teams).where(eq(teams.managerUserId,id)).limit(1),
-        this.db.select({status:roleSubscriptions.status}).from(roleSubscriptions).where(eq(roleSubscriptions.userId,id)).limit(1),
+        this.db.select({status:roleSubscriptions.status}).from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,id),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,sql`now()`))).limit(1),
+        this.db.select({submitted:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'SUBMITTED\')::int`,returned:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'CHANGES_REQUESTED\')::int`,approved:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'APPROVED\')::int`}).from(refereeMatchReports).where(eq(refereeMatchReports.refereeUserId,id)),
       ]);
       if(!venuesAssigned.length&&!stored.some(r=>r.role==="REFEREE"))return null;
       const conflict=profile.length||members.length||owned.length||managed.length||paid.length||
@@ -333,7 +343,7 @@ export class DrizzleAdminOperationsRepository {
         status:u.status,secondaryStatus:null,ownerName:u.displayName,venueName:null,
         location:u.city,startsAt:null,createdAt:u.createdAt.toISOString(),warningCount:warnings.length},
         facts:[fact("User ID",id),fact("Phone",u.phoneE164),fact("Assigned venues",venuesAssigned.length),
-          fact("Assigned matches (shown)",matches.length),fact("Explicit roles",stored.map(x=>x.role).join(", ")||"none")],
+          fact("Assigned matches (shown)",matches.length),fact("Reports awaiting review",refereeReports[0]?.submitted??0),fact("Reports returned for correction",refereeReports[0]?.returned??0),fact("Approved reports",refereeReports[0]?.approved??0),fact("Explicit roles",stored.map(x=>x.role).join(", ")||"none")],
         groups:[{title:"Venue assignments",rows:venuesAssigned.map(v=>record(v.id,v.name,v.city))},
           {title:"Assigned matches",rows:matches.map(m=>record(m.id,m.competitionId,fmt(m.startsAt)??"Unscheduled",m.status))}],
         warnings};
