@@ -37,7 +37,7 @@ const billing={generatedAt:date,receipts:{items:[],total:0,page:1,pageSize:25,ha
 const role={userId:ids.role,username:"ci_subscription",displayName:"Subscription layout test with a long account name",role:"TEAM_MANAGER",monthlyPriceAfn:300,status:"PENDING",requestedAt:date,activeUntil:null,paymentReference:null};
 const venue={id:ids.venue,ownerUserId:ids.role,name:"Test venue with a long name",province:"Kabul",city:"Kabul",address:"Synthetic test address",status:"ACTIVE",verificationStatus:"VERIFIED",subscriptionState:"TRIAL",trialEndsAt:future,activeUntil:null,createdAt:date};
 const slot={id:ids.slot,userId:ids.role,displayName:"Additional team test",username:"ci_subscription",teamId:null,teamName:null,status:"PENDING",monthlyPriceAfn:300,activeUntil:null,requestedAt:date,paymentReference:null};
-const cors={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,OPTIONS,POST","cache-control":"no-store"};
+const cors={"access-control-allow-origin":"*","access-control-allow-headers":"authorization, content-type, accept, cache-control, x-request-id","access-control-allow-methods":"GET,OPTIONS,POST","cache-control":"no-store"};
 async function scenario(language,width,height){
  const context=await browser.newContext({viewport:{width,height},reducedMotion:"reduce"});
  const page=await context.newPage();const errors=[],mutations=[];
