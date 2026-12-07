@@ -162,9 +162,13 @@ export class RefereeService{
   }
   async saveProfile(userId:string,raw:z.infer<typeof refereeProfileSchema>){
     await this.authorization(userId);
-    const data={...raw,updatedAt:this.now()};
-    await this.db.insert(refereeProfiles).values({userId,...data})
-      .onConflictDoUpdate({target:refereeProfiles.userId,set:data});
+    const data={...refereeProfileSchema.parse(raw),updatedAt:this.now()};
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+      const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+      if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
+      await tx.insert(refereeProfiles).values({userId,...data}).onConflictDoUpdate({target:refereeProfiles.userId,set:data});
+    });
     return {profile:await this.profile(userId)};
   }
   async organizerAssignments(ownerId:string,competitionId:string){
@@ -190,14 +194,18 @@ export class RefereeService{
     return this.db.transaction(async tx=>{
       // Serializes all acceptance checks by this referee across different matches.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${matchId}))`);
+      const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+      if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
       const [row]=await tx.select({
-        match:competitionMatches,venueId:competitions.venueId,
+        match:competitionMatches,venueId:competitions.venueId,competitionStatus:competitions.status,
       }).from(competitionMatches)
         .innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
         .where(and(eq(competitionMatches.id,matchId),eq(competitionMatches.refereeUserId,userId)))
         .limit(1);
       if(!row)throw errors.forbidden("REFEREE_MATCH_REQUIRED","You are not assigned to this match.");
       const {match,venueId}=row;
+      if(!["SCHEDULED","IN_PROGRESS"].includes(row.competitionStatus))throw errors.conflict("REFEREE_INVITATION_CLOSED","This competition is no longer open for appointment changes.");
       const [authorized]=await tx.select({userId:venueReferees.userId}).from(venueReferees)
         .where(and(eq(venueReferees.venueId,venueId),eq(venueReferees.userId,userId))).limit(1);
       if(!authorized)throw errors.forbidden("REFEREE_VENUE_REQUIRED","You no longer have permission at this venue.");
@@ -228,7 +236,7 @@ export class RefereeService{
           .limit(1);
         if(conflicts.length)throw errors.conflict("REFEREE_TIME_CONFLICT","You have another confirmed match at this time.");
         const teamIds=[match.homeTeamId,match.awayTeamId].filter((v):v is string=>!!v);
-        if(!teamIds.length)throw errors.conflict("MATCH_TEAMS_PENDING","The match teams are not finalized.");
+        if(teamIds.length!==2||teamIds[0]===teamIds[1])throw errors.conflict("MATCH_TEAMS_PENDING","The match teams are not finalized.");
         const [playing,managing]=await Promise.all([
           tx.select({userId:teamMemberships.userId}).from(teamMemberships).where(and(
             eq(teamMemberships.userId,userId),inArray(teamMemberships.teamId,teamIds),
