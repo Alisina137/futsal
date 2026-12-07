@@ -35,6 +35,7 @@ import {
 } from "@leaguekick/database";
 import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, isNotNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
+import {hasPremiumWriteAccess} from "../billing/entitlement.js";
 import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
 import type {
   CompetitionRecord,
@@ -77,6 +78,57 @@ function toRecord(row: typeof competitions.$inferSelect): CompetitionRecord {
 export class DrizzleCompetitionRepository implements CompetitionRepository {
   constructor(private readonly db: Database) {}
 
+  private async assertOrganizer(db:Pick<Database,"select">,venueId:string,userId:string,now:Date){
+    const [venue]=await db.select({owner:venues.ownerUserId,status:venues.status,account:users.status})
+      .from(venues).innerJoin(users,eq(users.id,venues.ownerUserId)).where(eq(venues.id,venueId)).limit(1);
+    if(!venue||venue.owner!==userId||venue.account!=="ACTIVE")
+      throw errors.forbidden("VENUE_OWNER_REQUIRED","Only the active organizer may manage this competition.");
+    if(venue.status==="SUSPENDED")throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
+    const [subscription]=await db.select().from(venueSubscriptions).where(eq(venueSubscriptions.venueId,venueId)).limit(1);
+    if(!hasPremiumWriteAccess(subscription,now))throw errors.forbidden("SUBSCRIPTION_REQUIRED","An active Premium trial or subscription is required.");
+  }
+
+  private async lockedCompetition(db:Pick<Database,"select">,id:string){
+    const [row]=await db.select().from(competitions).where(eq(competitions.id,id)).for("update").limit(1);
+    if(!row)throw errors.badRequest("COMPETITION_NOT_FOUND","Competition not found.");
+    return row;
+  }
+
+  private async assertActiveTeam(db:Pick<Database,"select">,id:string,manager?:string){
+    const [team]=await db.select({manager:teams.managerUserId,status:teams.status,offlineVenueId:teams.offlineVenueId,claimedAt:teams.claimedAt,account:users.status})
+      .from(teams).innerJoin(users,eq(users.id,teams.managerUserId)).where(eq(teams.id,id)).limit(1);
+    if(!team||team.status!=="ACTIVE"||(team.offlineVenueId&&!team.claimedAt)||team.account!=="ACTIVE")
+      throw errors.badRequest("TEAM_NOT_FOUND","Choose an active registered team.");
+    if(manager&&team.manager!==manager)throw errors.forbidden("TEAM_MANAGER_REQUIRED","Only the current team manager may perform this action.");
+  }
+
+  private assertRegistrationMutable(row:typeof competitions.$inferSelect){
+    if(!["DRAFT","REGISTRATION_OPEN","REGISTRATION_CLOSED"].includes(row.status)||row.materialPlayStartedAt)
+      throw errors.conflict("COMPETITION_ALREADY_SCHEDULED","Registration can no longer be changed.");
+  }
+
+  private async assertCapacity(db:Pick<Database,"select">,row:typeof competitions.$inferSelect){
+    const [accepted]=await db.select({value:count()}).from(competitionTeams)
+      .where(and(eq(competitionTeams.competitionId,row.id),eq(competitionTeams.status,"ACCEPTED")));
+    if(Number(accepted?.value??0)>=row.maxTeams)
+      throw errors.conflict("COMPETITION_FULL","This competition has reached its team capacity.");
+  }
+
+  private assertSetup(row:typeof competitions.$inferSelect,releaseAt?:Date){
+    if(row.registrationClosesAt&&row.startsAt&&row.startsAt<=row.registrationClosesAt)
+      throw errors.badRequest("COMPETITION_START_BEFORE_REGISTRATION_CLOSE","Competition start must be after the registration deadline.");
+    if(row.startsAt&&row.endsAt&&row.endsAt<=row.startsAt)
+      throw errors.badRequest("COMPETITION_END_BEFORE_START","Competition end must be after start.");
+    if(row.format==="GROUP_KNOCKOUT"&&(!row.groupCount||!row.qualifiersPerGroup||row.groupCount*row.qualifiersPerGroup<2||row.groupCount*row.qualifiersPerGroup>row.maxTeams))
+      throw errors.badRequest("INVALID_GROUP_CONFIGURATION","Group qualification must fit within the team limit.");
+    if(releaseAt){
+      if(!row.registrationClosesAt)throw errors.badRequest("REGISTRATION_DEADLINE_REQUIRED","Choose a registration deadline.");
+      if(row.registrationClosesAt.getTime()<releaseAt.getTime()+72*60*60*1000)
+        throw errors.badRequest("REGISTRATION_WINDOW_TOO_SHORT","Registration must remain open for at least 72 hours after release.");
+    }
+  }
+
+
   publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>{
     return this.db.transaction(tx=>read({
       getCompetitionRecord:id=>this.getCompetitionRecord(id,tx),
@@ -99,7 +151,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
 
   async getOwnerVenue(ownerUserId: string): Promise<CompetitionVenueRecord | null> {
     const [venue] = await this.db.select().from(venues)
-      .where(eq(venues.ownerUserId, ownerUserId))
+      .where(and(eq(venues.ownerUserId, ownerUserId),exists(this.db.select({id:users.id}).from(users).where(and(eq(users.id,ownerUserId),eq(users.status,"ACTIVE"))))))
       .limit(1);
     if (!venue) return null;
 
@@ -716,48 +768,28 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
 
   async acceptRegistrationWithCapacity(input:Parameters<CompetitionRepository["acceptRegistrationWithCapacity"]>[0]){
     await this.db.transaction(async tx=>{
-      // PostgreSQL row lock serializes concurrent organizer approvals and invitation
-      // acceptances so both requests cannot take the same final team slot.
-      const [competition]=await tx.select({status:competitions.status,published:competitions.published,
-        maxTeams:competitions.maxTeams,venueId:competitions.venueId})
-        .from(competitions).where(eq(competitions.id,input.competitionId))
-        .for("update").limit(1);
-      if(!competition||!competition.published||
-        !["REGISTRATION_OPEN","REGISTRATION_CLOSED"].includes(competition.status))
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const competition=await this.lockedCompetition(tx,input.competitionId);
+      if(!competition.published||!["REGISTRATION_OPEN","REGISTRATION_CLOSED"].includes(competition.status)||competition.materialPlayStartedAt)
         throw errors.conflict("REGISTRATION_CLOSED","Registration can no longer be accepted.");
-      const [registration]=await tx.select({status:competitionTeams.status})
-        .from(competitionTeams).where(and(eq(competitionTeams.competitionId,input.competitionId),
-          eq(competitionTeams.teamId,input.teamId))).limit(1);
-      if(!registration||(input.kind==="INVITATION"?registration.status!=="INVITED":
-        !["APPLIED","PENDING"].includes(registration.status)))
+      if(input.kind==="APPROVAL")await this.assertOrganizer(tx,competition.venueId,input.actorUserId,input.now);
+      await this.assertActiveTeam(tx,input.teamId,input.kind==="INVITATION"?input.actorUserId:undefined);
+      const [registration]=await tx.select({status:competitionTeams.status}).from(competitionTeams)
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId))).limit(1);
+      if(!registration||(input.kind==="INVITATION"?registration.status!=="INVITED":!["APPLIED","PENDING"].includes(registration.status)))
         throw errors.conflict("REGISTRATION_NOT_PENDING","The registration is no longer awaiting this decision.");
-      if(input.kind==="INVITATION"){
-        const [team]=await tx.select({managerUserId:teams.managerUserId,status:teams.status})
-          .from(teams).where(eq(teams.id,input.teamId)).limit(1);
-        if(!team||team.status!=="ACTIVE"||team.managerUserId!==input.actorUserId)
-          throw errors.forbidden("TEAM_MANAGER_REQUIRED","Only the active team manager can accept.");
-      }else{
-        const [venue]=await tx.select({ownerUserId:venues.ownerUserId})
-          .from(venues).where(eq(venues.id,competition.venueId)).limit(1);
-        if(!venue||venue.ownerUserId!==input.actorUserId)
-          throw errors.forbidden("VENUE_OWNER_REQUIRED","Only this competition's organizer may accept.");
-      }
-      const [accepted]=await tx.select({value:count()}).from(competitionTeams)
-        .where(and(eq(competitionTeams.competitionId,input.competitionId),
-          eq(competitionTeams.status,"ACCEPTED")));
-      if(Number(accepted?.value??0)>=competition.maxTeams)
-        throw errors.conflict("COMPETITION_FULL","This competition has reached its team capacity.");
+      await this.assertCapacity(tx,competition);
       await tx.update(competitionTeams).set({
-        status:"ACCEPTED",
-        ...(input.kind==="APPROVAL"?{seed:input.seed}:{ }),
+        status:"ACCEPTED",...(input.kind==="APPROVAL"?{seed:input.seed}:{}),
         respondedByUserId:input.actorUserId,respondedAt:input.now,updatedAt:input.now,
-      }).where(and(eq(competitionTeams.competitionId,input.competitionId),
-        eq(competitionTeams.teamId,input.teamId)));
+      }).where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId)));
     });
   }
 
   async createCompetition(input: Parameters<CompetitionRepository["createCompetition"]>[0]) {
-    const [created] = await this.db.insert(competitions).values({
+    return this.db.transaction(async tx=>{
+    await this.assertOrganizer(tx,input.venueId,input.createdByUserId,input.now);
+    const [created] = await tx.insert(competitions).values({
       venueId: input.venueId,
       createdByUserId: input.createdByUserId,
       name: input.name,
@@ -781,7 +813,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       updatedAt: input.now,
     }).returning({ id: competitions.id });
     if (!created) throw new Error("Competition could not be created.");
-    return (await this.getCompetitionDto(created.id))!;
+    return (await this.getCompetitionDto(created.id,tx))!;
+    });
   }
 
   async updateCompetition(competitionId: string, input: Parameters<CompetitionRepository["updateCompetition"]>[1]) {
@@ -804,24 +837,29 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if (input.matchDurationMinutes !== undefined) patch.matchDurationMinutes = input.matchDurationMinutes;
     if (input.startsAt !== undefined) patch.startsAt = input.startsAt;
     if (input.endsAt !== undefined) patch.endsAt = input.endsAt;
-    if(input.maxTeams!==undefined){
-      // Serialize limit reductions against approvals and invitation acceptances.
-      // They lock this same competition row before checking capacity.
-      await this.db.transaction(async tx=>{
-        const [row]=await tx.select({id:competitions.id}).from(competitions)
-          .where(eq(competitions.id,competitionId)).for("update").limit(1);
-        if(!row)return;
-        const [accepted]=await tx.select({value:count()}).from(competitionTeams)
-          .where(and(eq(competitionTeams.competitionId,competitionId),
-            eq(competitionTeams.status,"ACCEPTED")));
-        if(Number(accepted?.value??0)>input.maxTeams!)
-          throw errors.conflict("TEAM_LIMIT_BELOW_ACCEPTED",
-            "Team limit cannot be lower than accepted registrations.");
-        await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
-      });
-    }else{
-      await this.db.update(competitions).set(patch).where(eq(competitions.id,competitionId));
-    }
+    await this.db.transaction(async tx=>{
+      const row=await this.lockedCompetition(tx,competitionId);
+      if(input.ownerUserId)await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.updatedAt);
+      const merged={...row,...patch};
+      if(merged.format!=="GROUP_KNOCKOUT"){patch.groupCount=null;patch.qualifiersPerGroup=null;}
+      this.assertSetup({...merged,...patch},row.status==="REGISTRATION_OPEN"?row.publishedAt??input.updatedAt:undefined);
+      const [accepted]=await tx.select({value:count()}).from(competitionTeams)
+        .where(and(eq(competitionTeams.competitionId,competitionId),eq(competitionTeams.status,"ACCEPTED")));
+      if(Number(accepted?.value??0)>merged.maxTeams)
+        throw errors.conflict("TEAM_LIMIT_BELOW_ACCEPTED","Team limit cannot be lower than accepted registrations.");
+      if(input.format!==undefined&&input.format!==row.format){
+        const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches)
+          .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
+        if(row.materialPlayStartedAt||played)throw errors.conflict("FORMAT_LOCKED","Competition format cannot change after material play begins.");
+      }
+      if(input.registrationFeeAfn!==undefined&&input.registrationFeeAfn!==row.registrationFeeAfn){
+        const [confirmed]=await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams)
+          .where(and(eq(competitionTeams.competitionId,competitionId),inArray(competitionTeams.feeStatus,["PAID","WAIVED"]))).limit(1);
+        if(confirmed)throw errors.conflict("COMPETITION_FEE_LOCKED","The registration fee cannot change after a payment or waiver is confirmed.");
+      }
+      if(input.rewards!==undefined&&["ARCHIVED","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_REWARDS_LOCKED","Archived or cancelled competition rewards cannot be edited.");
+      await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
+    });
     return this.getCompetitionDto(competitionId);
   }
 
@@ -833,7 +871,14 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if (input.materialPlayStartedAt !== undefined) patch.materialPlayStartedAt = input.materialPlayStartedAt;
     if (input.completedAt !== undefined) patch.completedAt = input.completedAt;
     if (input.archivedAt !== undefined) patch.archivedAt = input.archivedAt;
-    await this.db.update(competitions).set(patch).where(eq(competitions.id, competitionId));
+    await this.db.transaction(async tx=>{
+      const row=await this.lockedCompetition(tx,competitionId);
+      if(input.ownerUserId)await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.updatedAt);
+      if(input.expectedStatus!==undefined&&row.status!==input.expectedStatus)
+        throw errors.conflict("INVALID_COMPETITION_STATE","Competition status changed. Refresh and try again.");
+      if(input.published===true&&(input.status??row.status)==="REGISTRATION_OPEN")this.assertSetup(row,input.updatedAt);
+      await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
+    });
     return this.getCompetitionDto(competitionId);
   }
 
@@ -854,105 +899,83 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return rows.find((item) => item.teamId === teamId) ?? null;
   }
 
-  async applyTeam(input: Parameters<CompetitionRepository["applyTeam"]>[0]) {
-    const existing = await this.getRegistration(input.competitionId, input.teamId);
-    if (existing) {
-      await this.db.update(competitionTeams).set({
-        status: "APPLIED",
-        appliedByUserId: input.managerUserId,
-        respondedByUserId: null,
-        respondedAt: null,
-        updatedAt: input.now,
-      }).where(and(
-        eq(competitionTeams.competitionId, input.competitionId),
-        eq(competitionTeams.teamId, input.teamId),
-      ));
-      return;
-    }
-    await this.db.insert(competitionTeams).values({
-      competitionId: input.competitionId,
-      teamId: input.teamId,
-      status: "APPLIED",
-      appliedByUserId: input.managerUserId,
-      createdAt: input.now,
-      updatedAt: input.now,
+  async applyTeam(input:Parameters<CompetitionRepository["applyTeam"]>[0]){
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);
+      if(!row.published||row.status!=="REGISTRATION_OPEN"||row.materialPlayStartedAt)throw errors.conflict("REGISTRATION_CLOSED","Competition registration is not open.");
+      if(row.registrationClosesAt&&row.registrationClosesAt<=input.now)throw errors.conflict("REGISTRATION_DEADLINE_PASSED","The registration deadline has passed.");
+      await this.assertActiveTeam(tx,input.teamId,input.managerUserId);await this.assertCapacity(tx,row);
+      const where=and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId));
+      const [existing]=await tx.select({status:competitionTeams.status}).from(competitionTeams).where(where).limit(1);
+      if(existing&&["APPLIED","PENDING","ACCEPTED","INVITED"].includes(existing.status))throw errors.conflict("REGISTRATION_EXISTS","An active registration already exists.");
+      const patch={status:"APPLIED" as const,appliedByUserId:input.managerUserId,seed:null,groupId:null,qualifiedAt:null,respondedByUserId:null,respondedAt:null,updatedAt:input.now};
+      if(existing)await tx.update(competitionTeams).set(patch).where(where);
+      else await tx.insert(competitionTeams).values({...patch,competitionId:input.competitionId,teamId:input.teamId,createdAt:input.now});
     });
   }
 
-  async inviteTeam(input: Parameters<CompetitionRepository["inviteTeam"]>[0]) {
-    const existing = await this.getRegistration(input.competitionId, input.teamId);
-    if (existing) {
-      await this.db.update(competitionTeams).set({
-        status: "INVITED",
-        seed: input.seed,
-        respondedByUserId: null,
-        respondedAt: null,
-        updatedAt: input.now,
-      }).where(and(
-        eq(competitionTeams.competitionId, input.competitionId),
-        eq(competitionTeams.teamId, input.teamId),
-      ));
-      return;
-    }
-    await this.db.insert(competitionTeams).values({
-      competitionId: input.competitionId,
-      teamId: input.teamId,
-      status: "INVITED",
-      seed: input.seed,
-      createdAt: input.now,
-      updatedAt: input.now,
+  async inviteTeam(input:Parameters<CompetitionRepository["inviteTeam"]>[0]){
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);this.assertRegistrationMutable(row);
+      await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.now);await this.assertActiveTeam(tx,input.teamId);
+      const where=and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId));
+      const [existing]=await tx.select({status:competitionTeams.status}).from(competitionTeams).where(where).limit(1);
+      if(existing&&["APPLIED","PENDING","ACCEPTED","INVITED"].includes(existing.status))throw errors.conflict("REGISTRATION_EXISTS","An active registration already exists.");
+      const patch={status:"INVITED" as const,seed:input.seed,groupId:null,qualifiedAt:null,appliedByUserId:null,respondedByUserId:null,respondedAt:null,updatedAt:input.now};
+      if(existing)await tx.update(competitionTeams).set(patch).where(where);
+      else await tx.insert(competitionTeams).values({...patch,competitionId:input.competitionId,teamId:input.teamId,createdAt:input.now});
     });
   }
 
-  async decideRegistration(input: Parameters<CompetitionRepository["decideRegistration"]>[0]) {
-    await this.db.update(competitionTeams).set({
-      status: input.status,
-      seed: input.seed,
-      respondedByUserId: input.ownerUserId,
-      respondedAt: input.now,
-      updatedAt: input.now,
-    }).where(and(
-      eq(competitionTeams.competitionId, input.competitionId),
-      eq(competitionTeams.teamId, input.teamId),
-    ));
+  async decideRegistration(input:Parameters<CompetitionRepository["decideRegistration"]>[0]){
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);this.assertRegistrationMutable(row);
+      await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.now);
+      // Acceptance uses acceptRegistrationWithCapacity. Here ACCEPTED means seeding an existing accepted team.
+      const [updated]=await tx.update(competitionTeams).set({status:input.status,seed:input.seed,respondedByUserId:input.ownerUserId,respondedAt:input.now,updatedAt:input.now})
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId),
+          inArray(competitionTeams.status,input.status==="ACCEPTED"?["ACCEPTED"]:["APPLIED","PENDING"]))).returning({id:competitionTeams.teamId});
+      if(!updated)throw errors.conflict("REGISTRATION_NOT_PENDING","The registration changed. Refresh and try again.");
+    });
   }
 
-  async respondToInvitation(input: Parameters<CompetitionRepository["respondToInvitation"]>[0]) {
-    await this.db.update(competitionTeams).set({
-      status: input.status,
-      respondedByUserId: input.managerUserId,
-      respondedAt: input.now,
-      updatedAt: input.now,
-    }).where(and(
-      eq(competitionTeams.competitionId, input.competitionId),
-      eq(competitionTeams.teamId, input.teamId),
-      eq(competitionTeams.status, "INVITED"),
-    ));
+  async respondToInvitation(input:Parameters<CompetitionRepository["respondToInvitation"]>[0]){
+    if(input.status==="ACCEPTED")return this.acceptRegistrationWithCapacity({competitionId:input.competitionId,teamId:input.teamId,actorUserId:input.managerUserId,kind:"INVITATION",seed:null,now:input.now});
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);this.assertRegistrationMutable(row);
+      await this.assertActiveTeam(tx,input.teamId,input.managerUserId);
+      const [updated]=await tx.update(competitionTeams).set({status:input.status,respondedByUserId:input.managerUserId,respondedAt:input.now,updatedAt:input.now})
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId),eq(competitionTeams.status,"INVITED"))).returning({id:competitionTeams.teamId});
+      if(!updated)throw errors.conflict("INVITATION_NOT_FOUND","Competition invitation is no longer pending.");
+    });
   }
 
-  async withdrawTeam(input: Parameters<CompetitionRepository["withdrawTeam"]>[0]) {
-    await this.db.update(competitionTeams).set({
-      status: "WITHDRAWN",
-      respondedByUserId: input.managerUserId,
-      respondedAt: input.now,
-      updatedAt: input.now,
-    }).where(and(
-      eq(competitionTeams.competitionId, input.competitionId),
-      eq(competitionTeams.teamId, input.teamId),
-    ));
+  async withdrawTeam(input:Parameters<CompetitionRepository["withdrawTeam"]>[0]){
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);this.assertRegistrationMutable(row);
+      await this.assertActiveTeam(tx,input.teamId,input.managerUserId);
+      const [updated]=await tx.update(competitionTeams).set({status:"WITHDRAWN",groupId:null,respondedByUserId:input.managerUserId,respondedAt:input.now,updatedAt:input.now})
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId),inArray(competitionTeams.status,["APPLIED","PENDING","ACCEPTED","INVITED"]))).returning({id:competitionTeams.teamId});
+      if(!updated)throw errors.conflict("REGISTRATION_NOT_FOUND","Active competition registration not found.");
+    });
   }
 
-  async removeTeamByOwner(input: Parameters<CompetitionRepository["removeTeamByOwner"]>[0]) {
-    await this.db.update(competitionTeams).set({
-      status: "WITHDRAWN",
-      groupId: null,
-      respondedByUserId: input.ownerUserId,
-      respondedAt: input.now,
-      updatedAt: input.now,
-    }).where(and(
-      eq(competitionTeams.competitionId, input.competitionId),
-      eq(competitionTeams.teamId, input.teamId),
-    ));
+  async removeTeamByOwner(input:Parameters<CompetitionRepository["removeTeamByOwner"]>[0]){
+    await this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.teamId}))`);
+      const row=await this.lockedCompetition(tx,input.competitionId);this.assertRegistrationMutable(row);
+      await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.now);
+      const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(and(eq(competitionMatches.competitionId,input.competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
+      if(played)throw errors.conflict("COMPETITION_TEAM_HISTORY_REQUIRED","Teams cannot be removed after competition play begins.");
+      const [updated]=await tx.update(competitionTeams).set({status:"WITHDRAWN",groupId:null,respondedByUserId:input.ownerUserId,respondedAt:input.now,updatedAt:input.now})
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.teamId,input.teamId),inArray(competitionTeams.status,["APPLIED","PENDING","ACCEPTED","INVITED"]))).returning({id:competitionTeams.teamId});
+      if(!updated)throw errors.conflict("REGISTRATION_NOT_FOUND","Active competition registration not found.");
+    });
   }
 
   async countAcceptedTeams(competitionId: string) {
@@ -971,8 +994,15 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return Boolean(row);
   }
 
-  async deleteCompetition(competitionId: string) {
+  async deleteCompetition(competitionId: string,ownerUserId?:string,now=new Date()) {
     const removed = await this.db.transaction(async (tx) => {
+      const row=await this.lockedCompetition(tx,competitionId);
+      if(ownerUserId)await this.assertOrganizer(tx,row.venueId,ownerUserId,now);
+      if(!["DRAFT","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_DELETE_BLOCKED","Only draft or cancelled competitions can be deleted.");
+      const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
+      if(row.materialPlayStartedAt||played)throw errors.conflict("COMPETITION_HISTORY_REQUIRED","Competition play history must be retained.");
+      const [fee]=await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,competitionId),inArray(competitionTeams.feeStatus,["PAID","WAIVED"]))).limit(1);
+      if(fee)throw errors.conflict("COMPETITION_FEE_HISTORY_REQUIRED","Confirmed fee records must be retained.");
       await tx.delete(socialPosts).where(and(
         eq(socialPosts.entityType, "COMPETITION"),
         eq(socialPosts.entityId, competitionId),
@@ -985,8 +1015,11 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   }
 
   async updateTeamFee(input: Parameters<CompetitionRepository["updateTeamFee"]>[0]) {
+    return this.db.transaction(async tx=>{
+    const row=await this.lockedCompetition(tx,input.competitionId);
+    await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.now);
     const confirmed = input.status === "PAID" || input.status === "WAIVED";
-    await this.db.update(competitionTeams).set({
+    const [updated]=await tx.update(competitionTeams).set({
       feeStatus: input.status,
       feePaymentReference: input.paymentReference,
       feeConfirmedAt: confirmed ? input.now : null,
@@ -995,8 +1028,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     }).where(and(
       eq(competitionTeams.competitionId, input.competitionId),
       eq(competitionTeams.teamId, input.teamId),
-    ));
-    return this.getRegistration(input.competitionId, input.teamId);
+    )).returning({id:competitionTeams.teamId});
+    if(!updated)return null;
+    return (await this.listCompetitionTeams(input.competitionId,tx)).find(team=>team.teamId===input.teamId)??null;
+    });
   }
 
   /** Filter audience and attachment presence BEFORE limit/offset to avoid leaking private rows. */
