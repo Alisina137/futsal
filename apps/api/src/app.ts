@@ -76,6 +76,7 @@ export type AppDependencies = {
   groupEReadiness?:()=>Promise<void>;
   groupFReadiness?:()=>Promise<void>;
   platformOperationsReadiness?:()=>Promise<void>;
+  trustReadiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -179,6 +180,14 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  app.get("/release/phase-59",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.readinessCheck||!deps.trustReadiness||!deps.adminTrustService)throw Error("Unavailable");
+      await deps.readinessCheck();await deps.trustReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:59});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:59});}
+  });
   // Phase 58 gate exposes only a bounded status, not admin records or schema names.
   app.get("/release/phase-58",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");

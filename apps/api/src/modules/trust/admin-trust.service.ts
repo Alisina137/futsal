@@ -1,5 +1,5 @@
 import type {Database} from "@leaguekick/database";
-import {and,asc,desc,eq,gt,inArray,isNull,lt,sql} from "drizzle-orm";
+import {and,asc,desc,eq,gt,ilike,inArray,isNull,lt,or,sql} from "drizzle-orm";
 import {
   auditLogs,communityReports,notificationDeliveries,notifications,
   platformAnnouncements,platformAnnouncementRecipients,
@@ -30,9 +30,21 @@ function conflict(e:unknown){
 export class AdminTrustService{
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date()){}
 
+  private async lockAdmin(tx:Pick<Database,"select">,actor:string){
+    const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,actor)).for("update").limit(1);
+    const [grant]=await tx.select({id:userRoles.userId}).from(userRoles).where(and(eq(userRoles.userId,actor),eq(userRoles.role,"PLATFORM_ADMIN"))).for("share").limit(1);
+    if(account?.status!=="ACTIVE"||!grant)throw errors.forbidden("ADMIN_ACCESS_REVOKED","Administrator privileges have been revoked.");
+  }
+  private async lockActiveUser(tx:Pick<Database,"select">,actor:string){
+    const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,actor)).for("update").limit(1);
+    if(account?.status!=="ACTIVE")throw errors.forbidden("ACCOUNT_UNAVAILABLE","An active account is required.");
+  }
   /** Bounded moderation inventory: image URLs, post body, comments and discounts.
    * Private content stays exclusively in this PLATFORM_ADMIN-guarded endpoint. */
   async moderation(p:AdminPhase6Page){
+    return this.db.transaction(tx=>new AdminTrustService(tx as unknown as Database,this.now).moderationSnapshot(p),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async moderationSnapshot(p:AdminPhase6Page){
     if(p.kind)okType(p.kind,["POST","COMMENT","PROMOTION","REVIEW"]);
     const ready=(await this.db.execute(sql`select to_regclass('public.venue_review_details') is not null as ready`)).rows[0]?.ready===true;
     if(p.status)okType(p.status,["PUBLISHED","UNPUBLISHED","HIDDEN","ACTIVE","CLOSED","EXPIRED"]);
@@ -67,6 +79,7 @@ export class AdminTrustService{
   async moderate(actor:string,kind:ModerationKind,id:string,action:"HIDE"|"CLOSE"|"WARN",reason:string){
     const now=this.now();
     await this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       if(kind==="USER"&&action==="WARN"){
         const [target]=await tx.select({id:users.id,status:users.status}).from(users)
           .where(eq(users.id,id)).for("update").limit(1);
@@ -78,7 +91,8 @@ export class AdminTrustService{
           deepLink:"/support",dedupeKey:"admin-warning:"+actor+":"+id+":"+now.getTime(),
           data:{moderation:true,action:"WARN"},createdAt:now,
         }).onConflictDoNothing().returning({id:notifications.id});
-        if(notice)await tx.insert(notificationDeliveries).values({
+        if(!notice)throw errors.conflict("WARNING_ALREADY_SENT","This warning was already recorded.");
+        await tx.insert(notificationDeliveries).values({
           notificationId:notice.id,channel:"IN_APP",status:"SENT",
           attempts:1,lastAttemptAt:now,
         }).onConflictDoNothing();
@@ -127,38 +141,54 @@ export class AdminTrustService{
     return (await this.db.select({id:venuePromotions.id}).from(venuePromotions).where(eq(venuePromotions.id,id)).limit(1)).length>0;
   }
   async submitReport(actor:string,input:{targetType:ReportTarget;targetId:string;category:string;description:string}){
-    if(!await this.targetExists(input.targetType,input.targetId))
-      throw errors.badRequest("TARGET_NOT_FOUND","Reported record not found.");
     try{
-      const [row]=await this.db.insert(communityReports).values({
+      return await this.db.transaction(async tx=>{
+      await this.lockActiveUser(tx,actor);
+      const scoped=new AdminTrustService(tx as unknown as Database,this.now);
+      if(!await scoped.targetExists(input.targetType,input.targetId))throw errors.badRequest("TARGET_NOT_FOUND","Reported record not found.");
+      const [row]=await tx.insert(communityReports).values({
         reporterUserId:actor,...input,createdAt:this.now(),updatedAt:this.now(),
       }).returning({id:communityReports.id});
       return {id:row!.id,status:"OPEN"};
+      });
     }catch(e){if(conflict(e))throw errors.conflict("REPORT_EXISTS","You have an open report for this item.");throw e;}
   }
   async reports(p:AdminPhase6Page){
+    return this.db.transaction(tx=>new AdminTrustService(tx as unknown as Database,this.now).reportsSnapshot(p),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async reportsSnapshot(p:AdminPhase6Page){
     if(p.status)okType(p.status,["OPEN","REVIEWING","RESOLVED","DISMISSED"]);
     if(p.kind)okType(p.kind,["USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"]);
     const where=and(p.status?eq(communityReports.status,p.status):undefined,
-      p.kind?eq(communityReports.targetType,p.kind):undefined);
+      p.kind?eq(communityReports.targetType,p.kind):undefined,
+      p.q?or(ilike(communityReports.description,`%${p.q}%`),sql`cast(${communityReports.id} as text) ilike ${"%"+p.q+"%"}`,sql`cast(${communityReports.targetId} as text) ilike ${"%"+p.q+"%"}`):undefined);
     const [rows,totals]=await Promise.all([
       this.db.select().from(communityReports).where(where)
         .orderBy(desc(communityReports.createdAt),desc(communityReports.id))
         .limit(p.pageSize).offset(paging(p).offset),
-      this.db.execute(sql`SELECT count(*)::int total FROM community_reports
-        WHERE (${p.status??null}::text IS NULL OR status=${p.status??null})
-          AND (${p.kind??null}::text IS NULL OR target_type=${p.kind??null})`),
+      this.db.select({total:sql<number>`count(*)::int`}).from(communityReports).where(where),
     ]);
-    return limitPage(rows,Number(totals.rows[0]?.total??0),p);
+    return limitPage(rows,Number(totals[0]?.total??0),p);
   }
-  async reviewReport(actor:string,id:string,status:Exclude<ReportStatus,"OPEN">,note:string){
-    const now=this.now();
+  async myReports(actor:string,p:AdminPhase6Page){
     return this.db.transaction(async tx=>{
+      const where=eq(communityReports.reporterUserId,actor);
+      const items=await tx.select({id:communityReports.id,targetType:communityReports.targetType,targetId:communityReports.targetId,category:communityReports.category,description:communityReports.description,status:communityReports.status,createdAt:communityReports.createdAt,updatedAt:communityReports.updatedAt}).from(communityReports).where(where).orderBy(desc(communityReports.createdAt),desc(communityReports.id)).limit(p.pageSize).offset(paging(p).offset);
+      const [total]=await tx.select({n:sql<number>`count(*)::int`}).from(communityReports).where(where);
+      return limitPage(items,total?.n??0,p);
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  async reviewReport(actor:string,id:string,status:Exclude<ReportStatus,"OPEN">,note:string,expectedUpdatedAt?:string){
+    let now=this.now();
+    return this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [r]=await tx.select().from(communityReports)
         .where(eq(communityReports.id,id)).for("update").limit(1);
       if(!r)throw errors.badRequest("REPORT_NOT_FOUND","Report not found.");
       if(r.status==="RESOLVED"||r.status==="DISMISSED")
         throw errors.conflict("REPORT_CLOSED","Closed reports cannot be reopened.");
+      if(expectedUpdatedAt&&Date.parse(expectedUpdatedAt)!==r.updatedAt.getTime())throw errors.conflict("REPORT_STALE","Report changed. Refresh before reviewing.");
+      now=new Date(Math.max(now.getTime(),r.updatedAt.getTime()+1));
       if(status==="REVIEWING"&&r.status==="REVIEWING")
         throw errors.conflict("REPORT_UNCHANGED","Report is already being reviewed.");
       const [updated]=await tx.update(communityReports).set({
@@ -241,6 +271,7 @@ export class AdminTrustService{
   async createTicket(actor:string,input:{category:string;subject:string;description:string}){
     const now=this.now();
     return this.db.transaction(async tx=>{
+      await this.lockActiveUser(tx,actor);
       const [row]=await tx.insert(supportTickets).values({
         requesterUserId:actor,...input,createdAt:now,updatedAt:now,
       }).returning();
@@ -252,56 +283,69 @@ export class AdminTrustService{
     });
   }
   async tickets(p:AdminPhase6Page,requesterId?:string){
+    return this.db.transaction(tx=>new AdminTrustService(tx as unknown as Database,this.now).ticketsSnapshot(p,requesterId),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async ticketsSnapshot(p:AdminPhase6Page,requesterId?:string){
     if(p.status)okType(p.status,["OPEN","IN_PROGRESS","WAITING_FOR_USER","RESOLVED","CLOSED"]);
+    if(p.kind)okType(p.kind,["TECHNICAL","BOOKINGS","PAYMENTS","ACCOUNT","SAFETY","OTHER"]);
     const where=and(requesterId?eq(supportTickets.requesterUserId,requesterId):undefined,
-      p.status?eq(supportTickets.status,p.status):undefined);
+      p.status?eq(supportTickets.status,p.status):undefined,
+      p.kind?eq(supportTickets.category,p.kind):undefined,
+      p.q?or(ilike(supportTickets.subject,`%${p.q}%`),sql`cast(${supportTickets.id} as text) ilike ${"%"+p.q+"%"}`):undefined);
     const [rows,count]=await Promise.all([
       this.db.select().from(supportTickets).where(where)
         .orderBy(desc(supportTickets.updatedAt),desc(supportTickets.id))
         .limit(p.pageSize).offset(paging(p).offset),
       this.db.select({total:sql<number>`count(*)::int`}).from(supportTickets).where(where),
     ]);
-    return limitPage(rows,Number(count[0]?.total??0),p);
+    return limitPage(requesterId?rows.map(row=>({...row,assignedToUserId:null})):rows,Number(count[0]?.total??0),p);
   }
-  async ticketDetail(id:string,viewerId:string,admin:boolean){
-    const [ticket]=await this.db.select().from(supportTickets)
+  async ticketDetail(id:string,viewerId:string,admin:boolean,eventPage=1){
+    return this.db.transaction(async tx=>{
+    const [ticket]=await tx.select().from(supportTickets)
       .where(eq(supportTickets.id,id)).limit(1);
     if(!ticket||(!admin&&ticket.requesterUserId!==viewerId))
       throw errors.badRequest("TICKET_NOT_FOUND","Support ticket not found.");
-    const events=await this.db.select().from(supportTicketEvents)
-      .where(and(eq(supportTicketEvents.ticketId,id),
-        admin?undefined:eq(supportTicketEvents.visibility,"PUBLIC")))
-      .orderBy(asc(supportTicketEvents.createdAt))
-      .limit(200);
-    return {ticket,events};
+    const where=and(eq(supportTicketEvents.ticketId,id),admin?undefined:eq(supportTicketEvents.visibility,"PUBLIC"));
+    const events=await tx.select().from(supportTicketEvents).where(where)
+      .orderBy(desc(supportTicketEvents.createdAt),desc(supportTicketEvents.id)).limit(50).offset((eventPage-1)*50);
+    const [count]=await tx.select({n:sql<number>`count(*)::int`}).from(supportTicketEvents).where(where);
+    return {ticket:admin?ticket:{...ticket,assignedToUserId:null},events:events.reverse().map(e=>admin?e:{...e,actorUserId:e.actorUserId===viewerId?viewerId:null}),eventPage,eventTotal:count?.n??0,hasOlderEvents:eventPage*50<(count?.n??0)};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async replyTicket(actor:string,id:string,note:string,isAdmin=false){
-    const now=this.now();
+    let now=this.now();
     return this.db.transaction(async tx=>{
+      if(isAdmin)await this.lockAdmin(tx,actor);else await this.lockActiveUser(tx,actor);
       const [t]=await tx.select().from(supportTickets).where(eq(supportTickets.id,id)).for("update").limit(1);
       if(!t||(!isAdmin&&t.requesterUserId!==actor))
         throw errors.badRequest("TICKET_NOT_FOUND","Support ticket not found.");
       if(t.status==="CLOSED")throw errors.conflict("TICKET_CLOSED","Closed tickets cannot be replied to.");
+      now=new Date(Math.max(now.getTime(),t.updatedAt.getTime()+1));
       const next:TicketState=!isAdmin&&["WAITING_FOR_USER","RESOLVED"].includes(t.status)
         ?"IN_PROGRESS":t.status as TicketState;
       await tx.update(supportTickets).set({status:next,updatedAt:now}).where(eq(supportTickets.id,id));
       await tx.insert(supportTicketEvents).values({ticketId:id,actorUserId:actor,
-        action:"REPLY",note,previousStatus:t.status,nextStatus:next,createdAt:now});
+        action:"REPLY",visibility:"PUBLIC",note,previousStatus:t.status,nextStatus:next,createdAt:now});
+      if(isAdmin)await tx.insert(auditLogs).values({actorUserId:actor,action:"SUPPORT_TICKET_REPLIED",targetType:"SUPPORT_TICKET",targetId:id,metadata:{previousStatus:t.status,nextStatus:next},createdAt:now});
       return {updated:true};
     });
   }
   async updateTicket(actor:string,id:string,input:{
-    status:TicketState;priority:TicketPriority;assignedToUserId:string|null;note:string;
+    status:TicketState;priority:TicketPriority;assignedToUserId:string|null;note:string;expectedUpdatedAt?:string|undefined;
   }){
-    const now=this.now();
+    let now=this.now();
     return this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [prior]=await tx.select().from(supportTickets).where(eq(supportTickets.id,id))
         .for("update").limit(1);
       if(!prior)throw errors.badRequest("TICKET_NOT_FOUND","Support ticket not found.");
       if(prior.status==="CLOSED")throw errors.conflict("TICKET_CLOSED","Closed tickets are immutable.");
+      if(input.expectedUpdatedAt&&Date.parse(input.expectedUpdatedAt)!==prior.updatedAt.getTime())throw errors.conflict("TICKET_STALE","Ticket changed. Refresh before editing.");
+      now=new Date(Math.max(now.getTime(),prior.updatedAt.getTime()+1));
       if(input.status==="OPEN"&&prior.status!=="OPEN")
         throw errors.conflict("INVALID_TICKET_TRANSITION","Tickets cannot return to Open.");
-      if(input.status==="WAITING_FOR_USER"&&prior.status!=="IN_PROGRESS")
+      if(input.status==="WAITING_FOR_USER"&&!["IN_PROGRESS","WAITING_FOR_USER"].includes(prior.status))
         throw errors.conflict("INVALID_TICKET_TRANSITION","Ticket must be in progress first.");
       if(input.status==="CLOSED"&&prior.status!=="RESOLVED")
         throw errors.conflict("INVALID_TICKET_TRANSITION","Resolve a ticket before closing it.");
@@ -309,7 +353,7 @@ export class AdminTrustService{
         const [assigned]=await tx.select({id:userRoles.userId}).from(userRoles)
           .innerJoin(users,eq(users.id,userRoles.userId))
           .where(and(eq(userRoles.userId,input.assignedToUserId),
-            eq(userRoles.role,"PLATFORM_ADMIN"),eq(users.status,"ACTIVE"))).limit(1);
+            eq(userRoles.role,"PLATFORM_ADMIN"),eq(users.status,"ACTIVE"))).for("share").limit(1);
         if(!assigned)throw errors.badRequest("ASSIGNEE_NOT_ADMIN","Assignee must be a platform administrator.");
       }
       const [updated]=await tx.update(supportTickets).set({
@@ -343,6 +387,7 @@ export class AdminTrustService{
     }
     if(input.audience==="ROLE")okType(input.audienceValue!,["PLAYER","VENUE_OWNER","TEAM_MANAGER","REFEREE","PLATFORM_ADMIN"]);
     const created=await this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [a]=await tx.insert(platformAnnouncements).values({
         title:input.title,body:input.body,audience:input.audience,audienceValue:input.audienceValue,
         scheduledAt,createdByUserId:actor,createdAt:now,
@@ -366,11 +411,14 @@ export class AdminTrustService{
     return created;
   }
   async listAnnouncements(p:AdminPhase6Page){
+    return this.db.transaction(tx=>new AdminTrustService(tx as unknown as Database,this.now).listAnnouncementsSnapshot(p),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async listAnnouncementsSnapshot(p:AdminPhase6Page){
     if(p.status)okType(p.status,["SCHEDULED","SENDING","SENT","CANCELLED"]);
     const where=p.status?eq(platformAnnouncements.status,p.status):undefined;
     const [records,totals]=await Promise.all([
       this.db.select().from(platformAnnouncements).where(where)
-        .orderBy(desc(platformAnnouncements.createdAt)).limit(p.pageSize).offset(paging(p).offset),
+        .orderBy(desc(platformAnnouncements.createdAt),desc(platformAnnouncements.id)).limit(p.pageSize).offset(paging(p).offset),
       this.db.select({n:sql<number>`count(*)::int`}).from(platformAnnouncements).where(where),
     ]);
     const items=await Promise.all(records.map(async a=>{
@@ -384,6 +432,7 @@ export class AdminTrustService{
   async cancelAnnouncement(actor:string,id:string,reason:string){
     const now=this.now();
     await this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [a]=await tx.select().from(platformAnnouncements)
         .where(eq(platformAnnouncements.id,id)).for("update").limit(1);
       if(!a)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Campaign not found.");
@@ -397,6 +446,10 @@ export class AdminTrustService{
 
   /** Durable audience snapshot + per-user dedupe. Each tick commits <=150
    * notifications per campaign. Parallel API instances coordinate by row lock. */
+  async processDueAsAdmin(actor:string){
+    await this.db.transaction(tx=>this.lockAdmin(tx,actor));
+    await this.dispatchDue();
+  }
   async dispatchDue(){
     const now=this.now();
     const due=await this.db.select({id:platformAnnouncements.id}).from(platformAnnouncements)
@@ -451,6 +504,9 @@ export class AdminTrustService{
   }
 
   async deliveries(p:AdminPhase6Page){
+    return this.db.transaction(tx=>new AdminTrustService(tx as unknown as Database,this.now).deliveriesSnapshot(p),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async deliveriesSnapshot(p:AdminPhase6Page){
     if(p.status)okType(p.status,["PENDING","FAILED","SENT","SKIPPED"]);
     if(p.kind)okType(p.kind,["IN_APP","PUSH"]);
     const where=and(p.status?eq(notificationDeliveries.status,p.status as "PENDING"|"FAILED"|"SENT"|"SKIPPED"):undefined,
@@ -462,7 +518,7 @@ export class AdminTrustService{
         error:notificationDeliveries.error,userId:notifications.userId,
         title:notifications.title,createdAt:notifications.createdAt})
         .from(notificationDeliveries).innerJoin(notifications,eq(notifications.id,notificationDeliveries.notificationId))
-        .where(where).orderBy(desc(notifications.createdAt))
+        .where(where).orderBy(desc(notifications.createdAt),desc(notifications.id),asc(notificationDeliveries.channel))
         .limit(p.pageSize).offset(paging(p).offset),
       this.db.select({n:sql<number>`count(*)::int`}).from(notificationDeliveries).where(where),
       this.db.execute(sql`SELECT channel,status,count(*)::int total FROM notification_deliveries GROUP BY channel,status`),
@@ -472,6 +528,7 @@ export class AdminTrustService{
   async requeuePush(actor:string,id:string,reason:string){
     const now=this.now();
     await this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [d]=await tx.select().from(notificationDeliveries)
         .where(and(eq(notificationDeliveries.notificationId,id),eq(notificationDeliveries.channel,"PUSH")))
         .for("update").limit(1);

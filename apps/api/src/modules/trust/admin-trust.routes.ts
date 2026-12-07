@@ -13,7 +13,8 @@ import type {AdminTrustService} from "./admin-trust.service.js";
 import type {AuthService} from "../auth/auth.service.js";
 const uid=z.string().uuid();
 const page=adminPhase6PageSchema;
-const limiter=rateLimit({windowMs:60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false});
+const eventPage=z.coerce.number().int().min(1).max(100000).default(1);
+const limiter=rateLimit({windowMs:60_000,limit:8,standardHeaders:"draft-8",legacyHeaders:false,keyGenerator:req=>req.auth!.userId});
 const moderateKind=adminModerationKindSchema.or(z.literal("USER"));
 const cancel=z.object({reason:z.string().trim().min(3).max(500)}).strict();
 
@@ -47,6 +48,9 @@ export function createUserTrustRouter(service:AdminTrustService,tokens:TokenServ
       await service.revokePrivacySessions(user.id);res.status(204).send();}
     catch(e){next(e);}
   });
+  r.get("/reports",async(req,res,next)=>{
+    try{res.json(await service.myReports(req.auth!.userId,page.parse(req.query)));}catch(e){next(e);}
+  });
   r.post("/reports",limiter,async(req,res,next)=>{
     try{res.status(201).json(await service.submitReport(req.auth!.userId,
       adminReportCreateSchema.parse(req.body)));}
@@ -62,7 +66,7 @@ export function createUserTrustRouter(service:AdminTrustService,tokens:TokenServ
     catch(e){next(e);}
   });
   r.get("/tickets/:id",async(req,res,next)=>{
-    try{res.json(await service.ticketDetail(uid.parse(req.params.id),req.auth!.userId,false));}
+    try{res.json(await service.ticketDetail(uid.parse(req.params.id),req.auth!.userId,false,eventPage.parse(req.query.eventPage)));}
     catch(e){next(e);}
   });
   r.post("/tickets/:id/replies",limiter,async(req,res,next)=>{
@@ -95,8 +99,8 @@ export function createAdminTrustRouter(service:AdminTrustService,tokens:TokenSer
   });
   r.patch("/reports/:id",async(req,res,next)=>{
     try{
-      const id=uid.parse(req.params.id),{status,note}=adminReportReviewSchema.parse(req.body);
-      res.json({item:await service.reviewReport(req.auth!.userId,id,status,note)});
+      const id=uid.parse(req.params.id),{status,note,expectedUpdatedAt}=adminReportReviewSchema.parse(req.body);
+      res.json({item:await service.reviewReport(req.auth!.userId,id,status,note,expectedUpdatedAt)});
     }catch(e){next(e);}
   });
   r.get("/support/tickets",async(req,res,next)=>{
@@ -104,7 +108,7 @@ export function createAdminTrustRouter(service:AdminTrustService,tokens:TokenSer
     catch(e){next(e);}
   });
   r.get("/support/tickets/:id",async(req,res,next)=>{
-    try{res.json(await service.ticketDetail(uid.parse(req.params.id),req.auth!.userId,true));}
+    try{res.json(await service.ticketDetail(uid.parse(req.params.id),req.auth!.userId,true,eventPage.parse(req.query.eventPage)));}
     catch(e){next(e);}
   });
   r.patch("/support/tickets/:id",async(req,res,next)=>{
@@ -136,8 +140,8 @@ export function createAdminTrustRouter(service:AdminTrustService,tokens:TokenSer
       res.json({cancelled:true});
     }catch(e){next(e);}
   });
-  r.post("/announcements/process-due",async(_req,res,next)=>{
-    try{await service.dispatchDue();res.json({processed:true});}
+  r.post("/announcements/process-due",async(req,res,next)=>{
+    try{await service.processDueAsAdmin(req.auth!.userId);res.json({processed:true});}
     catch(e){next(e);}
   });
   r.get("/delivery-health",async(req,res,next)=>{

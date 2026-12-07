@@ -13,6 +13,7 @@ const stamp=randomUUID().slice(0,12);
 const user=async(n:string)=>(await one("insert into users(display_name,username,username_normalized,password_hash,preferred_language) values($1,$1,$1,'CI_ONLY','en') returning id",["qa31"+n+stamp])).id as string;
 try{
  const [owner,player,other,admin]=await Promise.all([user("owner"),user("player"),user("other"),user("admin")]);
+ await pool.query("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[admin]);
  const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,$2,'0000000000','Kabul','Kabul','CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[owner,"QA reputation "+stamp])).id as string;
  const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'Court',60,1000,true) returning id",[venue])).id as string;
  await pool.query("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '1 year')",[venue]);

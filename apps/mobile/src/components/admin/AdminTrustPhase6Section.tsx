@@ -1,5 +1,5 @@
 import {colors,spacing} from "@leaguekick/design-tokens";
-import {useCallback,useEffect,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {ScrollView,View} from "react-native";
 import {adminTrustApi,ApiRequestError,type AdminTrustRecord,type AdminSupportEvent,
   type AdminTrustDelivery} from "../../lib/api";
@@ -27,7 +27,7 @@ const labels={
     audience:"Audience",value:"Target user ID, role or city",when:"Scheduled at (ISO 8601 UTC)",
     now:"Use current time",cancel:"Cancel announcement",process:"Process due announcements",
     queued:"Queue failed push delivery",retryInfo:"Requeue only: sending requires a configured push worker. Do not treat PENDING as delivered.",
-    delivery:"Recipients delivered",safety:"Sensitive information is visible only to platform administrators.",
+    privateNote:"Internal note — administrators only",publicReply:"Public reply — visible to requester",older:"Older messages",newer:"Newer messages",internal:"Internal",public:"Public",delivery:"Recipients delivered",safety:"Sensitive information is visible only to platform administrators.",
   },
   "fa-AF":{moderation:"نظارت بر محتوا",reports:"گزارش‌های کاربران",support:"درخواست‌های پشتیبانی",
     announcements:"اعلان‌های سراسری",deliveries:"وضعیت تحویل اعلان‌ها",
@@ -43,7 +43,7 @@ const labels={
     when:"زمان نشر (ISO 8601 UTC)",now:"زمان فعلی",cancel:"لغو اعلان",
     process:"پردازش اعلان‌های سررسید",queued:"ارسال دوباره به صف",
     retryInfo:"فقط به صف برمی‌گردد؛ ارسال پوش به سرویس فعال نیاز دارد.",
-    delivery:"دریافت‌کنندگان",safety:"این معلومات تنها به مدیران پلتفرم نمایش داده می‌شود.",
+    privateNote:"یادداشت داخلی — فقط مدیران",publicReply:"پاسخ عمومی — قابل مشاهده برای درخواست‌کننده",older:"پیام‌های قدیمی‌تر",newer:"پیام‌های جدیدتر",internal:"داخلی",public:"عمومی",delivery:"دریافت‌کنندگان",safety:"این معلومات تنها به مدیران پلتفرم نمایش داده می‌شود.",
   },
   "ps-AF":{moderation:"د منځپانګې څارنه",reports:"د کاروونکو راپورونه",support:"د ملاتړ ټکټونه",
     announcements:"د پلیټفارم خبرتیاوې",deliveries:"د خبرتیاوو د لېږد حالت",
@@ -61,13 +61,13 @@ const labels={
     now:"اوسنی وخت",cancel:"خبرتیا لغوه کړئ",process:"وخت رسېدلې خبرتیاوې ولېږئ",
     queued:"بیا کتار ته واچوئ",
     retryInfo:"دا یوازې کتار ته ځي؛ د پوش لېږلو لپاره فعال سرویس اړین دی.",
-    delivery:"رسېدلي کسان",safety:"حساس معلومات یوازې اډمین ته ښکاري.",
+    privateNote:"داخلي یادښت — یوازې مدیران",publicReply:"عام ځواب — غوښتونکي ته ښکاري",older:"زاړه پیغامونه",newer:"نوي پیغامونه",internal:"داخلي",public:"عام",delivery:"رسېدلي کسان",safety:"حساس معلومات یوازې اډمین ته ښکاري.",
   },
 };
 const choices:Record<TrustSection,string[]>={
  moderation:["ALL","POST","COMMENT","PROMOTION","REVIEW"],
  reports:["ALL","USER","VENUE","POST","COMMENT","PROMOTION","REVIEW"],
- support:["ALL"],announcements:["ALL"],deliveries:["ALL","IN_APP","PUSH"],
+ support:["ALL","TECHNICAL","BOOKINGS","PAYMENTS","ACCOUNT","SAFETY","OTHER"],announcements:["ALL"],deliveries:["ALL","IN_APP","PUSH"],
 };
 const states:Record<TrustSection,string[]>={
  moderation:["ALL","PUBLISHED","UNPUBLISHED","HIDDEN","ACTIVE","CLOSED","EXPIRED"],
@@ -105,6 +105,11 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
  const [priority,setPriority]=useState("NORMAL"),[assignee,setAssignee]=useState("");
  const [ticketStatus,setTicketStatus]=useState("IN_PROGRESS");
  const [note,setNote]=useState("");
+ const [publicReply,setPublicReply]=useState("");
+ const [detailBusy,setDetailBusy]=useState(false);
+ const [eventPage,setEventPage]=useState(1),[hasOlder,setHasOlder]=useState(false);
+ const detailRequest=useRef<AbortController|null>(null);
+ useEffect(()=>()=>detailRequest.current?.abort(),[token,mode]);
  const [title,setTitle]=useState(""),[body,setBody]=useState("");
  const [audience,setAudience]=useState("ALL"),[audienceValue,setAudienceValue]=useState("");
  const [scheduled,setScheduled]=useState(new Date(Date.now()+120000).toISOString());
@@ -116,30 +121,35 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
  },[]);
  useEffect(()=>{
    let active=true;const ctrl=new AbortController();
-   setLoading(true);setError(null);
+   setLoading(true);setError(null);setList([]);setTotal(0);setDeliveryTotals([]);
    void adminTrustApi.page(token,mode,{page,pageSize:25,
-     ...(status!=="ALL"?{status}:{}),...(kind!=="ALL"&&mode!=="support"&&mode!=="announcements"?{kind}:{}),
-     ...(q&&mode==="moderation"?{q}:{})},ctrl.signal)
+     ...(status!=="ALL"?{status}:{}),...(kind!=="ALL"&&mode!=="announcements"?{kind}:{}),
+     ...(q&&["moderation","reports","support"].includes(mode)?{q}:{})},ctrl.signal)
      .then(data=>{
        if(!active)return;
+       if(page>1&&data.items.length===0){setPage(Math.max(1,Math.ceil(data.total/25)));return;}
        setList(data.items);setTotal(data.total);setDeliveryTotals(data.summary??[]);
      }).catch(e=>{
        if(active&&!ctrl.signal.aborted)setError(e instanceof ApiRequestError?e.message:l.error);
      }).finally(()=>{if(active)setLoading(false);});
    return()=>{active=false;ctrl.abort();};
  },[token,mode,page,status,kind,q,refreshVersion,revision]);
- useEffect(()=>{
-   if(refreshVersion)setSelected(null);
- },[refreshVersion]);
- async function viewTicket(item:AdminTrustRecord){
-   setError(null);
+ function clearDetail(){
+   detailRequest.current?.abort();setSelected(null);setTicketEvents([]);setDetailBusy(false);setNote("");setPublicReply("");setReason("");
+ }
+ useEffect(()=>{clearDetail();},[refreshVersion,token,mode]);
+ async function viewTicket(item:AdminTrustRecord,targetPage=1){
+   detailRequest.current?.abort();const ctrl=new AbortController();detailRequest.current=ctrl;
+   setError(null);setDetailBusy(true);
+   if(targetPage===1){setSelected(null);setTicketEvents([]);setNote("");setPublicReply("");setReason("");}
    try{
-     const data=await adminTrustApi.ticket(token,item.id);
-     setSelected(data.ticket);setTicketEvents(data.events);
+     const data=await adminTrustApi.ticket(token,item.id,targetPage,ctrl.signal);
+     if(ctrl.signal.aborted||detailRequest.current!==ctrl||data.ticket.id!==item.id)return;
+     setSelected(data.ticket);setTicketEvents(data.events);setEventPage(data.eventPage);setHasOlder(data.hasOlderEvents);
      setPriority(data.ticket.priority??"NORMAL");setAssignee(data.ticket.assignedToUserId??"");
      setTicketStatus(data.ticket.status==="OPEN"?"IN_PROGRESS":data.ticket.status);
-     setNote("");
-   }catch(e){setError(e instanceof ApiRequestError?e.message:l.error);}
+   }catch(e){if(!ctrl.signal.aborted)setError(e instanceof ApiRequestError?e.message:l.error);}
+   finally{if(detailRequest.current===ctrl&&!ctrl.signal.aborted)setDetailBusy(false);}
  }
  const trigger=(task:()=>Promise<unknown>,target:string)=>
    void action(task,l.update,true,target);
@@ -153,7 +163,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
        <AppText variant="caption" muted>{total}</AppText>
      </View>
      <AppText muted>{l.safety}</AppText>
-     {mode==="moderation"?<View style={styles.formGrid}>
+     {["moderation","reports","support"].includes(mode)?<View style={styles.formGrid}>
        <TextField label={l.search} value={search} onChangeText={setSearch}
          containerStyle={styles.flexField} onSubmitEditing={()=>{setQ(search.trim());setPage(1);}}/>
        <Button label={l.search} variant="secondary"
@@ -165,7 +175,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
      <Select value={status} options={states[mode]} onChange={v=>{setStatus(v);setPage(1);}}/>
      <View style={[styles.rowActions,{flexDirection:dir}]}>
        <Button label={l.refresh} variant="secondary" onPress={fetchList}/>
-       {selected?<Button label={l.return} variant="secondary" onPress={()=>setSelected(null)}/>:null}
+       {selected?<Button label={l.return} variant="secondary" onPress={clearDetail}/>:null}
      </View>
    </Card>
    {error?<Card style={styles.panel}><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
@@ -198,6 +208,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
       </View>
       <AppText variant="caption" muted>{l.retryInfo}</AppText>
    </Card>:null}
+   {detailBusy?<AppText muted>{l.loading}</AppText>:null}
    {selected&&mode==="support"?<Card style={styles.panel}>
      <AppText weight="bold" variant="bodyLarge">{selected.subject}</AppText>
      <AppText muted>{selected.description}</AppText>
@@ -208,36 +219,41 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
      </View>
      <AppText weight="semibold">{l.history}</AppText>
      {ticketEvents.map(ev=><View key={ev.id} style={styles.dataRow}>
-       <AppText weight="semibold">{ev.action} · {ev.actorUserId.slice(0,8)}</AppText>
+       <AppText weight="semibold">{ev.action} · {ev.visibility==="INTERNAL"?l.internal:l.public} · {ev.actorUserId?.slice(0,8)??"—"}</AppText>
        <AppText>{ev.note}</AppText>
        <AppText variant="caption" muted>{date(ev.createdAt)}</AppText>
      </View>)}
+     <View style={{flexDirection:dir,gap:spacing.sm,flexWrap:"wrap"}}>
+       <Button label={l.newer} variant="secondary" disabled={detailBusy||eventPage<=1} onPress={()=>void viewTicket(selected,eventPage-1)}/>
+       <Button label={l.older} variant="secondary" disabled={detailBusy||!hasOlder} onPress={()=>void viewTicket(selected,eventPage+1)}/>
+     </View>
      {selected.status!=="CLOSED"?<>
        <AppText weight="semibold">{l.status}</AppText>
-       <Select value={ticketStatus} options={states.support.slice(1)}
+       <Select value={ticketStatus} options={states.support.slice(1).filter(v=>(v!=="OPEN"||selected.status==="OPEN")&&(v!=="CLOSED"||selected.status==="RESOLVED")&&(v!=="WAITING_FOR_USER"||["IN_PROGRESS","WAITING_FOR_USER"].includes(selected.status)))}
          onChange={setTicketStatus}/>
        <AppText weight="semibold">{l.priority}</AppText>
        <Select value={priority} options={["LOW","NORMAL","HIGH","URGENT"]}
          onChange={setPriority}/>
        <TextField label={l.assignee} value={assignee} onChangeText={setAssignee}
          autoCapitalize="none" forceLtr/>
-       <TextField label={l.note} value={note} onChangeText={setNote} multiline/>
-       <Button label={l.update} disabled={busy||note.trim().length<3}
+       <TextField label={l.privateNote} value={note} onChangeText={setNote} multiline maxLength={2000}/>
+       <Button label={l.update} disabled={busy||detailBusy||note.trim().length<3}
          onPress={()=>trigger(()=>adminTrustApi.updateTicket(token,selected.id,{
-           status:ticketStatus,priority,assignedToUserId:assignee.trim()||null,note:note.trim()}),
+           status:ticketStatus,priority,assignedToUserId:assignee.trim()||null,note:note.trim(),expectedUpdatedAt:selected.updatedAt}),
            selected.subject+" · "+ticketStatus)}/>
-       <Button label={l.reply} variant="secondary" disabled={busy||note.trim().length<3}
-         onPress={()=>trigger(()=>adminTrustApi.ticketReply(token,selected.id,note.trim()),
+       <TextField label={l.publicReply} value={publicReply} onChangeText={setPublicReply} multiline maxLength={2000}/>
+       <Button label={l.reply} variant="secondary" disabled={busy||detailBusy||publicReply.trim().length<3}
+         onPress={()=>trigger(()=>adminTrustApi.ticketReply(token,selected.id,publicReply.trim()),
            selected.subject+" · "+l.reply)}/>
      </>:null}
    </Card>:null}
    <Card style={styles.panel}>
-     {loading?<AppText muted>{l.loading}</AppText>:list.length===0?
+     {loading?<AppText muted>{l.loading}</AppText>:error&&list.length===0?null:list.length===0?
        <AppText muted>{l.noResults}</AppText>:list.map(item=>{
        const delivery=item as unknown as AdminTrustDelivery;
        const recordKind=mode==="moderation"?item.kind:mode==="reports"?item.targetType:
          mode==="deliveries"?delivery.channel:mode==="announcements"?item.audience:item.category;
-       return <View key={item.id??delivery.notificationId} style={[styles.dataRow,{flexDirection:dir}]}>
+       return <View key={item.id??delivery.notificationId+":"+delivery.channel} style={[styles.dataRow,{flexDirection:dir}]}>
          <View style={{flex:1,minWidth:230,gap:spacing.xs}}>
            <AppText weight="bold">{item.title??item.subject??item.author??recordKind??"Item"}</AppText>
            <AppText variant="caption" muted>{recordKind} · {item.status}</AppText>
@@ -262,16 +278,16 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
                  "WARN",reason),item.author??item.authorUserId!)}/>:null}
            {mode==="reports"&&item.status==="OPEN"?
              <Button variant="secondary" disabled={busy||note.trim().length<3} label={l.review}
-               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"REVIEWING",note),
+               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"REVIEWING",note,item.updatedAt),
                  item.targetType+" · "+item.targetId)}/>:null}
            {mode==="reports"&&["OPEN","REVIEWING"].includes(item.status)?
              <><Button variant="secondary" disabled={busy||note.trim().length<3} label={l.resolve}
-               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"RESOLVED",note),
+               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"RESOLVED",note,item.updatedAt),
                  item.targetType+" · "+item.targetId)}/>
              <Button variant="danger" disabled={busy||note.trim().length<3} label={l.dismiss}
-               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"DISMISSED",note),
+               onPress={()=>trigger(()=>adminTrustApi.reviewReport(token,item.id,"DISMISSED",note,item.updatedAt),
                  item.targetType+" · "+item.targetId)}/></>:null}
-           {mode==="support"?<Button variant="secondary" label={l.open} onPress={()=>void viewTicket(item)}/>:null}
+           {mode==="support"?<Button variant="secondary" label={l.open} disabled={busy||detailBusy} onPress={()=>void viewTicket(item)}/>:null}
            {mode==="announcements"&&item.status==="SCHEDULED"?
              <Button variant="danger" label={l.cancel} disabled={!required}
                onPress={()=>trigger(()=>adminTrustApi.cancelAnnouncement(token,item.id,reason),item.title??item.id)}/>:null}
