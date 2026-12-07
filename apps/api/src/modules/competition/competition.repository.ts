@@ -78,6 +78,26 @@ function toRecord(row: typeof competitions.$inferSelect): CompetitionRecord {
 export class DrizzleCompetitionRepository implements CompetitionRepository {
   constructor(private readonly db: Database) {}
 
+  // The scoped repository uses this transaction's connection; its existing
+  // nested transactions are PostgreSQL savepoints, not independent commits.
+  withCompetitionWrite<T>(competitionId:string,ownerUserId:string,now:Date,matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>{
+    return this.db.transaction(async tx=>{
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${competitionId}))`);
+      const row=await this.lockedCompetition(tx,competitionId);
+      await this.assertOrganizer(tx,row.venueId,ownerUserId,now);
+      if(matchId){
+        const [source]=await tx.select({id:competitionMatches.id,stage:competitionMatches.stage,next:competitionMatches.nextMatchId})
+          .from(competitionMatches).where(and(eq(competitionMatches.id,matchId),eq(competitionMatches.competitionId,competitionId))).limit(1);
+        if(!source)throw errors.badRequest("MATCH_NOT_FOUND","Competition match not found.");
+        const bracket=source.stage==="GROUP"?await tx.select({id:competitionMatches.id}).from(competitionMatches)
+          .where(and(eq(competitionMatches.competitionId,competitionId),eq(competitionMatches.stage,"KNOCKOUT"))):[];
+        const ids=[...new Set([source.id,...(source.next?[source.next]:[]),...bracket.map(m=>m.id)])].sort();
+        for(const id of ids)await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
+      }
+      return write(new DrizzleCompetitionRepository(tx as unknown as Database));
+    });
+  }
+
   private async assertOrganizer(db:Pick<Database,"select">,venueId:string,userId:string,now:Date){
     const [venue]=await db.select({owner:venues.ownerUserId,status:venues.status,account:users.status})
       .from(venues).innerJoin(users,eq(users.id,venues.ownerUserId)).where(eq(venues.id,venueId)).limit(1);
@@ -852,7 +872,13 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         .where(and(eq(competitionTeams.competitionId,competitionId),eq(competitionTeams.status,"ACCEPTED")));
       if(Number(accepted?.value??0)>merged.maxTeams)
         throw errors.conflict("TEAM_LIMIT_BELOW_ACCEPTED","Team limit cannot be lower than accepted registrations.");
-      if(input.format!==undefined&&input.format!==row.format){
+      const rulesChanged=(input.format!==undefined&&input.format!==row.format)||
+        (input.groupCount!==undefined&&input.groupCount!==row.groupCount)||(input.qualifiersPerGroup!==undefined&&input.qualifiersPerGroup!==row.qualifiersPerGroup)||
+        (input.winPoints!==undefined&&input.winPoints!==row.winPoints)||(input.drawPoints!==undefined&&input.drawPoints!==row.drawPoints)||
+        (input.lossPoints!==undefined&&input.lossPoints!==row.lossPoints)||(input.tieBreakOrder!==undefined&&JSON.stringify(input.tieBreakOrder)!==JSON.stringify(row.tieBreakOrder));
+      if(rulesChanged){
+        const [existingFixture]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(eq(competitionMatches.competitionId,competitionId)).limit(1);
+        if(existingFixture)throw errors.conflict("FORMAT_LOCKED","Competition format and scoring rules cannot change after fixtures are generated.");
         const [played]=await tx.select({id:competitionMatches.id}).from(competitionMatches)
           .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["COMPLETED","CORRECTED","IN_PROGRESS"]))).limit(1);
         if(row.materialPlayStartedAt||played)throw errors.conflict("FORMAT_LOCKED","Competition format cannot change after material play begins.");
@@ -1221,7 +1247,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         eq(competitionMatches.stage, "KNOCKOUT"),
         inArray(competitionMatches.status, ["IN_PROGRESS", "COMPLETED", "CORRECTED"]),
       )).limit(1);
-      if (started) throw errors.conflict("KNOCKOUT_LOCKED", "Knockout bracket cannot be rebuilt after knockout play begins.");
+      const [report]=await tx.select({id:refereeMatchReports.matchId}).from(refereeMatchReports)
+        .innerJoin(competitionMatches,eq(competitionMatches.id,refereeMatchReports.matchId))
+        .where(and(eq(competitionMatches.competitionId,competitionId),eq(competitionMatches.stage,"KNOCKOUT"),or(isNotNull(refereeMatchReports.startedAt),ne(refereeMatchReports.status,"DRAFT")))).limit(1);
+      if (started||report) throw errors.conflict("KNOCKOUT_LOCKED", "Knockout bracket cannot be rebuilt after knockout play begins.");
 
       await tx.delete(competitionMatches).where(and(
         eq(competitionMatches.competitionId, competitionId),
@@ -1278,7 +1307,12 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       eq(competitionMatches.stage, "KNOCKOUT"),
       inArray(competitionMatches.status, ["IN_PROGRESS", "COMPLETED", "CORRECTED"]),
     )).limit(1);
-    return Boolean(row);
+    if(row)return true;
+    const [report]=await this.db.select({id:refereeMatchReports.matchId}).from(refereeMatchReports)
+      .innerJoin(competitionMatches,eq(competitionMatches.id,refereeMatchReports.matchId))
+      .where(and(eq(competitionMatches.competitionId,competitionId),eq(competitionMatches.stage,"KNOCKOUT"),
+        or(isNotNull(refereeMatchReports.startedAt),ne(refereeMatchReports.status,"DRAFT")))).limit(1);
+    return Boolean(report);
   }
 
   async knockoutCompleted(competitionId: string) {
@@ -1293,6 +1327,19 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     await this.db.transaction(async (tx) => {
       const [match] = await tx.select().from(competitionMatches).where(eq(competitionMatches.id, matchId)).limit(1);
       if (!match || !match.nextMatchId || !match.nextMatchSide) return;
+      if(match.winnerTeamId!==winnerTeamId||!["COMPLETED","CORRECTED"].includes(match.status))throw errors.conflict("MATCH_NOT_READY","Only an official winner can advance.");
+      const [next]=await tx.select().from(competitionMatches).where(and(eq(competitionMatches.id,match.nextMatchId),eq(competitionMatches.competitionId,match.competitionId))).limit(1);
+      if(!next||next.stage!=="KNOCKOUT")throw errors.conflict("KNOCKOUT_LINK_INVALID","The knockout progression link is invalid.");
+      const previous=match.nextMatchSide==="HOME"?next.homeTeamId:next.awayTeamId;
+      if(previous===winnerTeamId)return;
+      const other=match.nextMatchSide==="HOME"?next.awayTeamId:next.homeTeamId;
+      if(other===winnerTeamId)throw errors.conflict("KNOCKOUT_LINK_INVALID","A team cannot occupy both sides of a fixture.");
+      const [report]=await tx.select({status:refereeMatchReports.status,startedAt:refereeMatchReports.startedAt}).from(refereeMatchReports).where(eq(refereeMatchReports.matchId,next.id)).limit(1);
+      if(["IN_PROGRESS","COMPLETED","CORRECTED","CANCELLED"].includes(next.status)||report&&(report.startedAt||report.status!=="DRAFT"))
+        throw errors.conflict("DOWNSTREAM_RESULT_LOCKED","A later knockout match has already started or finished.");
+      // Keep scheduled time and referee assignment, but clear a pre-kickoff
+      // report which refers to the former participants.
+      if(report)await tx.delete(refereeMatchReports).where(eq(refereeMatchReports.matchId,next.id));
       const patch = match.nextMatchSide === "HOME"
         ? { homeTeamId: winnerTeamId, updatedAt: now }
         : { awayTeamId: winnerTeamId, updatedAt: now };
@@ -1470,6 +1517,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
 
   async scheduleMatchAtomic(input: Parameters<CompetitionRepository["scheduleMatchAtomic"]>[0]) {
     await this.db.transaction(async (tx) => {
+      // Use the same competition-row lock as state and result mutations.
+      const competition=await this.lockedCompetition(tx,input.competitionId);
+      if(!["SCHEDULED","IN_PROGRESS"].includes(competition.status)||competition.venueId!==input.venueId)
+        throw errors.conflict("COMPETITION_NOT_SCHEDULED","Generate fixtures before scheduling matches.");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
       // Coordinate fixture reassignment with the referee's report mutations.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.matchId}))`);
@@ -1506,11 +1557,13 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       )).limit(1);
       if (match) throw errors.conflict("SLOT_UNAVAILABLE", "That time is occupied by another competition match.");
 
-      const [ownedMatch] = await tx.select({ id: competitionMatches.id }).from(competitionMatches).where(and(
+      const [ownedMatch] = await tx.select().from(competitionMatches).where(and(
         eq(competitionMatches.id, input.matchId),
         eq(competitionMatches.competitionId, input.competitionId),
       )).limit(1);
       if (!ownedMatch) throw errors.badRequest("MATCH_NOT_FOUND", "Competition match not found.");
+      if(!["UNSCHEDULED","SCHEDULED"].includes(ownedMatch.status)||!ownedMatch.homeTeamId||!ownedMatch.awayTeamId)
+        throw errors.conflict("MATCH_NOT_READY","A completed, started or unresolved fixture cannot be scheduled.");
 
       const [inProgressReport]=await tx.select({status:refereeMatchReports.status,
         startedAt:refereeMatchReports.startedAt}).from(refereeMatchReports)

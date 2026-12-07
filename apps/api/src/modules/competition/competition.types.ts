@@ -80,6 +80,7 @@ export type CompetitionTeamRecord = {
 export type PublicCompetitionReader=Pick<CompetitionRepository,"getCompetitionRecord"|"getCompetitionDto"|"listPublicMatchPlayerStats"|"listCompetitionMedia"|"listPublicCompetitionMediaPage">;
 
 export interface CompetitionRepository {
+  withCompetitionWrite<T>(competitionId:string,ownerUserId:string,now:Date,matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>;
   publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>;
   getOwnerVenue(ownerUserId: string): Promise<CompetitionVenueRecord | null>;
   isVenueReferee(venueId: string, userId: string): Promise<boolean>;
