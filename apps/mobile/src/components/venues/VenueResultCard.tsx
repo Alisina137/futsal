@@ -65,7 +65,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
       <View style={[styles.imageColumn,stacked?styles.imageColumnStacked:styles.imageColumnWide]}>
         <Pressable accessibilityRole="button" accessibilityLabel={`${t("booking.venueDetails")}: ${name}`}
           onPress={openDetails} style={({pressed})=>[styles.imageButton,stacked&&styles.imageButtonStacked,pressed&&styles.pressed]}>
-          {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover" onError={()=>setFailedImage(image)}/>:
+          {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover" resizeMethod="resize" onError={()=>setFailedImage(image)}/>:
             <View style={styles.imageFallback}><Ionicons name="football-outline" size={28} color={colors.primary}/></View>}
         </Pressable>
         {follow?<Pressable testID={`venue-follow-${id}`} accessibilityRole="button"
