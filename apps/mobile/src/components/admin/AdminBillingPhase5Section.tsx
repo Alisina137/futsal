@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,spacing,radius} from "@leaguekick/design-tokens";
 import type {AdminBillingFilters,AdminBillingReceipt,AdminBillingSummary} from "@leaguekick/contracts";
 import {useEffect,useState} from "react";
-import {Pressable,ScrollView,View} from "react-native";
+import {Platform,Pressable,ScrollView,View} from "react-native";
 import {adminApi,ApiRequestError} from "../../lib/api";
 import {useLocale} from "../../providers/LocaleProvider";
 import {formatCompetitionDateTime} from "../../lib/date-time";
@@ -87,6 +87,7 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
 }){
  const {language,isRTL}=useLocale();
  const l=labels[language]??labels.en;
+ const r=language==="fa-AF"?{review:"مطابقت پرداخت",unreviewed:"بررسی‌نشده",matched:"مطابق",discrepancy:"اختلاف",amount:"مبلغ تأییدشده",evidence:"مرجع سند پرداخت",reason:"دلیل بررسی",save:"ثبت بررسی",cancel:"لغو",export:"خروجی CSV",help:"بازهٔ حداکثر ۳۱ روز و ۱۰۰۰ رسید؛ فقط در وب. پرداخت را با سند بیرونی بررسی کنید.",difference:"اختلاف مبلغ تأییدشده و ثبت‌شده",at:"زمان گزارش",done:"بررسی ثبت شد",exported:"فایل CSV ساخته شد"}:language==="ps-AF"?{review:"د تادیې پرتله",unreviewed:"نه دی کتل شوی",matched:"برابر",discrepancy:"توپیر",amount:"تایید شوې اندازه",evidence:"د تادیې سند",reason:"د کتنې لامل",save:"کتنه ثبت کړئ",cancel:"لغوه",export:"CSV صادر کړئ",help:"تر ۳۱ ورځو او ۱۰۰۰ رسیدونو، یوازې ویب. تادیه له بهرني سند سره پرتله کړئ.",difference:"د تایید او ثبت شوې اندازې توپیر",at:"د راپور وخت",done:"کتنه ثبت شوه",exported:"CSV جوړ شو"}:{review:"Payment reconciliation",unreviewed:"Unreviewed",matched:"Matched",discrepancy:"Discrepancy",amount:"Externally verified amount (AFN)",evidence:"External evidence reference",reason:"Review reason",save:"Record review",cancel:"Cancel",export:"Export filtered CSV",help:"Web only; select up to 31 days and 1,000 receipts. Compare payment against external evidence.",difference:"Verified minus recorded amount",at:"Report generated",done:"Review recorded",exported:"CSV created"};
  const [rows,setRows]=useState<AdminBillingReceipt[]>([]);
  const [summary,setSummary]=useState<AdminBillingSummary|null>(null);
  const [total,setTotal]=useState(0),[page,setPage]=useState(1);
@@ -95,6 +96,10 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
  const [fromDraft,setFromDraft]=useState(""),[toDraft,setToDraft]=useState("");
  const [from,setFrom]=useState(""),[to,setTo]=useState("");
  const [requestId,setRequestId]=useState(0);
+ const [reconciliation,setReconciliation]=useState<"ALL"|"UNREVIEWED"|"MATCHED"|"DISCREPANCY">("ALL");
+ const [review,setReview]=useState<AdminBillingReceipt|null>(null),[verified,setVerified]=useState(""),[evidence,setEvidence]=useState(""),[reviewReason,setReviewReason]=useState("");
+ const [generatedAt,setGeneratedAt]=useState<string|null>(null),[exporting,setExporting]=useState(false),[notice,setNotice]=useState("");
+ const reviewLabel=(state:string)=>state==="MATCHED"?r.matched:state==="DISCREPANCY"?r.discrepancy:r.unreviewed;
  const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null);
  const fmt=(val:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(val);
  function date(value:string){return formatCompetitionDateTime(value,language);}
@@ -106,24 +111,33 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
    setRequestId(n=>n+1);
  }
  function reset(){setQ("");setQDraft("");setFrom("");setTo("");
-   setFromDraft("");setToDraft("");setPage(1);setKind("ALL");setStatus("ALL");setRequestId(n=>n+1);}
+   setFromDraft("");setToDraft("");setPage(1);setKind("ALL");setStatus("ALL");setReconciliation("ALL");setRequestId(n=>n+1);}
  useEffect(()=>{
    let active=true;const controller=new AbortController();
-   setLoading(true);setError(null);
+   setLoading(true);setError(null);setRows([]);setSummary(null);setTotal(0);setGeneratedAt(null);setReview(null);setVerified("");setEvidence("");setReviewReason("");
    const filters:AdminBillingFilters={page,pageSize:25,
-     ...(kind!=="ALL"?{kind}:{}),...(status!=="ALL"?{status}:{}),
+     ...(kind!=="ALL"?{kind}:{}),...(status!=="ALL"?{status}:{}),...(reconciliation!=="ALL"?{reconciliation}:{}),
      ...(q?{q}:{}),...(from?{from}:{}),...(to?{to}:{})};
-   void Promise.all([adminApi.billingReceipts(token,filters,controller.signal),
-     adminApi.billingSummary(token,{...(from?{from}:{}),...(to?{to}:{})},controller.signal)])
-     .then(([receipts,sum])=>{
+   void adminApi.billingReport(token,filters,controller.signal)
+     .then(({receipts,summary:sum,generatedAt})=>{
        if(!active)return;
-       setRows(receipts.items);setTotal(receipts.total);setSummary(sum);
+       if(page>1&&!receipts.items.length){setPage(Math.max(1,Math.ceil(receipts.total/25)));return;}
+       setRows(receipts.items);setTotal(receipts.total);setSummary(sum);setGeneratedAt(generatedAt);
      }).catch(e=>{if(active&&!controller.signal.aborted)setError(e instanceof ApiRequestError?e.message:l.loadError);})
      .finally(()=>{if(active)setLoading(false);});
    return()=>{active=false;controller.abort();};
- },[token,kind,status,q,from,to,page,refreshVersion,requestId]);
+ },[token,kind,status,q,from,to,page,refreshVersion,requestId,reconciliation]);
+ async function exportCsv(){
+   if(exporting||!from||!to||Date.parse(to)-Date.parse(from)>30*86400000){setError(r.help);return;}
+   setExporting(true);setError(null);setNotice("");
+   try{const csv=await adminApi.billingExport(token,{page:1,pageSize:25,...(kind!=="ALL"?{kind}:{}),...(status!=="ALL"?{status}:{}),...(reconciliation!=="ALL"?{reconciliation}:{}),...(q?{q}:{}),from,to});
+     const url=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="leaguekick-receipts-"+from+"_"+to+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);setNotice(r.exported);
+   }catch(e){setError(e instanceof ApiRequestError?e.message:l.loadError);}finally{setExporting(false);}
+ }
+ const startReview=(row:AdminBillingReceipt)=>{setReview(row);setVerified("");setEvidence("");setReviewReason("");};
  const byKind=(k:AdminBillingSummary["byKind"][number]["kind"])=>
    summary?.byKind.find(v=>v.kind===k)?.recordedAfn??0;
+ const metric=(n:number|undefined,suffix="")=>summary&&n!==undefined?fmt(n)+suffix:"—";
  const typelabel=(k:string)=>k==="VENUE"?l.venue:k==="PAID_ROLE"?l.role:l.extra;
  const dir=isRTL?"row-reverse" as const:"row" as const;
  return <View style={{gap:spacing.md}}>
@@ -132,20 +146,22 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
      <AppText muted>{l.scope}</AppText>
      <AppText variant="caption" muted>{l.history}</AppText>
      <View style={styles.metricGrid}>
-       <Metric label={l.total} value={fmt(summary?.recordedTotalAfn??0)+" AFN"}/>
-       <Metric label={l.voided} value={fmt(summary?.voidedTotalAfn??0)+" AFN"}/>
-       <Metric label={l.venue} value={fmt(byKind("VENUE"))+" AFN"}/>
-       <Metric label={l.role} value={fmt(byKind("PAID_ROLE"))+" AFN"}/>
-       <Metric label={l.extra} value={fmt(byKind("EXTRA_TEAM"))+" AFN"}/>
+       <Metric label={l.total} value={metric(summary?.recordedTotalAfn," AFN")}/>
+       <Metric label={l.voided} value={metric(summary?.voidedTotalAfn," AFN")}/>
+       <Metric label={l.venue} value={metric(byKind("VENUE")," AFN")}/>
+       <Metric label={l.role} value={metric(byKind("PAID_ROLE")," AFN")}/>
+       <Metric label={l.extra} value={metric(byKind("EXTRA_TEAM")," AFN")}/>
      </View>
      <View style={styles.metricGrid}>
-       <Metric label={l.pendingRoles} value={fmt(summary?.attention.pendingPaidRoles??0)}/>
-       <Metric label={l.pendingExtra} value={fmt(summary?.attention.pendingExtraTeams??0)}/>
-       <Metric label={l.expiringVenue} value={fmt(summary?.attention.expiringVenues7d??0)}/>
-       <Metric label={l.expiringRole} value={fmt(summary?.attention.expiringPaidRoles7d??0)}/>
-       <Metric label={l.expiringExtra} value={fmt(summary?.attention.expiringExtraTeams7d??0)}/>
+       <Metric label={l.pendingRoles} value={metric(summary?.attention.pendingPaidRoles)}/>
+       <Metric label={l.pendingExtra} value={metric(summary?.attention.pendingExtraTeams)}/>
+       <Metric label={l.expiringVenue} value={metric(summary?.attention.expiringVenues7d)}/>
+       <Metric label={l.expiringRole} value={metric(summary?.attention.expiringPaidRoles7d)}/>
+       <Metric label={l.expiringExtra} value={metric(summary?.attention.expiringExtraTeams7d)}/>
      </View>
      <AppText variant="caption" muted>{l.summary}</AppText>
+     {generatedAt?<AppText muted variant="caption">{r.at}: {date(generatedAt)}</AppText>:null}
+     <AppText weight="bold">{r.review}</AppText><View style={styles.metricGrid}><Metric label={r.unreviewed} value={metric(summary?.reconciliation?.unreviewedCount)}/><Metric label={r.matched} value={metric(summary?.reconciliation?.matchedCount)}/><Metric label={r.discrepancy} value={metric(summary?.reconciliation?.discrepancyCount)}/><Metric label={r.difference} value={metric(summary?.reconciliation?.differenceAfn," AFN")}/></View>
    </Card>
    <Card style={styles.panel}>
      <View style={[styles.tableHeader,{flexDirection:dir}]}>
@@ -174,9 +190,11 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
        {statuses.map(k=><Pill key={k} label={k==="ALL"?l.all:k==="RECORDED"?l.recorded:l.voided}
          active={status===k} onPress={()=>{setStatus(k);setPage(1);}}/>)}
      </ScrollView>
+     <AppText weight="semibold">{r.review}</AppText><ScrollView horizontal contentContainerStyle={{gap:spacing.sm}}>{(["ALL","UNREVIEWED","MATCHED","DISCREPANCY"] as const).map(k=><Pill key={k} label={k==="ALL"?l.all:reviewLabel(k)} active={reconciliation===k} onPress={()=>{setReconciliation(k);setPage(1);}}/>)}</ScrollView>
+     {Platform.OS==="web"?<Button label={r.export} variant="secondary" loading={exporting} disabled={loading||exporting||!from||!to} onPress={()=>void exportCsv()}/>:null}<AppText muted variant="caption">{r.help}</AppText>{notice?<AppText>{notice}</AppText>:null}
      <Button variant="secondary" label={l.refresh} onPress={()=>setRequestId(n=>n+1)}/>
      {error?<View style={[styles.notice,styles.noticeError]}><AppText style={{color:colors.danger}}>{error}</AppText></View>:null}
-     {loading?<AppText muted>{l.receipts}…</AppText>:rows.length===0?
+     {loading?<AppText muted>{l.receipts}…</AppText>:error&&rows.length===0?null:rows.length===0?
        <AppText muted>{l.empty}</AppText>:rows.map(row=><View key={row.kind+row.id}
         style={[styles.dataRow,{flexDirection:dir}]}>
         <View style={{flex:1,minWidth:210,gap:4}}>
@@ -186,6 +204,10 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
           <AppText variant="caption" muted>{l.date}: {date(row.createdAt)}</AppText>
           <AppText variant="caption" muted>{l.period}: {date(row.periodStartsAt)} — {date(row.periodEndsAt)}</AppText>
           <AppText variant="caption" muted forceLtr>{l.reference}: {row.providerReference??"—"}</AppText>
+          <AppText variant="caption" weight="medium">{reviewLabel(row.reconciliation?.state??"UNREVIEWED")}{row.reconciliation?.verifiedAmountAfn!=null?" · "+fmt(row.reconciliation.verifiedAmountAfn)+" AFN":""}</AppText>
+          {row.reconciliation?.reviewedAt?<AppText muted variant="caption">{date(row.reconciliation.reviewedAt)}</AppText>:null}
+          {row.voidedAt?<AppText muted variant="caption">{l.voided}: {date(row.voidedAt)}</AppText>:null}
+          {row.status==="RECORDED"?<Button label={r.review} variant="secondary" disabled={busy||loading} onPress={()=>startReview(row)}/>:null}
         </View>
         {row.status==="RECORDED"?<Button label={l.void} variant="danger" disabled={busy||reason.trim().length<3}
           onPress={()=>void action(()=>row.kind==="VENUE"?
@@ -193,6 +215,7 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
             adminApi.voidPaidReceipt(token,row.id,reason),l.void,true,
             row.accountName+" · "+fmt(row.amountAfn)+" AFN · "+(row.providerReference??row.id))}/>:null}
        </View>)}
+     {review?<Card style={{gap:spacing.sm}}><AppText weight="bold">{review.accountName} · {fmt(review.amountAfn)} AFN</AppText><AppText muted forceLtr>{review.providerReference??review.id}</AppText><TextField label={r.amount} value={verified} onChangeText={setVerified} keyboardType="number-pad" forceLtr/><TextField label={r.evidence} value={evidence} onChangeText={setEvidence} maxLength={120}/><TextField label={r.reason} value={reviewReason} onChangeText={setReviewReason} maxLength={500}/><Button label={r.save} disabled={busy||loading||!verified.trim()||!Number.isInteger(Number(verified))||Number(verified)<0||Number(verified)>100000000||evidence.trim().length<3||reviewReason.trim().length<3} onPress={()=>void action(()=>adminApi.billingReconcile(token,review.id,{kind:review.kind,verifiedAmountAfn:Number(verified),evidenceReference:evidence.trim(),reason:reviewReason.trim(),expectedReviewId:review.reconciliation?.reviewId??null}),r.done,true,review.accountName+" · "+verified+" AFN · "+evidence.trim())}/><Button label={r.cancel} variant="secondary" disabled={busy} onPress={()=>setReview(null)}/></Card>:null}
      <AdminPagination page={page} total={total} pageSize={25} onPage={setPage} loading={loading}/>
      <TextField label={l.reason} value={reason} onChangeText={setReason}/>
      <View style={[styles.notice,styles.noticeWarning,{padding:spacing.md}]}>
