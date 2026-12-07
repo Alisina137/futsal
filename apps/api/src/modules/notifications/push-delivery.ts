@@ -1,6 +1,6 @@
 import type {Database} from "@leaguekick/database";
-import {notificationDeliveries,notificationPreferences,notifications,pushDevices,users} from "@leaguekick/database";
-import {and,eq,inArray,sql} from "drizzle-orm";
+import {notificationDeliveries,notificationPreferences,notifications,pushDevices,users,sessions} from "@leaguekick/database";
+import {and,eq,gt,isNull,inArray,sql} from "drizzle-orm";
 
 export type PendingPush={
   notificationId:string;userId:string;title:string;body:string;
@@ -22,6 +22,9 @@ export interface PushDeliveryStore{
 export class DrizzlePushDeliveryStore implements PushDeliveryStore{
   constructor(private readonly db:Database){}
   async claim(now:Date,limit:number):Promise<PendingPush[]>{
+    // During the additive migration, leave the queued jobs untouched.
+    const ready=await this.db.execute(sql`select exists(select 1 from information_schema.columns where table_schema=\'public\' and table_name=\'push_devices\' and column_name=\'session_id\') as ready`);
+    if(ready.rows[0]?.ready!==true)return [];
     // A crash after the last attempt must not leave PENDING forever.
     await this.db.execute(sql`
       UPDATE notification_deliveries
@@ -53,8 +56,9 @@ export class DrizzlePushDeliveryStore implements PushDeliveryStore{
   async eligibleTokens(userId:string):Promise<string[]>{
     const rows=await this.db.select({token:pushDevices.expoPushToken}).from(pushDevices)
       .innerJoin(users,eq(users.id,pushDevices.userId))
+      .innerJoin(sessions,and(eq(sessions.id,pushDevices.sessionId),eq(sessions.userId,pushDevices.userId)))
       .leftJoin(notificationPreferences,eq(notificationPreferences.userId,users.id))
-      .where(and(eq(users.id,userId),eq(users.status,"ACTIVE"),eq(pushDevices.active,true),
+      .where(and(eq(users.id,userId),eq(users.status,"ACTIVE"),eq(pushDevices.active,true),isNull(sessions.revokedAt),gt(sessions.expiresAt,new Date()),
         sql`coalesce(${notificationPreferences.pushEnabled},true)=true`))
       .limit(50);
     return rows.map(x=>x.token).filter(x=>/^(Expo|Exponent)PushToken\[[\w-]+\]$/.test(x));
@@ -111,8 +115,8 @@ export class PushDispatcher{
           continue;
         }
         const tickets=await this.send(tokens.map(to=>({
-          to,title:job.title,body:job.body,sound:"default",
-          data:{url:job.deepLink,notificationId:job.notificationId},
+          to,title:"Futsal",body:"New notification · اعلان جدید · نوی خبرتیا",sound:"default",
+          data:{url:"/notifications",notificationId:job.notificationId},
         })));
         const failures:string[]=[];
         let accepted=0;
