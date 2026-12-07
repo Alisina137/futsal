@@ -24,10 +24,10 @@ export class DrizzleAuthRepository implements AuthRepository {
   async accessSnapshot(userId:string,sessionId?:string,at=new Date()){
     const [row]=await this.db.select({
       status:users.status,revokedAt:users.sessionsRevokedAt,
-      sessionActive:sql<boolean>`exists(select 1 from ${sessions} where ${sessions.userId}=${users.id} and ${sessions.id}=${sessionId??null}::uuid and ${sessions.revokedAt} is null and ${sessions.expiresAt}>${at})`,
-      grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${users.id} and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
-      referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${users.id})`,
-      player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${users.id} and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
+      sessionActive:sql<boolean>`exists(select 1 from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid and s.revoked_at is null and s.expires_at>${at})`,
+      grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
+      referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${userId}::uuid)`,
+      player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${userId}::uuid and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
     }).from(users).where(eq(users.id,userId)).limit(1);
     if(!row)return {status:null,revokedAt:null,sessionActive:false,roles:[] as UserRole[]};
     const granted=[...row.grants];
