@@ -288,6 +288,27 @@ try{
   assert.equal(race50.filter(x=>x.status==="fulfilled").length,1);
   assert.equal(race50.filter(x=>x.status==="rejected"&&(x.reason as {code?:string}).code==="SLOT_UNAVAILABLE").length,1);
   console.log("Phase 50 PostgreSQL: team/venue/referee conflicts, adjacent slots, idempotent referee response, reciprocal activity/friendly validation and reservation race passed.");
+  // Phase 51: eligibility, retry and read-only history after revocation.
+  const ordinary51=await insertUser("ordinary51");
+  await assert.rejects(()=>referee50.overview(ordinary51),{code:"REFEREE_UNAVAILABLE"});
+  const profile51={level:null,experienceYears:0,biography:null,acceptingAssignments:true,
+    weeklyAvailability:Array.from({length:7},(_,day)=>({day,start:"00:00",end:"23:59"})),exceptions:[]};
+  await assert.rejects(()=>referee50.saveProfile(ordinary51,profile51),{code:"REFEREE_UNAVAILABLE"});
+  await q("insert into user_roles(user_id,role) values($1,'REFEREE')",[ordinary51]);
+  await referee50.saveProfile(ordinary51,profile51);
+  assert.equal((await referee50.overview(ordinary51)).assignments.length,0);
+  await referee50.respond(ref50,independent50.id,{action:"DECLINED",reason:"First response"});
+  await referee50.respond(ref50,independent50.id,{action:"DECLINED",reason:"Retry"});
+  assert.equal((await one("select reason from referee_match_responses where match_id=$1 and referee_user_id=$2",[independent50.id,ref50])).reason,"First response");
+  await q("update competitions set status='CANCELLED' where id=$1",[independent50.competitionId]);
+  assert.equal((await referee50.overview(ref50)).assignments.find(m=>m.id===independent50.id)?.matchStatus,"CANCELLED");
+  await q("delete from venue_referees where user_id=$1",[ref50]);
+  const revoked51=await referee50.overview(ref50);
+  assert.equal(revoked51.assignments.find(m=>m.id===m50.id)?.authorized,false);
+  assert.equal(revoked51.stats.upcoming,0);
+  await assert.rejects(()=>referee50.saveProfile(ref50,profile51),{code:"REFEREE_UNAVAILABLE"});
+  await assert.rejects(()=>referee50.respond(ref50,m50.id,{action:"WITHDRAW_REQUESTED"}),{code:"REFEREE_VENUE_REQUIRED"});
+  console.log("Phase 51 PostgreSQL: account eligibility, idempotent decline, cancelled assignments and grant revocation passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();

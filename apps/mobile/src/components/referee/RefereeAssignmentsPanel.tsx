@@ -20,11 +20,12 @@ const historyOptions:RefereeHistoryStatus[]=[
   "ALL","DECLINED","WITHDRAW_REQUESTED","COMPLETED","CANCELLED",
   "POSTPONED","EXPIRED","REVOKED","OTHER",
 ];
-export function RefereeAssignmentsPanel({assignments,section,token,profile,onChanged,onOpenMatch,onOpenAvailability}:{
+export function RefereeAssignmentsPanel({assignments,section,token,profile,readOnly=false,onChanged,onOpenMatch,onOpenAvailability}:{
   assignments:RefereeMatch[];
   section:RefereeAssignmentSection;
   token:string;
   profile:RefereeProfile;
+  readOnly?:boolean;
   onChanged:()=>void;
   onOpenMatch:(match:RefereeMatch)=>void;
   onOpenAvailability:()=>void;
@@ -41,11 +42,12 @@ export function RefereeAssignmentsPanel({assignments,section,token,profile,onCha
   const [error,setError]=useState<string|null>(null);
   const [limit,setLimit]=useState(15);
   const tokenRef=useRef(token);tokenRef.current=token;
+  const requestRef=useRef<string|null>(null);
   const mountedRef=useRef(true);
   useEffect(()=>{mountedRef.current=true;return()=>{mountedRef.current=false;};},[]);
   useEffect(()=>{setConfirm(null);setReason("");setError(null);setMessage(null);},[section]);
   useEffect(()=>{setConfirm(null);setReason("");setError(null);setMessage(null);
-    setQuery("");setVenue("ALL");setHistoryFilter("ALL");setLimit(15);
+    setBusy(false);setQuery("");setVenue("ALL");setHistoryFilter("ALL");setLimit(15);
   },[token]);
   useEffect(()=>{setLimit(15);},[query,venue,historyFilter,section]);
   const now=Date.now();
@@ -64,8 +66,9 @@ export function RefereeAssignmentsPanel({assignments,section,token,profile,onCha
     return parts.date+" · "+parts.time;
   }
   async function decide(match:RefereeMatch,decision:Decision){
-    if(busy||!confirm||confirm.id!==match.id||confirm.decision!==decision)return;
+    if(readOnly||requestRef.current===token||busy||!confirm||confirm.id!==match.id||confirm.decision!==decision)return;
     const capturedToken=token;
+    requestRef.current=capturedToken;
     setBusy(true);setError(null);setMessage(null);
     try{
       await refereeApi.respond(capturedToken,match.id,decision,reason.trim()||undefined);
@@ -76,6 +79,7 @@ export function RefereeAssignmentsPanel({assignments,section,token,profile,onCha
       if(mountedRef.current&&tokenRef.current===capturedToken)
         setError(e instanceof ApiRequestError?e.message:tr("actionError"));
     }finally{
+      if(requestRef.current===capturedToken)requestRef.current=null;
       if(mountedRef.current&&tokenRef.current===capturedToken)setBusy(false);
     }
   }
@@ -139,11 +143,11 @@ export function RefereeAssignmentsPanel({assignments,section,token,profile,onCha
         refereeAvailabilityPreview(match,profile):null;
       const future=!!match.startsAt&&Date.parse(match.startsAt)>now;
       const canAccept=section==="pending"&&future&&!!match.endsAt&&!conflict&&
-        availability==="AVAILABLE";
-      const canWithdraw=section==="confirmed"&&match.matchStatus==="SCHEDULED"&&future;
+        availability==="AVAILABLE"&&!readOnly;
+      const canWithdraw=section==="confirmed"&&match.matchStatus==="SCHEDULED"&&future&&!readOnly;
       const action=confirm?.id===match.id?confirm.decision:null;
       const permitted=action==="ACCEPTED"&&canAccept||
-        action==="DECLINED"&&section==="pending"||
+        action==="DECLINED"&&section==="pending"&&!readOnly||
         action==="WITHDRAW_REQUESTED"&&canWithdraw;
       const status=refereeAssignmentHistoryStatus(match,now);
       return <Card testID={"referee-assignment-"+match.id}
@@ -209,7 +213,7 @@ export function RefereeAssignmentsPanel({assignments,section,token,profile,onCha
           <View style={styles.actions}>
             <Button label={tr("accept")} disabled={busy||!canAccept}
               onPress={()=>{setConfirm({id:match.id,decision:"ACCEPTED"});setReason("");}}/>
-            <Button label={tr("decline")} variant="secondary" disabled={busy}
+            <Button label={tr("decline")} variant="secondary" disabled={busy||readOnly}
               onPress={()=>{setConfirm({id:match.id,decision:"DECLINED"});setReason("");}}/>
           </View>
         </>:null}

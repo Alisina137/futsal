@@ -4,7 +4,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,spacing,radius} from "@leaguekick/design-tokens";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Linking,Pressable,ScrollView,StyleSheet,Switch,View,type LayoutChangeEvent} from "react-native";
+import {AppState,Linking,Pressable,ScrollView,StyleSheet,Switch,View,type LayoutChangeEvent} from "react-native";
 import {ApiRequestError,refereeApi,type RefereeMatch,type RefereeOverview,type RefereeProfile} from "../../lib/api";
 import {readRefereeOffline} from "../../lib/referee-offline";
 import {refereeAttentionItems,type RefereeAttentionItem} from "../../lib/referee-overview";
@@ -85,6 +85,15 @@ export function RefereeDashboard(){
   const [calendarLimit,setCalendarLimit]=useState(20);
   const [calendarAnchor,setCalendarAnchor]=useState(new Date());
   const [refresh,setRefresh]=useState(0);
+  const [overviewOffline,setOverviewOffline]=useState(false);
+  const busyRef=useRef(false);
+  const currentToken=useRef(token);currentToken.current=token;
+  useEffect(()=>{
+    const subscription=AppState.addEventListener("change",state=>{
+      if(state==="active"&&!activeCenterMatch&&!busyRef.current)setRefresh(v=>v+1);
+    });
+    return()=>subscription.remove();
+  },[activeCenterMatch]);
   const [offlineCounts,setOfflineCounts]=useState<Record<string,number>>({});
   const [offlineScanError,setOfflineScanError]=useState(false);
   const [offlineChecking,setOfflineChecking]=useState(false);
@@ -100,7 +109,9 @@ export function RefereeDashboard(){
     currentDraft.current=null;savedProfile.current=null;
     setError(null);setMessage(null);setBusy(null);
     setAttentionLimit(5);
+    busyRef.current=false;setOverviewOffline(false);
   },[userId]);
+  useEffect(()=>{busyRef.current=false;setBusy(null);},[token]);
   const navRef=useRef<ScrollView|null>(null),navViewport=useRef(0),navWidth=useRef(0);
   const cells=useRef<Partial<Record<Main,{x:number;width:number}>>>({});
   const focusTab=useCallback((id:Main,animated=false)=>{
@@ -118,7 +129,7 @@ export function RefereeDashboard(){
     }
     setLoading(true);
     const syncOverview=(value:RefereeOverview)=>{
-      if(!active)return;
+      if(!active||value.person?.id!==userId)return;
       const hasEdits=Boolean(savedProfile.current&&currentDraft.current&&
         refereeSettingsChanged(savedProfile.current,currentDraft.current));
       setData(value);
@@ -139,15 +150,17 @@ export function RefereeDashboard(){
       }catch{/* Cache is optional; a corrupt entry never grants permissions. */}
       try{
         const value=await refereeApi.overview(token);
-        if(active){syncOverview(value);setError(null);}
+        if(!active||currentToken.current!==token)return;
+        if(value.person?.id!==userId){setData(null);setDraft(null);setOverviewOffline(true);setError(tr("loadError"));return;}
+        syncOverview(value);setError(null);setOverviewOffline(false);
         await AsyncStorage.setItem("futsal.referee.overview.v1."+userId,JSON.stringify(value))
           .catch(()=>undefined);
       }catch(e){if(active){
         if(refereeOverviewRecovery(e)==="OFFLINE"&&cachedOverview){
-          syncOverview(cachedOverview);
+          syncOverview(cachedOverview);setOverviewOffline(true);
           setError(tr("overviewOfflineReadOnly"));
         }else{
-          setData(null);setDraft(null);savedProfile.current=null;currentDraft.current=null;
+          setData(null);setDraft(null);savedProfile.current=null;currentDraft.current=null;setOverviewOffline(true);
           setError(e instanceof ApiRequestError?e.message:tr("loadError"));
           if(refereeOverviewRecovery(e)==="REJECT")
             void AsyncStorage.removeItem(cacheKey).catch(()=>undefined);
@@ -190,20 +203,22 @@ export function RefereeDashboard(){
     setMain(tab);focusTab(tab,true);
   };
   async function act(key:string,fn:()=>Promise<unknown>){
-    if(busy)return;
-    const actor=userId;
+    if(busyRef.current||overviewOffline)return;
+    busyRef.current=true;
+    const actor=userId,capturedToken=token;
     setBusy(key);setError(null);setMessage(null);
     try{
       await fn();
       if(activeActor.current!==actor)return;
+      if(currentToken.current!==capturedToken)return;
       setMessage(tr("saved"));setRefresh(v=>v+1);
     }catch(e){
-      if(activeActor.current===actor)
+      if(activeActor.current===actor&&currentToken.current===capturedToken)
         setError(e instanceof ApiRequestError?e.message:tr("actionError"));
-    }finally{if(activeActor.current===actor)setBusy(null);}
+    }finally{if(activeActor.current===actor&&currentToken.current===capturedToken){busyRef.current=false;setBusy(null);}}
   }
   async function saveSettings(){
-    if(!draft||!token||!userId||busy!==null)return;
+    if(!draft||!token||!userId||busyRef.current||overviewOffline)return;
     const normalized=normalizeRefereeSettings(draft);
     const issue=refereeSettingsIssue(normalized);
     if(issue){setError(tr("settingsValidation."+issue));return;}
@@ -211,6 +226,7 @@ export function RefereeDashboard(){
     await act("settings",async()=>{
       const result=await refereeApi.updateProfile(token,normalized);
       if(activeActor.current!==actor)return;
+      if(currentToken.current!==token)return;
       savedProfile.current=result.profile;
       currentDraft.current=result.profile;
       setDraft(result.profile);
@@ -243,8 +259,8 @@ export function RefereeDashboard(){
     setActiveCenterMatch(item.match);choose("center");
   };
   const accepted=assignments.filter(a=>a.responseStatus==="ACCEPTED");
-  const upcoming=accepted.filter(a=>a.matchStatus==="SCHEDULED"&&!a.reportStartedAt);
-  const active=accepted.filter(a=>!!a.reportStartedAt&&!a.reportFinishedAt&&
+  const upcoming=accepted.filter(a=>a.authorized&&a.matchStatus==="SCHEDULED"&&!a.reportStartedAt);
+  const active=accepted.filter(a=>a.authorized&&!!a.reportStartedAt&&!a.reportFinishedAt&&
     (a.matchStatus==="SCHEDULED"||a.matchStatus==="IN_PROGRESS"));
   const reports=accepted.filter(a=>!!a.reportFinishedAt||!!a.reportStatus&&
     ["SUBMITTED","CHANGES_REQUESTED","APPROVING","APPROVED"].includes(a.reportStatus));
@@ -501,7 +517,7 @@ export function RefereeDashboard(){
         ["pending","confirmed","history"].includes(selectedSub)&&token?
         <RefereeAssignmentsPanel key={userId} assignments={assignments}
           section={selectedSub as "pending"|"confirmed"|"history"}
-          token={token} profile={data.profile}
+          token={token} profile={data.profile} readOnly={overviewOffline}
           onChanged={()=>setRefresh(value=>value+1)}
           onOpenAvailability={()=>{choose("settings");
             setSub(previous=>({...previous,settings:"availability"}));}}
@@ -618,7 +634,7 @@ export function RefereeDashboard(){
         <AppText weight="bold">{tr("settingsUnsaved")}</AppText>
         <View style={styles.actions}>
           <Button testID="referee-settings-save" label={tr("save")}
-            disabled={busy!==null} loading={busy==="settings"}
+            disabled={busy!==null||overviewOffline} loading={busy==="settings"}
             onPress={()=>void saveSettings()}/>
           <Button testID="referee-settings-discard" label={tr("settingsDiscard")}
             variant="secondary" disabled={busy!==null} onPress={discardSettings}/>
@@ -633,7 +649,7 @@ export function RefereeDashboard(){
         <TextField label={tr("biography")} multiline maxLength={500} value={draft.biography??""}
           onChangeText={v=>changeProfile({biography:v||null})}/>
         <Button label={tr("save")} loading={busy==="settings"}
-          disabled={busy!==null||!settingsDirty} onPress={()=>void saveSettings()}/>
+          disabled={busy!==null||overviewOffline||!settingsDirty} onPress={()=>void saveSettings()}/>
         <Button label={tr("accountProfile")} variant="secondary" onPress={()=>openSettingsPage("/settings")}/>
       </Card>:null}
       {main==="settings"&&selectedSub==="availability"&&draft?<Card style={{gap:spacing.md}}>
@@ -696,7 +712,7 @@ export function RefereeDashboard(){
             changeProfile({exceptions:draft.exceptions.filter(e=>e.date!==ex.date)})}/>
         </View>)}
         <Button label={tr("save")} loading={busy==="settings"}
-          disabled={busy!==null||!settingsDirty} onPress={()=>void saveSettings()}/>
+          disabled={busy!==null||overviewOffline||!settingsDirty} onPress={()=>void saveSettings()}/>
       </Card>:null}
       {main==="settings"&&selectedSub==="venues"?<>
         {data.venues.length?data.venues.map(v=><Card key={v.id}>
