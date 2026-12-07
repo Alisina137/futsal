@@ -8,10 +8,12 @@ const detail=read("apps/mobile/app/(app)/venues/[venueId].tsx");
 const screen=read("apps/mobile/src/components/ui/Screen.tsx");
 const locales=read("packages/localization/src/index.ts");
 
-assert(card.includes('width:"25%"')&&card.includes('width:"75%"')&&card.includes('aspectRatio:1'),
-  "Result card must reserve 25% for a centered square image and 75% for information.");
-assert(card.includes('justifyContent:"center"')&&card.includes('imageColumn'),
-  "Image must stay vertically centered when content height expands.");
+assert(card.includes('width:"33%"')&&card.includes('aspectRatio:1.6')&&card.includes('styles.identityRow'),
+  "Approved card uses a rectangular photo occupying one third of the identity row.");
+assert(card.includes('styles.divider')&&card.indexOf('<VenueSlotShortcuts')<card.indexOf('styles.actions'),
+  "Live availability must appear after the divider and before the bottom action row.");
+assert(card.includes('styles.statusDot')&&card.includes('styles.ratingRow')&&card.includes('rating!.reviewCount'),
+  "Booking status and actual review aggregate must be presented without invented ratings.");
 assert(card.includes('styles.actions')&&card.includes('flexDirection:isRTL?"row-reverse":"row"'),
   "Details and reserve buttons must be horizontal and RTL-aware.");
 assert(card.includes('minHeight:46')&&card.includes('styles.reserveButton')&&card.includes('styles.detailsButton'),
@@ -42,4 +44,4 @@ assert(card.includes("<VenueSlotShortcuts")&&slotPreviews.includes("{slot.priceA
 for(const key of ["booking.venueDetails","booking.reserveOnline","booking.onlineBookingUnavailable"]){
   assert(locales.split(`"${key}"`).length-1===3,`Missing English, Dari or Pashto for ${key}`);
 }
-console.log("Venue result cards verified: 25/75 layout, centered square image, live-booking shortcut, RTL, source images, localization and reuse.");
+console.log("Venue result cards verified: approved photo-first layout, live slots before actions, live-booking shortcut, RTL, source images, localization and reuse.");
