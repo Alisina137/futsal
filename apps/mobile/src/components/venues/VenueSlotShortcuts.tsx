@@ -78,22 +78,29 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
       }
     }
   }
-  if(!availableCount||slots.length===0)return <View testID="venue-preview-empty"
-      style={styles.empty}>
-      <Ionicons name="time-outline" size={15} color={colors.textMuted}/>
-      <AppText variant="caption" muted>{tr("none")}</AppText>
-      <Pressable accessibilityRole="button" onPress={onSeeAll}>
-        <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-          {tr("seeAll")}
-        </AppText>
-      </Pressable>
-    </View>;
+  const todayParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const todayRecord=Object.fromEntries(todayParts.map(part=>[part.type,part.value]));
+  const today=todayRecord.year+"-"+todayRecord.month+"-"+todayRecord.day;
+  const dateLabel=date===today?t("booking.filter.today"):readableDate;
+  const direction=isRTL?"row-reverse":"row";
   return <View testID="venue-slot-previews" style={styles.frame}>
-    <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Ionicons name="calendar-outline" size={15} color={colors.primary}/>
-      <AppText variant="caption" weight="semibold" style={{flex:1}}>{tr("title")}</AppText>
-      <AppText variant="caption" muted>{readableDate}</AppText>
+    <View style={[styles.heading,{flexDirection:direction}]}>
+      <View style={[styles.headingCopy,{flexDirection:direction}]}>
+        <AppText variant="caption" weight="bold">{t("booking.card.availableSlots")}</AppText>
+        <View style={styles.datePill}><AppText variant="caption" weight="semibold" style={styles.dateText}>{dateLabel}</AppText></View>
+        <AppText variant="caption" weight="bold" style={{color:availableCount>0?colors.success:colors.textMuted}}>
+          {t("booking.card.availableCount",{count:availableCount})}
+        </AppText>
+      </View>
+      <Pressable testID="venue-preview-see-all" accessibilityRole="button"
+        accessibilityLabel={tr("seeAll")} onPress={onSeeAll} style={[styles.seeAll,{flexDirection:direction}]}>
+        <AppText variant="caption" weight="semibold" style={{color:colors.primary,flexShrink:1}}>{tr("seeAll")}</AppText>
+        <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/>
+      </Pressable>
     </View>
+    {!availableCount||slots.length===0?<View testID="venue-preview-empty" style={styles.empty}>
+      <AppText variant="caption" muted>{tr("none")}</AppText>
+    </View>:
     <View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {slots.slice(0,3).map(slot=>{
         const key=keyFor(slot),busy=checking===key,blocked=unavailable===key;
@@ -101,32 +108,22 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
           accessibilityRole="button"
           accessibilityLabel={formatAppClock(slot.startsAt,venue.timezone)+", "+
             slot.priceAfn+" AFN"}
-          accessibilityHint={tr("tapHint")}
+          accessibilityHint={tr("tapHint")+". "+tr("verifyNote")}
           accessibilityState={{busy,disabled:blocked||checking!==null}}
           disabled={blocked||checking!==null}
           onPress={()=>void checkAndContinue(slot)}
           style={({pressed})=>[styles.chip,blocked&&styles.disabled,pressed&&styles.pressed]}>
-          {busy?<ActivityIndicator size="small" color={colors.primary}/>:
-            <Ionicons name={slot.promotionId?"pricetag-outline":"time-outline"}
-              size={15} color={colors.primary}/>}
+          {busy?<ActivityIndicator size="small" color={colors.primary}/>:null}
           <AppText weight="bold" variant="caption" forceLtr
             numberOfLines={1} style={styles.time}>
             {formatAppClock(slot.startsAt,venue.timezone)}
           </AppText>
-          <AppText weight="medium" variant="caption" forceLtr
+          <AppText weight="bold" variant="caption" forceLtr
             numberOfLines={1} style={styles.price}>{slot.priceAfn} AFN</AppText>
         </Pressable>;
       })}
     </View>
-    <View style={[styles.footer,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <AppText variant="caption" muted style={{flex:1}}>{tr("verifyNote")}</AppText>
-      <Pressable testID="venue-preview-see-all" accessibilityRole="button"
-        accessibilityLabel={tr("seeAll")} onPress={onSeeAll}>
-        <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-          {tr("seeAll")}
-        </AppText>
-      </Pressable>
-    </View>
+    }
     {error?<View style={[styles.errorRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Ionicons name="alert-circle-outline" size={16} color={colors.danger}/>
       <AppText variant="caption" accessibilityLiveRegion="polite"
@@ -140,20 +137,20 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
   </View>;
 }
 const styles=StyleSheet.create({
-  frame:{gap:spacing.sm,padding:spacing.sm,backgroundColor:colors.surfaceMuted,
-    borderRadius:radius.md},
-  heading:{gap:5,alignItems:"center"},
-  chips:{flexWrap:"wrap",gap:6,alignItems:"stretch"},
-  chip:{minWidth:82,flexBasis:"29%",flexGrow:1,minHeight:65,
-    borderWidth:1,borderRadius:radius.sm,borderColor:colors.primary,
-    backgroundColor:colors.surface,alignItems:"center",justifyContent:"center",
-    paddingHorizontal:3,paddingVertical:5,gap:2},
+  frame:{gap:spacing.xs},
+  heading:{gap:spacing.xs,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"},
+  headingCopy:{flex:1,minWidth:126,alignItems:"center",gap:spacing.xs,flexWrap:"wrap"},
+  datePill:{borderRadius:radius.sm,backgroundColor:colors.primarySoft,paddingHorizontal:6,paddingVertical:2},
+  dateText:{color:colors.primary},
+  seeAll:{minHeight:44,maxWidth:"46%",alignItems:"center",gap:2},
+  chips:{gap:6,alignItems:"stretch"},
+  chip:{flex:1,minWidth:0,minHeight:60,borderRadius:radius.md,
+    backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",
+    paddingHorizontal:2,paddingVertical:spacing.xs,gap:2},
   disabled:{opacity:0.45},
-  pressed:{backgroundColor:colors.primarySoft},
-  time:{fontSize:11,lineHeight:16,color:colors.primary,textAlign:"center"},
-  price:{fontSize:10,lineHeight:15,textAlign:"center"},
-  footer:{gap:spacing.sm,alignItems:"center"},
+  pressed:{backgroundColor:colors.primaryBorder},
+  time:{fontSize:13,lineHeight:19,color:colors.text,textAlign:"center"},
+  price:{fontSize:12,lineHeight:18,color:colors.primary,textAlign:"center"},
   errorRow:{gap:spacing.xs,alignItems:"center"},
-  empty:{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:spacing.xs,
-    paddingHorizontal:spacing.sm,paddingVertical:spacing.xs},
+  empty:{paddingVertical:spacing.xs},
 });
