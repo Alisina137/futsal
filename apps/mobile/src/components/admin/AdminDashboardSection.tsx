@@ -1,8 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {AdminAnalyticsDays,AdminAnalyticsResponse} from "@leaguekick/contracts";
-import {Pressable,View} from "react-native";
-import {formatCalendarDate} from "../../lib/timetable-calendar";
+import {Pressable,View,useWindowDimensions} from "react-native";
+import {formatCalendarDate,formatCalendarTime} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
@@ -17,7 +17,9 @@ export function DashboardSection({data,days,onDays,setSection}:{
   setSection:(section:SectionKey)=>void;
 }){
   const {t,language,isRTL}=useLocale();
-  if(!data)return <AppText muted>{t("admin2.empty" as never)}</AppText>;
+  const {width}=useWindowDimensions();
+  const updatedLabel=language==="en"?"Last refreshed":language==="fa-AF"?"آخرین تازه‌سازی":"وروستی تازه کول";
+  if(!data)return <View style={{gap:spacing.md}}><AdminPeriodPicker value={days} onChange={onDays}/><AppText muted>{t("admin2.empty" as never)}</AppText></View>;
   const n=(value:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(value);
   const money=(value:number)=>n(value)+" AFN";
   const m=data.metrics,k=data.totals,a=data.attention;
@@ -36,7 +38,7 @@ export function DashboardSection({data,days,onDays,setSection}:{
     {key:"venueApprovals",count:a.pendingVenueVerifications,section:"venues",icon:"business-outline"},
     {key:"roleApprovals",count:a.pendingRoleSubscriptions,section:"subscriptions",icon:"card-outline"},
     {key:"teamSlotApprovals",count:a.pendingExtraTeamSlots,section:"subscriptions",icon:"people-outline"},
-    {key:"pendingBookings",count:a.pendingBookings,section:"venues",icon:"calendar-outline"},
+    {key:"pendingBookings",count:a.pendingBookings,section:"reservations",icon:"calendar-outline"},
     {key:"expiring",count:a.expiringPaidVenues7d,section:"subscriptions",icon:"time-outline"},
   ];
   return <View style={{gap:spacing.lg}}>
@@ -49,9 +51,10 @@ export function DashboardSection({data,days,onDays,setSection}:{
       } – {formatCalendarDate(data.period.to,language,{day:"numeric",month:"short",year:"numeric"})}
         {" · "}{t("admin2.kabulZone" as never)}
       </AppText>
+      <AppText variant="caption" muted>{updatedLabel}: {formatCalendarTime(data.generatedAt,language)}</AppText>
     </View>
-    <View style={styles.metricGrid}>
-      {stats.map(stat=><View key={stat.key} style={styles.metricCard}>
+    <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {stats.map(stat=><View key={stat.key} style={[styles.metricCard,width<420&&{minWidth:0,flexBasis:"100%"}]}>
         <View style={[styles.metricIcon,{backgroundColor:"#E7F0FF"}]}>
           <Ionicons name={stat.icon} size={22} color={colors.primary}/>
         </View>
@@ -68,7 +71,7 @@ export function DashboardSection({data,days,onDays,setSection}:{
         </AppText>
         <AppText variant="caption" muted>{t("admin2.liveCounts" as never)}</AppText>
       </View>
-      <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>
+      <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
         {queues.map(item=><Pressable key={item.key} accessibilityRole="button"
           accessibilityLabel={t(("admin2."+item.key) as never)+": "+n(item.count)}
           onPress={()=>setSection(item.section)}
