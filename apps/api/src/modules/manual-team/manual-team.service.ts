@@ -7,6 +7,7 @@ import { normalizeAfghanistanPhone, normalizeUsername, type ManualTeamCreateRequ
 import { and, asc, count, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import {lockBillingAccounts} from "../billing/subscription-lifecycle.js";
+import {reserveTeamCapacity,consumeTeamCapacity} from "../team/team-slots.js";
 import { hasPremiumWriteAccess } from "../billing/entitlement.js";
 
 /** Offline participants are competition identities, not free Team Owner accounts.
@@ -157,6 +158,7 @@ export class ManualTeamService {
         throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED", "Activate the user's Team Owner subscription before assigning the team.");
       }
       const now = this.now();
+      const slotId=await reserveTeamCapacity(tx,user.id,now);
       await tx.insert(playerProfiles).values({
         userId: user.id, publicDisplayName: user.displayName,
         createdAt: now, updatedAt: now,
@@ -171,6 +173,7 @@ export class ManualTeamService {
       await tx.update(teams).set({
         managerUserId: user.id, claimedAt: now, privacy: "PUBLIC", updatedAt: now,
       }).where(eq(teams.id, teamId));
+      await consumeTeamCapacity(tx,user.id,teamId,slotId,now);
       await tx.insert(auditLogs).values({
         actorUserId: adminUserId, action: "OFFLINE_TEAM_CLAIM",
         targetType: "TEAM", targetId: teamId,
