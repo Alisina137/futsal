@@ -337,6 +337,13 @@
       "when": 1796551200000,
       "tag": "0047_venue_review_reputation",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796659200000,
+      "tag": "0048_push_session_binding",
+      "breakpoints": true
     }
   ]
 }
