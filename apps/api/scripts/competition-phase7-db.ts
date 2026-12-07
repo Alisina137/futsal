@@ -6,6 +6,9 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {createDatabase} from "@leaguekick/database";
+import {DrizzleAdminUsersRepository} from "../src/modules/commercial/admin-users.repository.js";
+import {DrizzleAuthRepository} from "../src/modules/auth/auth.repository.js";
+import {TokenService} from "../src/modules/auth/token.service.js";
 import {DrizzleAdminAnalyticsRepository} from "../src/modules/commercial/admin-analytics.repository.js";
 import {verifyGroupFRelease} from "../src/group-f-release.js";
 import {competitionDiscoveryQuerySchema} from "@leaguekick/contracts";
@@ -410,6 +413,46 @@ try{
   assert.equal(analytics56.period.timezone,"Asia/Kabul");
   assert.equal(analytics56.revenueScope,"RECORDED_VENUE_PAYMENTS_ONLY");
   console.log("Phase 56 PostgreSQL: coherent dashboard snapshot, daily totals, scopes and Kabul period verified.");
+  const users57=new DrizzleAdminUsersRepository(db),auth57=new DrizzleAuthRepository(db);
+  const admin57=await insertUser("admin57"),target57=await insertUser("target57");
+  await q("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[admin57]);
+  // Derived player labels and role filters must match live auth, even without a stored grant.
+  for(const userId of [admin57,target57,player53,ref50,...managerIds]){
+    const user=await auth57.getUserById(userId);assert.ok(user);
+    const page=await users57.page(user.username!,1,25,"newest",{});
+    const row=page.users.find(r=>r.id===userId);assert.ok(row);
+    assert.deepEqual([...row.roles].sort(),[...user.roles].sort());
+    assert.deepEqual([...(await users57.detail(userId))!.effectiveRoles].sort(),[...user.roles].sort());
+    for(const role of user.roles.length?user.roles:["NORMAL_USER" as const]){
+      const filtered=await users57.page(user.username!,1,25,"newest",{role});
+      assert.ok(filtered.users.some(r=>r.id===userId));assert.ok(filtered.total>=1);
+    }
+  }
+  await assert.rejects(()=>users57.setStatus(target57,admin57,"SUSPENDED","Not authorized",now()),{code:"ADMIN_ACCESS_REVOKED"});
+  await assert.rejects(()=>users57.setStatus(admin57,admin57,"SUSPENDED","Self suspension",now()),{code:"ADMIN_SELF_SUSPEND"});
+  const old57=new Date(Date.now()-60000);
+  const refreshHash57=randomUUID();
+  await auth57.createSession({userId:target57,refreshTokenHash:refreshHash57,expiresAt:new Date(Date.now()+86400000),expectedPasswordHash:"!CI_ONLY",authenticatedAt:old57});
+  assert.equal((await users57.detail(target57))?.sessions.active,1);
+  await users57.revokeSessions(admin57,target57,"CI revocation",now());
+  assert.equal((await users57.detail(target57))?.sessions.active,0);
+  assert.equal((await users57.detail(target57))?.sessions.total,1);
+  await assert.rejects(()=>auth57.createSession({userId:target57,refreshTokenHash:randomUUID(),expiresAt:new Date(Date.now()+86400000),expectedPasswordHash:"!CI_ONLY",authenticatedAt:old57}),{code:"SESSION_REVOKED"});
+  await users57.setStatus(admin57,target57,"SUSPENDED","CI suspension",now());
+  await assert.rejects(()=>auth57.createSession({userId:target57,refreshTokenHash:randomUUID(),expiresAt:new Date(Date.now()+86400000)}),{code:"ACCOUNT_UNAVAILABLE"});
+  await users57.setStatus(admin57,target57,"ACTIVE","CI restore",now());
+  await users57.addNote(admin57,target57,"CI support note","CI reason",now());
+  await q("insert into audit_logs(actor_user_id,action,target_type,target_id,metadata) values($1,'OTHER_ACTION','USER',$2,$3)",[admin57,target57,JSON.stringify({password:"do-not-expose",reason:"private foreign event"})]);
+  const detail57=await users57.detail(target57);
+  assert.ok(detail57?.activity.some(a=>a.action==="USER_NOTE_ADDED"&&a.metadata.note==="CI support note"));
+  assert.deepEqual(detail57?.activity.find(a=>a.action==="OTHER_ACTION")?.metadata,{});
+  const token57=new TokenService("qa-secret-at-least-32-characters-long","qa","qa");
+  token57.setAdminRoleValidator(async()=>["PLAYER"]);
+  const issued57=await token57.createAccessToken(target57,["TEAM_MANAGER","REFEREE"]);
+  assert.deepEqual((await token57.verifyAccessToken(issued57.token)).roles,[]);
+  await q("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[admin57]);
+  await assert.rejects(()=>users57.addNote(admin57,target57,"Blocked note","Revoked grant",now()),{code:"ADMIN_ACCESS_REVOKED"});
+  console.log("Phase 57 PostgreSQL: role parity, private account details, suspension, session counts, stale login and admin authority passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
