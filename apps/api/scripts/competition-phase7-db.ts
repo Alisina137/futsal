@@ -613,6 +613,27 @@ try{
   assert.equal((await one("select active_until from venue_subscriptions where venue_id=$1",[venue60.id])).active_until,null);
   assert.equal((await one("select status from team_extra_subscriptions where id=$1",[slot60])).status,"ACTIVE");
   console.log("Phase 61 PostgreSQL: reconciliation races, immutable receipt amounts, filtered financial snapshots, CSV safety, live admin checks and entitlement-preserving voids passed.");
+  // Phase 62: isolated future test window, including Kabul midnight and partial today.
+  const actor62=await insertUser("activity62"),previous62=await insertUser("previous62"),future62=await insertUser("future62");
+  await q("update users set created_at=$2,email_verified_at=$2 where id=$1",[actor62,"2027-01-24T19:30:00Z"]);
+  await q("update users set created_at=$2,email_verified_at=$2 where id=$1",[previous62,"2027-01-24T19:29:59Z"]);
+  await q("update users set created_at=$2,email_verified_at=$2 where id=$1",[future62,"2027-01-31T12:01:00Z"]);
+  const post62=await one("insert into social_posts(entity_type,entity_id,created_by_user_id,body,visibility,status,created_at,published_at) values('USER',$1,$1,'CI public','PUBLIC','PUBLISHED',$2,$2) returning id",[actor62,"2027-01-30T20:00:00Z"]);
+  await q("insert into social_posts(entity_type,entity_id,created_by_user_id,body,visibility,status,created_at,published_at) values('USER',$1,$1,'CI private','PRIVATE','PUBLISHED',$2,$2)",[future62,"2027-01-30T20:00:00Z"]);
+  await q("insert into social_post_likes(post_id,user_id,created_at) values($1,$2,$3)",[post62.id,actor62,"2027-01-31T10:00:00Z"]);
+  await q("insert into social_post_comments(post_id,user_id,body,created_at,hidden_at) values($1,$2,'CI hidden',$3,$3)",[post62.id,future62,"2027-01-31T10:00:00Z"]);
+  await q("insert into social_follows(user_id,entity_type,entity_id,created_at) values($1,'USER',$2,$3)",[actor62,previous62,"2027-01-31T10:00:00Z"]);
+  const snap62=await new DrizzleAdminAnalyticsRepository(db).snapshot(now60,7);
+  const b62=snap62.business!;
+  assert.equal(snap62.period.from,"2027-01-25");assert.equal(b62.previousPeriod.from,"2027-01-18");assert.equal(b62.previousPeriod.to,"2027-01-24");
+  assert.equal(b62.current.newUsers,1);assert.equal(b62.previous.newUsers,1);
+  assert.equal(b62.current.newVerifiedUsers,1);
+  assert.equal(b62.current.posts,1);assert.equal(b62.current.likes,1);assert.equal(b62.current.comments,0);assert.equal(b62.current.follows,1);assert.equal(b62.current.engagedUsers,1);
+  assert.equal(b62.current.venueRevenueAfn,1000);assert.equal(b62.current.roleRevenueAfn,1300);assert.equal(b62.current.extraTeamRevenueAfn,0);assert.equal(b62.current.recordedRevenueAfn,2300);assert.equal(b62.current.voidedReceiptsAfn,1300);
+  assert.equal(b62.daily.length,7);assert.equal(b62.daily.reduce((n,d)=>n+d.recordedRevenueAfn,0),2300);assert.equal(b62.daily.reduce((n,d)=>n+d.engagementActions,0),3);
+  assert.equal(b62.current.newBookings,b62.current.confirmedBookings+b62.current.cancelledBookings+b62.current.pendingBookings);
+  assert.ok(!JSON.stringify(b62).includes(actor62));assert.ok(!JSON.stringify(b62).includes("CI private"));
+  console.log("Phase 62 PostgreSQL: Kabul windows, partial-day cutoff, all receipt sources, void exclusion, unique engagement, private content exclusion and daily totals passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
