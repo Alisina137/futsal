@@ -78,7 +78,7 @@ async function scenario(language,width,height){
    if(section==="subscriptions"&&!await page.getByTestId("admin-nav-subscriptions").isVisible())await page.getByTestId("admin-nav-group-commercial").click();
    await page.getByTestId("admin-nav-"+section).click();
   };
-  await page.getByTestId("admin-nav-group-overview").waitFor({state:"attached",timeout:30000}).catch(async()=>{await menu.waitFor({state:"visible",timeout:30000});});
+  await page.getByTestId("admin-nav-group-overview").or(menu).first().waitFor({state:"visible",timeout:30000});
   await nav("subscriptions");
   const roleRow=page.getByTestId("phase67-role-"+ids.role);
   await check(roleRow);
