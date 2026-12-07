@@ -161,7 +161,7 @@ export class ApiRequestError extends Error {
   get isTransient() { return this.isNetworkError || this.retryable; }
 }
 
-export type AccountAccessEvent = "ACCOUNT_SUSPENDED";
+export type AccountAccessEvent = "ACCOUNT_SUSPENDED"|"ADMIN_ACCESS_REVOKED"|"SESSION_REVOKED"|"ACCOUNT_UNAVAILABLE";
 
 let accountAccessListener: ((event: AccountAccessEvent, accessToken?: string) => void) | null = null;
 
@@ -234,8 +234,8 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
           RETRYABLE_HTTP_STATUSES.has(response.status),
           errorBody?.error?.details,
         );
-        if (error.code === "ACCOUNT_SUSPENDED") {
-          accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
+        if (error.code === "ACCOUNT_SUSPENDED"||error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||error.code==="ACCOUNT_UNAVAILABLE") {
+          accountAccessListener?.(error.code, accessToken);
         }
         if (safeRead && error.retryable && attempt + 1 < maxAttempts) {
           await delay(READ_RETRY_DELAY_MS);
@@ -460,7 +460,7 @@ export const authApi = {
   completePasswordReset: (input: PasswordResetCompleteRequest) =>
     request<void>("/api/v1/auth/password-reset/complete", { method: "POST", body: JSON.stringify(input) }),
   refresh: (refreshToken: string) => request<AuthResponse>("/api/v1/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) }),
-  logout: (refreshToken: string) => request<void>("/api/v1/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) }),
+  logout: (refreshToken: string,accessToken?:string) => request<void>("/api/v1/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) },accessToken),
   roleSubscriptions: (accessToken: string) =>
     request<{ offers: RoleSubscriptionOfferDto[] }>("/api/v1/auth/role-subscriptions", {}, accessToken),
   requestRoleSubscription: (accessToken: string, role: PaidRole, input: RoleSubscriptionRequest) =>
