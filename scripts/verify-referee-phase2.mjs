@@ -18,8 +18,8 @@ test(migration.includes('ADD COLUMN "clock"')&&journal.includes("0032_referee_ma
 for(const term of ["refereeChecksSchema","refereeEventSchema","REFEREE_NOT_CONFIRMED",
   "REFEREE_VENUE_REQUIRED","REFEREE_REPORT_STALE","MATCH_CLOCK_UNAVAILABLE",
   "CHECKLIST_INCOMPLETE","reportScore(","reportPlayerStats(","REFEREE_EVENT_RETRACTED",
-  'status:"SUBMITTED"','status:"CHANGES_REQUESTED"','status:"APPROVED"',
-  "this.competitionsService.enterResult","createRefereePhase2Router","createOwnerRefereePhase2Router"]){
+  'status:"SUBMITTED"','status:input.action==="APPROVE"?"APPROVED":"CHANGES_REQUESTED"',
+  "this.competitionsService.withRefereeReview","createRefereePhase2Router","createOwnerRefereePhase2Router"]){
   test(backend.includes(term),"Officiating/report invariant missing: "+term);
 }
 test(app.includes("createRefereePhase2Router")&&app.includes("createOwnerRefereePhase2Router"),
