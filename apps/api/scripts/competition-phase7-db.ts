@@ -9,6 +9,10 @@ import {createDatabase} from "@leaguekick/database";
 import {competitionDiscoveryQuerySchema} from "@leaguekick/contracts";
 import {DrizzleCompetitionRepository} from "../src/modules/competition/competition.repository.js";
 import {CompetitionService} from "../src/modules/competition/competition.service.js";
+import {DrizzleBookingRepository} from "../src/modules/booking/booking.repository.js";
+import {RefereeService} from "../src/modules/referee/referee.routes.js";
+import {TeamManagerPhase2Service} from "../src/modules/team/team-manager-phase2.routes.js";
+import {TeamManagerPhase3Service} from "../src/modules/team/team-manager-phase3.routes.js";
 
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
@@ -218,6 +222,72 @@ try{
   await assert.rejects(()=>service.enterResult(owner,knock49.id,first49.id,{homeScore:2,awayScore:1,playerStats:[],correctionReason:"CI locked final",confirmImpact:true}),{code:"DOWNSTREAM_RESULT_LOCKED"});
   assert.equal((await service.getOwner(owner,knock49.id)).status,"COMPLETED");
   console.log("Phase 49 PostgreSQL: fixture generation race, group size, rule freeze, knockout advancement and transaction rollback passed.");
+  // Phase 50 — shared resource locks across courts, teams and referees.
+  const owner50=await insertUser("owner50");
+  const venue50=await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,verified_at,setup_completed_at) values($1,$2,'0000000000','Kabul','Kabul','CI-only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now(),now()) returning id",[owner50,"Phase 50 Arena "+stamp]);
+  await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '1 year')",[venue50.id]);
+  const area50=await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn) values($1,'CI Pitch',60,500) returning id",[venue.id]);
+  const otherArea50=await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn) values($1,'CI Pitch',60,500) returning id",[venue50.id]);
+  const newManagers50=[await insertUser("manager4"),await insertUser("manager5")];
+  const extraTeams50:string[]=[];
+  for(let i=0;i<2;i++)extraTeams50.push((await one("insert into teams(name,city,manager_user_id,status,privacy) values($1,'Kabul',$2,'ACTIVE','PUBLIC') returning id",["QA50 Team "+stamp+" "+i,newManagers50[i]])).id);
+  const createFixture50=async(name:string,ids:string[],owners:string[])=>{
+    const c=await service.create(owner50,{...baseline,name:name+" "+stamp,maxTeams:2,tieBreakOrder:[...baseline.tieBreakOrder]});
+    await service.changeState(owner50,c.id,{action:"OPEN_REGISTRATION"});
+    for(let i=0;i<2;i++){await service.apply(owners[i]!,c.id,{teamId:ids[i]!});await service.decideRegistration(owner50,c.id,ids[i]!,{status:"ACCEPTED",seed:i+1});}
+    await service.changeState(owner50,c.id,{action:"CLOSE_REGISTRATION"});await service.changeState(owner50,c.id,{action:"GENERATE_FIXTURES"});
+    return (await service.getOwner(owner50,c.id)).matches[0]!;
+  };
+  const m50=league49.matches[0]!;
+  const cross50=await createFixture50("Cross venue",teams.slice(0,2),managerIds.slice(0,2));
+  const independent50=await createFixture50("Independent referee",extraTeams50,newManagers50);
+  const date50=new Date(Date.now()+15*86400000);date50.setUTCHours(7,30,0,0);
+  const at50=(minutes:number)=>new Date(date50.getTime()+minutes*60000);
+  const slot50=(area:string,minutes:number,refereeUserId:string|null=null)=>({areaId:area,startsAt:at50(minutes).toISOString(),endsAt:at50(minutes+60).toISOString(),refereeUserId});
+  const ref50=await insertUser("ref50");
+  for(const v of [venue.id,venue50.id])await q("insert into venue_referees(venue_id,user_id,assigned_by_user_id) values($1,$2,$3)",[v,ref50,v===venue.id?owner:owner50]);
+  const referee50=new RefereeService(db,now);
+  await referee50.saveProfile(ref50,{level:null,experienceYears:0,biography:null,acceptingAssignments:true,weeklyAvailability:Array.from({length:7},(_,day)=>({day,start:"00:00",end:"23:59"})),exceptions:[]});
+  await q("insert into team_activities(team_id,kind,title,starts_at,ends_at) values($1,'TRAINING','CI scheduling activity',$2,$3)",[m50.homeTeamId,at50(0),at50(60)]);
+  await assert.rejects(()=>service.scheduleMatch(owner,cup49.id,m50.id,slot50(area50.id,0)),{code:"TEAM_ACTIVITY_TIME_CONFLICT"});
+  await q("insert into team_friendly_challenges(from_team_id,to_team_id,proposed_at,status,responded_at) values($1,$2,$3,'ACCEPTED',now())",[m50.homeTeamId,extraTeams50[0],at50(90)]);
+  await assert.rejects(()=>service.scheduleMatch(owner,cup49.id,m50.id,slot50(area50.id,60)),{code:"TEAM_FRIENDLY_TIME_CONFLICT"});
+  const bookings50=new DrizzleBookingRepository(db);
+  await bookings50.createBlockAtomic({venueId:venue.id,areaId:area50.id,ownerUserId:owner,startsAt:at50(120),endsAt:at50(180),reason:"CI block"});
+  await assert.rejects(()=>service.scheduleMatch(owner,cup49.id,m50.id,slot50(area50.id,120)),{code:"SLOT_UNAVAILABLE"});
+  await service.scheduleMatch(owner,cup49.id,m50.id,slot50(area50.id,180,ref50));
+  await referee50.respond(ref50,m50.id,{action:"ACCEPTED"});
+  await service.scheduleMatch(owner,cup49.id,m50.id,slot50(area50.id,180,ref50));
+  assert.equal((await one("select status from referee_match_responses where match_id=$1 and referee_user_id=$2",[m50.id,ref50])).status,"ACCEPTED");
+  await assert.rejects(()=>service.scheduleMatch(owner50,cross50.competitionId,cross50.id,slot50(otherArea50.id,180)),{code:"TEAM_MATCH_TIME_CONFLICT"});
+  await assert.rejects(()=>service.scheduleMatch(owner50,independent50.competitionId,independent50.id,slot50(otherArea50.id,180,ref50)),{code:"REFEREE_TIME_CONFLICT"});
+  await service.scheduleMatch(owner50,independent50.competitionId,independent50.id,slot50(otherArea50.id,240,ref50));
+  await q("update referee_profiles set accepting_assignments=false where user_id=$1",[ref50]);
+  await assert.rejects(()=>service.scheduleMatch(owner50,independent50.competitionId,independent50.id,slot50(otherArea50.id,300,ref50)),{code:"REFEREE_UNAVAILABLE_TIME"});
+  await q("update referee_profiles set accepting_assignments=true where user_id=$1",[ref50]);
+  await q("update users set status='SUSPENDED' where id=$1",[ref50]);
+  await assert.rejects(()=>referee50.respond(ref50,independent50.id,{action:"ACCEPTED"}),{code:"REFEREE_UNAVAILABLE"});
+  await q("update users set status='ACTIVE' where id=$1",[ref50]);
+  // The opposite direction must also reject a new team activity/friendly.
+  const participating50=teams.indexOf(m50.homeTeamId!);
+  const mgr50=managerIds[participating50]!;
+  await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,now()+interval '1 year')",[mgr50]);
+  const ops50=new TeamManagerPhase2Service(db,now);
+  await assert.rejects(()=>ops50.createActivity(mgr50,m50.homeTeamId!,{kind:"TRAINING",title:"CI overlap",notes:null,location:null,startsAt:at50(190).toISOString(),endsAt:at50(210).toISOString()}),{code:"ACTIVITY_SCHEDULE_CONFLICT"});
+  await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,now()+interval '1 year')",[newManagers50[1]]);
+  const growth50=new TeamManagerPhase3Service(db,now);
+  const challenge50=await growth50.createChallenge(mgr50,m50.homeTeamId!,{toTeamId:extraTeams50[1]!,proposedAt:at50(190).toISOString(),venueName:null,message:null});
+  const pending50=await one("select id from team_friendly_challenges where from_team_id=$1 and to_team_id=$2 and status='PENDING'",[m50.homeTeamId,extraTeams50[1]]);
+  await assert.rejects(()=>growth50.answerChallenge(newManagers50[1]!,extraTeams50[1]!,pending50.id,"ACCEPTED"),{code:"CHALLENGE_TIME_CONFLICT"});
+  // Simultaneous reservation and fixture creation use the same court lock.
+  const last50=league49.matches.find(m=>m.id!==m50.id)!;
+  const race50=await Promise.allSettled([
+    service.scheduleMatch(owner,cup49.id,last50.id,slot50(area50.id,360)),
+    bookings50.createBookingAtomic({venueId:venue.id,areaId:area50.id,playerUserId:null,createdByUserId:owner,source:"MANUAL",status:"CONFIRMED",startsAt:at50(360),endsAt:at50(420),priceAfn:500,customerName:"CI only",customerPhone:null,note:null,cancellationPolicySnapshot:"CI",idempotencyKey:null}),
+  ]);
+  assert.equal(race50.filter(x=>x.status==="fulfilled").length,1);
+  assert.equal(race50.filter(x=>x.status==="rejected"&&(x.reason as {code?:string}).code==="SLOT_UNAVAILABLE").length,1);
+  console.log("Phase 50 PostgreSQL: team/venue/referee conflicts, adjacent slots, idempotent referee response, reciprocal activity/friendly validation and reservation race passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
