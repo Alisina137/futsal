@@ -63,7 +63,7 @@ check(row.includes('name="location-outline"')&&row.includes('name="search-outlin
 check(!page.includes('<Button label={t("booking.search")}'),"Auto search must not display a duplicate large Search button.");
 check(page.includes("provinceWidth:{flex:2,minWidth:0}")&&page.includes("searchWidth:{flex:3,minWidth:0}"),"Search field should receive more space than the province.");
 for(const key of [
-  "booking.findVenue","booking.compactSearchPlaceholder",
+  "booking.venueSearchHeading","booking.compactSearchPlaceholder",
   "booking.venueNameLocation","booking.searchVenueHint","booking.searchVenuePlaceholder",
   "booking.provinceFilter","booking.allProvinces","booking.chooseProvince",
   "booking.provinceOptionsError","booking.suggestionVenue","booking.suggestionLocation",
