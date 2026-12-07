@@ -1192,6 +1192,10 @@ export const adminTrustApi={
 };
 
 export const adminApi = {
+  subscriptionDirectory:<T,>(token:string,filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,signal?:AbortSignal)=>{
+    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    return request<{items:T[];total:number;page:number;pageSize:number;hasMore:boolean}>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
+  },
   billingReceipts:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,
     signal?:AbortSignal)=>{
     const params=new URLSearchParams();
