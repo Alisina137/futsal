@@ -8,7 +8,7 @@ const locale=read("packages/localization/src/index.ts");
 const nav=read("apps/mobile/src/lib/competition-detail-navigation.ts");
 for(const token of [
  'const generation=++loadGeneration.current;',
- 'const valid=()=>generation===loadGeneration.current;',
+ 'const valid=()=>generation===loadGeneration.current&&lastActorIdentity.current===actorIdentity;',
  'if(!valid())return;',
  'return()=>{mounted=false;loadGeneration.current++;};',
  'setParticipations([]);setMyTeams([]);setOrganizerCanManage(false);',
