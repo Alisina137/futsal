@@ -149,6 +149,7 @@ export class RefereePhase2Service{
     return {report:row&&row.refereeUserId===userId?this.format(row):null,
       match:{id:match.id,competitionId:match.competitionId,homeTeamId:match.homeTeamId,
         awayTeamId:match.awayTeamId,matchStatus:match.status,stage:match.stage,
+        authorized:authorized&&["SCHEDULED","IN_PROGRESS"].includes(competition.status)&&["SCHEDULED","IN_PROGRESS"].includes(match.status),
         startsAt:match.startsAt?.toISOString()??null,durationMinutes:competition.matchDurationMinutes},
       roster};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
@@ -318,12 +319,15 @@ export class RefereePhase2Service{
     return result;
   }
   async submit(userId:string,matchId:string,input:z.infer<typeof submitSchema>){
-    const result=await this.mutate(userId,matchId,input.revision,(row,match)=>{
+    const result=await this.mutate(userId,matchId,input.revision,async(row,match,tx)=>{
       if(!row.startedAt||!row.finishedAt||!checksComplete(row.checks))
         throw errors.conflict("REPORT_NOT_READY","Start and finish the match after completing the checklist.");
       const score=reportScore(row.events as RefereeEvent[]);
       if(match.stage==="KNOCKOUT"&&score.homeScore===score.awayScore)
         throw errors.conflict("KNOCKOUT_WINNER_REQUIRED","A knockout report requires a winner.");
+      await tx.insert(auditLogs).values({actorUserId:userId,
+        action:"REFEREE_REPORT_SUBMITTED",targetType:"competition_match",targetId:matchId,
+        metadata:{revision:row.revision+1,status:"SUBMITTED"},createdAt:this.now()});
       return {status:"SUBMITTED",submittedAt:this.now(),feedback:null};
     });
     const [match]=await this.db.select({competitionId:competitionMatches.competitionId,
@@ -331,12 +335,6 @@ export class RefereePhase2Service{
       .innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
       .innerJoin(venues,eq(venues.id,competitions.venueId))
       .where(eq(competitionMatches.id,matchId)).limit(1);
-    try{await this.db.insert(auditLogs).values({actorUserId:userId,
-      action:"REFEREE_REPORT_SUBMITTED",targetType:"competition_match",targetId:matchId,
-      metadata:{revision:result.report.revision,status:result.report.status},
-      createdAt:this.now()});}
-    catch(error){console.error(JSON.stringify({event:"referee_submission_audit_failed",
-      errorType:error instanceof Error?error.name:typeof error}));}
     if(match)void this.notify(match.ownerId,match.competitionId,"Referee report submitted",
       "A referee submitted an official match report for your review.",
       "referee-report-submitted:"+matchId+":"+result.report.revision);
