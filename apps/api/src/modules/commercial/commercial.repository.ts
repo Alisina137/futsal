@@ -516,8 +516,8 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     return new DrizzleAdminOperationsRepository(this.db).createCase(actor,kind,id,reason,note,now);
   }
   updateAdminCase(actor:string,id:string,state:"OPEN"|"UNDER_REVIEW"|"RESOLVED",
-    reason:string,note:string,now:Date){
-    return new DrizzleAdminOperationsRepository(this.db).updateCase(actor,id,state,reason,note,now);
+    reason:string,note:string,now:Date,expectedUpdatedAt?:string){
+    return new DrizzleAdminOperationsRepository(this.db).updateCase(actor,id,state,reason,note,now,expectedUpdatedAt);
   }
 
   async listVenues(query?: string,page=1,pageSize=50,sort:"newest"|"oldest"="newest"): Promise<AdminVenueDto[]> {
