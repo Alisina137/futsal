@@ -98,7 +98,7 @@ describe("Notifications Phase 1 — Expo push dispatcher",()=>{
     return {notificationId:randomUUID(),userId:randomUUID(),
       title:"New request",body:"Review your booking",deepLink:"/dashboard",attempts};
   }
-  it("sends a typed deep link, records accepted gateway tickets and handles missing devices",async()=>{
+  it("sends private notification pointers without lock-screen content, records accepted gateway tickets and handles missing devices",async()=>{
     const repo=new FakeStore(),event=job(),empty=job();
     repo.jobs.push(event,empty);
     repo.tokens.set(event.userId,["ExponentPushToken[DEMO]"]);
@@ -108,8 +108,10 @@ describe("Notifications Phase 1 — Expo push dispatcher",()=>{
       return [{status:"ok",id:"ticket-1"}];
     },()=>now);
     expect(await d.run()).toBe(2);
-    expect(deliveries[0]).toMatchObject({title:event.title,
-      data:{url:"/dashboard",notificationId:event.notificationId}});
+    expect(deliveries[0]).toMatchObject({title:"Futsal",
+      data:{url:"/notifications",notificationId:event.notificationId}});
+    expect(JSON.stringify(deliveries[0])).not.toContain(event.body);
+    expect(JSON.stringify(deliveries[0])).not.toContain(event.title);
     expect(repo.results).toMatchObject([
       {id:event.notificationId,status:"SENT"},
       {id:empty.notificationId,status:"SKIPPED"},
