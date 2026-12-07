@@ -1,0 +1,23 @@
+name: Phase 65 production smoke (read only)
+on:
+  push:
+    branches: [verify-phase65-production-132e2be]
+    paths: ['.github/workflows/phase65-production-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact deployed commit and migration readiness
+        run: |
+          for attempt in 1 2 3 4; do
+            if node scripts/smoke-render.mjs --phase-65 --commit=132e2be527ee82b7525bf6dfcd69947c246eb171; then exit 0; fi
+            if [ "$attempt" != 4 ]; then sleep 12; fi
+          done
+          exit 1
