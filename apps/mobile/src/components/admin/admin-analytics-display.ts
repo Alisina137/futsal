@@ -25,3 +25,11 @@ export function groupAnalyticsDaily(
 export function safeRatio(part:number,total:number):number{
   return total>0?Math.round((part/total)*100):0;
 }
+
+export function businessChange(current:number,previous:number):number|null{
+  if(previous===0)return current===0?0:null;
+  return Math.round((current-previous)/previous*1000)/10;
+}
+export function groupBusinessDaily(days:NonNullable<AdminAnalyticsResponse["business"]>["daily"],field:"recordedRevenueAfn"|"newBookings"|"engagementActions",interval:AnalyticsInterval):AnalyticsBar[]{
+  return groupAnalyticsDaily(days.map(d=>({date:d.date,newUsers:d[field],newVenues:0,newTeams:0,newCompetitions:0,confirmedBookings:0,bookingGmvAfn:0,recordedVenuePaymentsAfn:0})),"newUsers",interval);
+}
