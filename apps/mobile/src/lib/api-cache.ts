@@ -84,14 +84,15 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   if (/^\/api\/v1\/teams\/[^/]+$/.test(pathname)) return null;
   // Legacy directory includes viewer membership and join-request status.
   if (pathname === "/api/v1/teams") return null;
-  if (pathname === "/api/v1/feed" || pathname === "/api/v1/feed/following") {
+  if (pathname === "/api/v1/feed/following")return null;
+  if (pathname === "/api/v1/feed") {
     return { ttlMs: 45_000, persist: true };
   }
 
   // Personalized social content is public-style content plus viewer interaction
   // state. It is safe to persist only inside the authenticated user's scope.
   if (pathname === "/api/v1/social/feed" && accessToken) {
-    return { ttlMs: 30_000, persist: true };
+    return null; // Follower visibility may change on another device.
   }
 
   // Owner operations require live authorization and state; no stale fallback.
@@ -183,7 +184,8 @@ export async function cachedApiRead<T>(
 ): Promise<T> {
   const policy = cachePolicy(path, accessToken);
   const scope = scopeFor(accessToken);
-  if (!policy || !scope) return loader();
+  if (!policy) return loader();
+  if(!scope)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
 
   const requestEpoch=cacheEpoch;
   const current=()=>cacheEpoch===requestEpoch&&scopeFor(accessToken)===scope;
@@ -221,7 +223,7 @@ export async function cachedApiRead<T>(
     } catch (error) {
       // Stale cache is a network-only fallback. Authorization, suspension,
       // validation, and server business-rule errors are never hidden.
-      if (current()&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;
+      if (current()&&!accessToken&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;
       throw error;
     } finally {
       if (inFlightRequestIds.get(key) === requestId) {
