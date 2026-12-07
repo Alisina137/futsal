@@ -62,7 +62,7 @@ for(const m of [
   'CHECKLIST_INCOMPLETE',
   'MATCH_FINISHED',
   'reportScore(',
-  'this.competitionsService.enterResult(',
+  'this.competitionsService.withRefereeReview(',
 ])assert.ok(server.includes(m),"Server-side officiating guard: "+m);
 for(const m of [
   'await store(next)','syncRefereeOffline','partitionRefereeReplay([queued],report.events)',
