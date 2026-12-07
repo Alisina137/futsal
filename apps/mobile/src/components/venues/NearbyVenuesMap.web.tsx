@@ -5,6 +5,8 @@ import {resolveMediaImageUrl} from "../../lib/api";
 type Point={latitude:number;longitude:number};
 type Props={position:Point;venues:NearbyVenueDto[];
   onSelect:(id:string)=>void;onFailed:()=>void;onReady:()=>void;maxPins?:number;showOrigin?:boolean;};
+function safeMapImageUrl(value:string|null){return value&&/^https?:\/\//i.test(value)?value:null;}
+
 function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,showOrigin=true):string{
   // Only serializable, bounded location data is passed to the embedded map.
   // Escape HTML-breaking characters so venue names never become executable script.
@@ -12,7 +14,7 @@ function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,s
     position,showOrigin,
     venues:venues.slice(0,Math.min(25,Math.max(1,maxPins))).map(v=>({
       id:v.id,name:v.name,latitude:v.latitude,longitude:v.longitude,
-      imageUrl:resolveMediaImageUrl(v.imageUrl),
+      imageUrl:safeMapImageUrl(resolveMediaImageUrl(v.imageUrl)),
     })),
   }).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
 
@@ -72,8 +74,8 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
   const iframe=useRef<HTMLIFrameElement|null>(null);
   const html=useMemo(()=>createNearbyMapHtml(position,venues,maxPins,showOrigin),
     [position.latitude,position.longitude,venues,maxPins,showOrigin]);
-  const callbacks=useRef({onSelect,onFailed,onReady,venues});
-  callbacks.current={onSelect,onFailed,onReady,venues};
+  const callbacks=useRef({onSelect,onFailed,onReady,venues,maxPins});
+  callbacks.current={onSelect,onFailed,onReady,venues,maxPins};
   useEffect(()=>{
     const receive=(event:MessageEvent)=>{
       if(event.source!==iframe.current?.contentWindow||typeof event.data!=="string")return;
@@ -81,7 +83,7 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
         const data=JSON.parse(event.data) as {type?:string;id?:string};
         if(data.type==="ready")callbacks.current.onReady();
         else if(data.type==="error")callbacks.current.onFailed();
-        else if(data.type==="select"&&data.id&&callbacks.current.venues.some(v=>v.id===data.id))
+        else if(data.type==="select"&&data.id&&callbacks.current.venues.slice(0,Math.min(25,Math.max(1,callbacks.current.maxPins))).some(v=>v.id===data.id))
           callbacks.current.onSelect(data.id);
       }catch{}
     };
