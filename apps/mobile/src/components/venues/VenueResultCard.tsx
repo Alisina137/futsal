@@ -19,7 +19,6 @@ type Props={
   /** Responsive two-column directory cards; full-width everywhere else. */
   twoColumn?:boolean;
   availableCount?:number|undefined;
-  lowestPriceAfn?:number|null|undefined;
   distanceKm?:number|null|undefined;
   /** Live search previews, only supplied on the main venue directory. */
   nextSlots?:AvailabilitySlotDto[]|undefined;
@@ -36,7 +35,7 @@ type Props={
  * Booking is a deep link to live availability, never an automatic reservation.
  */
 export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEnabled,twoColumn=false,
-  availableCount,lowestPriceAfn,distanceKm,
+  availableCount,distanceKm,
   nextSlots,availabilityDate,timeZone,snapshotAt,onRefreshResults,testID}:Props){
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(imageUrl);
@@ -75,10 +74,6 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
             style={{color:availableCount>0?"#15803D":colors.textMuted}}>
             {availableCount>0?t("booking.filter.slotsCount",{count:availableCount}):t("vd25.noMatchingSlots")}
           </AppText>:null}
-          {canReserve&&lowestPriceAfn!==null&&lowestPriceAfn!==undefined?
-            <AppText variant="caption" weight="semibold" numberOfLines={1}>
-              {t("booking.filter.fromPrice",{price:lowestPriceAfn})}
-            </AppText>:null}
           {distanceKm!==null&&distanceKm!==undefined?
             <AppText variant="caption" muted numberOfLines={1}>
               {t("booking.nearbyDistance",{distance:distanceKm.toFixed(1)})}
