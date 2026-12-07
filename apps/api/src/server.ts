@@ -177,6 +177,16 @@ const app = createApp({
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
+  businessReadiness:async()=>{
+    await pool.query("select created_at,player_user_id,status,ends_at from public.bookings limit 0");
+    await pool.query("select booking_id,state,revision,recorded_at from public.booking_attendance_events limit 0");
+    await pool.query("select created_at,created_by_user_id,status,visibility from public.social_posts limit 0");
+    await pool.query("select created_at,user_id from public.social_post_likes limit 0");
+    await pool.query("select created_at,user_id,hidden_at from public.social_post_comments limit 0");
+    await pool.query("select created_at,user_id from public.social_follows limit 0");
+    await pool.query("select review_id,hidden_at from public.venue_review_details limit 0");
+    await pool.query("select created_at,amount_afn,status,kind from public.paid_entitlement_payments limit 0");
+  },
   ledgerReadiness:async()=>{
     await pool.query("select id,amount_afn,status,provider_reference,voided_at from public.subscription_payments limit 0");
     await pool.query("select id,kind,amount_afn,status,provider_reference,voided_at from public.paid_entitlement_payments limit 0");

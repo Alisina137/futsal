@@ -6,7 +6,7 @@ import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
-import {groupAnalyticsDaily,type AnalyticsInterval,type AnalyticsMeasure} from "./admin-analytics-display";
+import {groupAnalyticsDaily,groupBusinessDaily,type AnalyticsInterval,type AnalyticsMeasure} from "./admin-analytics-display";
 import type {AdminAnalyticsResponse} from "@leaguekick/contracts";
 
 const periods:readonly AdminAnalyticsDays[]=[7,30,90,365];
@@ -29,13 +29,13 @@ export function AdminPeriodPicker({value,onChange}:{
   </View>;
 }
 
-export function AdminMetricChart({data,field,interval,title,color="#1D4ED8",currency=false}:{
-  data:AdminAnalyticsResponse;field:AnalyticsMeasure;interval:AnalyticsInterval;
+export function AdminMetricChart({data,field="newUsers",businessField,interval,title,color="#1D4ED8",currency=false}:{
+  data:AdminAnalyticsResponse;field?:AnalyticsMeasure;businessField?:"recordedRevenueAfn"|"newBookings"|"engagementActions";interval:AnalyticsInterval;
   title:string;color?:string;currency?:boolean;
 }){
   const {t,language}=useLocale();
-  const points=useMemo(()=>groupAnalyticsDaily(data.daily,field,interval),
-    [data.daily,field,interval]);
+  const points=useMemo(()=>businessField?groupBusinessDaily(data.business?.daily??[],businessField,interval):groupAnalyticsDaily(data.daily,field,interval),
+    [data.daily,data.business?.daily,businessField,field,interval]);
   const highest=Math.max(1,...points.map(p=>p.value));
   const formatter=useMemo(()=>new Intl.NumberFormat(language==="en"?"en-US":language,{
     maximumFractionDigits:0,

@@ -923,7 +923,26 @@ export const adminAnalyticsDaysSchema = z.coerce.number().int().refine(
   value => [7,30,90,365].includes(value),"Days must be 7, 30, 90 or 365",
 );
 export type AdminAnalyticsDays = 7|30|90|365;
+// Phase 62 business metrics are additive to the legacy dashboard contract.
+const businessCount=z.number().int().min(0);
+const businessPeriodMetrics=z.object({
+  newUsers:businessCount,newVerifiedUsers:businessCount,engagedUsers:businessCount,
+  newBookings:businessCount,confirmedBookings:businessCount,cancelledBookings:businessCount,pendingBookings:businessCount,
+  onlineBookings:businessCount,posts:businessCount,likes:businessCount,comments:businessCount,follows:businessCount,reviews:businessCount,
+  recordedRevenueAfn:businessCount,voidedReceiptsAfn:businessCount,venueRevenueAfn:businessCount,roleRevenueAfn:businessCount,extraTeamRevenueAfn:businessCount,
+});
+export const adminBusinessAnalyticsSchema=z.object({
+  previousPeriod:z.object({from:dateOnlySchema,to:dateOnlySchema}),
+  current:businessPeriodMetrics,previous:businessPeriodMetrics,
+  daily:z.array(z.object({date:dateOnlySchema,recordedRevenueAfn:businessCount,newBookings:businessCount,engagementActions:businessCount})),
+  attendance:z.object({completed:businessCount,noShow:businessCount,unknown:businessCount,checkedIn:businessCount}),
+  revenueScope:z.literal("ALL_MANUAL_RECORDED_RECEIPTS"),
+  engagementScope:z.literal("RETAINED_USER_ACTIONS_NOT_APP_SESSIONS"),
+  comparisonScope:z.literal("EQUAL_KABUL_CALENDAR_WINDOWS_CURRENT_DAY_PARTIAL"),
+});
+export type AdminBusinessAnalytics=z.infer<typeof adminBusinessAnalyticsSchema>;
 export const adminAnalyticsResponseSchema = z.object({
+  business:adminBusinessAnalyticsSchema.optional(),
   generatedAt:isoDateTimeSchema,
   period:z.object({from:z.string(),to:z.string(),days:z.number().int(),timezone:z.literal("Asia/Kabul")}),
   totals:z.object({

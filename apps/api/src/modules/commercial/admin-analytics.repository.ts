@@ -6,6 +6,8 @@ import {
 } from "@leaguekick/database";
 import {and,desc,eq,gte,gt,lt,lte,or,isNull,sql,type SQLWrapper} from "drizzle-orm";
 
+import {businessAnalytics} from "./business-analytics.js";
+
 type Snapshot=Omit<AdminAnalyticsResponse,"generatedAt">;
 type DailyPoint=AdminAnalyticsResponse["daily"][number];
 type SeriesKey=Exclude<keyof DailyPoint,"date">;
@@ -152,6 +154,7 @@ export class DrizzleAdminAnalyticsRepository{
     }
     const sum=(key:SeriesKey)=>daily.reduce((total,row)=>total+row[key],0);
     return {
+      business:await businessAnalytics(tx,from,today,days,now),
       period:{from,to:today,days,timezone:tz},
       totals:{
         users:num(userSummary[0]?.total),
