@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "device": {
+    "model": "",
+    "androidVersion": "",
+    "runtime": "",
+    "channel": "",
+    "updateId": "",
+    "apiVersion": "",
+    "testedAt": ""
+  },
+  "cases": [
+    {
+      "id": "F55-01",
+      "group": "55A",
+      "task": "Discover published competitions, combine filters and verify private My Competitions after account switch",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-02",
+      "group": "55A",
+      "task": "Open public profile, media, fixtures, standings and player statistics; confirm private data is hidden",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-03",
+      "group": "55B",
+      "task": "Create competition, configure fees and registration, invite and approve eligible teams",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-04",
+      "group": "55B",
+      "task": "Generate league, group and knockout fixtures; check qualification, ties and bracket advancement",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-05",
+      "group": "55B",
+      "task": "Reject overlapping venue bookings and team activities; verify adjacent slots remain available",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-06",
+      "group": "55C",
+      "task": "Assign referee, accept invitation, check availability and decline/withdraw before kickoff",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-07",
+      "group": "55C",
+      "task": "Start fixture, pause/resume clock, complete periods and confirm other roles see in-progress status",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-08",
+      "group": "55C",
+      "task": "Record events offline, reconnect and confirm each event synchronizes exactly once",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-09",
+      "group": "55C",
+      "task": "Submit report, return with feedback, resubmit and approve; check official result and stats",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-10",
+      "group": "55D",
+      "task": "Correct official score and cards; compare public standings, player career, referee history and PDF",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-11",
+      "group": "55D",
+      "task": "Confirm unauthorized account cannot access another organizer report or download revoked ticket",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-12",
+      "group": "55D",
+      "task": "Cancel test competition; retain official results and prevent editing outstanding fixtures",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-13",
+      "group": "55E",
+      "task": "Check English, Dari and Pashto navigation, labels, RTL, calendar and small-screen safe areas",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-14",
+      "group": "55E",
+      "task": "Confirm Android preview update ID, runtime, API version, restart and existing workflows",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    },
+    {
+      "id": "F55-15",
+      "group": "55E",
+      "task": "Check production health, responsiveness, failed-network recovery and no duplicate notifications",
+      "status": "pending",
+      "observation": "",
+      "evidence": "",
+      "languages": []
+    }
+  ]
+}
