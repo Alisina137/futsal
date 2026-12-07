@@ -209,7 +209,8 @@ export function RefereeDashboard(){
     setBusy(key);setError(null);setMessage(null);
     try{
       await fn();
-      if(activeActor.current!==actor||currentToken.current!==capturedToken)return;
+      if(activeActor.current!==actor)return;
+      if(currentToken.current!==capturedToken)return;
       setMessage(tr("saved"));setRefresh(v=>v+1);
     }catch(e){
       if(activeActor.current===actor&&currentToken.current===capturedToken)
@@ -224,7 +225,8 @@ export function RefereeDashboard(){
     const actor=userId;
     await act("settings",async()=>{
       const result=await refereeApi.updateProfile(token,normalized);
-      if(activeActor.current!==actor||currentToken.current!==token)return;
+      if(activeActor.current!==actor)return;
+      if(currentToken.current!==token)return;
       savedProfile.current=result.profile;
       currentDraft.current=result.profile;
       setDraft(result.profile);
