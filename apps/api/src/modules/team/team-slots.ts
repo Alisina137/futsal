@@ -67,6 +67,8 @@ export class TeamSlotsService{
     return this.db.transaction(async tx=>{
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
       const now=this.now();
+      const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).for("update").limit(1);
+      if(account?.status!=="ACTIVE")throw errors.forbidden("ACCOUNT_UNAVAILABLE","An active account is required.");
       if(!await teamRolePaid(tx,userId,now))throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED","Activate the Team Manager subscription before requesting another team.");
       if(renewSlotId){
         const [slot]=await tx.select().from(teamExtraSubscriptions).where(and(
