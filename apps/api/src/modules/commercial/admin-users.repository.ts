@@ -13,13 +13,13 @@ export class DrizzleAdminUsersRepository {
   constructor(private readonly db: Database) {}
 
   private roleWhere(role:AdminUserDirectoryFilter["role"]){
-    const explicit=(value:string)=>sql`exists (select 1 from user_roles ur where ur.user_id=${users.id} and ur.role::text=${value})`;
-    const referee=sql`(${explicit("REFEREE")} or exists (select 1 from venue_referees vr where vr.user_id=${users.id}))`;
+    const explicit=(value:string)=>sql`exists (select 1 from user_roles ur where ur.user_id="users"."id" and ur.role::text=${value})`;
+    const referee=sql`(${explicit("REFEREE")} or exists (select 1 from venue_referees vr where vr.user_id="users"."id"))`;
     const membership=sql`exists (select 1 from team_memberships tm join teams t on t.id=tm.team_id
-      where tm.user_id=${users.id} and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN')
+      where tm.user_id="users"."id" and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN')
       and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`;
     const player=sql`(${explicit("PLAYER")} or (${membership} and not ${referee} and not ${explicit("PLATFORM_ADMIN")}))`;
-    const paid=(value:string)=>sql`(${explicit(value)} and exists (select 1 from role_subscriptions rs where rs.user_id=${users.id}
+    const paid=(value:string)=>sql`(${explicit(value)} and exists (select 1 from role_subscriptions rs where rs.user_id="users"."id"
       and rs.role::text=${value} and rs.status='ACTIVE' and rs.active_until > now()))`;
     if(role==="NORMAL_USER")return sql`not (${player} or ${referee} or ${paid("VENUE_OWNER")} or ${paid("TEAM_MANAGER")}
       or ${explicit("VENUE_STAFF")} or ${explicit("COMPETITION_ADMIN")} or ${explicit("PLATFORM_ADMIN")})`;
