@@ -13,5 +13,5 @@ assert.ok(page.includes('revision!==latestRequest.current')&&page.includes('save
 assert.ok(!page.includes('label={copy.saveFilters}')&&!page.includes('label={copy.restoreFilters}'));
 assert.ok(page.includes('if(!validVenueFilterRange(activeFilters))')&&page.includes('setVenues([]);setMetrics({});setSearchSnapshotAt(undefined)'));
 assert.ok(page.indexOf('if(!validVenueFilterRange(activeFilters))')<page.indexOf('lastSearchRef.current={query:nextQuery'));
-assert.ok(page.includes('!loading&&!error&&!filterError&&viewMode==="list"')&&page.includes('!loading&&!error&&!filterError&&viewMode==="map"'));
+assert.ok(page.includes('showResults&&viewMode==="list"')&&page.includes('showResults&&viewMode==="map"')&&page.includes('const showResults=Boolean(searchSnapshotAt)&&!filterError'));
 console.log("Venues Part 3: immediate quick actions, active chips, reset, account-scoped saved menu, range validation and RTL verified.");
