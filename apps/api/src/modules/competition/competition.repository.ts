@@ -895,10 +895,6 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         if(confirmed)throw errors.conflict("COMPETITION_FEE_LOCKED","The registration fee cannot change after a payment or waiver is confirmed.");
       }
       if(input.rewards!==undefined&&["ARCHIVED","CANCELLED"].includes(row.status))throw errors.conflict("COMPETITION_REWARDS_LOCKED","Archived or cancelled competition rewards cannot be edited.");
-      if(input.status==="CANCELLED"){
-        await tx.update(competitionMatches).set({status:"CANCELLED",updatedAt:input.updatedAt})
-          .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["UNSCHEDULED","SCHEDULED","POSTPONED","IN_PROGRESS"])));
-      }
       await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
     });
     return this.getCompetitionDto(competitionId);
@@ -918,6 +914,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if(input.expectedStatus!==undefined&&row.status!==input.expectedStatus)
         throw errors.conflict("INVALID_COMPETITION_STATE","Competition status changed. Refresh and try again.");
       if(input.published===true&&(input.status??row.status)==="REGISTRATION_OPEN")this.assertSetup(row,input.updatedAt);
+      if(input.status==="CANCELLED"){
+        await tx.update(competitionMatches).set({status:"CANCELLED",updatedAt:input.updatedAt})
+          .where(and(eq(competitionMatches.competitionId,competitionId),inArray(competitionMatches.status,["UNSCHEDULED","SCHEDULED","POSTPONED","IN_PROGRESS"])));
+      }
       await tx.update(competitions).set(patch).where(eq(competitions.id,competitionId));
     });
     return this.getCompetitionDto(competitionId);
