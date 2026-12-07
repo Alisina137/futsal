@@ -131,13 +131,14 @@ export class AdminTrustService{
         metadata:{reason},createdAt:now});
     });
   }
-  private async targetExists(kind:ReportTarget,id:string){
+  private async targetExists(kind:ReportTarget,id:string,actor:string){
+    const visiblePost=and(eq(socialPosts.status,"PUBLISHED"),or(eq(socialPosts.visibility,"PUBLIC"),and(eq(socialPosts.visibility,"FOLLOWERS"),sql`exists(select 1 from ${socialFollows} where ${socialFollows.userId}=${actor} and ${socialFollows.entityType}=${socialPosts.entityType} and ${socialFollows.entityId}=${socialPosts.entityId})`)));
     if(kind==="REVIEW"&&(await this.db.execute(sql`select to_regclass('public.venue_review_details') is not null as ready`)).rows[0]?.ready!==true)return false;
     if(kind==="REVIEW")return (await this.db.select({id:venueReviews.id}).from(venueReviews).leftJoin(venueReviewDetails,eq(venueReviewDetails.reviewId,venueReviews.id)).where(and(eq(venueReviews.id,id),isNull(venueReviewDetails.hiddenAt))).limit(1)).length>0;
     if(kind==="USER")return (await this.db.select({id:users.id}).from(users).where(eq(users.id,id)).limit(1)).length>0;
     if(kind==="VENUE")return (await this.db.select({id:venues.id}).from(venues).where(eq(venues.id,id)).limit(1)).length>0;
-    if(kind==="POST")return (await this.db.select({id:socialPosts.id}).from(socialPosts).where(eq(socialPosts.id,id)).limit(1)).length>0;
-    if(kind==="COMMENT")return (await this.db.select({id:socialPostComments.id}).from(socialPostComments).where(eq(socialPostComments.id,id)).limit(1)).length>0;
+    if(kind==="POST")return (await this.db.select({id:socialPosts.id}).from(socialPosts).where(and(eq(socialPosts.id,id),visiblePost)).limit(1)).length>0;
+    if(kind==="COMMENT")return (await this.db.select({id:socialPostComments.id}).from(socialPostComments).innerJoin(socialPosts,eq(socialPosts.id,socialPostComments.postId)).where(and(eq(socialPostComments.id,id),isNull(socialPostComments.hiddenAt),visiblePost)).limit(1)).length>0;
     return (await this.db.select({id:venuePromotions.id}).from(venuePromotions).where(eq(venuePromotions.id,id)).limit(1)).length>0;
   }
   async submitReport(actor:string,input:{targetType:ReportTarget;targetId:string;category:string;description:string}){
@@ -145,7 +146,7 @@ export class AdminTrustService{
       return await this.db.transaction(async tx=>{
       await this.lockActiveUser(tx,actor);
       const scoped=new AdminTrustService(tx as unknown as Database,this.now);
-      if(!await scoped.targetExists(input.targetType,input.targetId))throw errors.badRequest("TARGET_NOT_FOUND","Reported record not found.");
+      if(!await scoped.targetExists(input.targetType,input.targetId,actor))throw errors.badRequest("TARGET_NOT_FOUND","Reported record not found.");
       const [row]=await tx.insert(communityReports).values({
         reporterUserId:actor,...input,createdAt:this.now(),updatedAt:this.now(),
       }).returning({id:communityReports.id});
