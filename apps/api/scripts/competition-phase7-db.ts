@@ -1,3 +1,4 @@
+import {DrizzleAdminAnalyticsRepository as Phase65Analytics} from "./phase66-baseline/admin-analytics.repository.js";
 import {ManualTeamService} from "../src/modules/manual-team/manual-team.service.js";
 import {DrizzleTeamRepository} from "../src/modules/team/team.repository.js";
 import {DrizzleNotificationRepository} from "../src/modules/notifications/notification.repository.js";
@@ -38,7 +39,8 @@ if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||
   !["127.0.0.1","localhost"].includes(parsed?.hostname)){
   throw new Error("Phase 7 competition DB tests refuse non-disposable CI databases.");
 }
-const {db,pool}=createDatabase(url);
+let measuredQueries:Array<{query:string;params:unknown[]}>|null=null;
+const {db,pool}=createDatabase(url,{logQuery(query,params){if(measuredQueries)measuredQueries.push({query,params});}});
 const q=async(sql:string,params:unknown[]=[])=> (await pool.query(sql,params)).rows;
 const one=async(sql:string,params:unknown[]=[])=> (await q(sql,params))[0];
 const now=()=>new Date();
@@ -702,6 +704,60 @@ try{
   assert.deepEqual(await push65.eligibleTokens(other65),[]);
   await assert.rejects(()=>notify65.registerDevice(other65,pushInput65,new Date(),sess65b.id),{code:"SESSION_REVOKED"});
   console.log("Phase 65 PostgreSQL: atomic shared team capacity, private report visibility, session-bound push registration and single-session revocation passed.");
+  // Phase 66: compare real statements and outputs on the same disposable database.
+  const snapshot66=async(userId:string,sessionId?:string)=>{
+    measuredQueries=[];const value=await auth65.accessSnapshot(userId,sessionId);const queries=measuredQueries;measuredQueries=null;
+    assert.equal(queries.length,1);assert.ok(!queries[0]!.query.includes("password_hash"));assert.ok(!queries[0]!.query.includes("email_normalized"));
+    return value;
+  };
+  const token66=new TokenService("phase66-test-secret-that-is-long-enough","phase66","mobile");
+  let reads66=0;
+  token66.setSnapshotValidator(async(id,sid)=>{reads66++;return snapshot66(id,sid);});
+  const session66=await auth65.createSession({userId:admin60,refreshTokenHash:"phase66-"+stamp,expiresAt:expiry65});
+  const adminToken66=(await token66.createAccessToken(admin60,["PLATFORM_ADMIN"],session66.id)).token;
+  assert.deepEqual((await token66.verifyAccessToken(adminToken66)).roles,["PLATFORM_ADMIN"]);assert.equal(reads66,1);
+  await q("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[admin60]);
+  await assert.rejects(()=>token66.verifyAccessToken(adminToken66),{code:"ADMIN_ACCESS_REVOKED"});assert.equal(reads66,2);
+  await q("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[admin60]);
+  await q("update users set status='SUSPENDED' where id=$1",[admin60]);
+  await assert.rejects(()=>token66.verifyAccessToken(adminToken66),{code:"ACCOUNT_SUSPENDED"});
+  await q("update users set status='ACTIVE' where id=$1",[admin60]);
+  await auth65.revokeSessionById(admin60,session66.id);
+  await assert.rejects(()=>token66.verifyAccessToken(adminToken66),{code:"SESSION_REVOKED"});
+  assert.equal((await snapshot66(actor65,sess65b.id)).sessionActive,false);
+  assert.equal((await snapshot66(actor65,sess65.id)).sessionActive,true);
+  assert.equal((await snapshot66(randomUUID())).status,null);
+  // Extra realistic synthetic social events; no production customer data.
+  await q("insert into social_posts(entity_type,entity_id,created_by_user_id,body,visibility,status,created_at,published_at) select 'USER',$1,$1,'CI perf fixture','PUBLIC','PUBLISHED',t,t from generate_series('2026-02-01T00:00:00Z'::timestamptz,'2027-01-30T00:00:00Z'::timestamptz,interval '3 hours') t",[actor65]);
+  const oldAnalytics66=new Phase65Analytics(db),newAnalytics66=new DrizzleAdminAnalyticsRepository(db);
+  const normalized=(x:Awaited<ReturnType<typeof newAnalytics66.snapshot>>)=>({...x,roleGrants:[...x.roleGrants].sort((a,b)=>a.role.localeCompare(b.role)),topProvinces:[...x.topProvinces].sort((a,b)=>a.province.localeCompare(b.province))});
+  async function measured66(repository:{snapshot:typeof newAnalytics66.snapshot},days:7|30|90|365){
+    measuredQueries=[];const t=performance.now();const value=await repository.snapshot(now60,days);const elapsed=performance.now()-t;
+    const queries=measuredQueries;measuredQueries=null;
+    const reads=queries.filter(x=>/^\s*(select|with)\b/i.test(x.query));return {value,elapsed,reads};
+  }
+  for(const days of [7,30,90,365] as const){
+    // Warm both paths, then alternate order to reduce ordering/cache bias.
+    await oldAnalytics66.snapshot(now60,days);await newAnalytics66.snapshot(now60,days);
+    const oldTimes:number[]=[],newTimes:number[]=[];
+    let planCount=0;
+    for(let trial=0;trial<3;trial++){
+      const first=await measured66(trial%2?newAnalytics66:oldAnalytics66,days),second=await measured66(trial%2?oldAnalytics66:newAnalytics66,days);
+      const old=trial%2?second:first,updated=trial%2?first:second;
+      assert.deepEqual(normalized(updated.value),normalized(old.value));
+      assert.equal(old.reads.length,23);assert.equal(updated.reads.length,3);
+      oldTimes.push(old.elapsed);newTimes.push(updated.elapsed);
+      if(days===365&&trial===0){
+        for(const statement of updated.reads){
+          const plan=await pool.query("EXPLAIN (FORMAT JSON) "+statement.query,statement.params);
+          assert.ok(plan.rows.length);planCount++;
+        }
+      }
+    }
+    const median=(values:number[])=>Math.round([...values].sort((a,b)=>a-b)[1]!*100)/100;
+    console.log("Phase 66 benchmark "+JSON.stringify({days,baselineQueries:23,updatedQueries:3,baselineMedianMs:median(oldTimes),updatedMedianMs:median(newTimes),explainPlans:planCount,scope:"disposable PostgreSQL synthetic dataset, three warmed runs"}));
+  }
+  console.log("Phase 66 PostgreSQL: live authorization in one query, immediate revocation, cross-session rejection, analytics parity across all four periods, query budgets and EXPLAIN verified.");
   // Phase 66: real live authorization and independent legacy aggregation parity.
   const snapshot66=await auth65.accessSnapshot(actor65,sess65.id);
   assert.equal(snapshot66.status,"ACTIVE");assert.equal(snapshot66.sessionActive,true);
