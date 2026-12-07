@@ -41,6 +41,7 @@ export class DrizzleAdminAnalyticsRepository{
   constructor(private readonly db:Database){}
 
   async snapshot(now:Date,days:AdminAnalyticsDays):Promise<Snapshot>{
+    return this.db.transaction(async tx=>{
     const today=dateOnly(now);
     const from=moveDay(today,1-days);
     const after=moveDay(today,1);
@@ -59,30 +60,30 @@ export class DrizzleAdminAnalyticsRepository{
       activeVenuePaying,activeManagerPaying,extraSlots,trialCohorts,
       userDaily,venueDaily,teamDaily,competitionDaily,bookingDaily,paymentDaily,
       roles,provinces,pendingRole,pendingExtras,pendingBookings,expiringPaid,
-    ]=await Promise.all([
-      this.db.select({
+    ]=[
+      await tx.select({
         total:sql<number>`count(*)::int`,
         active:sql<number>`count(*) filter(where ${users.status} = 'ACTIVE')::int`,
       }).from(users),
-      this.db.select({
+      await tx.select({
         total:sql<number>`count(*)::int`,
         active:sql<number>`count(*) filter(where ${venues.status} = 'ACTIVE')::int`,
         verified:sql<number>`count(*) filter(where ${venues.verificationStatus}='VERIFIED')::int`,
         pending:sql<number>`count(*) filter(where ${venues.verificationStatus}='PENDING')::int`,
       }).from(venues),
-      this.db.select({total:sql<number>`count(*)::int`}).from(teams),
-      this.db.select({total:sql<number>`count(*)::int`}).from(competitions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(teams),
+      await tx.select({total:sql<number>`count(*)::int`}).from(competitions)
         .where(sql`${competitions.status} IN ('IN_PROGRESS','REGISTRATION_OPEN','REGISTRATION_CLOSED','SCHEDULED')`),
-      this.db.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
         .where(and(eq(venueSubscriptions.status,"ACTIVE"),or(isNull(venueSubscriptions.activeUntil),gt(venueSubscriptions.activeUntil,now)))),
-      this.db.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
         .where(and(eq(roleSubscriptions.role,"TEAM_MANAGER"),
           eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))),
-      this.db.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
         .where(and(eq(teamExtraSubscriptions.status,"ACTIVE"),gt(teamExtraSubscriptions.activeUntil,now))),
       // Historical cohort: ever started a trial vs ever had a valid non-voided
       // venue payment. Active subscription status alone is not conversion.
-      this.db.select({
+      await tx.select({
         started:sql<number>`count(*) filter (where ${venueSubscriptions.trialStartedAt} is not null)::int`,
         converted:sql<number>`count(*) filter (where ${venueSubscriptions.trialStartedAt} is not null and exists (
           select 1 from ${subscriptionPayments} where
@@ -90,46 +91,46 @@ export class DrizzleAdminAnalyticsRepository{
           and ${subscriptionPayments.status}='RECORDED'
         ))::int`,
       }).from(venueSubscriptions),
-      this.db.select({day:userDate,count:sql<number>`count(*)::int`})
+      await tx.select({day:userDate,count:sql<number>`count(*)::int`})
         .from(users).where(and(gte(users.createdAt,fromAt),lt(users.createdAt,beforeAt)))
         .groupBy(userDate),
-      this.db.select({day:venueDate,count:sql<number>`count(*)::int`})
+      await tx.select({day:venueDate,count:sql<number>`count(*)::int`})
         .from(venues).where(and(gte(venues.createdAt,fromAt),lt(venues.createdAt,beforeAt)))
         .groupBy(venueDate),
-      this.db.select({day:teamDate,count:sql<number>`count(*)::int`})
+      await tx.select({day:teamDate,count:sql<number>`count(*)::int`})
         .from(teams).where(and(gte(teams.createdAt,fromAt),lt(teams.createdAt,beforeAt)))
         .groupBy(teamDate),
-      this.db.select({day:competitionDate,count:sql<number>`count(*)::int`})
+      await tx.select({day:competitionDate,count:sql<number>`count(*)::int`})
         .from(competitions).where(and(gte(competitions.createdAt,fromAt),lt(competitions.createdAt,beforeAt)))
         .groupBy(competitionDate),
-      this.db.select({
+      await tx.select({
         day:bookingDate,count:sql<number>`count(*)::int`,
         online:sql<number>`count(*) filter(where ${bookings.source}='ONLINE')::int`,
         gmv:sql<number>`coalesce(sum(${bookings.priceAfn}),0)::float8`,
       }).from(bookings)
         .where(and(eq(bookings.status,"CONFIRMED"),gte(bookings.startsAt,fromAt),lt(bookings.startsAt,beforeAt)))
         .groupBy(bookingDate),
-      this.db.select({
+      await tx.select({
         day:paymentDate,count:sql<number>`count(*)::int`,
         amount:sql<number>`coalesce(sum(${subscriptionPayments.amountAfn}),0)::float8`,
       }).from(subscriptionPayments)
         .where(and(eq(subscriptionPayments.status,"RECORDED"),
           gte(subscriptionPayments.createdAt,fromAt),lt(subscriptionPayments.createdAt,beforeAt)))
         .groupBy(paymentDate),
-      this.db.select({role:userRoles.role,count:sql<number>`count(*)::int`})
+      await tx.select({role:userRoles.role,count:sql<number>`count(*)::int`})
         .from(userRoles).groupBy(userRoles.role).orderBy(desc(sql`count(*)`)),
-      this.db.select({province:venues.province,venues:sql<number>`count(*)::int`})
+      await tx.select({province:venues.province,venues:sql<number>`count(*)::int`})
         .from(venues).groupBy(venues.province).orderBy(desc(sql`count(*)`)).limit(8),
-      this.db.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions)
         .where(eq(roleSubscriptions.status,"PENDING")),
-      this.db.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(teamExtraSubscriptions)
         .where(eq(teamExtraSubscriptions.status,"PENDING")),
-      this.db.select({total:sql<number>`count(*)::int`}).from(bookings)
+      await tx.select({total:sql<number>`count(*)::int`}).from(bookings)
         .where(eq(bookings.status,"PENDING")),
-      this.db.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
+      await tx.select({total:sql<number>`count(*)::int`}).from(venueSubscriptions)
         .where(and(eq(venueSubscriptions.status,"ACTIVE"),gt(venueSubscriptions.activeUntil,now),
           lte(venueSubscriptions.activeUntil,soon))),
-    ]);
+    ];
     const daily=timeline(from,days);
     const map=new Map(daily.map(point=>[point.date,point]));
     function apply(rows:readonly {day:string;count:number}[],key:SeriesKey){
@@ -188,5 +189,6 @@ export class DrizzleAdminAnalyticsRepository{
       revenueScope:"RECORDED_VENUE_PAYMENTS_ONLY",
       gmvScope:"CONFIRMED_BOOKING_VALUE_NOT_CASH",
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 }
