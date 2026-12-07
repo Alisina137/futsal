@@ -25,6 +25,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
         ref={scrollRef}
         refreshControl={onRefresh?<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]}/>:undefined}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, style]}
       >
