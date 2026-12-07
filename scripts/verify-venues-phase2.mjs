@@ -15,8 +15,8 @@ assert(page.includes("<VenueAdvancedFilters")&&page.includes("venueApi.search(")
 assert(page.includes('lastSearchRef.current')&&page.includes('latestRequest.current===request'),
   "Retain the last applied filter combination, rejecting stale async requests.");
 assert(filter.includes("venueToday()")&&filter.includes('venueDateAdd(today,60)')&&
-  filter.includes('testID="venue-date-"')===false&&filter.includes("venue-date-"),
-  "Calendar must support Kabul today/tomorrow/custom within the next 60 days.");
+  filter.includes("Array.from({length:61}")&&filter.includes('testID:"venue-date-"+date')&&filter.includes('onChange={chooseDate}'),
+  "Date selector must offer every day from Kabul today through 60 days ahead.");
 assert(filter.includes('TimeOfDayPickerField')&&
   filter.includes('period==="custom"')&&filter.includes("formatClock12From24Hour"),
   "All visible custom times should be AM/PM; server receives valid HH:mm.");
@@ -46,4 +46,4 @@ for(const key of ["today","tomorrow","chooseDate","time","custom","availableOnly
   assert(locale.split('"booking.filter.'+key+'"').length===4,
     "Missing localized advanced filter string: "+key);
 }
-console.log("Venue Phase 2 verified: date/calendar, AM/PM times, availability/AFN price, sort, live search, cache exclusion and validation.");
+console.log("Venue Phase 2 verified: date select, AM/PM times, availability/AFN price, sort, live search, cache exclusion and validation.");

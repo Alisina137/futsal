@@ -42,11 +42,11 @@ assert.ok(page.includes("useEffect(()=>()=>cancelScheduledSearch(),[cancelSchedu
   "Timers must be cleaned up on component unmount.");
 assert.ok(page.includes('latestRequest.current===request'),
   "Concurrent availability responses must remain ordered, retaining latest-search protection.");
-assert.ok(filters.includes('onPress={()=>chooseDate(today)}')&&
-  filters.includes('onPress={()=>chooseDate(venueDateAdd(today,1))}')&&
-  filters.includes('onPress={()=>set("period",period)}')&&
+const select=read("apps/mobile/src/components/ui/OptionSelect.tsx");
+assert.ok(filters.includes('onChange={chooseDate}')&&filters.includes('set("date",date)')&&
+  filters.includes('onChange={period=>set("period",period)}')&&
   filters.includes('onPress={()=>set("availableOnly",!value.availableOnly)}')&&
-  filters.includes('onPress={()=>set("sort",sort)}')&&
-  filters.includes('onPress={()=>full&&chooseDate(full)}'),
-  "Today/Tomorrow/custom date, Any/period, Available Only, sort selectors must call parent immediately.");
+  filters.includes('onChange={sort=>set("sort",sort)}')&&
+  select.includes('onPress={()=>{close();if(!selected)onChange(option.value);}}'),
+  "Date, time, availability and sort selections must apply immediately; dismissing a select must not change filters.");
 console.log("Venues auto-filter verified: 2000ms name/location pause, one-tap date/time filters, 500ms price debounce, cancellation and stale-response safety.");

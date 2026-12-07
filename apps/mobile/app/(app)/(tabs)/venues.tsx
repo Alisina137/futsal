@@ -72,7 +72,7 @@ function VenueDirectory(){
   const [filters,setFilters]=useState<VenueFilterDraft>(newVenueFilters);
   const [filterError,setFilterError]=useState<string|null>(null);
   const filtersRef=useRef<VenueFilterDraft>(filters);
-  // Venue/name/location edits wait exactly two seconds; chip selections search
+  // Venue/name/location edits wait exactly two seconds; select selections search
   // immediately. A separate short delay coalesces numeric price keystrokes.
   const nameSearchTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const priceSearchTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -295,8 +295,8 @@ function VenueDirectory(){
     if((Object.keys(next) as Array<keyof VenueFilterDraft>).every(key=>
       next[key]===previous[key]))return;
     filtersRef.current=next;setFilters(next);setFilterError(null);
-    // Today/Tomorrow/selected calendar day, Any/Morning/Afternoon/Evening,
-    // availability switches and sort chips should refilter with one tap.
+    // Date and preferred-time selections, availability switches and sorting
+    // should refilter immediately after a selection.
     // Price TextInput edits coalesce rather than querying on every digit.
     const priceChanged=next.minPrice!==previous.minPrice||next.maxPrice!==previous.maxPrice;
     if(priceChanged){
