@@ -177,6 +177,16 @@ const app = createApp({
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
+  platformOperationsReadiness:async()=>{
+    // Read-only checks for the existing admin operations schema and active-case uniqueness.
+    await pool.query("select target_type,target_id,state,updated_at,closed_at from public.admin_cases limit 0");
+    await pool.query("select team_id from public.team_competition_roster limit 0");
+    await pool.query("select match_id,team_id from public.team_match_lineups limit 0");
+    await pool.query("select match_id,referee_user_id,status from public.referee_match_reports limit 0");
+    await pool.query("select actor_user_id,action,target_type,target_id,metadata from public.audit_logs limit 0");
+    const result=await pool.query<{ready:boolean}>("select exists(select 1 from pg_index i join pg_class c on c.oid=i.indexrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=\'public\' and c.relname=\'admin_cases_one_open_per_target_uq\' and i.indisunique and i.indisvalid) as ready");
+    if(result.rows[0]?.ready!==true)throw Error("Platform operations schema incomplete");
+  },
   reputationReadiness:async()=>verifyReputationRelease(pool,env.DATABASE_URL),
   readinessCheck: async () => {
     await pool.query("select 1");

@@ -1239,7 +1239,7 @@ export const adminApi = {
     targetId:string;reason:string;note:string})=>
     request<{item:import("@leaguekick/contracts").AdminCaseDto}>("/api/v1/admin/cases",
       {method:"POST",body:JSON.stringify(input)},token),
-  updateAdminCase:(token:string,id:string,input:{state:"OPEN"|"UNDER_REVIEW"|"RESOLVED";reason:string;note:string})=>
+  updateAdminCase:(token:string,id:string,input:{state:"OPEN"|"UNDER_REVIEW"|"RESOLVED";reason:string;note:string;expectedUpdatedAt?:string})=>
     request<{item:import("@leaguekick/contracts").AdminCaseDto}>(
       "/api/v1/admin/cases/"+encodeURIComponent(id),
       {method:"PATCH",body:JSON.stringify(input)},token),

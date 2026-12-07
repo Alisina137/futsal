@@ -774,7 +774,7 @@ export const adminCaseCreateSchema=z.object({
 });
 export const adminCaseUpdateSchema=z.object({
   state:adminCaseStateSchema,reason:z.string().trim().min(3).max(500),
-  note:z.string().trim().min(3).max(2000),
+  note:z.string().trim().min(3).max(2000),expectedUpdatedAt:isoDateTimeSchema.optional(),
 });
 export const adminCaseFilterSchema=z.object({
   state:adminCaseStateSchema.optional(),targetType:adminCaseTargetSchema.optional(),

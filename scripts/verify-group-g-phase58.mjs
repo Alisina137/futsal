@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const ops=read("apps/api/src/modules/commercial/admin-operations.repository.ts");
+const ui=read("apps/mobile/src/components/admin/AdminOperationsPhase4Section.tsx");
+const contracts=read("packages/contracts/src/index.ts");
+const service=read("apps/api/src/modules/commercial/commercial.service.ts");
+const client=read("apps/mobile/src/lib/api.ts");
+const app=read("apps/api/src/app.ts");
+const server=read("apps/api/src/server.ts");
+assert.equal(ops.split('isolationLevel:"repeatable read",accessMode:"read only"').length-1,4);
+for(const marker of ["activeCourts[0]?.count","acceptedCounts[0]?.count","matchIssues[0]?.unscheduled","matchIssues[0]?.missingScores","await this.lockAdmin(tx,actor)",'for("key share")','ADMIN_ACCESS_REVOKED','CASE_STALE','CASE_INVALID_TRANSITION','prior.updatedAt.getTime()+1','reason===prior.reason','orderBy(desc(sql`count(*)`),asc(key))'])assert.ok(ops.includes(marker),marker);
+assert.equal(ops.split("await this.lockAdmin(tx,actor)").length-1,2);
+assert.ok(contracts.includes("expectedUpdatedAt:isoDateTimeSchema.optional()")&&service.includes("input.expectedUpdatedAt")&&client.includes("expectedUpdatedAt?:string"));
+for(const marker of ["expectedUpdatedAt:c.updatedAt","detail?.item.id===selected","setItems([]);setCases([]);setTotal(0)","setDuplicateError(true)","Math.ceil(result.total/25)","setReason(\"\")"])assert.ok(ui.includes(marker),marker);
+assert.ok(app.includes('"/release/phase-58"')&&app.includes("await deps.platformOperationsReadiness()")&&app.includes('status:"not_ready",version:appVersion,phase:58'));
+assert.ok(server.includes("admin_cases_one_open_per_target_uq")&&server.includes("i.indisunique and i.indisvalid")&&server.includes("from public.admin_cases limit 0"));
+assert.ok(read("scripts/smoke-render.mjs").includes('--phase-58'));
+console.log("Phase 58: consistent operational snapshots, full-count warnings, current admin authority, versioned investigations, target-safe UI and deployment gate verified.");
+
+for(const marker of ["teamJoinRequests","teamInvitations","teamCompetitionRoster","teamMatchLineups","refereeMatchReports","managedTeam&&t.team.status","Reports awaiting review","Accepted teams"])assert.ok(ops.includes(marker),marker);
+assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 58 PostgreSQL: Groups E/F operations integration"));

@@ -1,7 +1,7 @@
 import type { Database } from "@leaguekick/database";
 import {
   adminCases,auditLogs,bookings,competitionMatches,competitionTeams,competitions,
-  playerProfiles,roleSubscriptions,teamExtraSubscriptions,teamMemberships,teams,
+  playerProfiles,roleSubscriptions,teamExtraSubscriptions,teamMemberships,teams,teamJoinRequests,teamInvitations,teamCompetitionRoster,teamMatchLineups,refereeMatchReports,
   userRoles,users,venueAreas,venueReferees,venueSubscriptions,venueTimetablePeriods,
   venueTimetables,venues,
 } from "@leaguekick/database";
@@ -38,6 +38,9 @@ function isUnique(e:unknown){
 export class DrizzleAdminOperationsRepository {
   constructor(private readonly db:Database){}
   async list(kind:AdminOperationKind,f:AdminOperationFilters){
+    return this.db.transaction(tx=>new DrizzleAdminOperationsRepository(tx as unknown as Database).listSnapshot(kind,f),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async listSnapshot(kind:AdminOperationKind,f:AdminOperationFilters){
     const offset=(f.page-1)*f.pageSize;
     const order=(col:typeof venues.createdAt|typeof teams.createdAt|typeof competitions.createdAt|typeof users.createdAt|typeof bookings.createdAt)=>
       [f.sort==="oldest"?asc(col):desc(col)] as const;
@@ -151,7 +154,7 @@ export class DrizzleAdminOperationsRepository {
 
 
   async detail(kind:AdminOperationKind,id:string):Promise<AdminOperationDetail|null>{
-    const rows=await this.listDetailSeed(kind,id);
+    const rows=await this.db.transaction(tx=>new DrizzleAdminOperationsRepository(tx as unknown as Database).listDetailSeed(kind,id),{isolationLevel:"repeatable read",accessMode:"read only"});
     if(!rows)return null;
     const {item,facts,groups,warnings}=rows;
     return {item,facts,groups,warnings};
@@ -164,7 +167,7 @@ export class DrizzleAdminOperationsRepository {
         .leftJoin(venueSubscriptions,eq(venueSubscriptions.venueId,venues.id))
         .where(eq(venues.id,id)).limit(1);
       if(!v)return null;
-      const [courts,calendars,periods,latestBookings,referees]=await Promise.all([
+      const [courts,calendars,periods,latestBookings,referees,activeCourts]=await Promise.all([
         this.db.select({name:venueAreas.name,active:venueAreas.active,base:venueAreas.basePriceAfn})
           .from(venueAreas).where(eq(venueAreas.venueId,id)).limit(12),
         this.db.select({id:venueTimetables.id,name:venueTimetables.name,
@@ -184,10 +187,11 @@ export class DrizzleAdminOperationsRepository {
           .where(eq(bookings.venueId,id)).orderBy(desc(bookings.startsAt)).limit(20),
         this.db.select({id:users.id,name:users.displayName,status:users.status})
           .from(venueReferees).innerJoin(users,eq(venueReferees.userId,users.id))
-          .where(eq(venueReferees.venueId,id)).limit(30),
+          .where(eq(venueReferees.venueId,id)).orderBy(asc(users.id)).limit(30),
+        this.db.select({count:sql<number>`count(*)::int`}).from(venueAreas).where(and(eq(venueAreas.venueId,id),eq(venueAreas.active,true))),
       ]);
       const warnings=[
-        ...(courts.filter(c=>c.active).length!==1?["Active court count is not one. Review the one-court-per-venue rule."]:[]),
+        ...((activeCourts[0]?.count??0)!==1?["Active court count is not one. Review the one-court-per-venue rule."]:[]),
         ...(v.venue.verificationStatus==="PENDING"?["Venue is awaiting verification."]:[]),
       ];
       return {item:{id,kind,title:v.venue.name,subtitle:v.venue.city+" · "+v.venue.province,
@@ -196,7 +200,7 @@ export class DrizzleAdminOperationsRepository {
         createdAt:v.venue.createdAt.toISOString(),warningCount:warnings.length},
         facts:[fact("Owner",v.owner),fact("Owner phone",v.ownerPhone),fact("Venue address",v.venue.address),
           fact("Province",v.venue.province),fact("Geo",v.venue.latitude!=null?v.venue.latitude+", "+v.venue.longitude:null),
-          fact("Verification",v.venue.verificationStatus),fact("Subscription",v.sub?.status??"NOT_STARTED"),
+          fact("Active courts",activeCourts[0]?.count??0),fact("Verification",v.venue.verificationStatus),fact("Subscription",v.sub?.status??"NOT_STARTED"),
           fact("Trial expiry",fmt(v.sub?.trialEndsAt)),fact("Paid until",fmt(v.sub?.activeUntil)),
           fact("Online booking",v.venue.onlineBookingEnabled?"Enabled":"Disabled"),fact("Booking mode",v.venue.bookingMode)],
         groups:[
@@ -214,7 +218,7 @@ export class DrizzleAdminOperationsRepository {
         .from(teams).innerJoin(users,eq(teams.managerUserId,users.id))
         .where(eq(teams.id,id)).limit(1);
       if(!t)return null;
-      const [roster,registered,paid,extra,firstTeam]=await Promise.all([
+      const [roster,registered,paid,extra,firstTeam,memberCounts,joinCounts,invitationCounts,rosterCounts,lineupCounts]=await Promise.all([
         this.db.select({userId:users.id,name:users.displayName,
           role:teamMemberships.role,status:teamMemberships.status})
           .from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
@@ -231,14 +235,20 @@ export class DrizzleAdminOperationsRepository {
             eq(teamExtraSubscriptions.teamId,id))).limit(1),
         this.db.select({id:teams.id}).from(teams).where(eq(teams.managerUserId,t.team.managerUserId))
           .orderBy(asc(teams.createdAt),asc(teams.id)).limit(1),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMemberships).where(and(eq(teamMemberships.teamId,id),eq(teamMemberships.status,"ACTIVE"))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamJoinRequests).where(and(eq(teamJoinRequests.teamId,id),eq(teamJoinRequests.status,"PENDING"))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamInvitations).where(and(eq(teamInvitations.teamId,id),eq(teamInvitations.status,"PENDING"),gt(teamInvitations.expiresAt,sql`now()`))),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamCompetitionRoster).where(eq(teamCompetitionRoster.teamId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMatchLineups).where(eq(teamMatchLineups.teamId,id)),
       ]);
+      const managedTeam=t.team.offlineVenueId===null||t.team.claimedAt!==null;
       const activeBase=paid.some(p=>p.status==="ACTIVE"&&!!p.until&&p.until.getTime()>Date.now());
       const needsExtra=!!firstTeam[0]&&firstTeam[0].id!==id;
       const extraValid=extra.some(e=>e.status==="ACTIVE"&&!!e.activeUntil&&e.activeUntil.getTime()>Date.now());
       const warnings=[
-        ...(t.team.status==="ACTIVE"&&!activeBase
+        ...(managedTeam&&t.team.status==="ACTIVE"&&!activeBase
           ?["Manager paid role is not active; review its subscription."]:[]),
-        ...(t.team.status==="ACTIVE"&&needsExtra&&!extraValid
+        ...(managedTeam&&t.team.status==="ACTIVE"&&needsExtra&&!extraValid
           ?["Additional managed team has no active individually paid team slot."]:[]),
       ];
       return {item:{id,kind,title:t.team.name,subtitle:t.team.city,status:t.team.status,
@@ -251,7 +261,7 @@ export class DrizzleAdminOperationsRepository {
           fact("Requires extra team slot",needsExtra?"Yes":"No"),
           fact("Team-specific extra subscription",extra[0]?.status??"NONE"),
           fact("Extra slot paid until",fmt(extra[0]?.activeUntil)),
-          fact("Roster (shown)",roster.length)],
+          fact("Active members",memberCounts[0]?.count??0),fact("Pending join requests",joinCounts[0]?.count??0),fact("Live pending invitations",invitationCounts[0]?.count??0),fact("Competition roster entries",rosterCounts[0]?.count??0),fact("Match lineups",lineupCounts[0]?.count??0),fact("Roster (shown)",roster.length)],
         groups:[{title:"Team roster",rows:roster.map(r=>record(r.userId,r.name,r.role,r.status))},
           {title:"Competitions",rows:registered.map(r=>record(r.id,r.name,"Fee: "+r.fee,r.status))}],
         warnings};
@@ -263,7 +273,7 @@ export class DrizzleAdminOperationsRepository {
         .innerJoin(users,eq(users.id,competitions.createdByUserId))
         .where(eq(competitions.id,id)).limit(1);
       if(!c)return null;
-      const [registrations,matches]=await Promise.all([
+      const [registrations,matches,acceptedCounts,matchIssues,reportCounts,competitionLineups,competitionRoster]=await Promise.all([
         this.db.select({id:teams.id,name:teams.name,status:competitionTeams.status,
           fee:competitionTeams.feeStatus}).from(competitionTeams)
           .innerJoin(teams,eq(teams.id,competitionTeams.teamId))
@@ -273,14 +283,19 @@ export class DrizzleAdminOperationsRepository {
           homeId:competitionMatches.homeTeamId,awayId:competitionMatches.awayTeamId,
           homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
           .from(competitionMatches).where(eq(competitionMatches.competitionId,id))
-          .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber)).limit(110),
+          .orderBy(asc(competitionMatches.roundNumber),asc(competitionMatches.slotNumber),asc(competitionMatches.id)).limit(110),
+        this.db.select({count:sql<number>`count(*)::int`}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,id),eq(competitionTeams.status,"ACCEPTED"))),
+        this.db.select({unscheduled:sql<number>`count(*) filter(where ${competitionMatches.status}=\'UNSCHEDULED\')::int`,missingScores:sql<number>`count(*) filter(where ${competitionMatches.status} in ('COMPLETED','CORRECTED') and (${competitionMatches.homeScore} is null or ${competitionMatches.awayScore} is null))::int`}).from(competitionMatches).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({submitted:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'SUBMITTED\')::int`,returned:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'CHANGES_REQUESTED\')::int`,approved:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'APPROVED\')::int`}).from(refereeMatchReports).innerJoin(competitionMatches,eq(refereeMatchReports.matchId,competitionMatches.id)).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamMatchLineups).innerJoin(competitionMatches,eq(teamMatchLineups.matchId,competitionMatches.id)).where(eq(competitionMatches.competitionId,id)),
+        this.db.select({count:sql<number>`count(*)::int`}).from(teamCompetitionRoster).where(eq(teamCompetitionRoster.competitionId,id)),
       ]);
-      const accepted=registrations.filter(r=>r.status==="ACCEPTED").length;
+      const accepted=acceptedCounts[0]?.count??0;
       const warnings=[
         ...(accepted>c.competition.maxTeams?["Accepted teams exceed competition capacity."]:[]),
-        ...(c.competition.status==="IN_PROGRESS"&&matches.some(m=>m.status==="UNSCHEDULED")
+        ...(c.competition.status==="IN_PROGRESS"&&(matchIssues[0]?.unscheduled??0)>0
           ?["Competition has unscheduled matches while in progress."]:[]),
-        ...(matches.some(m=>m.status==="COMPLETED"&&(m.homeScore===null||m.awayScore===null))
+        ...((matchIssues[0]?.missingScores??0)>0
           ?["Completed match without both scores: investigate result consistency."]:[]),
       ];
       return {item:{id,kind,title:c.competition.name,subtitle:c.competition.format,
@@ -288,7 +303,7 @@ export class DrizzleAdminOperationsRepository {
         venueName:c.venue,location:c.city,startsAt:fmt(c.competition.startsAt),
         createdAt:c.competition.createdAt.toISOString(),warningCount:warnings.length},
         facts:[fact("Organizer",c.owner),fact("Venue",c.venue),fact("Format",c.competition.format),
-          fact("Max teams",c.competition.maxTeams),fact("Accepted teams (shown)",accepted),
+          fact("Max teams",c.competition.maxTeams),fact("Accepted teams",accepted),fact("Competition roster entries",competitionRoster[0]?.count??0),fact("Match lineups",competitionLineups[0]?.count??0),fact("Reports awaiting review",reportCounts[0]?.submitted??0),fact("Reports returned for correction",reportCounts[0]?.returned??0),fact("Approved reports",reportCounts[0]?.approved??0),
           fact("Starts",fmt(c.competition.startsAt)),fact("Ends",fmt(c.competition.endsAt)),
           fact("Published",c.competition.published?"Yes":"No")],
         groups:[{title:"Registered teams",rows:registrations.map(t=>record(t.id,t.name,"Fee "+t.fee,t.status))},
@@ -299,7 +314,7 @@ export class DrizzleAdminOperationsRepository {
     if(kind==="REFEREE"){
       const [u]=await this.db.select().from(users).where(eq(users.id,id)).limit(1);
       if(!u)return null;
-      const [venuesAssigned,matches,stored,profile,members,owned,managed,paid]=await Promise.all([
+      const [venuesAssigned,matches,stored,profile,members,owned,managed,paid,refereeReports]=await Promise.all([
         this.db.select({id:venues.id,name:venues.name,city:venues.city})
           .from(venueReferees).innerJoin(venues,eq(venueReferees.venueId,venues.id))
           .where(eq(venueReferees.userId,id)).limit(70),
@@ -313,7 +328,8 @@ export class DrizzleAdminOperationsRepository {
           .where(and(eq(teamMemberships.userId,id),eq(teamMemberships.status,"ACTIVE"))).limit(1),
         this.db.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,id)).limit(1),
         this.db.select({id:teams.id}).from(teams).where(eq(teams.managerUserId,id)).limit(1),
-        this.db.select({status:roleSubscriptions.status}).from(roleSubscriptions).where(eq(roleSubscriptions.userId,id)).limit(1),
+        this.db.select({status:roleSubscriptions.status}).from(roleSubscriptions).where(and(eq(roleSubscriptions.userId,id),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,sql`now()`))).limit(1),
+        this.db.select({submitted:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'SUBMITTED\')::int`,returned:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'CHANGES_REQUESTED\')::int`,approved:sql<number>`count(*) filter(where ${refereeMatchReports.status}=\'APPROVED\')::int`}).from(refereeMatchReports).where(eq(refereeMatchReports.refereeUserId,id)),
       ]);
       if(!venuesAssigned.length&&!stored.some(r=>r.role==="REFEREE"))return null;
       const conflict=profile.length||members.length||owned.length||managed.length||paid.length||
@@ -327,7 +343,7 @@ export class DrizzleAdminOperationsRepository {
         status:u.status,secondaryStatus:null,ownerName:u.displayName,venueName:null,
         location:u.city,startsAt:null,createdAt:u.createdAt.toISOString(),warningCount:warnings.length},
         facts:[fact("User ID",id),fact("Phone",u.phoneE164),fact("Assigned venues",venuesAssigned.length),
-          fact("Assigned matches (shown)",matches.length),fact("Explicit roles",stored.map(x=>x.role).join(", ")||"none")],
+          fact("Assigned matches (shown)",matches.length),fact("Reports awaiting review",refereeReports[0]?.submitted??0),fact("Reports returned for correction",refereeReports[0]?.returned??0),fact("Approved reports",refereeReports[0]?.approved??0),fact("Explicit roles",stored.map(x=>x.role).join(", ")||"none")],
         groups:[{title:"Venue assignments",rows:venuesAssigned.map(v=>record(v.id,v.name,v.city))},
           {title:"Assigned matches",rows:matches.map(m=>record(m.id,m.competitionId,fmt(m.startsAt)??"Unscheduled",m.status))}],
         warnings};
@@ -361,19 +377,22 @@ export class DrizzleAdminOperationsRepository {
   }
 
   async duplicates(){
+    return this.db.transaction(tx=>new DrizzleAdminOperationsRepository(tx as unknown as Database).duplicateSnapshot(),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async duplicateSnapshot(){
     // Include province and normalize whitespace; never auto-merge presumed duplicates.
     const norm=(field:typeof venues.name|typeof venues.city|typeof venues.address|typeof venues.province)=>
       sql<string>`lower(regexp_replace(btrim(${field}), '[[:space:]]+', ' ', 'g'))`;
     const key=sql<string>`${norm(venues.name)} || '|' || ${norm(venues.city)} || '|' || ${norm(venues.province)} || '|' || ${norm(venues.address)}`;
     const groups=await this.db.select({key,count:sql<number>`count(*)::int`})
-      .from(venues).groupBy(key).having(sql`count(*) > 1`).limit(40);
+      .from(venues).groupBy(key).having(sql`count(*) > 1`).orderBy(desc(sql`count(*)`),asc(key)).limit(40);
     const results=[];
     for(const group of groups){
       const entries=await this.db.select({id:venues.id,name:venues.name,city:venues.city,
         province:venues.province,status:venues.status,verified:venues.verificationStatus,
         owner:users.displayName,created:venues.createdAt})
         .from(venues).innerJoin(users,eq(venues.ownerUserId,users.id))
-        .where(sql`${key}=${group.key}`).limit(15);
+        .where(sql`${key}=${group.key}`).orderBy(asc(venues.id)).limit(15);
       const items=entries.map(row=>({
         id:row.id,kind:"VENUE" as const,title:row.name,
         subtitle:row.city+" · "+row.province,status:row.status,
@@ -386,6 +405,9 @@ export class DrizzleAdminOperationsRepository {
     return results;
   }
   async cases(f:{state?:CaseState|undefined;targetType?:CaseType|undefined;page:number;pageSize:number}){
+    return this.db.transaction(tx=>new DrizzleAdminOperationsRepository(tx as unknown as Database).caseSnapshot(f),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async caseSnapshot(f:{state?:CaseState|undefined;targetType?:CaseType|undefined;page:number;pageSize:number}){
     const where=and(f.state?eq(adminCases.state,f.state):undefined,
       f.targetType?eq(adminCases.targetType,f.targetType):undefined);
     const [rows,total]=await Promise.all([
@@ -399,14 +421,24 @@ export class DrizzleAdminOperationsRepository {
   async targetCases(type:CaseType,id:string){
     return (await this.db.select().from(adminCases)
       .where(and(eq(adminCases.targetType,type),eq(adminCases.targetId,id)))
-      .orderBy(desc(adminCases.openedAt)).limit(20)).map(caseDto);
+      .orderBy(sql`case when ${adminCases.state}='RESOLVED' then 1 else 0 end`,desc(adminCases.openedAt),asc(adminCases.id)).limit(20)).map(caseDto);
+  }
+  private async lockAdmin(tx:Pick<Database,"select">,actor:string){
+    const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,actor)).for("update").limit(1);
+    const [grant]=await tx.select({id:userRoles.userId}).from(userRoles).where(and(eq(userRoles.userId,actor),eq(userRoles.role,"PLATFORM_ADMIN"))).for("share").limit(1);
+    if(account?.status!=="ACTIVE"||!grant)throw errors.forbidden("ADMIN_ACCESS_REVOKED","Administrator privileges have been revoked.");
   }
   async createCase(actor:string,targetType:CaseType,targetId:string,reason:string,note:string,now:Date){
-    // Verify target exists; never accept arbitrary cross-entity or orphan cases.
-    if(!await this.listDetailSeed(targetType,targetId))
-      throw errors.badRequest("TARGET_NOT_FOUND","Target not found.");
     try{
       return await this.db.transaction(async tx=>{
+        await this.lockAdmin(tx,actor);
+        // Lock the real target before the case and audit are inserted.
+        const target=targetType==="VENUE"?await tx.select({id:venues.id}).from(venues).where(eq(venues.id,targetId)).for("key share").limit(1):
+          targetType==="TEAM"?await tx.select({id:teams.id}).from(teams).where(eq(teams.id,targetId)).for("key share").limit(1):
+          targetType==="COMPETITION"?await tx.select({id:competitions.id}).from(competitions).where(eq(competitions.id,targetId)).for("key share").limit(1):
+          targetType==="RESERVATION"?await tx.select({id:bookings.id}).from(bookings).where(eq(bookings.id,targetId)).for("key share").limit(1):
+          await tx.select({id:users.id}).from(users).where(and(eq(users.id,targetId),sql`(exists(select 1 from venue_referees vr where vr.user_id=${users.id}) or exists(select 1 from user_roles ur where ur.user_id=${users.id} and ur.role=\'REFEREE\'))`)).for("key share").limit(1);
+        if(!target.length)throw errors.badRequest("TARGET_NOT_FOUND","Target not found.");
         const [row]=await tx.insert(adminCases).values({
           openedByUserId:actor,targetType,targetId,reason,note,openedAt:now,updatedAt:now,
         }).returning();
@@ -420,12 +452,16 @@ export class DrizzleAdminOperationsRepository {
       throw e;
     }
   }
-  async updateCase(actor:string,id:string,state:CaseState,reason:string,note:string,now:Date){
+  async updateCase(actor:string,id:string,state:CaseState,reason:string,note:string,now:Date,expectedUpdatedAt?:string){
     return this.db.transaction(async tx=>{
+      await this.lockAdmin(tx,actor);
       const [prior]=await tx.select().from(adminCases).where(eq(adminCases.id,id)).for("update").limit(1);
       if(!prior)throw errors.badRequest("CASE_NOT_FOUND","Case not found.");
       if(prior.state==="RESOLVED")throw errors.conflict("CASE_CLOSED","Resolved cases cannot be rewritten; open a new case.");
-      if(state===prior.state&&note===prior.note)throw errors.badRequest("NO_CASE_CHANGE","No change to record.");
+      if(expectedUpdatedAt&&new Date(expectedUpdatedAt).getTime()!==prior.updatedAt.getTime())throw errors.conflict("CASE_STALE","Investigation changed. Refresh before editing.");
+      if(prior.state==="UNDER_REVIEW"&&state==="OPEN")throw errors.badRequest("CASE_INVALID_TRANSITION","An investigation under review cannot return to open.");
+      if(state===prior.state&&note===prior.note&&reason===prior.reason)throw errors.badRequest("NO_CASE_CHANGE","No change to record.");
+      now=new Date(Math.max(now.getTime(),prior.updatedAt.getTime()+1));
       const [updated]=await tx.update(adminCases).set({state,note,reason,updatedAt:now,
         closedAt:state==="RESOLVED"?now:null}).where(eq(adminCases.id,id)).returning();
       if(!updated)throw errors.badRequest("CASE_NOT_FOUND","Case not found.");

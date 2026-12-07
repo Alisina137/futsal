@@ -1,3 +1,4 @@
+import {DrizzleAdminOperationsRepository} from "../src/modules/commercial/admin-operations.repository.js";
 /**
  * Disposable-Postgres integration: real competition repository, transaction locks,
  * visibility and manager-owned My Competitions. CI ONLY; never points to production.
@@ -453,6 +454,34 @@ try{
   await q("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[admin57]);
   await assert.rejects(()=>users57.addNote(admin57,target57,"Blocked note","Revoked grant",now()),{code:"ADMIN_ACCESS_REVOKED"});
   console.log("Phase 57 PostgreSQL: role parity, private account details, suspension, session counts, stale login and admin authority passed.");
+  // Phase 58: read-only operational integration and concurrent investigation protection.
+  const ops58=new DrizzleAdminOperationsRepository(db);
+  const admin58=await insertUser("admin58");
+  await q("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[admin58]);
+  const target58=cup49.id;
+  const comp58=await ops58.detail("COMPETITION",target58);
+  assert.ok(comp58);
+  assert.equal(comp58.facts.find(f=>f.label==="Approved reports")?.value,"1");
+  assert.ok(comp58.facts.some(f=>f.label==="Match lineups"));
+  const team58=await ops58.detail("TEAM",m50.homeTeamId!);
+  assert.ok(team58?.facts.some(f=>f.label==="Active members"));
+  const ref58=await ops58.detail("REFEREE",ref50);
+  assert.equal(ref58?.facts.find(f=>f.label==="Approved reports")?.value,"1");
+  const page58=await ops58.list("COMPETITION",{page:1,pageSize:25,sort:"newest"});
+  assert.ok(page58.items.length<=page58.total);
+  await assert.rejects(()=>ops58.createCase(admin57,"COMPETITION",target58,"Denied","CI blocked",now()),{code:"ADMIN_ACCESS_REVOKED"});
+  await assert.rejects(()=>ops58.createCase(admin58,"COMPETITION",randomUUID(),"Missing","CI blocked",now()),{code:"TARGET_NOT_FOUND"});
+  const attempts58=await Promise.allSettled([1,2].map(()=>ops58.createCase(admin58,"COMPETITION",target58,"Review","CI case",now())));
+  assert.equal(attempts58.filter(r=>r.status==="fulfilled").length,1);
+  const case58=(await ops58.targetCases("COMPETITION",target58))[0]!;
+  const edited58=await ops58.updateCase(admin58,case58.id,"UNDER_REVIEW","Review","CI edited",now(),case58.updatedAt);
+  await assert.rejects(()=>ops58.updateCase(admin58,case58.id,"RESOLVED","Resolve","CI stale",now(),case58.updatedAt),{code:"CASE_STALE"});
+  await assert.rejects(()=>ops58.updateCase(admin58,case58.id,"OPEN","Reopen","CI invalid",now(),edited58.updatedAt),{code:"CASE_INVALID_TRANSITION"});
+  const resolved58=await ops58.updateCase(admin58,case58.id,"RESOLVED","Resolve","CI complete",now(),edited58.updatedAt);
+  assert.ok(resolved58.closedAt);
+  await assert.rejects(()=>ops58.updateCase(admin58,case58.id,"RESOLVED","Rewrite","CI immutable",now(),resolved58.updatedAt),{code:"CASE_CLOSED"});
+  assert.equal((await one("select count(*)::int as n from audit_logs where target_id=$1 and action in ('ADMIN_CASE_OPENED','ADMIN_CASE_UPDATED')",[target58])).n,3);
+  console.log("Phase 58 PostgreSQL: Groups E/F operations integration, current admin authority, duplicate case race, version conflict, transition and audit atomicity passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
