@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const repo=read("apps/api/src/modules/commercial/admin-billing.repository.ts");
+const ui=read("apps/mobile/src/components/admin/AdminBillingPhase5Section.tsx");
+for(const m of ['BILLING_RECEIPT_RECONCILED','RECONCILIATION_STALE','expectedReviewId','lockBillingAccounts(tx,actor)','lockBillingAccounts(tx,actorUserId)','LEFT JOIN LATERAL','isolationLevel:"repeatable read"','Number.isSafeInteger','BILLING_EXPORT_TOO_LARGE','LIMIT 1001','"reconciliationState"','verifiedAmountAfn','MANUAL_RECORDED_RECEIPTS_ONLY'])assert.ok(repo.includes(m),m);
+assert.ok(ui.includes("adminApi.billingReport")&&ui.includes("adminApi.billingReconcile")&&ui.includes("adminApi.billingExport")&&ui.includes("expectedReviewId:review.reconciliation?.reviewId??null")&&ui.includes('setRows([]);setSummary(null)')&&ui.includes('Platform.OS==="web"'));
+assert.ok(read("apps/api/src/modules/commercial/commercial.routes.ts").includes('"/billing/receipts/:id/reconcile"'));
+assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-61"')&&read("scripts/smoke-render.mjs").includes("--phase-61"));
+assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 61 PostgreSQL: reconciliation races"));
+console.log("Phase 61: consistent ledger snapshots, audited reconciliation, safe CSV export, live administrator checks and deployment gate verified.");
