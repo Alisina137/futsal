@@ -374,7 +374,7 @@ function VenueDirectory(){
 
     <View testID="venue-search-panel" style={styles.searchSection}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("booking.findVenue")}</AppText>
+        <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("booking.venueSearchHeading")}</AppText>
       </View>
       <View testID="venue-primary-search-row" style={[styles.primarySearchRow,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
         <Pressable testID="venue-province-select" accessibilityRole="button"
