@@ -618,7 +618,7 @@ const styles=StyleSheet.create({
   inlineError:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
   inlineRetry:{flexDirection:"row",gap:spacing.xs,alignItems:"center",minHeight:44},
   discoveryShortcuts:{gap:spacing.sm},
-  discoveryShortcut:{flex:1,minWidth:0,minHeight:58,padding:spacing.sm,borderRadius:radius.md,
+  discoveryShortcut:{flex:1,minHeight:50,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,minWidth:0,borderRadius:radius.md,
     borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,alignItems:"center",gap:6},
   shortcutIcon:{width:32,height:32,borderRadius:16,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   shortcutCopy:{flex:1,minWidth:0,gap:1},
