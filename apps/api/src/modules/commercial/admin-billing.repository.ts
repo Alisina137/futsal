@@ -64,7 +64,11 @@ function dto(row:ReceiptRow):AdminBillingReceipt{
     voidedAt:row.voidedAt?.toISOString()??null,reconciliation:{state:row.reconciliationState,reviewId:row.reviewId,verifiedAmountAfn:row.verifiedAmountAfn,reviewedAt:row.reviewedAt?.toISOString()??null}});
 }
 function safeAfn(raw:unknown){const value=Number(raw??0);if(!Number.isSafeInteger(value))throw errors.conflict("BILLING_TOTAL_OVERFLOW","Select a smaller financial period.");return value;}
-function csvCell(value:unknown){const raw=String(value??"").replace(/[\r\n]+/g," ");const safe=/^[\s]*[=+\-@]/.test(raw)?"\'"+raw:raw;return \'"\'+safe.replace(/"/g,\'""\')+\'"\';}
+function csvCell(value:unknown){
+  const raw=String(value??"").replace(/[\r\n]+/g," ");
+  const safe=/^[\s]*[=+\-@]/.test(raw)?"'"+raw:raw;
+  return '"'+safe.replace(/"/g,'""')+'"';
+}
 export class DrizzleAdminBillingRepository{
   constructor(private readonly db:Database){}
   async list(filters:AdminBillingFilters){
