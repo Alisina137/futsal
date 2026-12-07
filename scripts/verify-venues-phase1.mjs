@@ -7,7 +7,7 @@ const card=read("apps/mobile/src/components/venues/VenueResultCard.tsx");
 const detail=read("apps/mobile/app/(app)/venues/[venueId].tsx");
 const locale=read("packages/localization/src/index.ts");
 
-for(const marker of ["venue-followed-strip","venue-search-panel","venue-results-section","venue-results-grid"]){
+for(const marker of ["venue-followed-strip","venue-search-panel","venue-results-section","venue-results-carousel"]){
   assert(screen.includes('testID="'+marker+'"'),"Missing directory section: "+marker);
 }
 assert(screen.indexOf('testID="venue-followed-strip"')<
@@ -21,10 +21,10 @@ assert(screen.includes("const MAX_VISIBLE_FOLLOWS=10")&&
 assert(screen.includes('testID="venue-most-followed-button"')&&
   screen.includes('testID="venue-nearby-button"'),
   "Existing popular and nearby routes must remain discoverable during phase one.");
-assert(screen.includes('venues.map(venue=><VenueResultCard')&&
-  screen.includes('twoColumn={twoColumns}')&&
-  screen.includes('flexWrap:"wrap"'),
-  "Use one responsive directory with shared venue cards, not repeated lists.");
+assert(screen.includes('renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard')&&
+  screen.includes('data={venues}')&&screen.includes('horizontal inverted={isRTL} nestedScrollEnabled')&&
+  screen.includes('snapToInterval={resultCardWidth+spacing.sm}'),
+  "Explore results must scroll horizontally with real venue cards and a consistent snap interval.");
 assert(screen.includes("latestRequest.current===request")&&
   screen.includes("lastSearchRef.current")&&
   screen.includes("useFocusEffect("),
@@ -36,9 +36,9 @@ assert(screen.includes('testID="venue-refresh-results"')&&
 assert(!screen.includes('t("booking.venuesTitle")')&&
   !screen.includes('t("booking.venuesSubtitle")'),
   "Do not reintroduce the removed redundant page title.");
-assert(card.includes('width:"33%"')&&card.includes('gridCard:{width:"48%"}')&&
-  card.includes('aspectRatio:1.6')&&card.includes('identity:{flex:1'),
-  "Venue cards must preserve the approved rectangular photo and responsive two-column layout.");
+assert(card.includes('cardWidth<520')&&card.includes('imageColumnStacked')&&
+  card.includes('imageButtonStacked')&&card.includes('identityStacked'),
+  "Narrow cards must show a full-width photo above their information without clipping.");
 assert(card.includes('focusAvailability:"1"')&&
   detail.includes('switchVenueMain(current,"reserve","slots")'),
   "Reserve buttons must enter the existing real availability tab without auto-booking.");

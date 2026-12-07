@@ -8,8 +8,8 @@ const detail=read("apps/mobile/app/(app)/venues/[venueId].tsx");
 const screen=read("apps/mobile/src/components/ui/Screen.tsx");
 const locales=read("packages/localization/src/index.ts");
 
-assert(card.includes('width:"33%"')&&card.includes('aspectRatio:1.6')&&card.includes('styles.identityRow'),
-  "Approved card uses a rectangular photo occupying one third of the identity row.");
+assert(card.includes('cardWidth<520')&&card.includes('imageColumnStacked')&&card.includes('imageButtonStacked')&&card.includes('styles.identityRow'),
+  "Narrow venue cards stack the photo above the information while wide cards retain a horizontal identity row.");
 assert(card.includes('styles.divider')&&card.indexOf('<VenueSlotShortcuts')<card.indexOf('styles.actions'),
   "Live availability must appear after the divider and before the bottom action row.");
 assert(card.includes('styles.statusDot')&&card.includes('styles.ratingRow')&&card.includes('rating!.reviewCount'),
@@ -29,7 +29,7 @@ assert(detail.includes('focusAvailability==="1"')&&
   venueNavigation.includes('reserve:"slots"')&&detail.includes("<VenueReserveContent")
   &&detailSections.includes('venueApi.availability(')&&screen.includes("scrollRef"),
   "Reserve Online must open Reserve > Available Slots and load real availability, never silently scroll to Media.");
-assert(listing.includes('venues.map(venue=><VenueResultCard')
+assert(listing.includes('renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard')
   &&listing.includes('imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}')
   &&listing.includes('onlineBookingEnabled={venue.onlineBookingEnabled}'),
   "Venue search must use real cover images with profile fallback and booking status.");
