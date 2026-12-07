@@ -26,7 +26,7 @@ for(const [key,href,icon,page] of paths){
   assert(bar.includes(`icon:"${icon}"`),`Top navigation icon missing: ${key}`);
   const code=read(page);
   if(key==="home"||key==="venues"){
-    assert(code.includes("<Screen showHeader publicNav")&&code.includes('{loading?<DataLoadingState'),
+    assert(code.includes("<Screen showHeader publicNav")&&(key==="venues"?code.includes('{initialLoading?<DataLoadingState')&&code.includes('const initialLoading=loading&&!showResults'):code.includes('{loading?<DataLoadingState')),
       `${key} must keep the top navigation mounted while content loads.`);
   }else if(key==="notifications"){
     assert(code.includes("<Screen showHeader publicNav")&&code.includes('loading?<DataLoadingState'),
