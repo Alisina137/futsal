@@ -18,6 +18,8 @@ import type {
   TeamPrivacy,
 } from "@leaguekick/contracts";
 
+import type {Database} from "@leaguekick/database";
+
 export type CompetitionVenueRecord = {
   id: string;
   ownerUserId: string;
@@ -80,6 +82,7 @@ export type CompetitionTeamRecord = {
 export type PublicCompetitionReader=Pick<CompetitionRepository,"getCompetitionRecord"|"getCompetitionDto"|"listPublicMatchPlayerStats"|"listCompetitionMedia"|"listPublicCompetitionMediaPage">;
 
 export interface CompetitionRepository {
+  refereeReviewConnection?():Database;
   withCompetitionWrite<T>(competitionId:string,ownerUserId:string,now:Date,matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>;
   publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>;
   getOwnerVenue(ownerUserId: string): Promise<CompetitionVenueRecord | null>;
@@ -243,6 +246,7 @@ export interface CompetitionRepository {
     awayScore: number;
     winnerTeamId: string | null;
     correctionReason: string | null;
+    refereeReviewRevision?:number;
     playerStats: PlayerMatchStatInput[];
     now: Date;
   }): Promise<CompetitionMatchDto>;
