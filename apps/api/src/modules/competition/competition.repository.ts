@@ -840,9 +840,14 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     await this.db.transaction(async tx=>{
       const row=await this.lockedCompetition(tx,competitionId);
       if(input.ownerUserId)await this.assertOrganizer(tx,row.venueId,input.ownerUserId,input.updatedAt);
-      const merged={...row,...patch};
+      const merged={...row,format:input.format??row.format,maxTeams:input.maxTeams??row.maxTeams,
+        groupCount:input.groupCount===undefined?row.groupCount:input.groupCount,
+        qualifiersPerGroup:input.qualifiersPerGroup===undefined?row.qualifiersPerGroup:input.qualifiersPerGroup,
+        registrationClosesAt:input.registrationClosesAt===undefined?row.registrationClosesAt:input.registrationClosesAt,
+        startsAt:input.startsAt===undefined?row.startsAt:input.startsAt,
+        endsAt:input.endsAt===undefined?row.endsAt:input.endsAt};
       if(merged.format!=="GROUP_KNOCKOUT"){patch.groupCount=null;patch.qualifiersPerGroup=null;}
-      this.assertSetup({...merged,...patch},row.status==="REGISTRATION_OPEN"?row.publishedAt??input.updatedAt:undefined);
+      this.assertSetup(merged,row.status==="REGISTRATION_OPEN"?row.publishedAt??input.updatedAt:undefined);
       const [accepted]=await tx.select({value:count()}).from(competitionTeams)
         .where(and(eq(competitionTeams.competitionId,competitionId),eq(competitionTeams.status,"ACCEPTED")));
       if(Number(accepted?.value??0)>merged.maxTeams)
