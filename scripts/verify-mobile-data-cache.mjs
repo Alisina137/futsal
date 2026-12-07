@@ -52,7 +52,7 @@ requireText(cache, "cacheEpoch", "Cache invalidation must guard against stale in
 requireText(cache, "cacheEpoch===requestEpoch&&scopeFor(accessToken)===scope", "Stale pre-mutation responses must not repopulate cache");
 requireText(cache, "AsyncStorage.setItem(key, JSON.stringify(entry)).catch(() => undefined)", "Persistent cache writes must never break successful API reads");
 requireText(cache, "AsyncStorage.multiRemove(keys).catch(() => undefined)", "Cache invalidation storage failures must remain non-blocking");
-requireText(cache, "if (current()&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;", "Stale fallback must be network-only");
+requireText(cache, "if (current()&&!accessToken&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;", "Stale fallback must be network-only");
 requireText(cache, "await clearScope(scope);", "Successful writes must invalidate current-user cache");
 
 for (const marker of [
