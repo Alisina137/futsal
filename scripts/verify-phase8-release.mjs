@@ -101,7 +101,7 @@ requireText(settings, 'router.push("/support")', "Support navigation missing");
 
 requireText(design, "touchTarget = 50", "Minimum touch target must remain at least 48dp");
 requireText(button, "accessibilityLabel={label}", "Button accessibility label missing");
-requireText(field, "accessibilityHint={error ?? hint}", "Form accessibility hint missing");
+requireText(field, "accessibilityHint={error ?? hint ?? props.accessibilityHint}", "Form accessibility hint missing");
 requireText(field, 'accessibilityLiveRegion="polite"', "Form error announcement missing");
 requireText(text, "allowFontScaling={props.allowFontScaling ?? true}", "Dynamic text scaling missing");
 requireText(network, 'accessibilityLiveRegion="assertive"', "Connectivity announcement missing");
