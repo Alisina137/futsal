@@ -17,7 +17,7 @@ const copy={
 export function AdminBusinessAnalyticsSection({data,interval}:{data:AdminAnalyticsResponse;interval:AnalyticsInterval}){
  const {language,isRTL,t}=useLocale();const l=copy[language]??copy.en;const b=data.business;
  const {width,fontScale}=useWindowDimensions();const [panelWidth,setPanelWidth]=useState(0);
- const columns=analyticsColumns(panelWidth||Math.max(0,width-64),fontScale);
+ const columns=analyticsColumns(panelWidth?Math.max(0,panelWidth-2*spacing.md):Math.max(0,width-96),fontScale);
  const formatter=useMemo(()=>new Intl.NumberFormat(language==="en"?"en-US":language,{maximumFractionDigits:1}),[language]);
  if(!b)return null;
  const n=(v:number)=>formatter.format(v);
@@ -35,7 +35,7 @@ export function AdminBusinessAnalyticsSection({data,interval}:{data:AdminAnalyti
    <AppText accessibilityRole="header" variant="bodyLarge" weight="bold">{t(`phase67.${group}`)}</AppText>
    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.md}}>{businessMetricGroups[group].map(k=>{const change=businessChange(b.current[k],b.previous[k]);return <View key={k} style={{borderTopWidth:1,borderColor:colors.border,paddingVertical:spacing.sm,gap:spacing.xs,minWidth:0,flexGrow:0,flexShrink:1,flexBasis:columns===1?"100%":columns===2?"47%":"30%"}}>
     <AppText weight="semibold">{l[k]}</AppText>
-    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.md}}><View style={{flexBasis:100,flexGrow:1}}><AppText muted variant="caption">{l.current}</AppText><AppText weight="bold" forceLtr>{fmt(k,b.current[k])}</AppText></View><View style={{flexBasis:100,flexGrow:1}}><AppText muted variant="caption">{l.previous}</AppText><AppText forceLtr>{fmt(k,b.previous[k])}</AppText></View><View style={{flexBasis:100,flexGrow:1}}><AppText muted variant="caption">{l.change}</AppText><AppText forceLtr={change!==null}>{change===null?l.noBase:(change>0?"+":"")+n(change)+"%"}</AppText></View></View>
+    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.md}}><View style={{flexBasis:90,flexGrow:1,flexShrink:1,minWidth:0}}><AppText muted variant="caption">{l.current}</AppText><AppText weight="bold" forceLtr>{fmt(k,b.current[k])}</AppText></View><View style={{flexBasis:90,flexGrow:1,flexShrink:1,minWidth:0}}><AppText muted variant="caption">{l.previous}</AppText><AppText forceLtr>{fmt(k,b.previous[k])}</AppText></View><View style={{flexBasis:90,flexGrow:1,flexShrink:1,minWidth:0}}><AppText muted variant="caption">{l.change}</AppText><AppText forceLtr={change!==null}>{change===null?l.noBase:(change>0?"+":"")+n(change)+"%"}</AppText></View></View>
    </View>;})}</View>
    {group==="accounts"||group==="community"?<AppText muted variant="caption">{l.activityNote}</AppText>:group==="finance"?<AppText muted variant="caption">{l.financeNote}</AppText>:null}
   </Card>)}
