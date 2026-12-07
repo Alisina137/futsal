@@ -82,12 +82,14 @@ export class NotificationService implements NotificationPublisher {
     return this.repository.updatePreferences(userId, input, this.now());
   }
 
-  async registerDevice(userId: string, input: PushDeviceRegisterRequest) {
-    await this.repository.registerDevice(userId, input, this.now());
+  async pushNotification(userId:string,id:string){const notification=await this.repository.getPushNotification(userId,id);if(!notification)throw errors.badRequest("NOTIFICATION_NOT_FOUND","Notification not found.");return notification;}
+
+  async registerDevice(userId: string, input: PushDeviceRegisterRequest,sessionId?:string) {
+    await this.repository.registerDevice(userId, input, this.now(),sessionId);
   }
 
-  async unregisterDevice(userId: string, expoPushToken: string) {
-    await this.repository.unregisterDevice(userId, expoPushToken);
+  async unregisterDevice(userId: string, expoPushToken: string,sessionId?:string) {
+    await this.repository.unregisterDevice(userId, expoPushToken,sessionId);
   }
 
   private async publish(input: NotificationCreateInput) {
