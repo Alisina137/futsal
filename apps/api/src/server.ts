@@ -177,6 +177,13 @@ const app = createApp({
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
+  trustReadiness:async()=>{
+    await pool.query("select reporter_user_id,target_type,target_id,status,updated_at from public.community_reports limit 0");
+    await pool.query("select requester_user_id,status,priority,updated_at from public.support_tickets limit 0");
+    await pool.query("select ticket_id,visibility,actor_user_id,created_at from public.support_ticket_events limit 0");
+    const result=await pool.query<{ready:boolean}>("select exists(select 1 from pg_index i join pg_class c on c.oid=i.indexrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname=\'public\' and c.relname=\'community_reports_one_open_per_user_target_uq\' and i.indisunique and i.indisvalid) as ready");
+    if(result.rows[0]?.ready!==true)throw Error("Trust schema incomplete");
+  },
   platformOperationsReadiness:async()=>{
     // Read-only checks for the existing admin operations schema and active-case uniqueness.
     await pool.query("select target_type,target_id,state,updated_at,closed_at from public.admin_cases limit 0");
