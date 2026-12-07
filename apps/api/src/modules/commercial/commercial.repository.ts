@@ -484,6 +484,9 @@ export class DrizzleCommercialRepository implements CommercialRepository {
   }
 
   subscriptionDirectory(filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,now:Date){return new DrizzleSubscriptionDirectory(this.db).page(filters,now);}
+  billingReport(filters:import("@leaguekick/contracts").AdminBillingFilters,now:Date){return new DrizzleAdminBillingRepository(this.db).report(filters,now);}
+  billingReconcile(actor:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile,now:Date){return new DrizzleAdminBillingRepository(this.db).reconcile(actor,id,input,now);}
+  billingCsv(filters:import("@leaguekick/contracts").AdminBillingFilters){return new DrizzleAdminBillingRepository(this.db).csv(filters);}
   billingReceipts(filters:import("@leaguekick/contracts").AdminBillingFilters){
     return new DrizzleAdminBillingRepository(this.db).list(filters);
   }
@@ -761,6 +764,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     // Voiding corrects the financial ledger, never retroactively edits the
     // historical entitlement or an existing confirmed reservation.
     await this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorUserId);
       const [current]=await tx.select().from(subscriptionPayments)
         .where(eq(subscriptionPayments.id,paymentId)).for("update").limit(1);
       if(!current)throw errors.badRequest("PAYMENT_NOT_FOUND","Payment record not found.");
