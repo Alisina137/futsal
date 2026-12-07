@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Browser test runner supported by the pinned Playwright release
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
