@@ -34,6 +34,7 @@ const publicMediaQuerySchema=z.object({
 
 export function createCompetitionRouter(service: CompetitionService, tokens: TokenService) {
   const router = Router();
+  router.use((request,response,next)=>{if(request.path.startsWith("/competitions"))response.set("Cache-Control","no-store");next();});
   const auth = requireAuth(tokens);
   const writeLimiter = rateLimit({
     windowMs: 60_000,
