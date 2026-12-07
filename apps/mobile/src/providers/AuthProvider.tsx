@@ -2,6 +2,7 @@ import type { AccountProfileUpdateRequest, AuthResponse, LoginRequest, RegisterR
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { useNetwork } from "./NetworkProvider";
+import { accountCheckDelay } from "../lib/api-reachability";
 import { classifySessionFailure, createSingleFlight } from "../lib/session-recovery";
 import { ApiRequestError, authApi, setAccountAccessListener, type LocalMediaUpload } from "../lib/api";
 import { clearActiveUserApiCache, setApiCacheUserScope } from "../lib/api-cache";
@@ -24,7 +25,7 @@ type AuthContextValue = {
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const ACCOUNT_CHECK_INTERVAL_MS = 10_000;
+
 
 function isSuspendedError(error: unknown) {
   return error instanceof ApiRequestError && error.code === "ACCOUNT_SUSPENDED";
@@ -37,6 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const currentSession = useRef<AuthResponse | null>(null);
   const actorEpoch = useRef(0);
   const refreshFlight = useRef(createSingleFlight<AccountCheckResult>());
+  const accountFlight=useRef(createSingleFlight<AccountCheckResult>());
   const { isOnline, apiReachable, apiReconnectVersion, reconnectVersion } = useNetwork();
   // Serialize SecureStore writes and deletes; a late refresh must not restore
   // credentials after sign-out or overwrite a newer session.
@@ -124,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const snapshot = currentSession.current;
     if (!snapshot) return "signed_out";
     const epoch = actorEpoch.current;
+    return accountFlight.current.run(snapshot.accessToken+":"+epoch,async()=>{
     const stillCurrent = () => epoch === actorEpoch.current && currentSession.current?.refreshToken === snapshot.refreshToken;
     if (!isOnline || apiReachable === false) return "offline";
     if (refreshFlight.current.has(snapshot.refreshToken)) return refreshSession();
@@ -156,24 +159,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return "unchanged";
     }
+    });
   }, [adopt, clearSession, refreshSession, isOnline, apiReachable]);
 
-  useEffect(() => {
-    if (status !== "authenticated" || !session || !isOnline || apiReachable === false) return;
-
-    void checkAccount();
-    const timer = setInterval(() => {
-      if (AppState.currentState === "active") void checkAccount();
-    }, ACCOUNT_CHECK_INTERVAL_MS);
-    const appStateSubscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") void checkAccount();
-    });
-
-    return () => {
-      clearInterval(timer);
-      appStateSubscription.remove();
+  useEffect(()=>{
+    if(status!=="authenticated"||!session||!isOnline||apiReachable===false)return;
+    let disposed=false,revision=0,failures=0;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const stop=()=>{revision++;clearTimeout(timer);};
+    const active=()=>AppState.currentState==="active"||AppState.currentState===null;
+    const tick=async()=>{
+      const run=++revision;clearTimeout(timer);
+      if(disposed||!active())return;
+      const result=await checkAccount().catch(()=>"offline" as const);
+      if(disposed||run!==revision||!active()||result==="signed_out")return;
+      failures=result==="offline"?failures+1:0;
+      const current=currentSession.current;if(!current)return;
+      const interval=accountCheckDelay(result,failures,Date.parse(current.accessTokenExpiresAt)-Date.now());
+      timer=setTimeout(()=>{void tick();},interval);
     };
-  }, [checkAccount, session?.accessToken, status, isOnline, apiReachable, apiReconnectVersion, reconnectVersion]);
+    void tick();
+    const appStateSubscription=AppState.addEventListener("change",nextState=>{
+      if (nextState === "active")void tick();else stop();
+    });
+    return()=>{disposed=true;stop();appStateSubscription.remove();};
+  },[checkAccount,session?.accessToken,status,isOnline,apiReachable,apiReconnectVersion,reconnectVersion]);
 
   const signIn = useCallback(async (input: LoginRequest) => {
     const epoch = ++actorEpoch.current;
