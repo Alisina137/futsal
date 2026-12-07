@@ -161,7 +161,7 @@ export class DrizzleAdminBillingRepository{
     const result=await this.db.execute(sql`${base} SELECT * FROM receipts WHERE ${where} ORDER BY "createdAt" DESC,id DESC,kind ASC LIMIT 1001`);
     if(result.rows.length>1000)throw errors.conflict("BILLING_EXPORT_TOO_LARGE","Shorten the financial period to export at most 1,000 receipts.");
     const header=["receiptId","kind","targetId","accountName","amountAfn","status","provider","providerReference","createdAt","periodStartsAt","periodEndsAt","voidedAt","reconciliationState","verifiedAmountAfn","reviewedAt"];
-    return [header.map(csvCell).join(","),...result.rows.map(r=>{const row=dto(r as unknown as ReceiptRow);return [row.id,row.kind,row.targetId,row.accountName,row.amountAfn,row.status,row.provider,row.providerReference,row.createdAt,row.periodStartsAt,row.periodEndsAt,row.voidedAt,row.reconciliation?.state,row.reconciliation?.verifiedAmountAfn,row.reconciliation?.reviewedAt].map(csvCell).join(",");})].join("\\r\\n")+"\\r\\n";
+    return [header.map(csvCell).join(","),...result.rows.map(r=>{const row=dto(r as unknown as ReceiptRow);return [row.id,row.kind,row.targetId,row.accountName,row.amountAfn,row.status,row.provider,row.providerReference,row.createdAt,row.periodStartsAt,row.periodEndsAt,row.voidedAt,row.reconciliation?.state,row.reconciliation?.verifiedAmountAfn,row.reconciliation?.reviewedAt].map(csvCell).join(",");})].join("\r\n")+"\r\n";
   }
   async voidPaidReceipt(actorUserId:string,id:string,reason:string,now:Date){
     await this.db.transaction(async tx=>{
