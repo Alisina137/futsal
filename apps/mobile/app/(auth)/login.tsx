@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
+import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -73,14 +73,14 @@ export default function LoginScreen(){
     <AuthHero/>
 
     <Card style={styles.formCard}>
-      {adminPortal?<View style={styles.adminPortalBanner}>
+      {adminPortal?<View style={[styles.adminPortalBanner,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.adminPortalIcon}><Ionicons name="shield-checkmark-outline" size={24} color={colors.primary}/></View>
         <View style={{flex:1,gap:2}}>
-          <AppText variant="title" weight="bold">{t("phase7.admin.title")}</AppText>
+          <AppText accessibilityRole="header" variant="title" weight="bold">{t("phase7.admin.title")}</AppText>
           <AppText muted>{t("phase7.admin.subtitle")}</AppText>
         </View>
       </View>:<View style={{gap:spacing.xs}}>
-        <AppText variant="title" weight="bold">{t("auth.welcomeBack")}</AppText>
+        <AppText accessibilityRole="header" variant="title" weight="bold">{t("auth.welcomeBack")}</AppText>
         <AppText muted>{t("auth.loginSubtitle")}</AppText>
       </View>}
 
@@ -169,10 +169,10 @@ const styles=StyleSheet.create({
   },
   adminPortalBanner:{flexDirection:"row",alignItems:"center",gap:spacing.md,padding:spacing.md,borderRadius:radius.md,backgroundColor:colors.primarySoft,borderWidth:1,borderColor:"#B9CEF8"},
   adminPortalIcon:{width:46,height:46,borderRadius:14,alignItems:"center",justifyContent:"center",backgroundColor:"#FFFFFF"},
-  forgotLink:{alignSelf:"flex-end",paddingVertical:2},
+  forgotLink:{alignSelf:"flex-end",minHeight:touchTarget,justifyContent:"center",paddingVertical:2},
   pressed:{opacity:0.7},
   successBox:{flexDirection:"row",alignItems:"center",gap:spacing.sm,padding:spacing.sm,borderRadius:radius.md,backgroundColor:"#F0FBF4",borderWidth:1,borderColor:"#B7E2C4"},
   errorBox:{flexDirection:"row",alignItems:"center",gap:spacing.sm,padding:spacing.sm,borderRadius:radius.md,backgroundColor:"#FFF4F2",borderWidth:1,borderColor:"#F5C5C1"},
   securityRow:{flexDirection:"row",alignItems:"center",gap:spacing.sm,paddingTop:spacing.xs},
-  switchRow:{justifyContent:"center",alignItems:"center",gap:spacing.sm,paddingBottom:spacing.sm},
+  switchRow:{justifyContent:"center",alignItems:"center",flexWrap:"wrap",gap:spacing.sm,paddingBottom:spacing.sm},
 });
