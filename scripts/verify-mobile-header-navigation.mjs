@@ -52,7 +52,7 @@ assert(header.includes('href:"/settings"'), "Hamburger menu must include Profile
 assert(header.includes('width:272') && header.includes('maxWidth:"82%"'), "Hamburger navigation must use a compact bounded width.");
 assert(header.includes('marginTop:insets.top+spacing.sm+20'), "Hamburger navigation must sit exactly 20px lower than the adjusted safe-area position.");
 assert(header.includes('maxHeight:drawerMaxHeight(windowHeight,insets.top,insets.bottom)'), "Hamburger navigation must remain within the visible app area.");
-assert(header.includes('paddingHorizontal:spacing.sm') && header.includes('marginLeft:spacing.sm'), "Drawer spacing must align the close button with the hamburger button.");
+assert(header.includes('paddingHorizontal:spacing.sm') && header.includes('marginLeft:insets.left+spacing.sm'), "Drawer spacing must align the close button with the hamburger button.");
 assert(header.includes('style={styles.drawerHeader}') && header.includes('flexDirection:"row"'), "Drawer header must keep the close button on the physical left in every language.");
 const drawerBlock = header.slice(header.indexOf("drawer:{"), header.indexOf("drawerHeader:{"));
 assert(!drawerBlock.includes('height:"100%"'), "Hamburger navigation must not force full-screen height.");

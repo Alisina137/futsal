@@ -22,6 +22,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
   useEffect(() => { if (fontsLoaded || fontError) void SplashScreen.hideAsync(); }, [fontsLoaded, fontError]);
-  if (!fontsLoaded && !fontError) return null;
-  return <SafeAreaProvider><LocaleProvider><AppCrashBoundary><NetworkProvider><AuthProvider><PushNotificationsBridge/><StatusBar style="dark"/><ConnectivityBanner/><AccountSuspensionOverlay/><Stack screenOptions={{headerShown:false,animation:"none"}} /></AuthProvider></NetworkProvider></AppCrashBoundary></LocaleProvider></SafeAreaProvider>;
+  // Restore locale and session concurrently with bundled fonts. No route is
+  // mounted until fonts are ready (or system fallback is needed).
+  return <SafeAreaProvider><LocaleProvider><AppCrashBoundary><NetworkProvider><AuthProvider>{fontsLoaded||fontError?<><PushNotificationsBridge/><StatusBar style="dark"/><ConnectivityBanner/><AccountSuspensionOverlay/><Stack screenOptions={{headerShown:false,animation:"none"}} /></>:null}</AuthProvider></NetworkProvider></AppCrashBoundary></LocaleProvider></SafeAreaProvider>;
 }

@@ -1,6 +1,9 @@
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {View} from "react-native";
+import {AdminSubscriptionStatus} from "./AdminSubscriptionStatus";
+import {AdminSubscriptionPagination} from "./AdminSubscriptionPagination";
+import {subscriptionStatusKey} from "./admin-subscription-display";
 import {adminApi,ApiRequestError,type TeamExtraSlot} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -10,11 +13,11 @@ import {Card} from "../ui/Card";
 import {TextField} from "../ui/TextField";
 function countOrOne(value:string){const n=Number(value);return Number.isInteger(n)&&n>0&&n<=24?n:1;}
 export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:string;refreshVersion?:number;onChanged?:()=>void}){
-  const {t,language}=useLocale();
+  const {t,language,isRTL}=useLocale();
   const [slots,setSlots]=useState<TeamExtraSlot[]>([]);
   const [q,setQ]=useState(""),[filter,setFilter]=useState<"ALL"|"PENDING"|"ACTIVE"|"EXPIRED"|"CANCELLED">("ALL");
   const [page,setPage]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true);
-  const copy=language==="fa-AF"?{search:"جستجوی اشتراک تیم",all:"همه",prev:"قبلی",next:"بعدی"}:language==="ps-AF"?{search:"د ټیم ګډون ولټوئ",all:"ټول",prev:"مخکینی",next:"بل"}:{search:"Search team subscriptions",all:"All",prev:"Previous",next:"Next"};
+
   const [error,setError]=useState<string|null>(null);
   const [busy,setBusy]=useState<string|null>(null);
   const [months,setMonths]=useState("1");
@@ -47,8 +50,8 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
   return <Card style={{gap:spacing.md}}>
     <AppText variant="bodyLarge" weight="bold">{t("tmBilling.adminTitle")}</AppText>
     <AppText muted>{t("tmBilling.adminHint")}</AppText>
-    <TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setPage(1);setConfirmSlot(null);setSlots([]);}}/>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","EXPIRED","CANCELLED"] as const).map(v=><Button key={v} label={v==="ALL"?copy.all:v} variant="secondary" disabled={busy!==null||filter===v} onPress={()=>{setFilter(v);setPage(1);setSlots([]);setConfirmSlot(null);}}/>)}</View>
+    <TextField label={t("phase67.searchTeamSubscriptions")} value={q} onChangeText={v=>{setQ(v);setPage(1);setConfirmSlot(null);setSlots([]);}}/>
+    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","EXPIRED","CANCELLED"] as const).map(v=><Button key={v} label={t(subscriptionStatusKey(v))} selected={filter===v} variant="secondary" disabled={busy!==null||filter===v} onPress={()=>{setFilter(v);setPage(1);setSlots([]);setConfirmSlot(null);}}/>)}</View>
     <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/>
     {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
     {loading?<AppText muted>{t("common.loading")}</AppText>:!error&&slots.length===0?<AppText muted>{t("tmBilling.noRequests")}</AppText>:null}
@@ -56,7 +59,7 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
       borderTopWidth:1,borderColor:colors.border}}>
       <AppText weight="bold">{slot.displayName??slot.username??slot.userId}</AppText>
       <AppText variant="caption" muted>{slot.teamName??t("tmBilling.newTeamSlot")}</AppText>
-      <AppText variant="caption" muted>{t("tmBilling.status")}: {slot.status}</AppText>
+      <AdminSubscriptionStatus status={slot.status}/>
       <AppText variant="caption" muted>{slot.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
       <AppText variant="caption" muted>{t("tm1.expires")}: {slot.activeUntil?
         formatCompetitionDateTime(slot.activeUntil,language):t("tmBilling.awaiting")}</AppText>
@@ -64,15 +67,16 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
       {slot.status==="PENDING"?<Button label={t("roles.confirmPaymentActivate")}
         disabled={busy!==null} loading={busy===slot.id} onPress={()=>{setConfirmSlot(slot);setPaymentRef(slot.paymentReference??"");setMonths("1");}}/>:null}
       {confirmSlot?.id===slot.id?<Card style={{gap:spacing.sm,backgroundColor:colors.primarySoft}}>
-        <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" onChangeText={setMonths}/>
-        <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
-        <AppText weight="bold">{slot.displayName??slot.username??slot.userId} · {countOrOne(months)} × {slot.monthlyPriceAfn} AFN</AppText>
-        <AppText muted variant="caption" forceLtr>{paymentRef.trim()||slot.paymentReference||"Payment reference required"}</AppText>
+        <TextField label={t("phase7.admin.months")} value={months} keyboardType="number-pad" onChangeText={setMonths} forceLtr/>
+        <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/>
+        <AppText weight="bold">{slot.displayName??slot.username??slot.userId}</AppText>
+        <AppText weight="semibold">{t("phase67.paymentTotal",{amount:Number.isInteger(Number(months))&&Number(months)>=1&&Number(months)<=24?Number(months)*slot.monthlyPriceAfn:"—"})}</AppText>
+        {paymentRef.trim()||slot.paymentReference?<AppText muted variant="caption" forceLtr>{paymentRef.trim()||slot.paymentReference}</AppText>:<AppText muted variant="caption">{t("tmBilling.paymentRequired")}</AppText>}
         <Button label={t("roles.confirmPaymentActivate")} disabled={busy!==null||!Number.isInteger(Number(months))||Number(months)<1||Number(months)>24||!(paymentRef.trim()||slot.paymentReference)}
           loading={busy===slot.id} onPress={()=>void activate(slot)}/>
         <Button label={t("common.cancel")} variant="secondary" onPress={()=>setConfirmSlot(null)}/>
       </Card>:null}
     </View>)}
-    <View style={{flexDirection:"row",gap:spacing.sm}}><Button label={copy.prev} variant="secondary" disabled={loading||busy!==null||page<=1} onPress={()=>setPage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={loading||busy!==null||page*20>=total} onPress={()=>setPage(p=>p+1)}/></View>
+    <AdminSubscriptionPagination page={page} total={total} disabled={loading||busy!==null} onChange={setPage}/>
   </Card>;
 }

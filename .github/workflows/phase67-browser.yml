@@ -1,0 +1,44 @@
+name: Phase 67 Browser Acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/localization/**'
+      - 'packages/design-tokens/**'
+      - 'scripts/phase67-browser-check.mjs'
+      - '.github/workflows/phase67-browser.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Export browser-only synthetic fixture build
+        env:
+          EXPO_PUBLIC_API_URL: https://phase67.invalid
+          FUTSAL_RELEASE_PREFLIGHT: 'true'
+        run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-phase67-web
+      - name: Install isolated browser test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/phase67-browser" --no-save --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/phase67-browser/node_modules/.bin/playwright" install chromium --with-deps
+      - name: Check three languages at mobile and desktop widths
+        run: PHASE67_BROWSER_ROOT="$RUNNER_TEMP/phase67-browser" node --experimental-strip-types scripts/phase67-browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase67-browser-evidence
+          path: phase67-browser-evidence
+          if-no-files-found: ignore
+          retention-days: 14

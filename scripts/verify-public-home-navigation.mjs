@@ -43,7 +43,7 @@ for(const [key,href,icon,page] of paths){
 assert(screen.indexOf("<PublicTopNavigation/>")<screen.indexOf("<KeyboardAvoidingView"),
   "Top navigation must be fixed above the scrollable page content.");
 assert(bar.includes('flexDirection:isRTL?"row-reverse":"row"'),"Dari and Pashto must reverse the physical tab order.");
-assert(bar.includes("numberOfLines={2}")&&bar.includes("styles.labelActive")
+assert(bar.includes("numberOfLines={fontScale>1.3?undefined:2}")&&bar.includes("styles.labelActive")
   &&bar.includes("{item.label}</AppText>")&&bar.includes("minHeight:layout.navMinHeight"),
   "Every one of five navigation icons must have an always-visible localized label underneath.");
 assert(bar.includes("accessibilityRole=\"tab\"")&&bar.includes("accessibilityState={{selected:active}}"),

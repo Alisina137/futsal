@@ -14,6 +14,7 @@ type Props = {
   style?: ViewStyle;
   labelStyle?: TextStyle;
   accessibilityHint?: string;
+  selected?: boolean;
   testID?: string;
 };
 
@@ -27,9 +28,10 @@ export function Button({
   style,
   labelStyle,
   accessibilityHint,
+  selected,
   testID,
 }: Props) {
-  const {isRTL}=useLocale();
+  const {isRTL,language}=useLocale();
   const blocked = disabled || loading;
 
   return <Pressable
@@ -37,7 +39,8 @@ export function Button({
     accessibilityRole="button"
     accessibilityLabel={label}
     accessibilityHint={accessibilityHint}
-    accessibilityState={{ disabled: blocked, busy: loading }}
+    accessibilityLanguage={language==="en"?"en-GB":language}
+    accessibilityState={{ disabled: blocked, busy: loading,...(selected===undefined?{}:{selected}) }}
     disabled={blocked}
     onPress={onPress}
     style={({ pressed }) => [
@@ -57,6 +60,7 @@ export function Button({
             ? styles.dangerPressed
             : styles.pressed
       ),
+      selected && styles.selected,
       blocked && styles.disabled,
       style,
     ]}
@@ -113,6 +117,7 @@ const styles = StyleSheet.create({
     opacity: 0.78,
     transform: [{ scale: 0.99 }],
   },
+  selected:{borderWidth:2,borderColor:colors.primary},
   disabled: {
     opacity: 0.48,
     shadowOpacity: 0,

@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {colors,spacing,radius} from "@leaguekick/design-tokens";
+import {colors,spacing,radius,touchTarget} from "@leaguekick/design-tokens";
 import type {AdminBillingFilters,AdminBillingReceipt,AdminBillingSummary} from "@leaguekick/contracts";
 import {useEffect,useState} from "react";
 import {Platform,Pressable,ScrollView,View} from "react-native";
@@ -66,7 +66,7 @@ const labels={
 };
 function Pill({label,active,onPress}:{label:string;active:boolean;onPress:()=>void}){
  return <Pressable accessibilityRole="button" accessibilityState={{selected:active}}
-    onPress={onPress} style={{minHeight:38,justifyContent:"center",paddingHorizontal:spacing.md,
+    onPress={onPress} style={{minHeight:touchTarget,justifyContent:"center",paddingHorizontal:spacing.md,
       borderWidth:1,borderRadius:radius.pill,borderColor:active?colors.primary:colors.border,
       backgroundColor:active?colors.primarySoft:colors.surface}}>
     <AppText weight={active?"bold":"medium"} style={{color:active?colors.primary:colors.text}}>
@@ -180,30 +180,30 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
      </View>
      <AppText weight="semibold">{l.kind}</AppText>
      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-       contentContainerStyle={{gap:spacing.sm,paddingVertical:spacing.xs}}>
+       contentContainerStyle={{gap:spacing.sm,paddingVertical:spacing.xs,flexDirection:dir}}>
        {kinds.map(k=><Pill key={k} label={k==="ALL"?l.all:typelabel(k)} active={kind===k}
          onPress={()=>{setKind(k);setPage(1);}}/>)}
      </ScrollView>
      <AppText weight="semibold">{l.state}</AppText>
      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-       contentContainerStyle={{gap:spacing.sm,paddingVertical:spacing.xs}}>
+       contentContainerStyle={{gap:spacing.sm,paddingVertical:spacing.xs,flexDirection:dir}}>
        {statuses.map(k=><Pill key={k} label={k==="ALL"?l.all:k==="RECORDED"?l.recorded:l.voided}
          active={status===k} onPress={()=>{setStatus(k);setPage(1);}}/>)}
      </ScrollView>
-     <AppText weight="semibold">{r.review}</AppText><ScrollView horizontal contentContainerStyle={{gap:spacing.sm}}>{(["ALL","UNREVIEWED","MATCHED","DISCREPANCY"] as const).map(k=><Pill key={k} label={k==="ALL"?l.all:reviewLabel(k)} active={reconciliation===k} onPress={()=>{setReconciliation(k);setPage(1);}}/>)}</ScrollView>
+     <AppText weight="semibold">{r.review}</AppText><ScrollView horizontal contentContainerStyle={{gap:spacing.sm,flexDirection:dir}}>{(["ALL","UNREVIEWED","MATCHED","DISCREPANCY"] as const).map(k=><Pill key={k} label={k==="ALL"?l.all:reviewLabel(k)} active={reconciliation===k} onPress={()=>{setReconciliation(k);setPage(1);}}/>)}</ScrollView>
      {Platform.OS==="web"?<Button label={r.export} variant="secondary" loading={exporting} disabled={loading||exporting||!from||!to} onPress={()=>void exportCsv()}/>:null}<AppText muted variant="caption">{r.help}</AppText>{notice?<AppText>{notice}</AppText>:null}
      <Button variant="secondary" label={l.refresh} onPress={()=>setRequestId(n=>n+1)}/>
-     {error?<View style={[styles.notice,styles.noticeError]}><AppText style={{color:colors.danger}}>{error}</AppText></View>:null}
+     {error?<View accessibilityLiveRegion="polite" style={[styles.notice,styles.noticeError]}><AppText style={{color:colors.danger}}>{error}</AppText></View>:null}
      {loading?<AppText muted>{l.receipts}…</AppText>:error&&rows.length===0?null:rows.length===0?
        <AppText muted>{l.empty}</AppText>:rows.map(row=><View key={row.kind+row.id}
-        style={[styles.dataRow,{flexDirection:dir}]}>
-        <View style={{flex:1,minWidth:210,gap:4}}>
+        style={[styles.dataRow,{flexDirection:"column",alignItems:"stretch",minWidth:0}]}>
+        <View style={{minWidth:0,gap:4}}>
           <AppText weight="bold">{row.accountName}</AppText>
           <AppText variant="caption" muted>{typelabel(row.kind)} · {row.description}</AppText>
           <AppText weight="semibold">{fmt(row.amountAfn)} AFN · {row.status==="RECORDED"?l.recorded:l.voided}</AppText>
           <AppText variant="caption" muted>{l.date}: {date(row.createdAt)}</AppText>
           <AppText variant="caption" muted>{l.period}: {date(row.periodStartsAt)} — {date(row.periodEndsAt)}</AppText>
-          <AppText variant="caption" muted forceLtr>{l.reference}: {row.providerReference??"—"}</AppText>
+          <AppText variant="caption" muted>{l.reference}</AppText><AppText variant="caption" muted forceLtr>{row.providerReference??"—"}</AppText>
           <AppText variant="caption" weight="medium">{reviewLabel(row.reconciliation?.state??"UNREVIEWED")}{row.reconciliation?.verifiedAmountAfn!=null?" · "+fmt(row.reconciliation.verifiedAmountAfn)+" AFN":""}</AppText>
           {row.reconciliation?.reviewedAt?<AppText muted variant="caption">{date(row.reconciliation.reviewedAt)}</AppText>:null}
           {row.voidedAt?<AppText muted variant="caption">{l.voided}: {date(row.voidedAt)}</AppText>:null}

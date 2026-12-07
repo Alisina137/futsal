@@ -79,6 +79,7 @@ export function PublicTopNavigation(){
           key={item.key}
           testID={`public-nav-${item.key}`}
           accessibilityRole="tab"
+          accessibilityLanguage={language==="en"?"en-GB":language}
           accessibilityLabel={accessibilityLabel}
           accessibilityState={{selected:active}}
           onPress={()=>{if(pathname!==item.href)router.navigate(item.href);}}
@@ -91,7 +92,7 @@ export function PublicTopNavigation(){
               <AppText variant="caption" weight="bold" style={styles.badgeText} forceLtr>{unread>99?"99+":String(unread)}</AppText>
             </View>:null}
           </View>
-          <AppText numberOfLines={2}
+          <AppText numberOfLines={fontScale>1.3?undefined:2}
             variant="caption" weight={active?"bold":"medium"}
             style={[styles.label,language==="en"&&styles.englishLabel,active&&styles.labelActive]}>{item.label}</AppText>
           <View style={[styles.indicator,active&&styles.indicatorActive]}/>

@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import type {AdminAnalyticsDays,AdminAnalyticsResponse} from "@leaguekick/contracts";
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import {Pressable,View} from "react-native";
 import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -17,7 +17,7 @@ function Breakdown({title,description,entries}:{
   title:string;description:string;entries:{name:string;value:number}[];
 }){
   const {language,t,isRTL}=useLocale();
-  const fmt=new Intl.NumberFormat(language==="en"?"en-US":language);
+  const fmt=useMemo(()=>new Intl.NumberFormat(language==="en"?"en-US":language),[language]);
   const max=Math.max(1,...entries.map(item=>item.value));
   return <Card style={{gap:spacing.md,padding:spacing.lg,flexGrow:1,flexBasis:280,flexShrink:1,minWidth:0}}>
     <AppText variant="bodyLarge" weight="bold">{title}</AppText>
@@ -42,7 +42,8 @@ export function AdminAnalyticsSection({data,days,onDays}:{
 }){
   const {t,language,isRTL}=useLocale();
   const [interval,setInterval]=useState<AnalyticsInterval>(days===365?"month":days===90?"week":"day");
-  const n=(v:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(v);
+  const formatter=useMemo(()=>new Intl.NumberFormat(language==="en"?"en-US":language),[language]);
+  const n=(v:number)=>formatter.format(v);
   if(!data)return <View style={{gap:spacing.md}}><AdminPeriodPicker value={days} onChange={onDays}/><AppText muted>{t("admin2.empty" as never)}</AppText></View>;
   const m=data.metrics,k=data.totals;
   const stats=[
@@ -72,7 +73,7 @@ export function AdminAnalyticsSection({data,days,onDays}:{
         {" · "}{t("admin2.kabulZone" as never)}
       </AppText>
     </View>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
+    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.md}}>
       {stats.map(stat=><Card key={stat.key} style={{flexGrow:1,flexBasis:200,minWidth:0,
         padding:spacing.md,gap:spacing.xs}}>
         <AppText variant="caption" muted>{t(("admin2."+stat.key) as never)}</AppText>
@@ -87,14 +88,14 @@ export function AdminAnalyticsSection({data,days,onDays}:{
           accessibilityRole="button" accessibilityState={{selected:interval===mode}}
           style={{backgroundColor:interval===mode?colors.primary:colors.surface,borderRadius:radius.pill,
             borderWidth:1,borderColor:interval===mode?colors.primary:colors.border,
-            minHeight:36,paddingHorizontal:spacing.md,justifyContent:"center"}}>
+            minHeight:touchTarget,paddingHorizontal:spacing.md,justifyContent:"center"}}>
           <AppText variant="caption" weight="semibold" style={{color:interval===mode?"#FFFFFF":colors.text}}>
             {t(("admin2.interval."+mode) as never)}
           </AppText>
         </Pressable>)}
       </View>
     </View>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
+    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.md}}>
       <AdminMetricChart data={data} field="recordedVenuePaymentsAfn" interval={interval} currency
         title={t("admin2.income" as never)} color="#0F766E"/>
       <AdminMetricChart data={data} field="bookingGmvAfn" interval={interval} currency
@@ -109,7 +110,7 @@ export function AdminAnalyticsSection({data,days,onDays}:{
         title={t("admin2.newCompetitions" as never)} color="#7C3AED"/>
     </View>
     <AdminBusinessAnalyticsSection data={data} interval={interval}/>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
+    <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.md}}>
       <Breakdown title={t("admin2.roleBreakdown" as never)}
         description={t("admin2.roleScope" as never)}
         entries={data.roleGrants.map(v=>({name:t(("admin2.role."+v.role) as never),value:v.count}))}/>
