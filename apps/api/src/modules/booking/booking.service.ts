@@ -174,6 +174,7 @@ export class BookingService {
       ...(filters.q?{q:filters.q}:{}),
     });
     const followers=await this.repository.countVenueFollowers?.()??new Map<string,number>();
+    const ratings=await this.repository.venueRatingAggregates?.(venues.map(venue=>venue.id)).catch(()=>undefined);
     const rows:VenueDirectoryResponse["results"]=[];
     // No silent truncation: evaluate every eligible venue using small, bounded batches.
     // An unavailable inventory service fails the search rather than falsely claiming no slots.
@@ -181,7 +182,9 @@ export class BookingService {
       const part=await Promise.all(venues.slice(start,start+5).map(async venue=>{
         const slots=venue.onlineBookingEnabled?
           (await this.getAvailability(venue.id,filters.date)).slots:[];
-        return venueDirectoryRow(venue,slots,filters,followers.get(venue.id)??0);
+        const row=venueDirectoryRow(venue,slots,filters,followers.get(venue.id)??0);
+        if(row&&ratings)row.rating=ratings.get(venue.id)??{averageRating:0,reviewCount:0};
+        return row;
       }));
       for(const item of part)if(item)rows.push(item);
     }
