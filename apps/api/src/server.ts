@@ -83,6 +83,7 @@ const auth = new AuthService(authRepository, tokens, {
 });
 tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
 tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));
+tokens.setSessionValidator((userId,sessionId)=>authRepository.isSessionActive(userId,sessionId));
 // Revalidate all granted roles on the next request, not when the JWT expires.
 tokens.setAdminRoleValidator(async(userId)=>(await authRepository.getUserById(userId))?.roles??[]);
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
