@@ -1,0 +1,23 @@
+name: Phase 66 production smoke (read only)
+on:
+  push:
+    branches: [verify-phase66-production-a1a3f32]
+    paths: ['.github/workflows/phase66-production-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  production-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify deployed commit and readiness
+        run: |
+          for attempt in 1 2 3 4; do
+            if node scripts/smoke-render.mjs --phase-66 --commit=a1a3f3242d971402bc7ec2f300f942a435696efe; then exit 0; fi
+            if [ "$attempt" != 4 ]; then sleep 12; fi
+          done
+          exit 1
