@@ -64,7 +64,7 @@ for (const marker of [
   "getRoleSubscriptionOffers",
   "requestRoleSubscription",
   "activateRoleSubscription",
-  'ur.role not in ('VENUE_OWNER','TEAM_MANAGER')',
+  "ur.role not in ('VENUE_OWNER','TEAM_MANAGER')",
 ]) requireText(authRepo, marker, "Paid role persistence/expiry invariant missing");
 
 for (const marker of [
