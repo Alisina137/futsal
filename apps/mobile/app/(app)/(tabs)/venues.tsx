@@ -571,7 +571,6 @@ function VenueDirectory(){
               imageUrl={mapSelected.pageCoverImageUrl??mapSelected.pageProfileImageUrl}
               onlineBookingEnabled={mapSelected.onlineBookingEnabled}
               availableCount={metrics[mapSelected.id]?.availableCount}
-              lowestPriceAfn={metrics[mapSelected.id]?.lowestPriceAfn}
               distanceKm={metrics[mapSelected.id]?.distanceKm}
               nextSlots={metrics[mapSelected.id]?.nextSlots}
               availabilityDate={lastSearch.filters.date} timeZone={mapSelected.timezone}
@@ -600,7 +599,6 @@ function VenueDirectory(){
           imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}
           onlineBookingEnabled={venue.onlineBookingEnabled}
           availableCount={metrics[venue.id]?.availableCount}
-          lowestPriceAfn={metrics[venue.id]?.lowestPriceAfn}
           distanceKm={metrics[venue.id]?.distanceKm}
           nextSlots={metrics[venue.id]?.nextSlots}
           availabilityDate={lastSearch.filters.date}
