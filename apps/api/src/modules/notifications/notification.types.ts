@@ -31,11 +31,12 @@ export interface NotificationRepository {
   deleteNotification(userId:string,notificationId:string):Promise<boolean>;
   clearRead(userId:string):Promise<number>;
   getNotification(userId: string, notificationId: string): Promise<NotificationDto | null>;
+  getPushNotification(userId:string,notificationId:string):Promise<NotificationDto|null>;
   markRead(userId: string, notificationId: string, readAt: Date): Promise<NotificationDto | null>;
   countRecentMarketingNotifications(userId: string, since: Date): Promise<number>;
   createNotification(input: NotificationCreateInput, createdAt: Date): Promise<{ notification: NotificationDto; created: boolean }>;
-  registerDevice(userId: string, input: PushDeviceRegisterRequest, seenAt: Date): Promise<void>;
-  unregisterDevice(userId: string, expoPushToken: string): Promise<void>;
+  registerDevice(userId: string, input: PushDeviceRegisterRequest, seenAt: Date,sessionId?:string): Promise<void>;
+  unregisterDevice(userId: string, expoPushToken: string,sessionId?:string): Promise<void>;
   hasActivePushDevice(userId: string): Promise<boolean>;
   ensureDeliveries(notificationId: string, channels: Array<"IN_APP" | "PUSH">): Promise<void>;
 }
