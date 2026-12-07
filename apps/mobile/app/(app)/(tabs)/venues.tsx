@@ -485,6 +485,10 @@ function VenueDirectory(){
             onSubmitEditing={()=>{history.remember(query);applySearch();}}
             onChangeText={changeVenueQuery}
           />
+          {query.length>0?<Pressable testID="venue-clear-query" accessibilityRole="button" accessibilityLabel={t("booking.history.clearQuery")}
+            onPress={()=>{setQuery("");applySearch("",province);setSuggestionsVisible(true);}} style={styles.clearQuery}>
+            <Ionicons name="close-circle" size={18} color={colors.textMuted}/>
+          </Pressable>:null}
         </View>
       </View>
       {optionsError?<AppText variant="caption" accessibilityLiveRegion="polite" style={{color:colors.danger}}>{t("booking.provinceOptionsError")}</AppText>:null}
@@ -779,6 +783,7 @@ const styles=StyleSheet.create({
   provinceValue:{fontSize:13,lineHeight:18},
   searchInputShell:{minHeight:50,borderWidth:1,borderColor:colors.controlBorder,borderRadius:radius.md,
     backgroundColor:colors.surface,alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.xs},
+  clearQuery:{width:44,minHeight:44,alignItems:"center",justifyContent:"center"},
   searchInputFocused:{borderColor:colors.primary,backgroundColor:colors.fieldFocused},
   searchInput:{flex:1,minWidth:0,minHeight:48,paddingVertical:spacing.xs,paddingHorizontal:0,color:colors.text,fontSize:13},
   modalRoot:{flex:1,justifyContent:"center",alignItems:"center",padding:spacing.md},
