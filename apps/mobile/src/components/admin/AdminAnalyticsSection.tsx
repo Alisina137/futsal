@@ -8,6 +8,7 @@ import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
 import {AdminMetricChart,AdminPeriodPicker} from "./AdminAnalyticsVisuals";
+import {AdminBusinessAnalyticsSection} from "./AdminBusinessAnalyticsSection";
 import {safeRatio,type AnalyticsInterval} from "./admin-analytics-display";
 
 const fullIntervals=["day","week","month"] as const;
@@ -107,6 +108,7 @@ export function AdminAnalyticsSection({data,days,onDays}:{
       <AdminMetricChart data={data} field="newCompetitions" interval={interval}
         title={t("admin2.newCompetitions" as never)} color="#7C3AED"/>
     </View>
+    <AdminBusinessAnalyticsSection data={data} interval={interval}/>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
       <Breakdown title={t("admin2.roleBreakdown" as never)}
         description={t("admin2.roleScope" as never)}
@@ -122,8 +124,8 @@ export function AdminAnalyticsSection({data,days,onDays}:{
       </View>
       <AppText variant="caption">{t("admin2.revenueScope" as never)}</AppText>
       <AppText variant="caption">{t("admin2.gmvScope" as never)}</AppText>
-      <AppText variant="caption">{t("admin2.noActivityData" as never)}</AppText>
-      <AppText variant="caption">{t("admin2.noRolePaymentLedger" as never)}</AppText>
+      {!data.business?<><AppText variant="caption">{t("admin2.noActivityData" as never)}</AppText>
+      <AppText variant="caption">{t("admin2.noRolePaymentLedger" as never)}</AppText></>:null}
     </Card>
   </View>;
 }
