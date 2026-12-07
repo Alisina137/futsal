@@ -167,6 +167,57 @@ try{
   await service.changeState(owner,cup48.id,{action:"CANCEL"});
   await assert.rejects(()=>service.remove(owner,cup48.id),{code:"COMPETITION_FEE_HISTORY_REQUIRED"});
   console.log("Phase 48 PostgreSQL: concurrent applications, stale decisions, premium entitlement and confirmed fee history passed.");
+  // Phase 49: generation and lifecycle must commit as one operation.
+  const cup49=await service.create(owner,{...baseline,name:"Atomic league "+stamp,maxTeams:3,tieBreakOrder:[...baseline.tieBreakOrder]});
+  await service.changeState(owner,cup49.id,{action:"OPEN_REGISTRATION"});
+  for(let i=0;i<3;i++){await service.apply(managerIds[i]!,cup49.id,{teamId:teams[i]!});await service.decideRegistration(owner,cup49.id,teams[i]!,{status:"ACCEPTED",seed:i+1});}
+  await service.changeState(owner,cup49.id,{action:"CLOSE_REGISTRATION"});
+  const generation49=await Promise.allSettled([service.changeState(owner,cup49.id,{action:"GENERATE_FIXTURES"}),service.changeState(owner,cup49.id,{action:"GENERATE_FIXTURES"})]);
+  assert.equal(generation49.filter(x=>x.status==="fulfilled").length,1);
+  const league49=await service.getOwner(owner,cup49.id);
+  assert.equal(league49.status,"SCHEDULED");assert.equal(league49.matches.length,3);
+  assert.equal(new Set(league49.matches.map(m=>[m.homeTeamId,m.awayTeamId].sort().join(":"))).size,3);
+  await assert.rejects(()=>service.update(owner,cup49.id,{winPoints:5}),{code:"FORMAT_LOCKED"});
+  const group49=await service.create(owner,{...baseline,name:"Insufficient groups "+stamp,format:"GROUP_KNOCKOUT",groupCount:2,qualifiersPerGroup:1,maxTeams:4,tieBreakOrder:[...baseline.tieBreakOrder]});
+  await service.changeState(owner,group49.id,{action:"OPEN_REGISTRATION"});
+  for(let i=0;i<3;i++){await service.apply(managerIds[i]!,group49.id,{teamId:teams[i]!});await service.decideRegistration(owner,group49.id,teams[i]!,{status:"ACCEPTED",seed:i+1});}
+  await service.changeState(owner,group49.id,{action:"CLOSE_REGISTRATION"});
+  await assert.rejects(()=>service.changeState(owner,group49.id,{action:"GENERATE_FIXTURES"}),{code:"INVALID_GROUP_CONFIGURATION"});
+  assert.equal((await service.getOwner(owner,group49.id)).status,"REGISTRATION_CLOSED");
+  assert.equal((await service.getOwner(owner,group49.id)).matches.length,0);
+  const knock49=await service.create(owner,{...baseline,name:"Atomic knockout "+stamp,format:"KNOCKOUT",maxTeams:3,tieBreakOrder:[...baseline.tieBreakOrder]});
+  await service.changeState(owner,knock49.id,{action:"OPEN_REGISTRATION"});
+  for(let i=0;i<3;i++){await service.apply(managerIds[i]!,knock49.id,{teamId:teams[i]!});await service.decideRegistration(owner,knock49.id,teams[i]!,{status:"ACCEPTED",seed:i+1});}
+  await service.changeState(owner,knock49.id,{action:"CLOSE_REGISTRATION"});
+  await service.changeState(owner,knock49.id,{action:"GENERATE_FIXTURES"});
+  const bracket49=await service.getOwner(owner,knock49.id);
+  const first49=bracket49.matches.find(m=>m.nextMatchId)!;
+  const final49=bracket49.matches.find(m=>m.id===first49.nextMatchId)!;
+  assert.equal(bracket49.matches.length,2);
+  await q("update competition_matches set status='SCHEDULED' where id=$1",[first49.id]);
+  await service.enterResult(owner,knock49.id,first49.id,{homeScore:2,awayScore:1,playerStats:[],confirmImpact:false});
+  const advanced49=await repository.getMatch(final49.id);
+  assert.ok([advanced49?.homeTeamId,advanced49?.awayTeamId].includes(first49.homeTeamId));
+  // Inject a broken progression link after the first result, forcing a failure
+  // AFTER result/audit writes. The outer transaction must roll those back.
+  const foreign49=league49.matches[0]!;
+  await q("update competition_matches set next_match_id=$2 where id=$1",[first49.id,foreign49.id]);
+  await assert.rejects(()=>service.enterResult(owner,knock49.id,first49.id,{homeScore:1,awayScore:2,playerStats:[],correctionReason:"CI rollback",confirmImpact:true}),{code:"KNOCKOUT_LINK_INVALID"});
+  const rolled49=await repository.getMatch(first49.id);
+  assert.equal(rolled49?.homeScore,2);assert.equal(rolled49?.awayScore,1);assert.equal(rolled49?.status,"COMPLETED");
+  const audit49=await one("select count(*)::int as n from audit_logs where target_id=$1 and action='COMPETITION_RESULT_CORRECTED'",[first49.id]);
+  assert.equal(audit49.n,0);
+  await q("update competition_matches set next_match_id=$2 where id=$1",[first49.id,final49.id]);
+  await q("update competition_matches set status='SCHEDULED' where id=$1",[final49.id]);
+  await assert.rejects(()=>service.enterResult(owner,knock49.id,first49.id,{homeScore:1,awayScore:2,playerStats:[],correctionReason:"CI impact",confirmImpact:false}),{code:"IMPACT_CONFIRMATION_REQUIRED"});
+  await service.enterResult(owner,knock49.id,first49.id,{homeScore:1,awayScore:2,playerStats:[],correctionReason:"CI confirmed impact",confirmImpact:true});
+  const corrected49=await repository.getMatch(final49.id);
+  assert.ok([corrected49?.homeTeamId,corrected49?.awayTeamId].includes(first49.awayTeamId));
+  await service.enterResult(owner,knock49.id,final49.id,{homeScore:3,awayScore:2,playerStats:[],confirmImpact:false});
+  await service.changeState(owner,knock49.id,{action:"COMPLETE"});
+  await assert.rejects(()=>service.enterResult(owner,knock49.id,first49.id,{homeScore:2,awayScore:1,playerStats:[],correctionReason:"CI locked final",confirmImpact:true}),{code:"DOWNSTREAM_RESULT_LOCKED"});
+  assert.equal((await service.getOwner(owner,knock49.id)).status,"COMPLETED");
+  console.log("Phase 49 PostgreSQL: fixture generation race, group size, rule freeze, knockout advancement and transaction rollback passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
