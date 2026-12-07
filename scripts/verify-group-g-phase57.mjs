@@ -10,6 +10,6 @@ for(const m of ["rolesWithActiveTeamPlayer","array_remove(array[","tm.role in ('
 assert.ok(service.includes("this.repository.listUsersPageFiltered"));
 assert.ok(!users.includes("limit(10000)"));
 assert.ok(auth.includes("input.expectedPasswordHash")&&auth.includes("input.authenticatedAt<=actor.revoked"));
-assert.ok(token.includes("roles.length>0&&this.currentAdminRoles")&&token.includes("roles=roles.filter(role=>liveRoles.includes(role))"));
+assert.ok(token.includes("roles.length>0&&(snapshot||this.currentAdminRoles)")&&token.includes("roles=roles.filter(role=>liveRoles.includes(role))"));
 assert.ok(ui.includes("loadedDetail?.user.id===selectedUserId")&&ui.includes("setDetailRefresh(n=>n+1)")&&ui.includes("!canSuspendSelf"));
 console.log("Group G Phase 57: role parity, privacy, administrator locks, session issuance and account UI verified.");
