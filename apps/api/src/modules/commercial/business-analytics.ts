@@ -70,7 +70,10 @@ export async function businessAnalytics(db:Pick<Database,"execute">,from:string,
   `);
   const map=new Map(dailyResult.rows.map(r=>[r.day,r]));
   const daily=Array.from({length:days},(_,i)=>{const date=shift(from,i),r=map.get(date);return {date,recordedRevenueAfn:integer(r?.revenue),newBookings:integer(r?.bookings),engagementActions:integer(r?.actions)};});
-  const attendance=await db.execute(sql`SELECT count(*) FILTER(WHERE attendance='COMPLETED') AS completed,count(*) FILTER(WHERE attendance='NO_SHOW') AS "noShow",count(*) FILTER(WHERE attendance='UNKNOWN') AS unknown,count(*) FILTER(WHERE attendance='CHECKED_IN') AS "checkedIn" FROM bookings WHERE status='CONFIRMED' AND starts_at>=${cut} AND ends_at<=${now}`);
+  const attendance=await db.execute(sql`WITH elapsed AS (
+      SELECT coalesce((SELECT e.state FROM booking_attendance_events e WHERE e.booking_id=b.id AND e.recorded_at<=${now} ORDER BY e.revision DESC LIMIT 1),'UNKNOWN') AS attendance
+      FROM bookings b WHERE b.status='CONFIRMED' AND b.starts_at>=${cut} AND b.ends_at<=${now}
+    ) SELECT count(*) FILTER(WHERE attendance='COMPLETED') AS completed,count(*) FILTER(WHERE attendance='NO_SHOW') AS "noShow",count(*) FILTER(WHERE attendance='UNKNOWN') AS unknown,count(*) FILTER(WHERE attendance='CHECKED_IN') AS "checkedIn" FROM elapsed`);
   const a=attendance.rows[0];
   return adminBusinessAnalyticsSchema.parse({previousPeriod:{from:previousFrom,to:previousTo},current:period("current"),previous:period("previous"),daily,attendance:{completed:integer(a?.completed),noShow:integer(a?.noShow),unknown:integer(a?.unknown),checkedIn:integer(a?.checkedIn)},revenueScope:"ALL_MANUAL_RECORDED_RECEIPTS",engagementScope:"RETAINED_USER_ACTIONS_NOT_APP_SESSIONS",comparisonScope:"EQUAL_KABUL_CALENDAR_WINDOWS_CURRENT_DAY_PARTIAL"});
 }
