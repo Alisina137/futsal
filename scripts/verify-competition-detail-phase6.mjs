@@ -38,17 +38,17 @@ for(const marker of [
 ])assert.ok(ui.includes(marker),"Competition Phase 6 functional UI missing: "+marker);
 
 for(const marker of [
- 'private async listTeamDiscipline(competitionId:string)',
+ 'private async listTeamDiscipline(competitionId:string,db:Pick<Database,"select">=this.db)',
  'eq(competitionTeams.status,"ACCEPTED")',
  'inArray(competitionMatches.status,["COMPLETED","CORRECTED"])',
  'eq(playerMatchStats.teamId,competitionMatches.homeTeamId)',
  'eq(playerMatchStats.teamId,competitionMatches.awayTeamId)',
  'yellowCards:Number(row.yellowCards??0)',
  'redCards:Number(row.redCards??0)',
- 'this.listTeamDiscipline(competitionId)',
+ 'this.listTeamDiscipline(competitionId,db)',
  'teamDisciplineStats,',
 ])assert.ok(repository.includes(marker),"Competition Phase 6 server discipline aggregation missing: "+marker);
-const query=repository.split('private async listTeamDiscipline(competitionId:string)')[1]?.split('async getCompetitionDto(')[0]??"";
+const query=repository.split('private async listTeamDiscipline(competitionId:string,db:Pick<Database,"select">=this.db)')[1]?.split('async getCompetitionDto(')[0]??"";
 assert.ok(query&&!query.includes('playerProfiles')&&!query.includes('users.displayName')&&
  !query.includes('playerUserId')&&!query.includes('teamMemberships'),
  "Public disciplinary totals must include private-profile players without exposing player identity.");
