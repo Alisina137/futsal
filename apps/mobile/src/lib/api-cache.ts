@@ -62,6 +62,7 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
   // Public/read-mostly data can survive app restarts.
   if (pathname === "/api/v1/venues") return { ttlMs: 5 * 60_000, persist: true };
   if (/^\/api\/v1\/venues\/[^/]+$/.test(pathname)) return { ttlMs: 2 * 60_000, persist: true };
+  if (pathname === "/api/v1/competitions/mine" || pathname.startsWith("/api/v1/competitions/discover") || pathname.endsWith("/participation")) return null;
   if (pathname === "/api/v1/competitions" || pathname.startsWith("/api/v1/competitions/")) {
     return { ttlMs: 60_000, persist: true };
   }
