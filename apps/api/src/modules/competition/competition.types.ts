@@ -248,6 +248,7 @@ export interface CompetitionRepository {
   }): Promise<CompetitionMatchDto>;
   allRequiredMatchesCompleted(competitionId: string): Promise<boolean>;
   scheduleMatchAtomic(input: {
+    ownerUserId?:string;
     competitionId: string;
     matchId: string;
     venueId: string;
