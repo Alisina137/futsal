@@ -110,7 +110,8 @@ export function RefereeDashboard(){
     setError(null);setMessage(null);setBusy(null);
     setAttentionLimit(5);
     busyRef.current=false;setOverviewOffline(false);
-  },[userId,token]);
+  },[userId]);
+  useEffect(()=>{busyRef.current=false;setBusy(null);},[token]);
   const navRef=useRef<ScrollView|null>(null),navViewport=useRef(0),navWidth=useRef(0);
   const cells=useRef<Partial<Record<Main,{x:number;width:number}>>>({});
   const focusTab=useCallback((id:Main,animated=false)=>{
