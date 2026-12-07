@@ -28,3 +28,11 @@ for(const name of ["NearbyVenuesMap.tsx","NearbyVenuesMap.web.tsx"]){
   else assert.ok(map.includes('allowFileAccess={false}')&&map.includes('onShouldStartLoadWithRequest=')&&map.includes('mixedContentMode="never"'));
 }
 console.log("Venues Part 8: multilingual numeric input, responsive controls, stale-request abort, location recovery, bounded map bridge and live slot safety verified.");
+
+const carousel=page.slice(page.indexOf('testID="venue-results-carousel"'),page.indexOf('      />:null}',page.indexOf('testID="venue-results-carousel"')));
+for(const marker of ['horizontal inverted={isRTL} nestedScrollEnabled','getItemLayout={getVenueItemLayout}','decelerationRate="normal"','renderItem={renderVenueCard}','ItemSeparatorComponent={VenueCardSeparator}','keyExtractor={venueKey}','windowSize={9}','updateCellsBatchingPeriod={32}'])assert.ok(carousel.includes(marker),marker);
+assert.ok(!carousel.includes("snapToInterval")&&!carousel.includes("pagingEnabled"));
+assert.ok(page.includes('offset:index*(resultCardWidth+spacing.sm)')&&page.includes('const renderVenueCard=useCallback')&&page.includes('const followByVenue=useMemo')&&page.includes('knownWidth={resultCardWidth}'));
+assert.ok(card.includes('VenueResultCard=memo(')&&card.includes('onLayout={knownWidth===undefined?')&&slots.includes('previewDateFormatter(locale)')&&slots.includes('const clock=formatAppClock('));
+assert.ok(read("apps/mobile/src/components/venues/FollowedVenueTile.tsx").includes("FollowedVenueTile=memo("));
+console.log("Venue carousel: free momentum, known cell geometry, stable render callbacks, memoized cards, bounded render window and reused date formatters verified.");
