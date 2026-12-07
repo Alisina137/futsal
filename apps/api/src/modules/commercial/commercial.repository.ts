@@ -49,6 +49,7 @@ import { errors } from "../../lib/errors.js";
 import {DrizzleAdminAnalyticsRepository} from "./admin-analytics.repository.js";
 import { DrizzleAdminUsersRepository } from "./admin-users.repository.js";
 import { DrizzleAdminOperationsRepository } from "./admin-operations.repository.js";
+import {DrizzleSubscriptionDirectory} from "./subscription-directory.repository.js";
 import { DrizzleAdminBillingRepository } from "./admin-billing.repository.js";
 import {DrizzleAdminGovernanceRepository} from "./admin-governance.repository.js";
 import { evaluateVenueEntitlement,hasPremiumWriteAccess } from "../billing/entitlement.js";
@@ -482,6 +483,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     return new DrizzleAdminUsersRepository(this.db).addNote(actorUserId,userId,note,reason,now);
   }
 
+  subscriptionDirectory(filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,now:Date){return new DrizzleSubscriptionDirectory(this.db).page(filters,now);}
   billingReceipts(filters:import("@leaguekick/contracts").AdminBillingFilters){
     return new DrizzleAdminBillingRepository(this.db).list(filters);
   }
