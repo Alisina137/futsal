@@ -73,20 +73,24 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
   const [pending,setPending]=useState<StagedRefereeEvent[]>([]);
   const [syncing,setSyncing]=useState(false);
   const syncRef=useRef(false);
+  const actionRef=useRef<string|null>(null);
+  const loadGeneration=useRef(0);
   const alive=useRef(true);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const accountScope=useRef(userId+":"+match.id+":"+token);
   accountScope.current=userId+":"+match.id+":"+token;
   const load=useCallback(async()=>{
     if(!token||!userId)return;
+    const generation=++loadGeneration.current;
+    const scope=userId+":"+match.id+":"+token;
+    const current=()=>alive.current&&accountScope.current===scope&&loadGeneration.current===generation;
     setLoading(true);
     let cachedSnapshot:MatchData|null=null;
     let cachedSummary:string|null=null;
     try{
-      const scope=userId+":"+match.id+":"+token;
       const initialEditGeneration=editGeneration.current;
       const local=await readRefereeOffline(userId,match.id);
-      if(!alive.current||accountScope.current!==scope)return;
+      if(!current())return;
       setPending(local.pending);
       cachedSnapshot=local.cached;
       cachedSummary=local.cached?(refereeReportCanEdit(local.cached.report)&&
@@ -108,7 +112,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
         return;
       }
       const value=await refereePhase2Api.get(token,match.id);
-      if(!alive.current||accountScope.current!==scope)return;
+      if(!current())return;
       setData(value);
       const effectiveSummary=refereeReportCanEdit(value.report)&&
         local.summaryDraft!==null&&local.summaryDraft!==undefined?
@@ -121,7 +125,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       try{await cacheRefereeMatch(userId,match.id,value);}
       catch{setError(tr("offlineCacheWarning"));}
     }catch(e){
-      if(!alive.current)return;
+      if(!current())return;
       if(refereeOverviewRecovery(e)==="OFFLINE"&&cachedSnapshot){
         setData(cachedSnapshot);
         if(cachedSummary!==null&&draftWrites.current===0){
@@ -133,11 +137,12 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       }
       setError(e instanceof Error?e.message:tr("loadFailed"));
     }
-    finally{if(alive.current)setLoading(false);}
+    finally{if(current())setLoading(false);}
   },[token,userId,match.id,t,connected]);
   useEffect(()=>{void load();},[load]);
+  useEffect(()=>{setBusy(false);setSyncing(false);},[userId,match.id,token]);
   const synchronize=useCallback(async()=>{
-    if(!token||!userId||!connected||syncRef.current)return;
+    if(!token||!userId||!connected||syncRef.current||actionRef.current)return;
     syncRef.current=true;setSyncing(true);setSyncError(null);
     const scope=userId+":"+match.id+":"+token;
     try{
@@ -203,24 +208,30 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       (acc[e.playerUserId!]??0)+1}),{});
   const secondCaution=Object.entries(repeatCautions).some(([,count])=>count>=2);
   async function perform(fn:()=>Promise<{report:RefereeMatchReport}>){
-    if(busy||!token)return;
+    if(busy||!token||actionRef.current||syncRef.current)return;
     if(!connected||pending.length>0){setError(tr("syncBeforeChanges"));return;}
+    const scope=accountScope.current;
+    actionRef.current=scope;loadGeneration.current++;setLoading(false);
     setBusy(true);setError(null);setMessage(null);
     try{const result=await fn();
+      if(!alive.current||accountScope.current!==scope)return false;
       setData(previous=>previous?{...previous,report:result.report}:previous);
       if(userId&&data){
         try{await cacheRefereeMatch(userId,match.id,{...data,report:result.report});}
-        catch(e){setError(tr("offlineCacheWarning"));}
+        catch(e){if(alive.current&&accountScope.current===scope)setError(tr("offlineCacheWarning"));}
       }
+      if(!alive.current||accountScope.current!==scope)return false;
       if(summaryRef.current===report?.summary){
         summaryRef.current=result.report.summary;setSummary(result.report.summary);
       }
       setMessage(tr("saved"));return true;}
-    catch(e){setError(e instanceof Error?e.message:tr("actionFailed"));return false;}
-    finally{setBusy(false);}
+    catch(e){if(alive.current&&accountScope.current===scope)setError(e instanceof Error?e.message:tr("actionFailed"));return false;}
+    finally{if(actionRef.current===scope)actionRef.current=null;if(alive.current&&accountScope.current===scope)setBusy(false);}
   }
   async function addOfflineSafeEvent(){
-    if(!userId||!token||!editingKind||busy)return;
+    if(!userId||!token||!editingKind||busy||actionRef.current||syncRef.current||!recording)return;
+    const scope=accountScope.current;
+    actionRef.current=scope;loadGeneration.current++;setLoading(false);
     setBusy(true);setError(null);
     const event:StagedRefereeEvent={
       id:eventId(),kind:editingKind,side:editingKind==="INCIDENT"?null:side,
@@ -230,15 +241,17 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
     };
     try{
       const state=await enqueueRefereeEvent(userId,match.id,event);
+      if(!alive.current||accountScope.current!==scope)return;
       setPending(state.pending);setEditingKind(null);setMessage(tr("eventSavedLocally"));
       if(connected){
         const flushed=await syncRefereeOffline(userId,match.id,token);
+        if(!alive.current||accountScope.current!==scope)return;
         setData(flushed.cached);setPending(flushed.pending);setMessage(tr("eventsSynced"));
       }
     }catch(e){
       // The durable queue remains intact after any transient or server failure.
-      setError(e instanceof Error?e.message:tr("syncFailed"));
-    }finally{setBusy(false);}
+      if(alive.current&&accountScope.current===scope)setError(e instanceof Error?e.message:tr("syncFailed"));
+    }finally{if(actionRef.current===scope)actionRef.current=null;if(alive.current&&accountScope.current===scope)setBusy(false);}
   }
   async function downloadPdf(){
     if(!token||!connected)return;
