@@ -524,6 +524,10 @@ export class CommercialService {
     return {users,total,page,pageSize,hasMore:page*pageSize<total};
   }
 
+  async subscriptionDirectory(filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter){
+    if(!this.repository.subscriptionDirectory)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
+    return this.repository.subscriptionDirectory(filters,this.now());
+  }
   async billingReceipts(filters:import("@leaguekick/contracts").AdminBillingFilters){
     if(!this.repository.billingReceipts)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
     return this.repository.billingReceipts(filters);
