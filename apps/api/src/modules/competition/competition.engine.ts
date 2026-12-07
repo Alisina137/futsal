@@ -41,6 +41,7 @@ export type KnockoutPlanMatch = {
 
 export function generateRoundRobin(teamIds: string[]): RoundRobinFixture[] {
   if (teamIds.length < 2) return [];
+  if(new Set(teamIds).size!==teamIds.length)throw new Error("DUPLICATE_FIXTURE_TEAM");
   const slots = [...teamIds];
   if (slots.length % 2 === 1) slots.push("__BYE__");
 
@@ -91,6 +92,7 @@ function seededBracketOrder(size: number) {
 export function generateKnockoutPlan(teams: EngineTeam[]): KnockoutPlanMatch[] {
   if (teams.length < 2) return [];
 
+  if(new Set(teams.map(team=>team.id)).size!==teams.length)throw new Error("DUPLICATE_FIXTURE_TEAM");
   const ordered = [...teams].sort((a, b) => {
     const seedA = a.seed ?? Number.MAX_SAFE_INTEGER;
     const seedB = b.seed ?? Number.MAX_SAFE_INTEGER;
@@ -195,7 +197,9 @@ export function calculateStandings(
     });
   });
 
-  for (const result of results) {
+  const validResults=results.filter(result=>result.homeTeamId!==result.awayTeamId&&rows.has(result.homeTeamId)&&rows.has(result.awayTeamId)&&
+    Number.isInteger(result.homeScore)&&result.homeScore>=0&&Number.isInteger(result.awayScore)&&result.awayScore>=0);
+  for (const result of validResults) {
     const home = rows.get(result.homeTeamId);
     const away = rows.get(result.awayTeamId);
     if (!home || !away) continue;
@@ -230,53 +234,39 @@ export function calculateStandings(
   }
 
   const byId = new Map(teams.map((team) => [team.id, team]));
-  const headToHead = (a: string, b: string) => {
-    let aPoints = 0;
-    let bPoints = 0;
-    let aGoalDiff = 0;
-    let bGoalDiff = 0;
-    for (const result of results) {
-      const direct =
-        (result.homeTeamId === a && result.awayTeamId === b) ||
-        (result.homeTeamId === b && result.awayTeamId === a);
-      if (!direct) continue;
-      const aHome = result.homeTeamId === a;
-      const aScore = aHome ? result.homeScore : result.awayScore;
-      const bScore = aHome ? result.awayScore : result.homeScore;
-      aGoalDiff += aScore - bScore;
-      bGoalDiff += bScore - aScore;
-      if (aScore > bScore) {
-        aPoints += points.win;
-        bPoints += points.loss;
-      } else if (bScore > aScore) {
-        bPoints += points.win;
-        aPoints += points.loss;
-      } else {
-        aPoints += points.draw;
-        bPoints += points.draw;
-      }
+  // Apply each criterion to entire tied cohorts. Pairwise head-to-head
+  // comparisons are not transitive (A beats B, B beats C, C beats A).
+  // A mini-table gives one stable ranking per tied cohort.
+  function rank(cohort:CompetitionStandingRowDto[],index:number):CompetitionStandingRowDto[]{
+    if(cohort.length<2)return cohort;
+    const criterion=tieBreakOrder[index];
+    if(!criterion)return [...cohort].sort((a,b)=>a.teamId.localeCompare(b.teamId));
+    const mini=new Map(cohort.map(row=>[row.teamId,{points:0,gd:0}]));
+    if(criterion==="HEAD_TO_HEAD")for(const result of validResults){
+      const home=mini.get(result.homeTeamId),away=mini.get(result.awayTeamId);
+      if(!home||!away)continue;
+      home.gd+=result.homeScore-result.awayScore;away.gd+=result.awayScore-result.homeScore;
+      if(result.homeScore>result.awayScore){home.points+=points.win;away.points+=points.loss;}
+      else if(result.awayScore>result.homeScore){away.points+=points.win;home.points+=points.loss;}
+      else{home.points+=points.draw;away.points+=points.draw;}
     }
-    return { aPoints, bPoints, aGoalDiff, bGoalDiff };
-  };
-
-  const sorted = [...rows.values()].sort((a, b) => {
-    for (const criterion of tieBreakOrder) {
-      if (criterion === "POINTS" && a.points !== b.points) return b.points - a.points;
-      if (criterion === "GOAL_DIFFERENCE" && a.goalDifference !== b.goalDifference) return b.goalDifference - a.goalDifference;
-      if (criterion === "GOALS_FOR" && a.goalsFor !== b.goalsFor) return b.goalsFor - a.goalsFor;
-      if (criterion === "HEAD_TO_HEAD") {
-        const direct = headToHead(a.teamId, b.teamId);
-        if (direct.aPoints !== direct.bPoints) return direct.bPoints - direct.aPoints;
-        if (direct.aGoalDiff !== direct.bGoalDiff) return direct.bGoalDiff - direct.aGoalDiff;
-      }
-      if (criterion === "ADMIN") {
-        const seedA = byId.get(a.teamId)?.seed ?? Number.MAX_SAFE_INTEGER;
-        const seedB = byId.get(b.teamId)?.seed ?? Number.MAX_SAFE_INTEGER;
-        if (seedA !== seedB) return seedA - seedB;
-      }
+    const value=(row:CompetitionStandingRowDto):[number,number]=>{
+      if(criterion==="POINTS")return [row.points,0];
+      if(criterion==="GOAL_DIFFERENCE")return [row.goalDifference,0];
+      if(criterion==="GOALS_FOR")return [row.goalsFor,0];
+      if(criterion==="HEAD_TO_HEAD"){const m=mini.get(row.teamId)!;return [m.points,m.gd];}
+      return [-(byId.get(row.teamId)?.seed??Number.MAX_SAFE_INTEGER),0];
+    };
+    const ordered=[...cohort].sort((a,b)=>{const x=value(a),y=value(b);return y[0]-x[0]||y[1]-x[1]||a.teamId.localeCompare(b.teamId);});
+    const groups:CompetitionStandingRowDto[][]=[];
+    for(const row of ordered){
+      const group=groups[groups.length-1];const key=value(row);
+      if(group){const previous=value(group[0]!);if(previous[0]===key[0]&&previous[1]===key[1]){group.push(row);continue;}}
+      groups.push([row]);
     }
-    return a.teamId.localeCompare(b.teamId);
-  });
+    return groups.flatMap(group=>rank(group,index+1));
+  }
+  const sorted=rank([...rows.values()],0);
 
   return sorted.map((row, index) => ({ ...row, position: index + 1 }));
 }
@@ -287,5 +277,5 @@ export function qualifiedTeams(
 ): string[] {
   return [...groupStandings.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .flatMap(([, rows]) => rows.slice(0, qualifiersPerGroup).map((row) => row.teamId));
+    .flatMap(([, rows]) => [...rows].sort((a,b)=>a.position-b.position||a.teamId.localeCompare(b.teamId)).slice(0, qualifiersPerGroup).map((row) => row.teamId));
 }
