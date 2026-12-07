@@ -62,7 +62,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         </View>
         <View style={styles.countBadge}><AppText variant="caption" weight="bold">{roleTotal}</AppText></View>
       </View>
-      {roleError?<AppText style={{color:colors.danger}}>{roleError}</AppText>:roleLoading?<AppText muted accessibilityLiveRegion="polite">{t("common.loading")}</AppText>:roles.length===0?<AppText muted>{t("roles.noPaidRoleRequests")}</AppText>:roles.map((subscription:AdminRoleSubscriptionDto)=><View key={`${subscription.userId}:${subscription.role}`} style={[styles.dataRow,{flexDirection:wide?dir:"column",alignItems:wide?"center":"stretch"}]}>
+      {roleError?<AppText style={{color:colors.danger}}>{roleError}</AppText>:roleLoading?<AppText muted accessibilityLiveRegion="polite">{t("common.loading")}</AppText>:roles.length===0?<AppText muted>{t("roles.noPaidRoleRequests")}</AppText>:roles.map((subscription:AdminRoleSubscriptionDto)=><View testID={`phase67-role-${subscription.userId}`} key={`${subscription.userId}:${subscription.role}`} style={[styles.dataRow,{flexDirection:wide?dir:"column",alignItems:wide?"center":"stretch"}]}>
         <View style={{flex:wide?1:undefined,minWidth:0,width:wide?undefined:"100%"}}>
           <AppText weight="bold">{subscription.displayName}</AppText>
           {subscription.username?<AppText variant="caption" muted forceLtr>@{subscription.username}</AppText>:null}
@@ -73,9 +73,9 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         <View style={subscription.status==="ACTIVE"?styles.statusSuccess:styles.statusDanger}>
           <AppText variant="caption" weight="bold" style={{color:subscription.status==="ACTIVE"?colors.success:colors.warning}}>{statusLabel(subscription.status)}</AppText>
         </View>
-        <Button label={target===subscription.userId+":"+subscription.role?t("phase67.selected"):subscription.status==="ACTIVE"?copy.renew:copy.select} variant="secondary" selected={target===subscription.userId+":"+subscription.role} disabled={busy||target===subscription.userId+":"+subscription.role} onPress={()=>select(subscription.userId+":"+subscription.role,subscription.status==="PENDING"?subscription.paymentReference??"":"")}/>
-        {target===subscription.userId+":"+subscription.role?<View style={{gap:spacing.sm,width:"100%",minWidth:0}}><TextField label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr/><TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/><AppText weight="semibold">{Number(months)>0?Number(months)*subscription.monthlyPriceAfn:0} AFN</AppText><Button
-          label={subscription.status==="ACTIVE"?copy.renew:t("roles.confirmPaymentActivate")}
+        <Button testID="phase67-select-role" label={target===subscription.userId+":"+subscription.role?t("phase67.selected"):subscription.status==="ACTIVE"?copy.renew:copy.select} variant="secondary" selected={target===subscription.userId+":"+subscription.role} disabled={busy||target===subscription.userId+":"+subscription.role} onPress={()=>select(subscription.userId+":"+subscription.role,subscription.status==="PENDING"?subscription.paymentReference??"":"")}/>
+        {target===subscription.userId+":"+subscription.role?<View testID="phase67-role-form" style={{gap:spacing.sm,width:"100%",minWidth:0}}><TextField testID="phase67-role-months" label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr/><TextField testID="phase67-role-reference" label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/><AppText weight="semibold" forceLtr>{Number.isInteger(Number(months))&&Number(months)>0&&Number(months)<=24?Number(months)*subscription.monthlyPriceAfn:0} AFN</AppText><Button
+          testID="phase67-activate-role" label={subscription.status==="ACTIVE"?copy.renew:t("roles.confirmPaymentActivate")}
           onPress={()=>void action(
             ()=>adminApi.activateRoleSubscription(token,subscription.userId,subscription.role,{
               months:Number(months),
@@ -90,12 +90,11 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
     </Card>
     <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.payments")}</AppText>
-      <TextField label={t("phase7.admin.reason")} value={reason} onChangeText={setReason}/>
       <AppText variant="caption" muted>{t("phase67.venuePaymentHint")}</AppText>
     </Card>
 
     {venueError?<AppText style={{color:colors.danger}}>{venueError}</AppText>:venueLoading?<AppText muted accessibilityLiveRegion="polite">{t("common.loading")}</AppText>:null}
-    {venueRows.map((venue: AdminVenueDto) => <Card key={venue.id} style={styles.panel}>
+    {venueRows.map((venue: AdminVenueDto) => <Card testID={`phase67-venue-${venue.id}`} key={venue.id} style={styles.panel}>
       <View style={[styles.tableHeader, { flexDirection: wide?dir:"column",alignItems:wide?"center":"stretch" }]}>
         <View style={{ flex:wide?1:undefined,minWidth:0 }}>
           <AppText weight="bold">{venue.name}</AppText>
@@ -104,8 +103,8 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
         </View>
         <AppText variant="caption" muted forceLtr>{venue.id}</AppText>
       </View>
-      <Button label={target===venue.id?t("phase67.selected"):copy.select} variant="secondary" selected={target===venue.id} disabled={busy||target===venue.id} onPress={()=>select(venue.id)}/>
-      {target===venue.id?<><View style={[styles.formGrid,{flexDirection:wide?dir:"column",alignItems:wide?"flex-end":"stretch"}]}>
+      <Button testID="phase67-select-venue" label={target===venue.id?t("phase67.selected"):copy.select} variant="secondary" selected={target===venue.id} disabled={busy||target===venue.id} onPress={()=>select(venue.id)}/>
+      {target===venue.id?<><TextField label={t("phase7.admin.reason")} value={reason} onChangeText={setReason}/><View testID="phase67-venue-form" style={[styles.formGrid,{flexDirection:wide?dir:"column",alignItems:wide?"flex-end":"stretch"}]}>
         <TextField label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr containerStyle={fieldStyle}/>
         <TextField label={t("phase7.admin.amount")} value={amountAfn} onChangeText={setAmountAfn} keyboardType="number-pad" forceLtr containerStyle={fieldStyle}/>
         <TextField label={t("phase7.admin.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr containerStyle={wide?styles.flexField:styles.fullField}/>
