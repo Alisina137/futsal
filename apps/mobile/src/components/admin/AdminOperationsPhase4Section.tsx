@@ -95,7 +95,7 @@ function Choice({label,selected,onPress}:{label:string;selected:boolean;onPress:
 }
 function localDate(value:unknown,language:"en"|"fa-AF"|"ps-AF"){
  const raw=String(value??"");
- if(!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}/.test(raw))return raw||"—";
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(raw))return raw||"—";
  const d=new Date(raw);
  if(Number.isNaN(d.getTime()))return raw;
  return new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
@@ -126,6 +126,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
  const [items,setItems]=useState<AdminOperationItem[]>([]);
  const [cases,setCases]=useState<AdminCaseDto[]>([]);
  const [relatedCases,setRelatedCases]=useState<AdminCaseDto[]>([]);
+ const [duplicateError,setDuplicateError]=useState(false);
  const [duplicates,setDuplicates]=useState<Array<{key:string;count:number;items:AdminOperationItem[]}>>([]);
  const [total,setTotal]=useState(0);
  const [page,setPage]=useState(1);
@@ -154,23 +155,22 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
    // Abort stale queries after filter or section change.
    let active=true;
    const controller=new AbortController();
-   setLoading(true);setError(null);
+   setLoading(true);setError(null);setItems([]);setCases([]);setTotal(0);setDuplicates([]);setDuplicateError(false);
    void (async()=>{
      try{
        if(kind==="CASE"){
          const result=await adminApi.adminCases(token,{page,pageSize:25,
            state:status==="ALL"?undefined:status,
            targetType:caseType==="ALL"?undefined:caseType},controller.signal);
-         if(active){setCases(result.items);setTotal(result.total);}
+         if(active){if(page>1&&result.items.length===0){setPage(Math.max(1,Math.ceil(result.total/25)));return;}setCases(result.items);setTotal(result.total);}
        }else{
          const result=await adminApi.operationsPage(token,kind,{
            page,pageSize:25,sort,q:query||undefined,status:status==="ALL"?undefined:status,
            verification:kind==="VENUE"&&verification!=="ALL"?verification as "PENDING"|"VERIFIED"|"REJECTED":undefined,
            venueId:venueId||undefined,from:from||undefined,to:to||undefined},controller.signal);
-         if(active){setItems(result.items);setTotal(result.total);}
+         if(active){if(page>1&&result.items.length===0){setPage(Math.max(1,Math.ceil(result.total/25)));return;}setItems(result.items);setTotal(result.total);}
          if(kind==="VENUE"){
-           const dup=await adminApi.operationDuplicates(token,controller.signal);
-           if(active)setDuplicates(dup.groups);
+           void adminApi.operationDuplicates(token,controller.signal).then(dup=>{if(active)setDuplicates(dup.groups);}).catch(()=>{if(active&&!controller.signal.aborted)setDuplicateError(true);});
          }
        }
      }catch(e){if(active&&!controller.signal.aborted)
@@ -201,7 +201,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
  const clear=()=>{setQuery("");setQueryDraft("");setVenueId("");setVenueDraft("");
    setFrom("");setTo("");setFromDraft("");setToDraft("");setStatus("ALL");
    setVerification("ALL");setCaseType("ALL");setPage(1);};
- const openItem=(id:string)=>{setSelected(id);setDetail(null);setRelatedCases([]);setNote("");};
+ const openItem=(id:string)=>{setSelected(id);setDetail(null);setRelatedCases([]);setNote("");setReason("");};
  const heading=kind==="CASE"?l.cases:kind==="VENUE"?t("phase7.admin.venues"):
    kind==="TEAM"?l.teams:kind==="COMPETITION"?l.competitions:
    kind==="REFEREE"?l.referees:l.reservations;
@@ -227,7 +227,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
          <TextField label={l.note} value={note} onChangeText={setNote} multiline/>
          <Button label={l.updateCase} disabled={!writeAllowed||note.trim().length<3}
            onPress={()=>confirm(()=>adminApi.updateAdminCase(token,c.id,
-             {state:caseState,reason,note}),c.targetType+" · "+c.targetId)}/>
+             {state:caseState,reason,note,expectedUpdatedAt:c.updatedAt}),c.targetType+" · "+c.targetId)}/>
        </>}
      </Card>
    </View>;
@@ -238,9 +238,9 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
        <Button label={l.back} variant="secondary" onPress={()=>setSelected(null)}/>
        <AppText variant="title" weight="bold">{detail?.item.title??selected}</AppText>
      </View>
-     {error?<Issue title={error}/>:null}
+     {error?<><Issue title={error}/><Button label={l.refresh} variant="secondary" onPress={()=>setNonce(n=>n+1)}/></>:null}
      {!detail&&!error?<Card style={styles.panel}><AppText muted>{l.details}…</AppText></Card>:null}
-     {detail?<><Card style={styles.panel}>
+     {detail?.item.id===selected?<><Card style={styles.panel}>
        <View style={{flexDirection:dir,alignItems:"center",gap:spacing.sm,flexWrap:"wrap"}}>
          <AdminStatusBadge label={detail.item.status}
            tone={detail.item.status==="SUSPENDED"||detail.item.status==="CANCELLED"?"danger":"success"}/>
@@ -349,7 +349,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
    </Card>
    {error?<Issue title={error}/>:null}
    {loading?<Card style={styles.panel}><AppText muted>{l.details}…</AppText></Card>:null}
-   {!loading?<Card style={styles.panel}>
+   {!loading&&!error?<Card style={styles.panel}>
      {kind==="CASE"?(cases.length?cases.map(c=><View key={c.id} style={[styles.dataRow,{flexDirection:dir}]}>
        <View style={{flex:1,minWidth:200,gap:spacing.xs}}>
          <AppText weight="semibold">{c.targetType} · {c.targetId.slice(0,8)}</AppText>
@@ -357,7 +357,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
          <AppText variant="caption" muted>{localDate(c.openedAt,language)}</AppText>
        </View>
        <AdminStatusBadge label={c.state} tone={c.state==="RESOLVED"?"success":"warning"}/>
-       <Button label={l.open} variant="secondary" onPress={()=>{setSelectedCase(c);setNote(c.note);
+       <Button label={l.open} variant="secondary" onPress={()=>{setSelectedCase(c);setNote(c.note);setReason("");
          setCaseState(c.state==="OPEN"?"UNDER_REVIEW":c.state);}}/>
      </View>):<AdminEmptyState title={l.empty}/>):
        (items.length?items.map(item=><View key={item.id} style={[styles.dataRow,{flexDirection:dir}]}>
@@ -381,6 +381,7 @@ export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,a
        </View>):<AdminEmptyState title={l.empty}/>)}
      <AdminPagination page={page} total={total} pageSize={25} onPage={setPage} loading={loading}/>
    </Card>:null}
+   {kind==="VENUE"&&duplicateError?<Issue title={l.duplicate+": "+l.loadFailed}/>:null}
    {kind==="VENUE"&&duplicates.length?<Card style={styles.panel}>
      <AppText variant="bodyLarge" weight="bold">{l.duplicate}</AppText>
      <AppText variant="caption" muted>{l.duplicateInfo}</AppText>
