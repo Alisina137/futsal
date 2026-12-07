@@ -623,6 +623,10 @@ try{
   await q("insert into social_post_likes(post_id,user_id,created_at) values($1,$2,$3)",[post62.id,actor62,"2027-01-31T10:00:00Z"]);
   await q("insert into social_post_comments(post_id,user_id,body,created_at,hidden_at) values($1,$2,'CI hidden',$3,$3)",[post62.id,future62,"2027-01-31T10:00:00Z"]);
   await q("insert into social_follows(user_id,entity_type,entity_id,created_at) values($1,'USER',$2,$3)",[actor62,previous62,"2027-01-31T10:00:00Z"]);
+  // Actual attendance events: latest revision wins, unrecorded outcomes stay unknown.
+  const booking62=await one("insert into bookings(venue_id,area_id,player_user_id,created_by_user_id,source,status,starts_at,ends_at,price_afn,cancellation_policy_snapshot,created_at) values($1,$2,$3,$3,'ONLINE','CONFIRMED','2027-01-29T08:00:00Z','2027-01-29T09:00:00Z',500,'CI policy','2027-01-29T07:00:00Z') returning id",[venue.id,area50.id,actor62]);
+  await q("insert into booking_attendance_events(booking_id,revision,actor_user_id,action,previous_state,state,recorded_at) values($1,1,$2,'CHECK_IN','UNKNOWN','CHECKED_IN','2027-01-29T08:00:00Z'),($1,2,$2,'COMPLETE','CHECKED_IN','COMPLETED','2027-01-29T09:00:00Z')",[booking62.id,admin60]);
+  await q("insert into bookings(venue_id,area_id,player_user_id,created_by_user_id,source,status,starts_at,ends_at,price_afn,cancellation_policy_snapshot,created_at) values($1,$2,$3,$3,'ONLINE','CONFIRMED','2027-01-30T08:00:00Z','2027-01-30T09:00:00Z',500,'CI policy','2027-01-30T07:00:00Z')",[venue.id,area50.id,actor62]);
   const snap62=await new DrizzleAdminAnalyticsRepository(db).snapshot(now60,7);
   const b62=snap62.business!;
   assert.equal(snap62.period.from,"2027-01-25");assert.equal(b62.previousPeriod.from,"2027-01-18");assert.equal(b62.previousPeriod.to,"2027-01-24");
@@ -630,7 +634,8 @@ try{
   assert.equal(b62.current.newVerifiedUsers,1);
   assert.equal(b62.current.posts,1);assert.equal(b62.current.likes,1);assert.equal(b62.current.comments,0);assert.equal(b62.current.follows,1);assert.equal(b62.current.engagedUsers,1);
   assert.equal(b62.current.venueRevenueAfn,1000);assert.equal(b62.current.roleRevenueAfn,1300);assert.equal(b62.current.extraTeamRevenueAfn,0);assert.equal(b62.current.recordedRevenueAfn,2300);assert.equal(b62.current.voidedReceiptsAfn,1300);
-  assert.equal(b62.daily.length,7);assert.equal(b62.daily.reduce((n,d)=>n+d.recordedRevenueAfn,0),2300);assert.equal(b62.daily.reduce((n,d)=>n+d.engagementActions,0),3);
+  assert.equal(b62.daily.length,7);assert.equal(b62.daily.reduce((n,d)=>n+d.recordedRevenueAfn,0),2300);assert.equal(b62.daily.reduce((n,d)=>n+d.engagementActions,0),5);
+  assert.equal(b62.current.newBookings,2);assert.equal(b62.current.onlineBookings,2);assert.equal(b62.attendance.completed,1);assert.equal(b62.attendance.unknown,1);assert.equal(b62.attendance.checkedIn,0);
   assert.equal(b62.current.newBookings,b62.current.confirmedBookings+b62.current.cancelledBookings+b62.current.pendingBookings);
   assert.ok(!JSON.stringify(b62).includes(actor62));assert.ok(!JSON.stringify(b62).includes("CI private"));
   console.log("Phase 62 PostgreSQL: Kabul windows, partial-day cutoff, all receipt sources, void exclusion, unique engagement, private content exclusion and daily totals passed.");
