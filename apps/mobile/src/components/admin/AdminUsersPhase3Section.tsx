@@ -4,6 +4,7 @@ import type { AdminUserDetailDto, AdminUserDirectoryFilter, AdminUserDto } from 
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { adminApi, ApiRequestError } from "../../lib/api";
+import {useAuth} from "../../providers/AuthProvider";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
@@ -27,7 +28,7 @@ const translations={
     overview:"Overview",roles:"Roles",subscriptions:"Subscriptions",teams:"Teams",
     reservations:"Reservations",activity:"Activity",created:"Joined",updated:"Updated",
     effective:"Effective roles",sources:"Role assignments and origins",conflicts:"Role conflicts to review",
-    noConflicts:"No known conflicts.",normal:"Normal User",sessions:"Active sessions",revoked:"Revoke all sessions",
+    noConflicts:"No known conflicts. A Normal User label does not guarantee referee eligibility.",normal:"Normal User",sessions:"Active sessions",revoked:"Revoke all sessions",
     note:"Account note",saveNote:"Save note",reason:"Reason (required)",noteHint:"Private support note",
     limitation:"Role grants follow their authorized flows: venue owners assign referees only to unassigned Normal Users; teams manage players; paid roles require subscriptions. The admin can review conflicts but cannot silently change assignments.",
     expired:"Subscription / entitlement",booking:"Reservation",history:"Account activity",
@@ -43,7 +44,7 @@ const translations={
     overview:"نمای کلی",roles:"نقش‌ها",subscriptions:"اشتراک‌ها",teams:"تیم‌ها",
     reservations:"رزروها",activity:"فعالیت",created:"تاریخ پیوستن",updated:"به‌روزرسانی",
     effective:"نقش‌های فعال",sources:"منبع نقش‌ها",conflicts:"تداخل نقش‌ها",
-    noConflicts:"تداخلی ثبت نشده است.",normal:"کاربر عادی",sessions:"نشست‌های فعال",revoked:"لغو همه نشست‌ها",
+    noConflicts:"تداخلی ثبت نشده است. عنوان کاربر عادی به تنهایی شرایط داوری را تضمین نمی‌کند.",normal:"کاربر عادی",sessions:"نشست‌های فعال",revoked:"لغو همه نشست‌ها",
     note:"یادداشت حساب",saveNote:"ذخیره یادداشت",reason:"دلیل (ضروری)",noteHint:"یادداشت خصوصی پشتیبانی",
     limitation:"تعیین نقش‌ها از مسیر مجاز انجام می‌شود: مالک سالن داور را فقط از کاربر عادی بدون نقش انتخاب می‌کند؛ تیم مسئول بازیکنان است و نقش‌های پولی اشتراک لازم دارند. مدیریت تنها تداخل‌ها را بررسی می‌کند.",
     expired:"اشتراک / امتیاز",booking:"رزرو",history:"فعالیت حساب",
@@ -59,7 +60,7 @@ const translations={
     overview:"لنډیز",roles:"رولونه",subscriptions:"ګډونونه",teams:"ټیمونه",
     reservations:"ریزرفونه",activity:"فعالیت",created:"د ګډون نېټه",updated:"تازه شوی",
     effective:"فعال رولونه",sources:"د رولونو سرچینې",conflicts:"د رولونو تضاد",
-    noConflicts:"تضاد نشته.",normal:"عادي کاروونکی",sessions:"فعالې ناستې",revoked:"ټولې ناستې لغوه کړئ",
+    noConflicts:"تضاد نشته. د عادي کاروونکي نوم یوازې د ریفري وړتیا نه تضمینوي."normal:"عادي کاروونکی",sessions:"فعالې ناستې",revoked:"ټولې ناستې لغوه کړئ",
     note:"د حساب یادښت",saveNote:"یادښت ثبت کړئ",reason:"لامل (اړین)",noteHint:"د ملاتړ شخصي یادښت",
     limitation:"رولونه د مجازې لارې ټاکل کېږي: د میدان مالک یوازې بې‌روله عادي کاروونکی ریفري ټاکي؛ لوبغاړي ټیم تنظیموي او تادیه شوي رولونه ګډون غواړي. مدیر تضادونه ارزوي، خو رولونه په پټه نه بدلوي.",
     expired:"ګډون / امتیاز",booking:"ریزرف",history:"د حساب فعالیت",
@@ -98,14 +99,19 @@ export function AdminUsersPhase3Section(props:{
   selectedUserId:string|null;onSelectedUserId:(id:string|null)=>void;
 }){
   const {language}=useLocale();
+  const {session}=useAuth();
   const l=translations[language]??translations.en;
   const [cityDraft,setCityDraft]=useState(props.cityFilter);
   const [note,setNote]=useState("");
   const [tab,setTab]=useState<Tab>("Overview");
-  const [detail,setDetail]=useState<AdminUserDetailDto|null>(null);
+  const [loadedDetail,setDetail]=useState<AdminUserDetailDto|null>(null);
+  const [detailRefresh,setDetailRefresh]=useState(0);
   const [detailLoading,setDetailLoading]=useState(false);
   const [detailError,setDetailError]=useState<string|null>(null);
   const {selectedUserId,token}=props;
+  const detail=loadedDetail?.user.id===selectedUserId?loadedDetail:null;
+  const canSuspendSelf=selectedUserId!==session?.user.id;
+  useEffect(()=>{setNote("");props.setReason("");setTab("Overview");},[selectedUserId]);
   useEffect(()=>{
     if(!selectedUserId){setDetail(null);return;}
     const controller=new AbortController();
@@ -116,7 +122,7 @@ export function AdminUsersPhase3Section(props:{
         setDetailError(error instanceof ApiRequestError?error.message:l.failed);})
       .finally(()=>{if(!controller.signal.aborted)setDetailLoading(false);});
     return()=>controller.abort();
-  },[token,selectedUserId,props.users]);
+  },[token,selectedUserId,props.users,detailRefresh]);
 
   function showUser(id:string){setNote("");setTab("Overview");props.onSelectedUserId(id);}
   function action(task:()=>Promise<unknown>,target:string){
@@ -132,7 +138,7 @@ export function AdminUsersPhase3Section(props:{
       </View>
       {detailLoading?<Card style={styles.panel}><AppText muted>{l.loading}</AppText></Card>:null}
       {detailError?<Card style={styles.panel}><AppText style={{color:colors.danger}}>{detailError}</AppText>
-        <Button label={l.refresh} variant="secondary" onPress={()=>props.onSelectedUserId(null)}/></Card>:null}
+        <Button label={l.refresh} variant="secondary" onPress={()=>setDetailRefresh(n=>n+1)}/></Card>:null}
       {detail?<><Card style={styles.panel}>
         <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:spacing.sm}}>
           <AdminStatusBadge label={detail.user.status} tone={detail.user.status==="ACTIVE"?"success":"danger"}/>
@@ -209,16 +215,16 @@ export function AdminUsersPhase3Section(props:{
         <View style={{flexDirection:"row",gap:spacing.sm,flexWrap:"wrap"}}>
           {detail.user.status!=="DELETED"?<Button
             label={detail.user.status==="SUSPENDED"?l.restore:l.suspend}
-            variant={detail.user.status==="SUSPENDED"?"secondary":"danger"} disabled={!canWrite}
+            variant={detail.user.status==="SUSPENDED"?"secondary":"danger"} disabled={!canWrite||!canSuspendSelf}
             onPress={()=>action(()=>adminApi.setUserStatus(token,detail.user.id,
               {status:detail.user.status==="SUSPENDED"?"ACTIVE":"SUSPENDED",reason:props.reason}),
               name+" · "+detail.user.id)}/>:null}
-          <Button label={l.revoked} variant="secondary" disabled={!canWrite}
+          <Button label={l.revoked} variant="secondary" disabled={!canWrite||detail.user.status==="DELETED"}
             onPress={()=>action(()=>adminApi.revokeUserSessions(token,detail.user.id,props.reason),
               name+" · "+detail.user.id)}/>
         </View>
         <TextField label={l.noteHint} value={note} onChangeText={setNote} multiline/>
-        <Button label={l.saveNote} variant="secondary" disabled={!canWrite||note.trim().length<3}
+        <Button label={l.saveNote} variant="secondary" disabled={!canWrite||detail.user.status==="DELETED"||note.trim().length<3}
           onPress={()=>action(()=>adminApi.userNote(token,detail.user.id,props.reason,note),
             name+" · "+detail.user.id)}/>
       </Card></>:null}
