@@ -34,6 +34,11 @@ assert(listing.includes('venues.map(venue=><VenueResultCard')
 assert(following.includes('venues.map(venue=><VenueResultCard')
   &&following.includes('imageUrl={venue.imageUrl}'),
   "Followed-venue directory must reuse the same card without modifying the top carousel.");
+const slotPreviews=read("apps/mobile/src/components/venues/VenueSlotShortcuts.tsx");
+assert(!card.includes("lowestPriceAfn")&&!card.includes("booking.filter.fromPrice")&&!listing.includes("lowestPriceAfn={"),
+  "Explore venue list and map cards must not show a base or From price summary.");
+assert(card.includes("<VenueSlotShortcuts")&&slotPreviews.includes("{slot.priceAfn} AFN")&&slotPreviews.includes("priceAfn:String(match.priceAfn)"),
+  "Real selected-slot prices and confirmed booking quotes must remain unchanged.");
 for(const key of ["booking.venueDetails","booking.reserveOnline","booking.onlineBookingUnavailable"]){
   assert(locales.split(`"${key}"`).length-1===3,`Missing English, Dari or Pashto for ${key}`);
 }
