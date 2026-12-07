@@ -75,6 +75,7 @@ export type AppDependencies = {
   groupDReadiness?:()=>Promise<void>;
   groupEReadiness?:()=>Promise<void>;
   groupFReadiness?:()=>Promise<void>;
+  platformOperationsReadiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -178,6 +179,15 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  // Phase 58 gate exposes only a bounded status, not admin records or schema names.
+  app.get("/release/phase-58",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{
+      if(!deps.readinessCheck||!deps.platformOperationsReadiness||!deps.commercialService||!deps.adminTrustService)throw Error("Unavailable");
+      await deps.readinessCheck();await deps.platformOperationsReadiness();
+      response.json({service:"futsal-api",status:"ready",version:appVersion,phase:58});
+    }catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:58});}
+  });
   // Public deployment gate: fixed boolean status only, no data or credentials.
   app.get("/release/group-f",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
