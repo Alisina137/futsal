@@ -203,6 +203,33 @@ describe("Phase 3 availability and booking API", () => {
     expect(searchMeta.body.suggestions.every((x:{label:string})=>!x.label.includes("Hidden"))).toBe(true);
   });
 
+  it("filters all recorded amenities together with availability, query, price and sorting",async()=>{
+    const {app,bookingRepository,authRepository}=setup();
+    const owner=await register(app,authRepository,"VENUE_OWNER","0709776678");
+    const a=bookingRepository.seedVenue(owner.body.user.id).venue;
+    a.name="Alpha Court";a.amenities=["PARKING","LIGHTING"];a.areas[0]!.basePriceAfn=700;
+    const b=bookingRepository.seedVenue(owner.body.user.id).venue;
+    b.name="Beta Court";b.amenities=["PARKING"];b.areas[0]!.basePriceAfn=500;
+    const c=bookingRepository.seedVenue(owner.body.user.id).venue;
+    c.name="Gamma Court";c.amenities=["PARKING","LIGHTING"];c.onlineBookingEnabled=false;
+    const hidden=bookingRepository.seedVenue(owner.body.user.id,{status:"SUSPENDED"}).venue;
+    hidden.amenities=["PARKING","LIGHTING"];
+    const route="/api/v1/venues/search",date="2026-10-05";
+    const all=await request(app).get(route).query({date,amenities:"PARKING,LIGHTING"});
+    expect(all.status).toBe(200);
+    expect(all.body.results.map((r:{venue:{id:string}})=>r.venue.id).sort()).toEqual([a.id,c.id].sort());
+    const available=await request(app).get(route).query({date,amenities:"PARKING",availableOnly:"true",sort:"lowestPrice",q:"Court"});
+    expect(available.status).toBe(200);
+    expect(available.body.results.map((r:{venue:{id:string}})=>r.venue.id)).toEqual([b.id,a.id]);
+    const combined=await request(app).get(route).query({date,amenities:"PARKING,LIGHTING",availableOnly:"true",maxPriceAfn:600});
+    expect(combined.body.results).toEqual([]);
+    for(const amenities of ["UNKNOWN","PARKING,PARKING","PARKING,"]){
+      expect((await request(app).get(route).query({date,amenities})).status).toBe(400);
+    }
+    const suggestions=await request(app).get("/api/v1/venues/discovery").query({q:"Alpha Court"});
+    expect(suggestions.body.suggestions[0]).toMatchObject({kind:"VENUE",query:"Alpha Court"});
+  });
+
   it("filters and sorts venues against real date-scoped availability",async()=>{
     const {app,bookingRepository,authRepository}=setup();
     const owner=await register(app,authRepository,"VENUE_OWNER","0709776674");
