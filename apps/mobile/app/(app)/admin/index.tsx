@@ -11,7 +11,7 @@ import type {
   PlatformSettingsDto,
   SubscriptionPaymentDto,
 } from "@leaguekick/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { styles } from "../../../src/components/admin/AdminStyles";
 import { adminNavItems, type SectionKey } from "../../../src/components/admin/admin-navigation";
 import { adminPhase4Label } from "../../../src/components/admin/admin-phase4-labels";
@@ -41,7 +41,12 @@ import { TextField } from "../../../src/components/ui/TextField";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
 
-export default function AdminScreen() {
+export default function AdminScreen(){
+  const {session}=useAuth();
+  return <AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/>;
+}
+
+function AdminWorkspace() {
   const { session, signOut } = useAuth();
   const { t, isRTL, language } = useLocale();
   const { width } = useWindowDimensions();
@@ -91,6 +96,11 @@ export default function AdminScreen() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [operationRefresh,setOperationRefresh]=useState(0);
+  const [manualRefresh,setManualRefresh]=useState(0);
+  const scrollRef=useRef<ScrollView>(null);
+  const actionLock=useRef(false);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const [loadIssues, setLoadIssues] = useState<string[]>([]);
   const [pending,setPending]=useState<{
     task:()=>Promise<unknown>;success:string;refresh:boolean;target:string;reason:string;
@@ -123,20 +133,26 @@ export default function AdminScreen() {
       setAnalytics(null); // never show last period metrics after a failed period change
       await loadPart("analytics",()=>adminApi.analytics(token,analyticsDays,controller.signal),setAnalytics);
     }
-    else if(section==="users")await loadPart("users",
+    else if(section==="users"){
+      setUsers([]);setUserTotal(0);
+      await loadPart("users",
       ()=>adminApi.usersPage(token,query,page,25,controller.signal,sort,{status:statusFilter==="ALL"?undefined:statusFilter,role:roleFilter==="ALL"?undefined:roleFilter,city:cityFilter||undefined}),data=>{
         setUsers(data.users);setUserTotal(data.total);
       });
+    }
     else if(section==="venues"||section==="teams"||section==="competitions"||
       section==="referees"||section==="reservations"||section==="cases"||
       section==="moderation"||section==="reports"||section==="support"||
       section==="announcements"||section==="deliveries"){
       // Phase 4 child screens own cancellable, filter-scoped loads; do not double-fetch.
     }
-    else if(section==="subscriptions")await Promise.all([
+    else if(section==="subscriptions"){
+      setRoleSubscriptions([]);setVenues([]);setPayments([]);setPaymentVenueId("");
+      await Promise.all([
       loadPart("subscriptions",()=>adminApi.roleSubscriptions(token),data=>setRoleSubscriptions(data.subscriptions)),
       loadPart("venues",()=>adminApi.venues(token),data=>setVenues(data.venues)),
     ]);
+    }
     else if(section==="configuration"||section==="audit"||section==="readiness"){
       // Phase 7 child views independently own stale-safe, paginated reads.
     }
@@ -160,18 +176,21 @@ export default function AdminScreen() {
     setPage(1);setSort(next);
   }
   function selectSection(next:SectionKey){
+    if(actionLock.current)return;
+    setPending(null);setConfirmError(null);setReason("");
+    scrollRef.current?.scrollTo({y:0,animated:false});
     setSection(next);setPage(1);setQuery("");setQueryDraft("");setSort("newest");
     setStatusFilter("ALL");setRoleFilter("ALL");setCityFilter("");setSelectedUserId(null);
     setMessage(null);
   }
 
   async function action(task:()=>Promise<unknown>,success:string,refresh=true,target?:string){
-    if(busy||pending)return;
+    if(actionLock.current||busy||pending)return;
     if(!refresh){
       // Read-only payment-history inspection does not need a confirmation.
-      setBusy(true);setMessage(null);
+      actionLock.current=true;setBusy(true);setMessage(null);
       try{await task();setMessage(success);}catch{setMessage(t("phase7.admin.actionError"));}
-      finally{setBusy(false);}
+      finally{actionLock.current=false;if(mounted.current)setBusy(false);}
       return;
     }
     setConfirmError(null);
@@ -179,10 +198,11 @@ export default function AdminScreen() {
   }
 
   async function confirmPending(){
-    if(!pending||busy)return;
-    setBusy(true);setConfirmError(null);
+    if(!pending||busy||actionLock.current)return;
+    actionLock.current=true;setBusy(true);setConfirmError(null);
     try{
       await pending.task();
+      if(!mounted.current)return;
       setPending(null);
       setMessage(pending.success);
       setOperationRefresh(current=>current+1);
@@ -191,7 +211,7 @@ export default function AdminScreen() {
         await load();
     }catch(e){
       setConfirmError(e instanceof ApiRequestError?e.message:t("phase7.admin.actionError"));
-    }finally{setBusy(false);}
+    }finally{actionLock.current=false;if(mounted.current)setBusy(false);}
   }
 
 
@@ -237,12 +257,12 @@ export default function AdminScreen() {
             <Ionicons name="shield-checkmark" size={16} color={colors.success}/>
             <AppText variant="caption" weight="bold" style={{ color: colors.success }}>PLATFORM_ADMIN</AppText>
           </View>
-          <Button label={t("common.retry")} onPress={() => void load()} loading={loading} variant="secondary" />
+          <Button label={t("common.retry")} onPress={() => {if(actionLock.current||pending)return;setManualRefresh(n=>n+1);void load();}} loading={loading} variant="secondary" />
           {!desktop?<Button label={t("common.signOut")} onPress={()=>void signOut()} variant="secondary" />:null}
         </View>
       </View>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content,!desktop&&{paddingHorizontal:spacing.md}]} keyboardShouldPersistTaps="handled">
         {message ? <View style={[styles.notice, message === t("phase7.admin.actionError") ? styles.noticeError : styles.noticeSuccess]}>
           <Ionicons name={message === t("phase7.admin.actionError") ? "alert-circle-outline" : "checkmark-circle-outline"} size={18} color={message === t("phase7.admin.actionError") ? colors.danger : colors.success}/>
           <AppText weight="medium" style={{ color: message === t("phase7.admin.actionError") ? colors.danger : colors.success }}>{message}</AppText>
@@ -256,7 +276,7 @@ export default function AdminScreen() {
           </View>
         </View> : null}
 
-        {loading?<DataLoadingState variant={section==="dashboard"?"dashboard":"list"} minHeight={360}/>:<>
+        {loading?<DataLoadingState variant={section==="dashboard"?"dashboard":"list"} minHeight={360}/>:<Fragment key={manualRefresh}>
           {section === "dashboard" ? <DashboardSection data={analytics} days={analyticsDays} onDays={setAnalyticsDays} setSection={selectSection} /> : null}
           {section === "analytics" ? <AdminAnalyticsSection data={analytics} days={analyticsDays} onDays={setAnalyticsDays}/> : null}
           {section === "users" ? <AdminUsersPhase3Section users={users} query={queryDraft} setQuery={setQueryDraft} page={page} total={userTotal} onPage={setPage} sort={sort} onSort={updateSort} reason={reason} setReason={setReason} loading={loading} busy={busy} reload={submitSearch} action={action} token={token!} t={t} isRTL={isRTL}
@@ -297,7 +317,7 @@ export default function AdminScreen() {
               busy={busy} action={action} refreshVersion={operationRefresh}/>)}
           {section === "audit" ? <AdminGovernancePhase7Section key="audit" mode="audit" token={token!}/> : null}
           {section === "readiness" ? <AdminGovernancePhase7Section key="readiness" mode="readiness" token={token!}/> : null}
-        </>}
+        </Fragment>}
       </ScrollView>
       <AdminConfirmModal visible={pending!==null} target={pending?.target??""}
         reason={pending?.reason??""} busy={busy} error={confirmError}

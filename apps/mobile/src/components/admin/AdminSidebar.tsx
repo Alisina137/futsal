@@ -25,7 +25,7 @@ export function AdminSidebar({
 }){
   const {language}=useLocale();
   const [mobileOpen,setMobileOpen]=useState(false);
-  const [collapsed,setCollapsed]=useState<string[]>([]);
+  const [collapsed,setCollapsed]=useState<string[]>(["management","commercial","platform"]);
   const navRef=useRef<ScrollView>(null);
   const positions=useRef(new Map<SectionKey,number>());
   const groupPositions=useRef(new Map<string,number>());
@@ -42,6 +42,7 @@ export function AdminSidebar({
     return()=>cancelAnimationFrame(frame);
   },[section,activeGroup,mobileOpen,desktop]);
   function toggle(id:string){
+    if(id===activeGroup)return;
     setCollapsed(previous=>previous.includes(id)?previous.filter(x=>x!==id):[...previous,id]);
   }
   const rowDirection=isRTL?"row-reverse" as const:"row" as const;
@@ -65,7 +66,7 @@ export function AdminSidebar({
         const open=!collapsed.includes(group.id);
         return <View key={group.id} style={{gap:4}} onLayout={e=>{groupPositions.current.set(group.id,e.nativeEvent.layout.y);}}>
           <Pressable onPress={()=>toggle(group.id)}
-            accessibilityRole="button" accessibilityState={{expanded:open}}
+            accessibilityRole="button" disabled={group.id===activeGroup} accessibilityState={{expanded:open,disabled:group.id===activeGroup}}
             style={[styles.adminGroupHeader,{flexDirection:rowDirection}]}>
             <Ionicons name={group.icon} size={16} color="#AFC5E8"/>
             <AppText variant="caption" weight="bold"
