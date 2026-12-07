@@ -66,4 +66,6 @@ assert.ok(directory.includes('loadedScope===scope')&&directory.includes('partici
 assert.ok(repo.includes("private async lockedCompetition")&&repo.includes("private async assertOrganizer")&&repo.includes("COMPETITION_FEE_HISTORY_REQUIRED")&&repo.includes("COMPETITION_FEE_LOCKED"),"Phase 48 registration and fee integrity");
 const organizer=read("apps/mobile/app/(app)/owner/competitions/[competitionId]/manage.tsx");
 assert.ok(organizer.includes("actionBusy.current")&&organizer.includes("loadedScope===scope")&&organizer.includes("scopeRef.current===scope"),"Phase 48 scoped organizer state");
+assert.ok(repo.includes("withCompetitionWrite<T>")&&service.includes("changeStateLocked")&&service.includes("enterResultLocked")&&repo.includes("KNOCKOUT_LINK_INVALID"),"Phase 49 atomic competition progression");
+assert.ok(read("apps/api/src/modules/competition/competition.engine.ts").includes("function rank(cohort:")&&db.includes("Phase 49 PostgreSQL"),"Phase 49 deterministic standings and database acceptance");
 console.log("Competition Phase 7 verified: cross-role privacy, concurrent registration capacity, batched discovery, resilient paging, RTL and branding regressions, CI database release gate.");
