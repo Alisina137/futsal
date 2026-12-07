@@ -63,3 +63,17 @@ describe("Group G cross-role HTTP acceptance",()=>{
    expect((await request(createApp({authService:deps.authService,tokenService:deps.tokenService})).get("/release/group-g")).status).toBe(503);
  });
 });
+
+it("Phase 66 verifies once per admin request, never reuses authorization across requests",async()=>{
+ const {deps,tokens,calls}=setup(),id=randomUUID(),sid=randomUUID();
+ let active=true;
+ const validate=vi.fn(async()=>({status:"ACTIVE" as const,revokedAt:null,sessionActive:active,roles:["PLATFORM_ADMIN"] as UserRole[]}));
+ tokens.setSnapshotValidator(validate);
+ const header="Bearer "+(await tokens.createAccessToken(id,["PLATFORM_ADMIN"],sid)).token;
+ const app=createApp({authService:deps.authService,tokenService:tokens,commercialService:deps.commercialService!});
+ expect((await request(app).get("/api/v1/admin/analytics?days=7").set("Authorization",header)).status).toBe(200);
+ expect(validate).toHaveBeenCalledTimes(1);expect(calls).toHaveBeenCalledTimes(1);
+ active=false;
+ expect((await request(app).get("/api/v1/admin/analytics?days=7").set("Authorization",header)).body.error.code).toBe("SESSION_REVOKED");
+ expect(validate).toHaveBeenCalledTimes(2);expect(calls).toHaveBeenCalledTimes(1);
+});
