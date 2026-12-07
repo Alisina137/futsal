@@ -15,10 +15,10 @@ const localization = readFileSync("packages/localization/src/index.ts", "utf8");
 const commercialTest = readFileSync("apps/api/test/commercial.test.ts", "utf8");
 
 assert(tokenService.includes('"ACCOUNT_SUSPENDED"'), "Token validation must return ACCOUNT_SUSPENDED.");
-assert(server.includes("?.status ?? null"), "Runtime access validation must use live account status.");
+assert(server.includes("authRepository.accessSnapshot(userId,sessionId)"), "Runtime access validation must use live account status.");
 assert(!commercialRepo.includes(".update(sessions)"), "Suspending an account must not revoke its refresh session.");
 assert(api.includes('accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken)'), "API client must broadcast suspended-account responses.");
-assert(authProvider.includes("ACCOUNT_CHECK_INTERVAL_MS = 10_000"), "Authenticated accounts must be checked periodically.");
+assert(authProvider.includes("accountCheckDelay("), "Authenticated accounts must be checked periodically.");
 assert(authProvider.includes('nextState === "active"'), "Account state must be rechecked when the app returns to foreground.");
 assert(authProvider.includes('setAccessState("suspended")'), "Auth state must preserve a suspended state.");
 assert(rootLayout.includes("<AccountSuspensionOverlay/>"), "The global suspension overlay must be mounted.");
