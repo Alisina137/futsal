@@ -136,7 +136,6 @@ export class TeamManagerPhase2Service{
         startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt,
         homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
         .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
-      db.select({proposedAt:teamFriendlyChallenges.proposedAt}).from(teamFriendlyChallenges).where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),or(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,teamId)))),
       tx.select({competitionId:teamCompetitionRoster.competitionId,userId:teamCompetitionRoster.userId})
         .from(teamCompetitionRoster).where(eq(teamCompetitionRoster.teamId,teamId)),
       tx.select({matchId:teamMatchLineups.matchId,starters:teamMatchLineups.starters,
@@ -247,6 +246,7 @@ export class TeamManagerPhase2Service{
       db.select({id:teamActivities.id,startsAt:teamActivities.startsAt,endsAt:teamActivities.endsAt}).from(teamActivities).where(eq(teamActivities.teamId,teamId)),
       db.select({status:competitionMatches.status,startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt})
         .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
+      db.select({proposedAt:teamFriendlyChallenges.proposedAt}).from(teamFriendlyChallenges).where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),or(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,teamId)))),
     ]);
     const overlaps=(a:Date,b:Date)=>start<b&&end>a;
     if(friendlies.some(f=>f.proposedAt>=start&&f.proposedAt<end)||activities.some(a=>a.id!==excludeId&&overlaps(a.startsAt,a.endsAt))||
