@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
@@ -38,14 +39,16 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   ...props
 }, ref) {
   const { isRTL, language, t } = useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const useInline=inlineLabel&&width>=360&&fontScale<=1.3;
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const rtl = forceLtr ? false : isRTL;
   const passwordField = Boolean(secureTextEntry);
   useEffect(()=>{if(!passwordField)setPasswordVisible(false);},[passwordField]);
 
-  const labelElement=<AppText weight="medium" style={[inlineLabel&&styles.inlineLabel,(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined]}>{label}</AppText>;
-  const inputElement=<View style={[styles.inputShell,inlineLabel&&styles.inlineInputShell]}>
+  const labelElement=<AppText weight="medium" style={[useInline&&styles.inlineLabel,(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined]}>{label}</AppText>;
+  const inputElement=<View style={[styles.inputShell,useInline&&styles.inlineInputShell]}>
       <TextInput
         ref={ref}
         {...props}
@@ -82,6 +85,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
 
       {passwordField ? <Pressable
         accessibilityRole="button"
+        accessibilityLanguage={language==="en"?"en-GB":language}
         accessibilityLabel={passwordVisible ? t("common.hidePassword") : t("common.showPassword")}
         accessibilityState={{disabled:props.editable===false,selected:passwordVisible}}
         disabled={props.editable===false}
@@ -100,7 +104,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
     </View>;
 
   return <View style={[styles.wrapper, containerStyle]}>
-    {inlineLabel?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
+    {useInline?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
     {error
       ? <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{error}</AppText>
       : hint
