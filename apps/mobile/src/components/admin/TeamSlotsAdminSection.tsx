@@ -9,7 +9,7 @@ import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {TextField} from "../ui/TextField";
 function countOrOne(value:string){const n=Number(value);return Number.isInteger(n)&&n>0&&n<=24?n:1;}
-export function TeamSlotsAdminSection({token}:{token:string}){
+export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:string;refreshVersion?:number;onChanged?:()=>void}){
   const {t,language}=useLocale();
   const [slots,setSlots]=useState<TeamExtraSlot[]>([]);
   const [q,setQ]=useState(""),[filter,setFilter]=useState<"ALL"|"PENDING"|"ACTIVE"|"EXPIRED"|"CANCELLED">("ALL");
@@ -29,7 +29,7 @@ export function TeamSlotsAdminSection({token}:{token:string}){
     catch(e){if(request===sequence.current)setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
     finally{if(request===sequence.current)setLoading(false);}
   },[token,t,page,q,filter]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),250);return()=>{clearTimeout(timer);sequence.current++;};},[load,refresh]);
+  useEffect(()=>{const timer=setTimeout(()=>void load(),250);return()=>{clearTimeout(timer);sequence.current++;};},[load,refresh,refreshVersion]);
   async function activate(slot:TeamExtraSlot){
     if(busy||activationLock.current||confirmSlot?.id!==slot.id)return;
     const count=Number(months);
@@ -40,7 +40,7 @@ export function TeamSlotsAdminSection({token}:{token:string}){
     if(!ref){setError(t("tmBilling.paymentRequired"));return;}
     activationLock.current=true;setBusy(slot.id);setError(null);
     try{await adminApi.activateTeamSlot(token,slot.id,count,ref);
-      setConfirmSlot(null);setPaymentRef("");setRefresh(v=>v+1);}
+      setConfirmSlot(null);setPaymentRef("");setRefresh(v=>v+1);onChanged?.();}
     catch(e){setError(e instanceof ApiRequestError?e.message:t("tmBilling.requestError"));}
     finally{activationLock.current=false;setBusy(null);}
   }
