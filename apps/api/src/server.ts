@@ -181,6 +181,11 @@ const app = createApp({
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
   phase65Readiness:()=>verifyPushBindingRelease(pool,env.DATABASE_URL),
+  phase66Readiness:async()=>{
+    // Non-existent UUIDs exercise the exact SQL projection, without reading any account data.
+    const snapshot=await authRepository.accessSnapshot("00000000-0000-0000-0000-000000000000","00000000-0000-0000-0000-000000000000");
+    if(snapshot.status!==null||snapshot.sessionActive||snapshot.roles.length)throw Error("Unexpected authorization sentinel");
+  },
   groupGReadiness:async()=>{
     await pool.query("select status,sessions_revoked_at,email_verified_at from public.users limit 0");
     await pool.query("select user_id,role from public.user_roles limit 0");
