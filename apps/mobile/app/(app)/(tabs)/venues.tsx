@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {groupCText} from "../../../src/lib/group-c-text";
+import {validVenueFilterRange} from "../../../src/lib/venue-filter-actions";
 import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { spacing, colors, radius } from "@leaguekick/design-tokens";
@@ -36,6 +37,8 @@ function VenueDirectory(){
   const {quick,searchNonce}=useLocalSearchParams<{quick?:string;searchNonce?:string}>();
   const handledQuick=useRef<string|null>(null);
   const [savedNotice,setSavedNotice]=useState<string|null>(null);
+  const [savedBusy,setSavedBusy]=useState(false);
+  const savedLock=useRef(false);
   const {session}=useAuth();
   const token=session?.accessToken;
   const {width:windowWidth,fontScale}=useWindowDimensions();
@@ -96,8 +99,6 @@ function VenueDirectory(){
     nextFilters:VenueFilterDraft=filtersRef.current)=>{
     const request=++latestRequest.current;
     const activeFilters={...nextFilters};
-    lastSearchRef.current={query:nextQuery,province:nextProvince,filters:activeFilters};
-    setLastSearch(lastSearchRef.current);
     setLoading(true);setError(null);setFilterError(null);
     const min=activeFilters.minPrice?Number(activeFilters.minPrice):undefined;
     const max=activeFilters.maxPrice?Number(activeFilters.maxPrice):undefined;
@@ -106,13 +107,15 @@ function VenueDirectory(){
       activeFilters.period==="afternoon"?{startTime:"12:00",endTime:"17:59"}:
       activeFilters.period==="evening"?{startTime:"18:00",endTime:"23:59"}:
       activeFilters.period==="custom"?{startTime:activeFilters.startTime,endTime:activeFilters.endTime}:{};
-    if((min!==undefined&&max!==undefined&&min>max)||
-      (activeFilters.period==="custom"&&activeFilters.startTime>activeFilters.endTime)){
+    if(!validVenueFilterRange(activeFilters)){
       if(latestRequest.current===request){
         setFilterError(t("booking.filter.invalidRange"));setLoading(false);
+        setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);setMapSelectedId(null);
       }
       return;
     }
+    lastSearchRef.current={query:nextQuery,province:nextProvince,filters:activeFilters};
+    setLastSearch(lastSearchRef.current);
     try{
       // Use GPS only after explicit permission; otherwise use actual saved
       // profile coordinates. Never pass a venue map center as user location.
@@ -273,16 +276,27 @@ function VenueDirectory(){
   const preview=followed.slice(0,MAX_VISIBLE_FOLLOWS);
 
   async function saveFilters(){
-    if(!session)return;
+    if(!session||savedLock.current)return;
+    if(!validVenueFilterRange(filtersRef.current)){setSavedNotice(t("booking.filter.invalidRange"));return;}
+    savedLock.current=true;setSavedBusy(true);
     try{await AsyncStorage.setItem(savedVenueFiltersKey(session.user.id),JSON.stringify({province,filters:filtersRef.current}));setSavedNotice(copy.savedFilters);}
     catch{setSavedNotice(t("common.retry"));}
+    finally{savedLock.current=false;setSavedBusy(false);}
   }
   async function restoreFilters(){
-    if(!session)return;
+    if(!session||savedLock.current)return;
+    savedLock.current=true;setSavedBusy(true);
+    const revision=latestRequest.current;
     try{const raw=await AsyncStorage.getItem(savedVenueFiltersKey(session.user.id));const saved=readSavedVenueFilters(raw,venueToday());
-      if(!saved){setSavedNotice(copy.noResults);return;}
+      if(revision!==latestRequest.current){setSavedNotice(t("booking.filter.restoreChanged"));return;}
+      if(!saved){setSavedNotice(t("booking.filter.noSaved"));return;}
       filtersRef.current=saved.filters;setFilters(saved.filters);setProvince(saved.province);setSavedNotice(null);applySearch(query,saved.province,saved.filters);
     }catch{setSavedNotice(t("common.retry"));}
+    finally{savedLock.current=false;setSavedBusy(false);}
+  }
+  function applyFilterAction(next:VenueFilterDraft){
+    filtersRef.current=next;setFilters(next);setFilterError(null);setSavedNotice(null);
+    applySearch(query,province,next);
   }
   function resetSearch(){
     const fresh=newVenueFilters();
@@ -435,13 +449,11 @@ function VenueDirectory(){
         </View>:null}
 
 
-      <VenueAdvancedFilters value={filters} onChange={editFilters}
+      <VenueAdvancedFilters value={filters} onChange={editFilters} onApply={applyFilterAction}
         hasSavedLocation={typeof session?.user.defaultLatitude==="number"&&
-          typeof session?.user.defaultLongitude==="number"} error={filterError}/>
-      {session?<View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
-        <Button variant="secondary" style={{flexGrow:1,flexBasis:140}} label={copy.saveFilters} onPress={()=>void saveFilters()}/>
-        <Button variant="secondary" style={{flexGrow:1,flexBasis:140}} label={copy.restoreFilters} onPress={()=>void restoreFilters()}/>
-      </View>:null}
+          typeof session?.user.defaultLongitude==="number"} error={filterError}
+        savedActions={session?{busy:savedBusy,saveLabel:copy.saveFilters,restoreLabel:copy.restoreFilters,
+          onSave:()=>void saveFilters(),onRestore:()=>void restoreFilters()}:undefined}/>
       {savedNotice?<AppText muted variant="caption" accessibilityLiveRegion="polite">{savedNotice}</AppText>:null}
     </View>
 
@@ -511,12 +523,12 @@ function VenueDirectory(){
         <Button label={t("common.retry")} onPress={()=>applySearch(query,province,filtersRef.current)}/>
       </Card>:null}
       {loading?<DataLoadingState variant="list" minHeight={370}/>:null}
-      {!loading&&!error&&venues.length===0?<Card style={styles.resultsMessage}>
+      {!loading&&!error&&!filterError&&venues.length===0?<Card style={styles.resultsMessage}>
         <Ionicons name="search-outline" size={30} color={colors.primary}/>
         <AppText weight="medium" style={{textAlign:"center"}}>{t("booking.noVenues")}</AppText>
         <Button variant="secondary" label={t("booking.resetSearch")} onPress={resetSearch}/>
       </Card>:null}
-      {!loading&&!error&&viewMode==="map"?<View testID="venue-directory-map"
+      {!loading&&!error&&!filterError&&viewMode==="map"?<View testID="venue-directory-map"
         style={styles.mapSection}>
         <View style={[styles.mapActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={{flex:1,gap:3}}>
@@ -589,7 +601,7 @@ function VenueDirectory(){
           </View>:null}
         </>}
       </View>:null}
-      {!loading&&!error&&viewMode==="list"?<View testID="venue-results-grid" style={[styles.resultsGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {!loading&&!error&&!filterError&&viewMode==="list"?<View testID="venue-results-grid" style={[styles.resultsGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {venues.map(venue=><VenueResultCard
           key={venue.id}
           id={venue.id}

@@ -1,0 +1,34 @@
+import type {VenueFilterDraft} from "../components/venues/VenueAdvancedFilters";
+export type VenueFilterKey="date"|"period"|"availableOnly"|"minPrice"|"maxPrice"|"sort";
+export function activeVenueFilterKeys(value:VenueFilterDraft,today:string):VenueFilterKey[]{
+  const keys:VenueFilterKey[]=[];
+  if(value.date!==today)keys.push("date");
+  if(value.period!=="any")keys.push("period");
+  if(value.availableOnly)keys.push("availableOnly");
+  if(value.minPrice!=="")keys.push("minPrice");
+  if(value.maxPrice!=="")keys.push("maxPrice");
+  if(value.sort!=="recommended")keys.push("sort");
+  return keys;
+}
+export function clearVenueFilter(value:VenueFilterDraft,key:VenueFilterKey,today:string):VenueFilterDraft{
+  switch(key){
+    case "date":return {...value,date:today};
+    case "period":return {...value,period:"any",startTime:"06:00",endTime:"23:00"};
+    case "availableOnly":return {...value,availableOnly:false};
+    case "minPrice":return {...value,minPrice:""};
+    case "maxPrice":return {...value,maxPrice:""};
+    case "sort":return {...value,sort:"recommended"};
+  }
+}
+export function tonightVenueFilters(value:VenueFilterDraft,today:string):VenueFilterDraft{
+  return {...value,date:today,period:"evening",availableOnly:true};
+}
+export function isTonightVenueFilter(value:VenueFilterDraft,today:string){
+  return value.date===today&&value.period==="evening"&&value.availableOnly;
+}
+export function validVenueFilterRange(value:VenueFilterDraft){
+  const price=(raw:string)=>raw===""||(/^\d{1,7}$/.test(raw)&&Number(raw)<=1_000_000);
+  return price(value.minPrice)&&price(value.maxPrice)&&
+    (value.minPrice===""||value.maxPrice===""||Number(value.minPrice)<=Number(value.maxPrice))&&
+    (value.period!=="custom"||value.startTime<=value.endTime);
+}
