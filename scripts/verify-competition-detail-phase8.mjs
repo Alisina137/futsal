@@ -94,16 +94,16 @@ required(standings,[
   'match.status==="COMPLETED"||match.status==="CORRECTED"',
 ].filter(x=>x!=='match.status==="COMPLETED"||match.status==="CORRECTED"'),"confirmed bracket");
 required(media,[
-  'const generation=useRef(0);',
+  'const generation=useRef(0),pageBusy=useRef(false),shareBusy=useRef(false);',
   'generation.current++',
-  'if(token!==generation.current)return;',
+  'if(token!==generation.current||scopeRef.current!==scope)return;',
   'competitionApi.mediaPage(competition.id,',
   'testID="competition-media-refresh"',
   'testID="competition-media-retry"',
   'testID="competition-media-load-more"',
   'testID="competition-phase7-photo-close"',
   'if(page===0)setRetry(n=>n+1);else void loadMore();',
-  'if(loading||loadingMore||!hasMore)return;',
+  'if(loading||loadingMore||pageBusy.current||!hasMore||loadedScope!==scope)return;',
   'setItems(current=>',
 ],"media retry and stale requests");
 required(repository,[
@@ -139,4 +139,7 @@ assert.ok(pkg.scripts.verify.includes("pnpm verify:competition-detail-phase7 && 
   "Phase 8 must be included in full release verification gate");
 for(let i=1;i<=7;i++)assert.ok(pkg.scripts.verify.includes(
   "pnpm verify:competition-detail-phase"+i),"Missing earlier competition detail phase gate "+i);
+required(repository,['publicSnapshot<T>','isolationLevel:"repeatable read",accessMode:"read only"','eq(playerMatchStats.teamId,competitionMatches.homeTeamId)'],"Phase 47 snapshot and fixture integrity");
+required(screen,['mutationRef.current','setMediaError(true)','COMPETITION_NOT_FOUND'],"Phase 47 public and action safety");
+required(media,['pageBusy.current','const fresh=posts.find','loadedScope===scope'],"Phase 47 media recovery and sharing");
 console.log("Competition Detail Phase 8: 7 tabs with unified About, remaining subtabs/3 locales, data privacy, stale requests, authenticated routing and media retry checked.");
