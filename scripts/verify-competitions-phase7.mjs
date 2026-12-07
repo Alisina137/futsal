@@ -63,4 +63,7 @@ assert.ok(fake.includes("activeMemberships")&&
   "Release must exercise role privacy, paging, and real transaction races on a disposable PostgreSQL database");
 assert.ok(repo.includes('isolationLevel:"repeatable read",accessMode:"read only"')&&repo.includes('or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt))'),"Phase 46 snapshot and active claimed team gates");
 assert.ok(directory.includes('loadedScope===scope')&&directory.includes('participationScope!==scope')&&directory.includes('mutationRef.current')&&directory.includes('#{index+1}'),"Phase 46 scoped directory and accumulated rank");
+assert.ok(repo.includes("private async lockedCompetition")&&repo.includes("private async assertOrganizer")&&repo.includes("COMPETITION_FEE_HISTORY_REQUIRED")&&repo.includes("COMPETITION_FEE_LOCKED"),"Phase 48 registration and fee integrity");
+const organizer=read("apps/mobile/app/(app)/owner/competitions/[competitionId]/manage.tsx");
+assert.ok(organizer.includes("actionBusy.current")&&organizer.includes("loadedScope===scope")&&organizer.includes("scopeRef.current===scope"),"Phase 48 scoped organizer state");
 console.log("Competition Phase 7 verified: cross-role privacy, concurrent registration capacity, batched discovery, resilient paging, RTL and branding regressions, CI database release gate.");
