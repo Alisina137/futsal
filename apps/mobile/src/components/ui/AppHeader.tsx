@@ -64,7 +64,7 @@ export function AppHeader(){
   }
 
   return <>
-    <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <View style={styles.header}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("navigation.openMenu")}
@@ -108,9 +108,8 @@ export function AppHeader(){
       onRequestClose={()=>setMenuOpen(false)}
     >
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("navigation.closeMenu")}
-        style={[styles.modalRoot,{alignItems:isRTL?"flex-end":"flex-start"}]}
+        accessible={false}
+        style={styles.modalRoot}
         onPress={()=>setMenuOpen(false)}
       >
         <Pressable
@@ -120,13 +119,12 @@ export function AppHeader(){
             styles.drawer,
             {
               marginTop:insets.top+spacing.sm+20,
-              alignSelf:isRTL?"flex-end":"flex-start",
-              marginLeft:isRTL?0:spacing.sm,marginRight:isRTL?spacing.sm:0,
+              marginLeft:spacing.sm,
               maxHeight:drawerMaxHeight(windowHeight,insets.top,insets.bottom),
             },
           ]}
         >
-          <View style={[styles.drawerHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <View style={styles.drawerHeader}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("navigation.closeMenu")}
