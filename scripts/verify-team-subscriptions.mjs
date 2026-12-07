@@ -26,8 +26,8 @@ for(const key of ["pg_advisory_xact_lock","TEAM_ADDITIONAL_SUBSCRIPTION_REQUIRED
   const source=repo+slots;
   chk(source.includes(key),"Per-team payment and atomic enforcement missing: "+key);
 }
-chk(repo.includes("eq(teamExtraSubscriptions.status,\"ACTIVE\")")&&
-  repo.includes("returning({id:teamExtraSubscriptions.id})"),"A paid slot must be consumed exactly once.");
+chk(slots.includes("eq(teamExtraSubscriptions.status,\"ACTIVE\")")&&
+  slots.includes("returning({id:teamExtraSubscriptions.id})")&&repo.includes("consumeTeamCapacity"),"A paid slot must be consumed exactly once.");
 chk(repo.includes("TEAM_TARGET_MANAGER_HAS_TEAM")&&
   repo.includes('roleSubscriptions.role,"TEAM_MANAGER"'),"Manager transfer cannot bypass role capacity.");
 chk(service.includes("assertManagerSubscription"),"All core team writes must validate team license.");
