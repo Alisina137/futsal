@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitionMatches, competitions, competitionTeams, roleSubscriptions,
-  teamActivities, teamActivityResponses, teamCompetitionRoster,
+  teamActivities, teamActivityResponses, teamCompetitionRoster,teamFriendlyChallenges,
   teamMatchLineups, teamMemberships, teams, venues, users,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
@@ -242,13 +242,14 @@ export class TeamManagerPhase2Service{
   private async assertActivitySlot(db:Pick<Database,"select">,teamId:string,input:z.infer<typeof activityInput>,excludeId?:string){
     const start=new Date(input.startsAt),end=new Date(input.endsAt);
     if(start<=this.now())throw errors.badRequest("ACTIVITY_IN_PAST","Choose a future start date.");
-    const [activities,fixtures]=await Promise.all([
+    const [activities,fixtures,friendlies]=await Promise.all([
       db.select({id:teamActivities.id,startsAt:teamActivities.startsAt,endsAt:teamActivities.endsAt}).from(teamActivities).where(eq(teamActivities.teamId,teamId)),
       db.select({status:competitionMatches.status,startsAt:competitionMatches.startsAt,endsAt:competitionMatches.endsAt})
         .from(competitionMatches).where(or(eq(competitionMatches.homeTeamId,teamId),eq(competitionMatches.awayTeamId,teamId))),
+      db.select({proposedAt:teamFriendlyChallenges.proposedAt}).from(teamFriendlyChallenges).where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),or(eq(teamFriendlyChallenges.fromTeamId,teamId),eq(teamFriendlyChallenges.toTeamId,teamId)))),
     ]);
     const overlaps=(a:Date,b:Date)=>start<b&&end>a;
-    if(activities.some(a=>a.id!==excludeId&&overlaps(a.startsAt,a.endsAt))||
+    if(friendlies.some(f=>f.proposedAt>=start&&f.proposedAt<end)||activities.some(a=>a.id!==excludeId&&overlaps(a.startsAt,a.endsAt))||
       fixtures.some(m=>!["CANCELLED","COMPLETED","CORRECTED"].includes(m.status)&&m.startsAt&&
         (m.endsAt?overlaps(m.startsAt,m.endsAt):m.startsAt>=start&&m.startsAt<end)))
       throw errors.conflict("ACTIVITY_SCHEDULE_CONFLICT","This activity overlaps another activity or official match.");

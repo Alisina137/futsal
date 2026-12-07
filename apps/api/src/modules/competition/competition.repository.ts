@@ -19,7 +19,8 @@ import {
   competitions,
   competitionTeams,
   playerMatchStats,
-  refereeMatchResponses,refereeMatchReports,
+  refereeMatchResponses,refereeMatchReports,refereeProfiles,
+  teamActivities,teamFriendlyChallenges,
   playerProfiles,
   socialFollows,
   socialPosts,
@@ -37,6 +38,7 @@ import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, isN
 import { errors } from "../../lib/errors.js";
 import {hasPremiumWriteAccess} from "../billing/entitlement.js";
 import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
+import {availabilityAllows} from "../referee/referee.routes.js";
 import type {
   CompetitionRecord,
   CompetitionRepository,
@@ -1517,11 +1519,26 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
 
   async scheduleMatchAtomic(input: Parameters<CompetitionRepository["scheduleMatchAtomic"]>[0]) {
     await this.db.transaction(async (tx) => {
+      if(!Number.isFinite(input.startsAt.getTime())||!Number.isFinite(input.endsAt.getTime())||input.endsAt<=input.startsAt)
+        throw errors.badRequest("INVALID_MATCH_INTERVAL","Match end must be after start.");
+      if(input.startsAt<=input.updatedAt)throw errors.badRequest("MATCH_IN_PAST","Schedule the match in the future.");
+      // Team operations acquire team locks before the competition row.
+      // Read participants optimistically, then reject if progression changes them.
+      const [initial]=await tx.select({home:competitionMatches.homeTeamId,away:competitionMatches.awayTeamId})
+        .from(competitionMatches).where(and(eq(competitionMatches.id,input.matchId),eq(competitionMatches.competitionId,input.competitionId))).limit(1);
+      if(!initial?.home||!initial.away)throw errors.conflict("MATCH_TEAMS_PENDING","This match is waiting for its teams.");
+      const teamIds=[...new Set([initial.home,initial.away])].sort();
+      if(teamIds.length!==2)throw errors.conflict("MATCH_TEAMS_PENDING","Two different teams are required.");
+      for(const id of teamIds)await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
       // Use the same competition-row lock as state and result mutations.
       const competition=await this.lockedCompetition(tx,input.competitionId);
+      if(input.ownerUserId)await this.assertOrganizer(tx,competition.venueId,input.ownerUserId,input.updatedAt);
       if(!["SCHEDULED","IN_PROGRESS"].includes(competition.status)||competition.venueId!==input.venueId)
         throw errors.conflict("COMPETITION_NOT_SCHEDULED","Generate fixtures before scheduling matches.");
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.areaId}))`);
+      // Serialize referee assignment and response across venues. Response writes
+      // acquire the same referee lock before the match lock.
+      if(input.refereeUserId)await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.refereeUserId}))`);
       // Coordinate fixture reassignment with the referee's report mutations.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.matchId}))`);
 
@@ -1564,6 +1581,47 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if (!ownedMatch) throw errors.badRequest("MATCH_NOT_FOUND", "Competition match not found.");
       if(!["UNSCHEDULED","SCHEDULED"].includes(ownedMatch.status)||!ownedMatch.homeTeamId||!ownedMatch.awayTeamId)
         throw errors.conflict("MATCH_NOT_READY","A completed, started or unresolved fixture cannot be scheduled.");
+      if(ownedMatch.homeTeamId!==initial.home||ownedMatch.awayTeamId!==initial.away)
+        throw errors.conflict("MATCH_PARTICIPANTS_CHANGED","The match participants changed. Refresh and try again.");
+      if(ownedMatch.status==="SCHEDULED"&&ownedMatch.startsAt&&ownedMatch.startsAt<=input.updatedAt)
+        throw errors.conflict("MATCH_NOT_READY","A fixture whose scheduled start has passed cannot be rescheduled.");
+      const registered=await tx.select({id:competitionTeams.teamId}).from(competitionTeams).innerJoin(teams,eq(teams.id,competitionTeams.teamId))
+        .where(and(eq(competitionTeams.competitionId,input.competitionId),eq(competitionTeams.status,"ACCEPTED"),eq(teams.status,"ACTIVE"),inArray(competitionTeams.teamId,teamIds)));
+      if(registered.length!==2)throw errors.conflict("MATCH_TEAMS_PENDING","Both teams must remain active accepted participants.");
+      const [teamConflict]=await tx.select({id:competitionMatches.id}).from(competitionMatches)
+        .where(and(ne(competitionMatches.id,input.matchId),inArray(competitionMatches.status,["SCHEDULED","IN_PROGRESS"]),
+          or(inArray(competitionMatches.homeTeamId,teamIds),inArray(competitionMatches.awayTeamId,teamIds)),
+          lt(competitionMatches.startsAt,input.endsAt),or(gt(competitionMatches.endsAt,input.startsAt),and(isNull(competitionMatches.endsAt),gte(competitionMatches.startsAt,input.startsAt))))).limit(1);
+      if(teamConflict)throw errors.conflict("TEAM_MATCH_TIME_CONFLICT","A participating team has another match at this time.");
+      const [activity]=await tx.select({id:teamActivities.id}).from(teamActivities)
+        .where(and(inArray(teamActivities.teamId,teamIds),lt(teamActivities.startsAt,input.endsAt),gt(teamActivities.endsAt,input.startsAt))).limit(1);
+      if(activity)throw errors.conflict("TEAM_ACTIVITY_TIME_CONFLICT","A participating team has an activity at this time.");
+      const [friendly]=await tx.select({id:teamFriendlyChallenges.id}).from(teamFriendlyChallenges)
+        .where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),gte(teamFriendlyChallenges.proposedAt,input.startsAt),lt(teamFriendlyChallenges.proposedAt,input.endsAt),
+          or(inArray(teamFriendlyChallenges.fromTeamId,teamIds),inArray(teamFriendlyChallenges.toTeamId,teamIds)))).limit(1);
+      if(friendly)throw errors.conflict("TEAM_FRIENDLY_TIME_CONFLICT","A participating team has an accepted friendly at this time.");
+      if(input.refereeUserId){
+        const referee=input.refereeUserId;
+        const [grant]=await tx.select({id:venueReferees.userId}).from(venueReferees).innerJoin(users,eq(users.id,venueReferees.userId))
+          .where(and(eq(venueReferees.venueId,input.venueId),eq(venueReferees.userId,referee),eq(users.status,"ACTIVE"))).limit(1);
+        if(!grant)throw errors.forbidden("VENUE_REFEREE_REQUIRED","That user is not an active referee for this venue.");
+        const [profile]=await tx.select().from(refereeProfiles).where(eq(refereeProfiles.userId,referee)).limit(1);
+        // A referee without a profile may receive an invitation, but acceptance still requires availability.
+        if(profile&&!availabilityAllows(input.startsAt,input.endsAt,profile.weeklyAvailability,profile.exceptions,profile.acceptingAssignments))
+          throw errors.conflict("REFEREE_UNAVAILABLE_TIME","The referee is unavailable during this interval.");
+        const [member]=await tx.select({id:teamMemberships.userId}).from(teamMemberships)
+          .where(and(eq(teamMemberships.userId,referee),eq(teamMemberships.status,"ACTIVE"),inArray(teamMemberships.teamId,teamIds))).limit(1);
+        const [manager]=await tx.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,referee),inArray(teams.id,teamIds))).limit(1);
+        if(member||manager)throw errors.conflict("REFEREE_CONFLICT_OF_INTEREST","A referee cannot officiate their own team.");
+        const [busy]=await tx.select({id:competitionMatches.id}).from(competitionMatches)
+          .leftJoin(refereeMatchResponses,and(eq(refereeMatchResponses.matchId,competitionMatches.id),eq(refereeMatchResponses.refereeUserId,referee)))
+          .where(and(ne(competitionMatches.id,input.matchId),eq(competitionMatches.refereeUserId,referee),inArray(competitionMatches.status,["SCHEDULED","IN_PROGRESS"]),
+            lt(competitionMatches.startsAt,input.endsAt),or(gt(competitionMatches.endsAt,input.startsAt),and(isNull(competitionMatches.endsAt),gte(competitionMatches.startsAt,input.startsAt))),
+            or(isNull(refereeMatchResponses.status),ne(refereeMatchResponses.status,"DECLINED")))).limit(1);
+        if(busy)throw errors.conflict("REFEREE_TIME_CONFLICT","The referee already has an assignment at this time.");
+      }
+      // An identical retry does not reset an accepted invitation or draft report.
+      if(ownedMatch.status==="SCHEDULED"&&ownedMatch.areaId===input.areaId&&ownedMatch.startsAt?.getTime()===input.startsAt.getTime()&&ownedMatch.endsAt?.getTime()===input.endsAt.getTime()&&ownedMatch.refereeUserId===input.refereeUserId)return;
 
       const [inProgressReport]=await tx.select({status:refereeMatchReports.status,
         startedAt:refereeMatchReports.startedAt}).from(refereeMatchReports)

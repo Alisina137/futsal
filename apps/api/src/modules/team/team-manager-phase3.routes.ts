@@ -6,7 +6,7 @@ import type { Database } from "@leaguekick/database";
 import {
   competitions,competitionMatches,competitionTeams,playerMatchStats,playerProfiles,roleSubscriptions,
   socialPosts,socialPostLikes,socialPostComments,socialUserPostImages,teamAnnouncements,teamFriendlyChallenges,
-  teamMemberships,teams,users,
+  teamMemberships,teams,users,teamActivities,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
 import {teamLicenseActive,requireTeamLicense} from "./team-slots.js";
@@ -460,6 +460,10 @@ export class TeamManagerPhase3Service{
           .where(and(eq(teamFriendlyChallenges.status,"ACCEPTED"),eq(teamFriendlyChallenges.proposedAt,item.proposedAt),
             or(inArray(teamFriendlyChallenges.fromTeamId,[teamId,item.fromTeamId]),inArray(teamFriendlyChallenges.toTeamId,[teamId,item.fromTeamId])))).limit(1);
         if(conflict)throw errors.conflict("CHALLENGE_TIME_CONFLICT","One of the teams already has an accepted friendly at that time.");
+        const participants=[teamId,item.fromTeamId];
+        const [activity]=await tx.select({id:teamActivities.id}).from(teamActivities).where(and(inArray(teamActivities.teamId,participants),lte(teamActivities.startsAt,item.proposedAt),gt(teamActivities.endsAt,item.proposedAt))).limit(1);
+        const [fixture]=await tx.select({id:competitionMatches.id}).from(competitionMatches).where(and(inArray(competitionMatches.status,["SCHEDULED","IN_PROGRESS"]),or(inArray(competitionMatches.homeTeamId,participants),inArray(competitionMatches.awayTeamId,participants)),lte(competitionMatches.startsAt,item.proposedAt),or(gt(competitionMatches.endsAt,item.proposedAt),and(isNull(competitionMatches.endsAt),eq(competitionMatches.startsAt,item.proposedAt))))).limit(1);
+        if(activity||fixture)throw errors.conflict("CHALLENGE_TIME_CONFLICT","A participating team already has an activity or official match at that time.");
       }
       const [updated]=await tx.update(teamFriendlyChallenges).set({status:decision,respondedAt:this.now()})
         .where(and(eq(teamFriendlyChallenges.id,id),eq(teamFriendlyChallenges.toTeamId,teamId),
