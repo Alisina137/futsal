@@ -73,6 +73,11 @@ jobs:
         with:
           eas-version: 28.1.1
           token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify API origin in selected EAS environment
+        working-directory: apps/mobile
+        env:
+          TARGET_CHANNEL: ${{ inputs.channel }}
+        run: eas env:exec "$TARGET_CHANNEL" "node ../../scripts/check-release-api-url.mjs" --non-interactive
       - name: Publish group OTA update for Android
         working-directory: apps/mobile
         env:
