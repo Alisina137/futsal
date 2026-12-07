@@ -53,7 +53,8 @@ assert(tile.indexOf('style={styles.tile}')<tile.indexOf('testID={`followed-venue
   "The tile must use sibling touch targets so booking does not trigger venue details.");
 assert(tile.includes("width:144")&&tile.includes("photo:{height:72")&&tile.includes("minHeight:50"),
   "Compact followed tiles should fit photos and names without the previous tall layout.");
-assert(directory.includes("followedSkeletonPhoto:{height:72")&&directory.includes('accessibilityRole="progressbar"'),
+const loader=read("apps/mobile/src/components/ui/DataLoadingState.tsx");
+assert(directory.includes('<DataLoadingState variant="followedVenues" minHeight={122}/>')&&loader.includes("FollowedVenuesSkeleton")&&loader.includes('height={72}')&&loader.includes('accessibilityRole="progressbar"'),
   "Loading rail should match compact tile dimensions and remain accessible.");
 assert(!directory.includes("venue-divider-shortcuts")&&!directory.includes("venue-divider-search-panel")&&!directory.includes("venue-divider-results-section"),
   "Avoid redundant section dividers.");
