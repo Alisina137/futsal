@@ -1656,7 +1656,7 @@ export const refereeCareerApi={
   pdfUrl:(ticket:string)=>`${baseUrl}/api/v1/referee/reports/download/${ticket}`,
 };
 export const refereeApi={
-  overview:(token:string)=>request<RefereeOverview>("/api/v1/referee/overview",{},token),
+  overview:(token:string)=>request<RefereeOverview>("/api/v1/referee/overview",{cache:"no-store"},token),
   updateProfile:(token:string,input:RefereeProfile)=>
     request<{profile:RefereeProfile}>("/api/v1/referee/profile",{method:"PUT",body:JSON.stringify(input)},token),
   respond:(token:string,matchId:string,action:"ACCEPTED"|"DECLINED"|"WITHDRAW_REQUESTED",reason?:string)=>
