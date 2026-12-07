@@ -17,3 +17,6 @@ assert.ok(app.includes('"/release/phase-58"')&&app.includes("await deps.platform
 assert.ok(server.includes("admin_cases_one_open_per_target_uq")&&server.includes("i.indisunique and i.indisvalid")&&server.includes("from public.admin_cases limit 0"));
 assert.ok(read("scripts/smoke-render.mjs").includes('--phase-58'));
 console.log("Phase 58: consistent operational snapshots, full-count warnings, current admin authority, versioned investigations, target-safe UI and deployment gate verified.");
+
+for(const marker of ["teamJoinRequests","teamInvitations","teamCompetitionRoster","teamMatchLineups","refereeMatchReports","managedTeam&&t.team.status","Reports awaiting review","Accepted teams"])assert.ok(ops.includes(marker),marker);
+assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 58 PostgreSQL: Groups E/F operations integration"));
