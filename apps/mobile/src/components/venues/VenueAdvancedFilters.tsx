@@ -59,9 +59,9 @@ export function VenueAdvancedFilters({value,onChange,hasSavedLocation,error}:Pro
   const custom=value.period==="custom";
   return <View testID="venue-advanced-filters" style={styles.root}>
     <View testID="venue-date-time-row" style={[styles.dateTimeRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <OptionSelect label={tr("date")} testID="venue-date-select" containerStyle={styles.halfField}
+      <OptionSelect label={tr("date")} testID="venue-date-select" leadingIcon="calendar-outline" containerStyle={styles.halfField}
         value={value.date} displayValue={selectedDateLabel} options={dateOptions} onChange={chooseDate}/>
-      <OptionSelect label={tr("time")} testID="venue-time-select" containerStyle={styles.halfField}
+      <OptionSelect label={tr("time")} testID="venue-time-select" leadingIcon="time-outline" containerStyle={styles.halfField}
         value={value.period} options={periods.map(period=>({value:period,label:tr(period)}))}
         onChange={period=>set("period",period)}/>
     </View>
