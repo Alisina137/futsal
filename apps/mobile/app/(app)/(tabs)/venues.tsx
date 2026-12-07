@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {venueViewPreferenceKey,resolveVenueViewPreference,type VenueViewMode} from "../../../src/lib/venue-view-preference";
 import {groupCText} from "../../../src/lib/group-c-text";
 import {validVenueFilterRange} from "../../../src/lib/venue-filter-actions";
 import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
@@ -45,10 +46,28 @@ function VenueDirectory(){
   const stackSearch=windowWidth<340||fontScale>1.3;
   const [searchFocused,setSearchFocused]=useState(false);
   const twoColumns=windowWidth>=670;
-  const [viewMode,setViewMode]=useState<"list"|"map">("list");
+  const [viewMode,setViewMode]=useState<VenueViewMode>("list");
+  const viewRevision=useRef(0);
+  const viewStorageQueue=useRef<Promise<unknown>>(Promise.resolve());
+  const viewKey=venueViewPreferenceKey(session?.user.id);
+  useEffect(()=>{
+    let active=true;
+    const revision=viewRevision.current;
+    void AsyncStorage.getItem(viewKey).then(raw=>{
+      const restored=resolveVenueViewPreference(raw,revision,viewRevision.current);
+      if(active&&restored!==null&&revision===0)setViewMode(restored);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[viewKey]);
   const [mapSelectedId,setMapSelectedId]=useState<string|null>(null);
   const [mapFailed,setMapFailed]=useState(false);
   const [directionsError,setDirectionsError]=useState(false);
+  function chooseView(mode:VenueViewMode){
+    ++viewRevision.current;
+    setViewMode(mode);setDirectionsError(false);
+    // Serialize writes so rapid toggles cannot persist an older choice.
+    viewStorageQueue.current=viewStorageQueue.current.catch(()=>{}).then(()=>AsyncStorage.setItem(viewKey,mode)).catch(()=>{});
+  }
   const defaultPoint=useMemo<VenueMapPoint|null>(()=>{
     const latitude=session?.user.defaultLatitude,longitude=session?.user.defaultLongitude;
     return typeof latitude==="number"&&typeof longitude==="number"&&
@@ -488,34 +507,38 @@ function VenueDirectory(){
     </Modal>
 
     <View testID="venue-results-section" style={styles.resultsSection}>
-      <View style={[styles.resultsHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.resultsIdentity}>
-          <AppText variant="bodyLarge" weight="bold">{t("booking.resultsHeading")}</AppText>
-          {!loading&&!error?<AppText variant="caption" muted>
+      <View testID="venue-explore-heading" style={[styles.resultsHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <AppText variant="bodyLarge" weight="bold" style={styles.resultsTitle}>{t("booking.resultsHeading")}</AppText>
+        {!loading&&!error&&!filterError&&searchSnapshotAt?<View testID="venue-results-count" style={styles.resultsCount}>
+          <AppText variant="caption" weight="medium" muted accessibilityLiveRegion="polite">
             {t("booking.resultsCount",{count:venues.length})}
-          </AppText>:null}
+          </AppText>
+        </View>:null}
+      </View>
+      <View testID="venue-explore-toolbar" style={[styles.resultsToolbar,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <View testID="venue-list-map-toggle" accessibilityRole="tablist" style={[styles.mapToggleRow,
+          {flexDirection:isRTL?"row-reverse":"row"}]}>
+          {(["list","map"] as const).map(mode=><Pressable key={mode}
+            testID={`venue-view-${mode}`} accessibilityRole="tab"
+            accessibilityLabel={t(mode==="map"?"booking.mapView":"booking.listView")}
+            accessibilityState={{selected:viewMode===mode}}
+            onPress={()=>chooseView(mode)}
+            style={({pressed})=>[styles.mapToggleButton,{flexDirection:isRTL?"row-reverse":"row"},
+              viewMode===mode&&styles.mapToggleSelected,pressed&&styles.pressed]}>
+            <Ionicons name={mode==="map"?"map-outline":"list-outline"} size={18}
+              color={viewMode===mode?"#FFFFFF":colors.textMuted}/>
+            <AppText variant="caption" weight={viewMode===mode?"bold":"medium"}
+              style={[styles.mapToggleLabel,{color:viewMode===mode?"#FFFFFF":colors.textMuted}]}>
+              {t(mode==="map"?"booking.mapView":"booking.listView")}
+            </AppText>
+          </Pressable>)}
         </View>
         <Pressable testID="venue-refresh-results" accessibilityRole="button"
-          accessibilityLabel={t("common.retry")} disabled={loading}
+          accessibilityLabel={t("booking.refreshVenueResults")} accessibilityState={{disabled:loading,busy:loading}} disabled={loading}
           onPress={()=>applySearch(query,province,filtersRef.current)}
-          style={({pressed})=>[styles.refreshButton,pressed&&styles.pressed]}>
+          style={({pressed})=>[styles.refreshButton,loading&&styles.refreshDisabled,pressed&&styles.pressed]}>
           <Ionicons name="refresh-outline" color={colors.primary} size={21}/>
         </Pressable>
-      </View>
-      <View testID="venue-list-map-toggle" style={[styles.mapToggleRow,
-        {flexDirection:isRTL?"row-reverse":"row"}]}>
-        {(["list","map"] as const).map(mode=><Pressable key={mode}
-          testID={`venue-view-${mode}`} accessibilityRole="tab"
-          accessibilityState={{selected:viewMode===mode}}
-          onPress={()=>{setViewMode(mode);setDirectionsError(false);}}
-          style={[styles.mapToggleButton,viewMode===mode&&styles.mapToggleSelected]}>
-          <Ionicons name={mode==="map"?"map-outline":"list-outline"} size={17}
-            color={viewMode===mode?"#FFFFFF":colors.primary}/>
-          <AppText variant="caption" weight="bold"
-            style={{color:viewMode===mode?"#FFFFFF":colors.primary}}>
-            {t(mode==="map"?"booking.mapView":"booking.listView")}
-          </AppText>
-        </Pressable>)}
       </View>
       {error?<Card style={styles.resultsMessage}>
         <Ionicons name="cloud-offline-outline" size={28} color={colors.danger}/>
@@ -561,7 +584,7 @@ function VenueDirectory(){
           <Ionicons name="location-outline" size={26} color={colors.textMuted}/>
           <AppText muted style={{textAlign:"center"}}>{t("booking.mapNoPins")}</AppText>
           <Button variant="secondary" label={t("booking.listView")}
-            onPress={()=>setViewMode("list")}/>
+            onPress={()=>chooseView("list")}/>
         </Card>:<>
           <NearbyVenuesMap position={center} venues={mappedVenues}
             maxPins={25} showOrigin={Boolean(geo.point||defaultPoint)}
@@ -572,7 +595,7 @@ function VenueDirectory(){
               {t("booking.nearbyMapUnavailable")}
             </AppText>
             <Button variant="secondary" label={t("booking.listView")}
-              onPress={()=>setViewMode("list")}/>
+              onPress={()=>chooseView("list")}/>
           </View>:<AppText variant="caption" muted>{t("booking.nearbySelectPin")}</AppText>}
           {mappedVenues.length>25?<AppText variant="caption" muted>
             {t("booking.mapPinLimit")}
@@ -647,16 +670,20 @@ const styles=StyleSheet.create({
     borderColor:colors.border,borderRadius:radius.lg,padding:12},
   sectionHeading:{alignItems:"center",gap:spacing.xs,marginBottom:spacing.xs},
   resultsSection:{gap:12},
-  resultsHeading:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
-  resultsIdentity:{flex:1,gap:2},
+  resultsHeading:{alignItems:"center",flexWrap:"wrap",gap:spacing.sm},
+  resultsTitle:{flexShrink:1},
+  resultsCount:{borderRadius:radius.pill,backgroundColor:colors.surfaceMuted,paddingHorizontal:spacing.sm,paddingVertical:spacing.xs},
+  resultsToolbar:{alignItems:"center",gap:spacing.sm},
   refreshButton:{width:44,height:44,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface,borderRadius:radius.md,alignItems:"center",justifyContent:"center"},
   resultsGrid:{flexWrap:"wrap",gap:spacing.sm,alignItems:"stretch"},
-  mapToggleRow:{gap:spacing.sm,alignItems:"center",alignSelf:"flex-start"},
-  mapToggleButton:{flexDirection:"row",alignItems:"center",gap:spacing.xs,
-    minHeight:44,paddingHorizontal:spacing.md,borderRadius:radius.md,
-    borderWidth:1,borderColor:colors.primary,backgroundColor:colors.surface},
+  mapToggleRow:{flex:1,minWidth:0,gap:3,padding:3,alignItems:"stretch",borderRadius:radius.md,
+    backgroundColor:colors.surfaceMuted,borderWidth:1,borderColor:colors.border},
+  mapToggleButton:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center",gap:spacing.xs,
+    minHeight:44,paddingHorizontal:spacing.xs,paddingVertical:spacing.xs,borderRadius:radius.sm},
   mapToggleSelected:{backgroundColor:colors.primary},
+  mapToggleLabel:{flexShrink:1,textAlign:"center"},
+  refreshDisabled:{opacity:.45},
   mapSection:{gap:spacing.md},
   mapActions:{alignItems:"center",gap:spacing.sm,flexWrap:"wrap"},
   mapNotice:{flexDirection:"row",alignItems:"center",gap:spacing.sm,
