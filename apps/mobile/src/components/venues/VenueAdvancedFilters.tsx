@@ -2,12 +2,12 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {VenueDirectorySort} from "@leaguekick/contracts";
 import {useState} from "react";
-import {Modal,Pressable,ScrollView,StyleSheet,TextInput,View} from "react-native";
+import {Pressable,StyleSheet,TextInput,View} from "react-native";
 import {useLocale} from "../../providers/LocaleProvider";
 import {formatClock12From24Hour} from "../../lib/clock-display";
 import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 import {AppText} from "../ui/AppText";
-import {Button} from "../ui/Button";
+import {OptionSelect} from "../ui/OptionSelect";
 
 export type VenuePeriod="any"|"morning"|"afternoon"|"evening"|"custom";
 export type VenueFilterDraft={
@@ -40,51 +40,31 @@ export function VenueAdvancedFilters({value,onChange,hasSavedLocation,error}:Pro
   const {t,isRTL,language}=useLocale();
   const tr=(key:string)=>t(("booking.filter."+key) as never);
   const [advanced,setAdvanced]=useState(false);
-  const [datePickerOpen,setDatePickerOpen]=useState(false);
-  const [calendarMonth,setCalendarMonth]=useState(value.date.slice(0,7));
   const today=venueToday(),limit=venueDateAdd(today,60);
-  const locale=localeOf(language);
+  const tomorrow=venueDateAdd(today,1);
   function set<K extends keyof VenueFilterDraft>(key:K,next:VenueFilterDraft[K]){
     onChange({...value,[key]:next});
   }
   function chooseDate(date:string){
     if(date<today||date>limit)return;
-    set("date",date);setDatePickerOpen(false);
+    set("date",date);
   }
-  function openCalendar(){
-    setCalendarMonth(value.date.slice(0,7));setDatePickerOpen(true);
-  }
-  function moveMonth(delta:number){
-    const [year,month]=calendarMonth.split("-").map(Number);
-    const next=new Date(Date.UTC(year!,month!-1+delta,1)).toISOString().slice(0,7);
-    if(next.slice(0,7)<today.slice(0,7)||next.slice(0,7)>limit.slice(0,7))return;
-    setCalendarMonth(next);
-  }
-  const [year,month]=calendarMonth.split("-").map(Number);
-  const firstDay=new Date(Date.UTC(year!,month!-1,1)).getUTCDay();
-  const days=new Date(Date.UTC(year!,month!,0)).getUTCDate();
-  const dateCells=Array.from({length:firstDay+days},(_,index)=>index<firstDay?null:index-firstDay+1);
-  const dateLabel=new Intl.DateTimeFormat(locale,{timeZone:"UTC",month:"long",year:"numeric"})
-    .format(new Date(calendarMonth+"-01T12:00:00Z"));
+  const dateOptions=Array.from({length:61},(_,index)=>{
+    const date=venueDateAdd(today,index);
+    const prefix=index===0?tr("today"):index===1?tr("tomorrow"):null;
+    const formatted=displayDate(date,language);
+    return {value:date,label:prefix?prefix+" · "+formatted:formatted,testID:"venue-date-"+date};
+  });
+  const selectedDateLabel=value.date===today?tr("today"):value.date===tomorrow?tr("tomorrow"):displayDate(value.date,language);
   const custom=value.period==="custom";
   return <View testID="venue-advanced-filters" style={styles.root}>
-    <AppText weight="semibold">{tr("date")}</AppText>
-    <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Chip label={tr("today")} selected={value.date===today} onPress={()=>chooseDate(today)}/>
-      <Chip label={tr("tomorrow")} selected={value.date===venueDateAdd(today,1)}
-        onPress={()=>chooseDate(venueDateAdd(today,1))}/>
-      <Chip label={tr("chooseDate")} selected={value.date!==today&&value.date!==venueDateAdd(today,1)}
-        onPress={openCalendar}/>
+    <View testID="venue-date-time-row" style={[styles.dateTimeRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <OptionSelect label={tr("date")} testID="venue-date-select" containerStyle={styles.halfField}
+        value={value.date} displayValue={selectedDateLabel} options={dateOptions} onChange={chooseDate}/>
+      <OptionSelect label={tr("time")} testID="venue-time-select" containerStyle={styles.halfField}
+        value={value.period} options={periods.map(period=>({value:period,label:tr(period)}))}
+        onChange={period=>set("period",period)}/>
     </View>
-    <AppText variant="caption" weight="medium" style={{color:colors.primary}}>
-      {displayDate(value.date,language)}
-    </AppText>
-    <AppText weight="semibold">{tr("time")}</AppText>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      {periods.map(period=><Chip key={period} label={tr(period)} selected={value.period===period}
-        onPress={()=>set("period",period)}/>)}
-    </ScrollView>
     {custom?<View style={styles.customTimes}>
       <TimeOfDayPickerField label={tr("from")} value={value.startTime}
         onChange={time=>set("startTime",time)}/>
@@ -125,66 +105,21 @@ export function VenueAdvancedFilters({value,onChange,hasSavedLocation,error}:Pro
             accessibilityLabel={tr("maximum")} style={styles.priceInput}/>
         </View>
       </View>
-      <AppText weight="semibold">{tr("sort")}</AppText>
-      <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {sortOptions.map(sort=><Chip key={sort} label={tr(sort)}
-          selected={value.sort===sort} onPress={()=>set("sort",sort)}/>)}
-      </View>
+      <OptionSelect label={tr("sort")} testID="venue-sort-select" inlineLabel
+        value={value.sort} options={sortOptions.map(sort=>({value:sort,label:tr(sort)}))}
+        onChange={sort=>set("sort",sort)}/>
       {value.sort==="nearest"&&!hasSavedLocation?<AppText variant="caption" muted>
         {tr("locationRequired")}
       </AppText>:null}
     </View>:null}
     {error?<AppText variant="caption" accessibilityLiveRegion="polite"
       style={{color:colors.danger}}>{error}</AppText>:null}
-    <Modal transparent animationType="fade" visible={datePickerOpen} onRequestClose={()=>setDatePickerOpen(false)}>
-      <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={()=>setDatePickerOpen(false)}/>
-        <View style={styles.sheet}>
-          <View style={[styles.calendarHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Pressable accessibilityLabel={tr("previousMonth")} accessibilityRole="button"
-              onPress={()=>moveMonth(-1)} style={styles.monthButton}>
-              <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={22} color={colors.primary}/>
-            </Pressable>
-            <AppText weight="bold" style={{flex:1,textAlign:"center"}}>{dateLabel}</AppText>
-            <Pressable accessibilityLabel={tr("nextMonth")} accessibilityRole="button"
-              onPress={()=>moveMonth(1)} style={styles.monthButton}>
-              <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={22} color={colors.primary}/>
-            </Pressable>
-          </View>
-          <View style={styles.calendarGrid}>
-            {dateCells.map((day,index)=>{
-              const full=day?calendarMonth+"-"+String(day).padStart(2,"0"):null;
-              const selectable=!!full&&full>=today&&full<=limit;
-              return <Pressable key={index} testID={full?("venue-date-"+full):undefined}
-                accessibilityRole="button" accessibilityLabel={full??""}
-                accessibilityState={{selected:full===value.date,disabled:!selectable}}
-                disabled={!selectable} onPress={()=>full&&chooseDate(full)}
-                style={[styles.dateCell,full===value.date&&styles.dateActive,!selectable&&styles.dateInactive]}>
-                <AppText style={{textAlign:"center",color:full===value.date?"#FFFFFF":colors.text}}>
-                  {day??""}
-                </AppText>
-              </Pressable>;
-            })}
-          </View>
-          <Button variant="secondary" label={t("common.cancel")} onPress={()=>setDatePickerOpen(false)}/>
-        </View>
-      </View>
-    </Modal>
   </View>;
-}
-function Chip({label,selected,onPress}:{label:string;selected:boolean;onPress:()=>void}){
-  return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={onPress}
-    style={[styles.chip,selected&&styles.selected]}>
-    <AppText variant="caption" weight={selected?"bold":"medium"}
-      style={{color:selected?"#FFFFFF":colors.primary,textAlign:"center"}}>{label}</AppText>
-  </Pressable>;
 }
 const styles=StyleSheet.create({
   root:{gap:spacing.sm},
-  row:{gap:6,alignItems:"center",flexWrap:"wrap"},
-  chip:{borderWidth:1,borderColor:colors.primary,paddingHorizontal:spacing.sm,paddingVertical:7,
-    minHeight:38,borderRadius:radius.pill,alignItems:"center",justifyContent:"center",backgroundColor:colors.surface},
-  selected:{backgroundColor:colors.primary},
+  dateTimeRow:{gap:spacing.sm,alignItems:"flex-end"},
+  halfField:{flex:1,minWidth:0},
   customTimes:{gap:spacing.sm},
   expand:{padding:spacing.sm,alignItems:"center",gap:spacing.xs,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
@@ -193,13 +128,4 @@ const styles=StyleSheet.create({
   prices:{gap:spacing.sm},
   priceInput:{minHeight:45,borderColor:colors.border,borderWidth:1,borderRadius:radius.md,
     paddingHorizontal:spacing.md,color:colors.text,backgroundColor:colors.surface},
-  overlay:{flex:1,justifyContent:"center",padding:spacing.md,backgroundColor:"rgba(0,0,0,0.55)"},
-  sheet:{width:"100%",maxWidth:480,alignSelf:"center",borderRadius:radius.lg,
-    padding:spacing.md,backgroundColor:colors.surface,gap:spacing.md},
-  calendarHeading:{alignItems:"center"},
-  monthButton:{width:44,height:44,alignItems:"center",justifyContent:"center"},
-  calendarGrid:{flexDirection:"row",flexWrap:"wrap",gap:0},
-  dateCell:{width:"14.2857%",height:44,alignItems:"center",justifyContent:"center",borderRadius:radius.md},
-  dateActive:{backgroundColor:colors.primary},
-  dateInactive:{opacity:0.35},
 });
