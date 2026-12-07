@@ -99,6 +99,17 @@ describe("Phase 3 availability and booking API", () => {
     expect((await request(app).get(`/api/v1/venues/${venue.id}/reviews`)
       .query({sort:"invalid"})).status).toBe(400);
     expect(JSON.stringify(first.body)).not.toContain(owner.body.user.id);
+    const unrated=bookingRepository.seedVenue(owner.body.user.id).venue;
+    const directory=await request(app).get("/api/v1/venues/search").query({date:"2026-10-05"});
+    expect(directory.status).toBe(200);
+    expect(directory.body.results.find((row:{venue:{id:string}})=>row.venue.id===venue.id).rating).toEqual({averageRating:3,reviewCount:25});
+    expect(directory.body.results.find((row:{venue:{id:string}})=>row.venue.id===unrated.id).rating).toEqual({averageRating:0,reviewCount:0});
+    expect(JSON.stringify(directory.body)).not.toContain("Public review");
+    expect(JSON.stringify(directory.body)).not.toContain(owner.body.user.id);
+    bookingRepository.venueRatingAggregates=async()=>{throw Error("review storage unavailable");};
+    const degraded=await request(app).get("/api/v1/venues/search").query({date:"2026-10-05"});
+    expect(degraded.status).toBe(200);
+    expect(degraded.body.results.every((row:{rating?:unknown})=>row.rating===undefined)).toBe(true);
   });
 
   it("returns the nearest ten permitted venues with saved map pins, excluding expired and suspended venues",async()=>{
