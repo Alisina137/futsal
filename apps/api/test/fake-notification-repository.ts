@@ -93,6 +93,7 @@ export class FakeNotificationRepository implements NotificationRepository {
       &&this.deliveries.some(delivery=>delivery.notificationId===item.id&&delivery.channel==="IN_APP"))??null;
   }
 
+  async getPushNotification(userId:string,notificationId:string){return this.notifications.find(item=>item.id===notificationId&&(item.data.userId as string|undefined)===userId&&this.deliveries.some(d=>d.notificationId===item.id&&d.channel==="PUSH"))??null;}
   async markRead(userId:string,notificationId:string,readAt:Date){
     const index=this.notifications.findIndex((item)=>item.id===notificationId&&(item.data.userId as string|undefined)===userId
       &&this.deliveries.some(delivery=>delivery.notificationId===item.id&&delivery.channel==="IN_APP"));

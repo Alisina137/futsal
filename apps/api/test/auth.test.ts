@@ -8,6 +8,7 @@ import { FakeAuthRepository } from "./fake-auth-repository.js";
 function setup() {
   const repository = new FakeAuthRepository();
   const tokens = new TokenService("test-secret-that-is-longer-than-thirty-two-characters", "test", "test-mobile");
+  tokens.setSessionValidator((userId,id)=>repository.isSessionActive(userId,id));
   const deliveredCodes = new Map<string, string>();
   const auth = new AuthService(repository, tokens, {
     passwordResetSecret: "test-password-reset-secret-that-is-longer-than-thirty-two-characters",
@@ -579,4 +580,24 @@ describe("Authentication identity and role model", () => {
     expect(verify.status).toBe(400);
     expect(verify.body.error.code).toBe("INVALID_RESET_CODE");
   });
+});
+
+
+describe("Phase 65 session-bound logout",()=>{
+ it("revokes only the selected session even when its refresh token was rotated",async()=>{
+  const {app}=setup();
+  const registered=await request(app).post("/api/v1/auth/register").send(baseRegistration);
+  expect(registered.status).toBe(201);
+  const first=registered.body;
+  const second=await request(app).post("/api/v1/auth/login").send({identifier:baseRegistration.username,password:baseRegistration.password});
+  expect(second.status).toBe(200);
+  const rotated=await request(app).post("/api/v1/auth/refresh").send({refreshToken:first.refreshToken});expect(rotated.status).toBe(200);
+  const logout=await request(app).post("/api/v1/auth/logout").set("Authorization","Bearer "+first.accessToken).send({refreshToken:first.refreshToken});expect(logout.status).toBe(204);
+  for(const token of [first.accessToken,rotated.body.accessToken]){
+   const denied=await request(app).get("/api/v1/users/me").set("Authorization","Bearer "+token);
+   expect(denied.status).toBe(401);expect(denied.body.error.code).toBe("SESSION_REVOKED");
+  }
+  expect((await request(app).post("/api/v1/auth/refresh").send({refreshToken:rotated.body.refreshToken})).status).toBe(401);
+  expect((await request(app).get("/api/v1/users/me").set("Authorization","Bearer "+second.body.accessToken)).status).toBe(200);
+ });
 });

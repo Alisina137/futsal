@@ -649,6 +649,13 @@ export class DrizzleAuthRepository implements AuthRepository {
     return Boolean(row);
   }
 
+  async isSessionActive(userId:string,sessionId:string){
+    const [row]=await this.db.select({id:sessions.id}).from(sessions).where(and(eq(sessions.id,sessionId),eq(sessions.userId,userId),isNull(sessions.revokedAt),gt(sessions.expiresAt,new Date()))).limit(1);
+    return Boolean(row);
+  }
+  async revokeSessionById(userId:string,sessionId:string){
+    const now=new Date();await this.db.update(sessions).set({revokedAt:now,lastSeenAt:now}).where(and(eq(sessions.id,sessionId),eq(sessions.userId,userId),isNull(sessions.revokedAt)));
+  }
   async revokeSessionByRefreshHash(refreshTokenHash: string): Promise<void> {
     await this.db.update(sessions).set({ revokedAt: new Date(), lastSeenAt: new Date() }).where(eq(sessions.refreshTokenHash, refreshTokenHash));
   }

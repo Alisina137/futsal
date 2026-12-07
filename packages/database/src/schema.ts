@@ -1205,6 +1205,7 @@ export const pushDevices = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id").references(()=>sessions.id,{onDelete:"set null"}),
     expoPushToken: varchar("expo_push_token", { length: 220 }).notNull(),
     platform: devicePlatformEnum("platform").notNull(),
     active: boolean("active").notNull().default(true),
@@ -1214,6 +1215,7 @@ export const pushDevices = pgTable(
   (table) => [
     uniqueIndex("push_devices_token_uq").on(table.expoPushToken),
     index("push_devices_user_idx").on(table.userId),
+    index("push_devices_session_idx").on(table.sessionId),
   ],
 );
 

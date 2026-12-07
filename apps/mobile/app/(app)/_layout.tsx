@@ -6,6 +6,7 @@ const adminMode = process.env.EXPO_PUBLIC_ADMIN_MODE === "true";
 export default function ProtectedLayout() {
   const { status } = useAuth();
 
+  if(status==="hydrating")return null;
   if (status === "anonymous") {
     return <Redirect href={adminMode ? { pathname: "/login", params: { next: "/admin" } } : "/login"} />;
   }

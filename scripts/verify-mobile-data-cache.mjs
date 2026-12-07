@@ -14,7 +14,7 @@ const availability = read("apps/mobile/src/lib/availability-cache.ts");
 
 for (const marker of [
   '@react-native-async-storage/async-storage',
-  'STORAGE_PREFIX = "futsal.api-read-cache.v1"',
+  'STORAGE_PREFIX = "futsal.api-read-cache.v2"',
   "memoryCache = new Map",
   "inFlightReads = new Map",
   "setApiCacheUserScope",
@@ -49,10 +49,10 @@ requireText(
 );
 requireText(cache, "if (existing) return existing;", "Duplicate in-flight GET requests must be deduplicated");
 requireText(cache, "cacheEpoch", "Cache invalidation must guard against stale in-flight responses");
-requireText(cache, "if (cacheEpoch === requestEpoch)", "Stale pre-mutation responses must not repopulate cache");
+requireText(cache, "cacheEpoch===requestEpoch&&scopeFor(accessToken)===scope", "Stale pre-mutation responses must not repopulate cache");
 requireText(cache, "AsyncStorage.setItem(key, JSON.stringify(entry)).catch(() => undefined)", "Persistent cache writes must never break successful API reads");
 requireText(cache, "AsyncStorage.multiRemove(keys).catch(() => undefined)", "Cache invalidation storage failures must remain non-blocking");
-requireText(cache, "if (cached && isNetworkFailure(error)) return cached.value;", "Stale fallback must be network-only");
+requireText(cache, "if (current()&&!accessToken&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;", "Stale fallback must be network-only");
 requireText(cache, "await clearScope(scope);", "Successful writes must invalidate current-user cache");
 
 for (const marker of [
@@ -62,8 +62,8 @@ for (const marker of [
 ]) requireText(api, marker, "Shared API layer is not wired to the cache");
 
 for (const marker of [
-  'setApiCacheUserScope(next.user.id)',
-  'setApiCacheUserScope(stored.user.id)',
+  'setApiCacheUserScope(next.user.id,next.accessToken)',
+  'setApiCacheUserScope(stored.user.id,stored.accessToken)',
   "clearActiveUserApiCache()",
 ]) requireText(auth, marker, "Auth lifecycle is not scoping/clearing cached reads");
 

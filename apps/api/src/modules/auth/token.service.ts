@@ -4,13 +4,14 @@ import { userRoleSchema } from "@leaguekick/contracts";
 import { SignJWT, jwtVerify } from "jose";
 import { errors } from "../../lib/errors.js";
 
-export type AccessClaims = { userId: string; roles: UserRole[] };
+export type AccessClaims = { userId: string; roles: UserRole[]; sessionId?:string };
 export type AccessAccountStatus = "ACTIVE" | "SUSPENDED" | "DELETED" | null;
 
 export class TokenService {
   private readonly key: Uint8Array;
   private accessValidator: ((userId: string) => Promise<AccessAccountStatus>) | null = null;
   private currentAdminRoles:((userId:string)=>Promise<UserRole[]>)|null=null;
+  private sessionValidator:((userId:string,sessionId:string)=>Promise<boolean>)|null=null;
   private sessionsRevokedAt:((userId:string)=>Promise<Date|null>)|null=null;
 
   constructor(
@@ -21,9 +22,9 @@ export class TokenService {
     this.key = new TextEncoder().encode(secret);
   }
 
-  async createAccessToken(userId: string, roles: UserRole[]) {
+  async createAccessToken(userId: string, roles: UserRole[],sessionId?:string,authenticatedAt=Date.now()) {
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    const token = await new SignJWT({ roles, authTimeMs: Date.now() })
+    const token = await new SignJWT({ roles, authTimeMs: authenticatedAt,...(sessionId?{sid:sessionId}:{}) })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(userId)
       .setIssuer(this.issuer)
@@ -38,6 +39,7 @@ export class TokenService {
     let userId: string;
     let roles: UserRole[];
     let payloadAuthTimeMs: number | null = null;
+    let sessionId:string|undefined;
 
     try {
       const { payload } = await jwtVerify(token, this.key, { issuer: this.issuer, audience: this.audience, algorithms:["HS256"], requiredClaims:["sub","iat","exp"] });
@@ -45,6 +47,7 @@ export class TokenService {
       const parsedRoles = userRoleSchema.array().safeParse(payload.roles);
       if (!parsedRoles.success) throw new Error("invalid roles");
       userId = payload.sub;
+      if(payload.sid!==undefined){if(typeof payload.sid!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sid))throw Error("invalid session");sessionId=payload.sid;}
       roles = parsedRoles.data;
       payloadAuthTimeMs = typeof payload.authTimeMs === "number" ? payload.authTimeMs : typeof payload.iat === "number" ? payload.iat * 1000 : null;
     } catch {
@@ -68,6 +71,11 @@ export class TokenService {
         throw errors.unauthorized("SESSION_REVOKED", "Your sessions have been revoked. Sign in again.");
     }
 
+    if(this.sessionValidator){
+      // Legacy access JWTs refresh transparently into session-bound tokens.
+      if(!sessionId)throw errors.unauthorized("INVALID_ACCESS_TOKEN","Refresh your session.");
+      if(!await this.sessionValidator(userId,sessionId))throw errors.unauthorized("SESSION_REVOKED","Your session has been revoked. Sign in again.");
+    }
     if(roles.length>0&&this.currentAdminRoles){
       const liveRoles=await this.currentAdminRoles(userId);
       if(roles.includes("PLATFORM_ADMIN")&&!liveRoles.includes("PLATFORM_ADMIN"))
@@ -77,7 +85,17 @@ export class TokenService {
       roles=roles.filter(role=>liveRoles.includes(role));
     }
 
-    return { userId, roles };
+    return { userId, roles,...(sessionId?{sessionId}:{}) };
+  }
+
+  setSessionValidator(validator:(userId:string,sessionId:string)=>Promise<boolean>){this.sessionValidator=validator;}
+
+  // Only for revocation: verify signature/issuer/audience, never grant access.
+  async logoutIdentity(token:string):Promise<{userId:string;sessionId:string}|null>{
+    try{const {payload}=await jwtVerify(token,this.key,{issuer:this.issuer,audience:this.audience,algorithms:["HS256"],requiredClaims:["sub","iat","exp"]});
+      if(!payload.sub||typeof payload.sid!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sid))return null;
+      return {userId:payload.sub,sessionId:payload.sid};
+    }catch{return null;}
   }
 
   setAccessValidator(validator: (userId: string) => Promise<AccessAccountStatus>) {

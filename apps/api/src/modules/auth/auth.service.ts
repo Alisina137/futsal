@@ -90,15 +90,15 @@ export class AuthService {
   }
 
   private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date()): Promise<AuthResponse> {
-    const access = await this.tokens.createAccessToken(user.id, user.roles);
     const refresh = this.tokens.createRefreshToken();
-    await this.repository.createSession({
+    const session = await this.repository.createSession({
       userId: user.id,
       expectedPasswordHash:user.passwordHash,authenticatedAt,
       refreshTokenHash: refresh.hash,
       expiresAt: refresh.expiresAt,
       ...(deviceLabel ? { deviceLabel } : {}),
     });
+    const access=await this.tokens.createAccessToken(user.id,user.roles,session.id,authenticatedAt.getTime());
     return {
       accessToken: access.token,
       refreshToken: refresh.token,
@@ -424,7 +424,7 @@ export class AuthService {
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
 
-    const access = await this.tokens.createAccessToken(user.id, user.roles);
+    const access = await this.tokens.createAccessToken(user.id, user.roles,session.id);
     const nextRefresh = this.tokens.createRefreshToken();
     if(!await this.repository.rotateSession(session.id, currentHash, nextRefresh.hash, nextRefresh.expiresAt))
       throw errors.unauthorized("INVALID_REFRESH_TOKEN","The session is invalid or expired.");
@@ -437,7 +437,9 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken: string): Promise<void> {
+  async logout(refreshToken: string,accessToken?:string): Promise<void> {
+    const identity=accessToken?await this.tokens.logoutIdentity(accessToken):null;
+    if(identity){await this.repository.revokeSessionById(identity.userId,identity.sessionId);return;}
     await this.repository.revokeSessionByRefreshHash(this.tokens.hashRefreshToken(refreshToken));
   }
 

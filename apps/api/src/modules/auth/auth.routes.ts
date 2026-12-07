@@ -99,7 +99,8 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/logout", async (request, response, next) => {
     try {
       const input = logoutRequestSchema.parse(request.body);
-      await auth.logout(input.refreshToken);
+      const header=request.headers.authorization;
+      await auth.logout(input.refreshToken,header?.startsWith("Bearer ")?header.slice(7):undefined);
       response.status(204).send();
     } catch (error) { next(error); }
   });

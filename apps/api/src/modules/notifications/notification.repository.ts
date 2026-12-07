@@ -10,9 +10,10 @@ import {
   notificationDeliveries,
   notificationPreferences,
   notifications,
-  pushDevices,
+  pushDevices,sessions,users,
 } from "@leaguekick/database";
 import { and, count, desc, eq, gt, inArray, isNull, isNotNull, lt, or, sql } from "drizzle-orm";
+import {errors,AppError} from "../../lib/errors.js";
 import type { NotificationCreateInput, NotificationRepository } from "./notification.types.js";
 
 function dto(row: typeof notifications.$inferSelect): NotificationDto {
@@ -159,6 +160,11 @@ export class DrizzleNotificationRepository implements NotificationRepository {
     return row ? dto(row) : null;
   }
 
+  async getPushNotification(userId:string,notificationId:string){
+    const [row]=await this.db.select().from(notifications).where(and(eq(notifications.userId,userId),eq(notifications.id,notificationId),sql`exists(select 1 from ${notificationDeliveries} where ${notificationDeliveries.notificationId}=${notifications.id} and ${notificationDeliveries.channel}=\'PUSH\')`)).limit(1);
+    return row?dto(row):null;
+  }
+
   async markRead(userId: string, notificationId: string, readAt: Date) {
     // Only a visible IN_APP notice can be marked. Replays must not overwrite
     // the original readAt value or count as a second read.
@@ -206,34 +212,35 @@ export class DrizzleNotificationRepository implements NotificationRepository {
     }
   }
 
-  async registerDevice(userId: string, input: PushDeviceRegisterRequest, seenAt: Date) {
-    await this.db.insert(pushDevices).values({
-      userId,
-      expoPushToken: input.expoPushToken,
-      platform: input.platform,
-      active: true,
-      createdAt: seenAt,
-      lastSeenAt: seenAt,
-    }).onConflictDoUpdate({
-      target: pushDevices.expoPushToken,
-      set: {
-        userId,
-        platform: input.platform,
-        active: true,
-        lastSeenAt: seenAt,
-      },
+  private async bindingReady(){
+    const r=await this.db.execute(sql`select exists(select 1 from information_schema.columns where table_schema='public' and table_name='push_devices' and column_name='session_id') as ready`);
+    return r.rows[0]?.ready===true;
+  }
+  async registerDevice(userId: string,input:PushDeviceRegisterRequest,seenAt:Date,sessionId?:string){
+    if(!sessionId)throw errors.unauthorized("INVALID_ACCESS_TOKEN","Refresh your session.");
+    if(!await this.bindingReady())throw new AppError(503,"PUSH_BINDING_NOT_READY","Push registration is temporarily unavailable.");
+    await this.db.transaction(async tx=>{
+      // Serialize by physical push token, then check the authenticated session again.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"push:"+input.expoPushToken}))`);
+      const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).for("share").limit(1);
+      const [session]=await tx.select({id:sessions.id,createdAt:sessions.createdAt}).from(sessions).where(and(eq(sessions.id,sessionId),eq(sessions.userId,userId),isNull(sessions.revokedAt),gt(sessions.expiresAt,new Date()))).for("update").limit(1);
+      if(account?.status!=="ACTIVE"||!session)throw errors.unauthorized("SESSION_REVOKED","Your session has been revoked.");
+      const [old]=await tx.select({sid:pushDevices.sessionId,createdAt:sessions.createdAt}).from(pushDevices).leftJoin(sessions,eq(pushDevices.sessionId,sessions.id)).where(eq(pushDevices.expoPushToken,input.expoPushToken)).limit(1);
+      if(old?.sid&&old.sid!==sessionId&&old.createdAt&&(old.createdAt>session.createdAt||(old.createdAt.getTime()===session.createdAt.getTime()&&old.sid>sessionId)))throw errors.conflict("PUSH_DEVICE_SUPERSEDED","This device is registered to a newer sign-in.");
+      await tx.insert(pushDevices).values({userId,sessionId,expoPushToken:input.expoPushToken,platform:input.platform,active:true,createdAt:seenAt,lastSeenAt:seenAt}).onConflictDoUpdate({target:pushDevices.expoPushToken,set:{userId,sessionId,platform:input.platform,active:true,lastSeenAt:seenAt}});
+      // One device token per session. The old token cannot receive subsequent notifications.
+      await tx.update(pushDevices).set({active:false}).where(and(eq(pushDevices.sessionId,sessionId),sql`${pushDevices.expoPushToken} <> ${input.expoPushToken}`));
     });
   }
 
-  async unregisterDevice(userId: string, expoPushToken: string) {
-    await this.db.update(pushDevices).set({ active: false })
-      .where(and(eq(pushDevices.userId, userId), eq(pushDevices.expoPushToken, expoPushToken)));
+  async unregisterDevice(userId:string,expoPushToken:string,sessionId?:string){
+    if(!sessionId||!await this.bindingReady())return;
+    await this.db.update(pushDevices).set({active:false}).where(and(eq(pushDevices.userId,userId),eq(pushDevices.sessionId,sessionId),eq(pushDevices.expoPushToken,expoPushToken)));
   }
 
-  async hasActivePushDevice(userId: string) {
-    const [row] = await this.db.select({ id: pushDevices.id }).from(pushDevices)
-      .where(and(eq(pushDevices.userId, userId), eq(pushDevices.active, true)))
-      .limit(1);
+  async hasActivePushDevice(userId:string){
+    if(!await this.bindingReady())return false;
+    const [row]=await this.db.select({id:pushDevices.id}).from(pushDevices).innerJoin(sessions,and(eq(sessions.id,pushDevices.sessionId),eq(sessions.userId,pushDevices.userId))).where(and(eq(pushDevices.userId,userId),eq(pushDevices.active,true),isNull(sessions.revokedAt),gt(sessions.expiresAt,new Date()))).limit(1);
     return Boolean(row);
   }
 

@@ -13,7 +13,7 @@ import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 
-export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL }: any) {
+export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL,refreshVersion=0 }: any) {
   const {language}=useLocale();
   const copy=language==="fa-AF"?{search:"جستجوی اشتراک",all:"همه",select:"انتخاب",renew:"تمدید",expires:"تاریخ انقضا",previous:"قبلی",next:"بعدی",unlimited:"بدون تاریخ انقضا",hint:"مرجع پرداخت و مدت را برای مورد انتخاب‌شده بررسی کنید."}:language==="ps-AF"?{search:"ګډون ولټوئ",all:"ټول",select:"وټاکئ",renew:"تمدید",expires:"د پای نېټه",previous:"مخکینی",next:"بل",unlimited:"بې پای نېټې",hint:"د ټاکل شوي حساب لپاره موده او د تادیې مرجع وګورئ."}:{search:"Search subscriptions",all:"All",select:"Select",renew:"Renew",expires:"Expires",previous:"Previous",next:"Next",unlimited:"No expiry date",hint:"Review the duration and payment reference for the selected record."};
   const [target,setTarget]=useState("");
@@ -34,7 +34,7 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
       .catch(e=>{if(!ctrl.signal.aborted)setRoleError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setRoleLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
-  },[token,q,status,rolePage,revision]);
+  },[token,q,status,rolePage,revision,refreshVersion]);
   useEffect(()=>{
     const ctrl=new AbortController();setVenueRows([]);setVenueTotal(0);setVenueLoading(true);setVenueError("");
     const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminVenueDto>(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
@@ -42,8 +42,8 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
       .catch(e=>{if(!ctrl.signal.aborted)setVenueError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setVenueLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
-  },[token,q,status,venuePage,revision]);
-  useEffect(()=>{setTarget("");setPaymentRef("");setReason("");setPaymentVenueId("");setPayments([]);},[q,status,rolePage,venuePage,revision]);
+  },[token,q,status,venuePage,revision,refreshVersion]);
+  useEffect(()=>{setTarget("");setPaymentRef("");setReason("");setPaymentVenueId("");setPayments([]);},[q,status,rolePage,venuePage,revision,refreshVersion]);
   const date=(raw:string|null)=>raw?formatCompetitionDateTime(raw,language):"—";
   return <>
     <Card style={styles.panel}><TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setRolePage(1);setVenuePage(1);}}/><View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","TRIAL","EXPIRED","CANCELLED","NOT_STARTED"] as const).map(v=><Button key={v} label={v==="ALL"?copy.all:v} variant="secondary" disabled={status===v} onPress={()=>{setStatus(v);setRolePage(1);setVenuePage(1);}}/>)}</View><AppText muted>{copy.hint}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>setRevision(r=>r+1)} disabled={busy}/></Card>

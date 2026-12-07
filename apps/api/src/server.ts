@@ -1,7 +1,7 @@
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
 import {verifyGroupFRelease} from "./group-f-release.js";
-import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease} from "./group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease,applyPushBindingMigration,verifyPushBindingRelease} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
@@ -62,6 +62,11 @@ if(env.NODE_ENV==="production"&&process.env.FUTSAL_REPUTATION_MIGRATION==="apply
   try{const status=await applyReputationMigration(pool,env.DATABASE_URL);console.log(JSON.stringify({event:"phase31_migration_verified",migration:"0047",status}));}
   catch(e){console.error(JSON.stringify({event:"phase31_migration_blocked",reason:e instanceof Error&&/^GROUP_[CD]_[A-Z_]+$/.test(e.message)?e.message:"DATABASE_CHECK_FAILED"}));}
 }
+// Explicit operator opt-in, exact known Neon target and history; no automatic general migration.
+if(env.NODE_ENV==="production"&&process.env.FUTSAL_PHASE65_MIGRATION==="apply-0048"){
+ try{const status=await applyPushBindingMigration(pool,env.DATABASE_URL);console.log(JSON.stringify({event:"phase65_migration_verified",migration:"0048",status}));}
+ catch(e){console.error(JSON.stringify({event:"phase65_migration_blocked",reason:e instanceof Error&&/^GROUP_[CH]_[A-Z_]+$/.test(e.message)?e.message:"DATABASE_CHECK_FAILED"}));}
+}
 const deployedVersion = env.APP_VERSION === "dev" && process.env.RENDER_GIT_COMMIT
   ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : env.APP_VERSION;
 const authRepository = new DrizzleAuthRepository(db);
@@ -83,6 +88,7 @@ const auth = new AuthService(authRepository, tokens, {
 });
 tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
 tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));
+tokens.setSessionValidator((userId,sessionId)=>authRepository.isSessionActive(userId,sessionId));
 // Revalidate all granted roles on the next request, not when the JWT expires.
 tokens.setAdminRoleValidator(async(userId)=>(await authRepository.getUserById(userId))?.roles??[]);
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
@@ -177,6 +183,7 @@ const app = createApp({
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
+  phase65Readiness:()=>verifyPushBindingRelease(pool,env.DATABASE_URL),
   groupGReadiness:async()=>{
     await pool.query("select status,sessions_revoked_at,email_verified_at from public.users limit 0");
     await pool.query("select user_id,role from public.user_roles limit 0");

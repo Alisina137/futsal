@@ -1,7 +1,8 @@
 import Constants from "expo-constants";
 import {router} from "expo-router";
-import {useEffect} from "react";
-import {AppState,Platform} from "react-native";
+import {useEffect,useRef} from "react";
+import {Alert,AppState,Platform} from "react-native";
+import {useLocale} from "../providers/LocaleProvider";
 import {notificationApi} from "../lib/api";
 import {publishNotificationUnread} from "../lib/notification-events";
 import {safeNotificationDeepLink} from "../lib/notification-routing";
@@ -13,26 +14,39 @@ import {useAuth} from "../providers/AuthProvider";
  * APNs/FCM credentials. Expo Go (SDK 57) can use the in-app inbox only.
  * Import the native module lazily to keep Expo Go/web safe.
  */
+let deviceQueue=Promise.resolve();
+function serializeDevice(action:()=>Promise<void>){const next=deviceQueue.then(action);deviceQueue=next.catch(()=>undefined);return next;}
 export function PushNotificationsBridge(){
-  const {session,status}=useAuth();
-  const accessToken=status==="authenticated"?session?.accessToken:undefined;
+  const {session,status,accessState}=useAuth();
+  const {language}=useLocale();
+  const accessToken=status==="authenticated"&&accessState==="active"?session?.accessToken:undefined;
+  const actor=accessToken?session?.user.id:undefined;
+  const current=useRef({actor,accessToken,language});current.current={actor,accessToken,language};
   useEffect(()=>{
-    if(!accessToken||Platform.OS==="web"||Constants.appOwnership==="expo")return;
+    if(!actor||!accessToken||Platform.OS==="web"||Constants.appOwnership==="expo")return;
+    const tokenNow=()=>current.current.actor===actor?current.current.accessToken:undefined;
     let alive=true;
     let registeredToken:string|null=null;
+    let registrationAccessToken:string|null=null;
     let subscriptions:Array<{remove:()=>void}>=[];
     let refreshDevice:(()=>Promise<void>)|null=null;
     const refreshUnread=async()=>{
       try{
-        const response=await notificationApi.unreadCount(accessToken);
-        if(alive)publishNotificationUnread(accessToken,response.unreadCount);
+        const token=tokenNow();if(!token)return;
+        const response=await notificationApi.unreadCount(token);
+        if(alive&&tokenNow()===token)publishNotificationUnread(token,response.unreadCount);
       }catch{/* In-app inbox remains accessible when network is offline. */}
     };
-    const navigateFromResponse=(data:Record<string,unknown>|undefined)=>{
-      if(!alive)return;
-      const destination=safeNotificationDeepLink(data?.url);
-      if(!destination)return;
-      router.push(destination as never);
+    const navigateFromResponse=async(data:Record<string,unknown>|undefined)=>{
+      const token=tokenNow(),id=data?.notificationId;
+      if(!alive||!token||typeof id!=="string"||!/^[0-9a-f-]{36}$/i.test(id))return;
+      try{
+        const {notification}=await notificationApi.openPush(token,id);
+        if(!alive||tokenNow()!==token)return;
+        const destination=safeNotificationDeepLink(notification.deepLink);
+        const labels=current.current.language==="fa-AF"?{open:"باز کردن",close:"بستن"}:current.current.language==="ps-AF"?{open:"پرانیستل",close:"بندول"}:{open:"Open",close:"Close"};
+        Alert.alert(notification.title,notification.body,[{text:labels.close,style:"cancel"},...(destination?[{text:labels.open,onPress:()=>{if(alive&&tokenNow()===token)router.push(destination as never);}}]:[])]);
+      }catch{/* Never open another account’s notification or trust the payload route. */}
     };
     const start=async()=>{
       try{
@@ -44,12 +58,12 @@ export function PushNotificationsBridge(){
           }),
         });
         subscriptions.push(Notifications.addNotificationResponseReceivedListener(response=>{
-          navigateFromResponse(response.notification.request.content.data as Record<string,unknown>);
+          void navigateFromResponse(response.notification.request.content.data as Record<string,unknown>);
         }));
         subscriptions.push(Notifications.addNotificationReceivedListener(()=>{void refreshUnread();}));
         const last=await Notifications.getLastNotificationResponseAsync();
         if(last){
-          navigateFromResponse(last.notification.request.content.data as Record<string,unknown>);
+          void navigateFromResponse(last.notification.request.content.data as Record<string,unknown>);
           await Notifications.clearLastNotificationResponseAsync().catch(()=>undefined);
         }
         let registering=false;
@@ -57,12 +71,13 @@ export function PushNotificationsBridge(){
           if(registering||!alive)return;
           registering=true;
           try{
-            const prefs=await notificationApi.preferences(accessToken);
+            const initial=tokenNow();if(!initial)return;
+            const prefs=await notificationApi.preferences(initial);
             if(!alive)return;
             if(!prefs.preferences.pushEnabled){
               if(registeredToken){
                 const old=registeredToken;registeredToken=null;
-                await notificationApi.unregisterDevice(accessToken,old).catch(()=>undefined);
+                await serializeDevice(async()=>{const token=tokenNow();if(token)await notificationApi.unregisterDevice(token,old).catch(()=>undefined);});
               }
               return;
             }
@@ -77,18 +92,20 @@ export function PushNotificationsBridge(){
             const permission=current.granted?current:await Notifications.requestPermissionsAsync();
             if(!permission.granted||!alive)return;
             const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
-            if(!alive||!token||token===registeredToken)return;
-            await notificationApi.registerDevice(accessToken,{
-              expoPushToken:token,platform:Platform.OS==="ios"?"IOS":"ANDROID",
+            if(!alive||!token)return;
+            await serializeDevice(async()=>{
+              const auth=tokenNow();if(!alive||!auth||token===registeredToken)return;
+              await notificationApi.registerDevice(auth,{expoPushToken:token,platform:Platform.OS==="ios"?"IOS":"ANDROID"});
+              if(!alive||!tokenNow()){await notificationApi.unregisterDevice(auth,token).catch(()=>undefined);return;}
+              registeredToken=token;registrationAccessToken=auth;
             });
-            if(registeredToken)await notificationApi.unregisterDevice(accessToken,registeredToken).catch(()=>undefined);
-            registeredToken=token;
           }catch(e){
             if(__DEV__)console.warn("Push registration not active:",e);
           }finally{registering=false;}
         };
         refreshDevice=syncDevice;
         await syncDevice();
+        if(!alive)return;
         subscriptions.push(Notifications.addPushTokenListener(()=>{
           void syncDevice();
         }));
@@ -111,8 +128,9 @@ export function PushNotificationsBridge(){
       offPreference();
       appState.remove();
       for(const subscription of subscriptions)subscription.remove();
-      if(registeredToken)void notificationApi.unregisterDevice(accessToken,registeredToken).catch(()=>undefined);
+      const old=registeredToken,auth=registrationAccessToken;
+      if(old&&auth)void serializeDevice(()=>notificationApi.unregisterDevice(auth,old)).catch(()=>undefined);
     };
-  },[accessToken]);
+  },[actor]);
   return null;
 }

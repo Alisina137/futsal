@@ -34,6 +34,9 @@ export function createNotificationRouter(notifications: NotificationService, tok
     }catch(error){next(error);}
   });
 
+  router.get("/push/:notificationId",async(request,response,next)=>{
+    try{response.setHeader("Cache-Control","no-store");response.json({notification:await notifications.pushNotification(request.auth!.userId,routeIdSchema.parse(request.params.notificationId))});}catch(error){next(error);}
+  });
   router.get("/unread-count",async(request,response,next)=>{
     try{response.json(await notifications.unreadCount(request.auth!.userId));}
     catch(error){next(error);}
@@ -90,7 +93,7 @@ export function createNotificationRouter(notifications: NotificationService, tok
   router.post("/devices", writeLimiter, async (request, response, next) => {
     try {
       const input = pushDeviceRegisterRequestSchema.parse(request.body);
-      await notifications.registerDevice(request.auth!.userId, input);
+      await notifications.registerDevice(request.auth!.userId, input,request.auth!.sessionId);
       response.status(204).send();
     } catch (error) { next(error); }
   });
@@ -98,7 +101,7 @@ export function createNotificationRouter(notifications: NotificationService, tok
   router.post("/devices/unregister", writeLimiter, async (request, response, next) => {
     try {
       const input = unregisterSchema.parse(request.body);
-      await notifications.unregisterDevice(request.auth!.userId, input.expoPushToken);
+      await notifications.unregisterDevice(request.auth!.userId, input.expoPushToken,request.auth!.sessionId);
       response.status(204).send();
     } catch (error) { next(error); }
   });

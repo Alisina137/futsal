@@ -203,7 +203,7 @@ function AdminWorkspace() {
       setPending(null);
       setMessage(pending.success);
       setOperationRefresh(current=>current+1);
-      if(pending.refresh&&!["venues","teams","competitions","referees","reservations","cases",
+      if(pending.refresh&&!["subscriptions","venues","teams","competitions","referees","reservations","cases",
         "moderation","reports","support","announcements","deliveries"].includes(section))
         await load();
     }catch(e){
@@ -303,8 +303,8 @@ function AdminWorkspace() {
           {section === "subscriptions" ? <AdminBillingPhase5Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
             refreshVersion={operationRefresh}/> : null}
-          {section === "subscriptions" ? <SubscriptionsSection roleSubscriptions={roleSubscriptions} venues={venues} payments={payments} paymentVenueId={paymentVenueId} setPayments={setPayments} setPaymentVenueId={setPaymentVenueId} months={months} setMonths={setMonths} amountAfn={amountAfn} setAmountAfn={setAmountAfn} paymentRef={paymentRef} setPaymentRef={setPaymentRef} trialHours={trialHours} setTrialHours={setTrialHours} reason={reason} setReason={setReason} busy={busy} action={action} token={token!} t={t} isRTL={isRTL} /> : null}
-          {section === "subscriptions" && token ? <TeamSlotsAdminSection token={token}/> : null}
+          {section === "subscriptions" ? <SubscriptionsSection roleSubscriptions={roleSubscriptions} venues={venues} payments={payments} paymentVenueId={paymentVenueId} setPayments={setPayments} setPaymentVenueId={setPaymentVenueId} months={months} setMonths={setMonths} amountAfn={amountAfn} setAmountAfn={setAmountAfn} paymentRef={paymentRef} setPaymentRef={setPaymentRef} trialHours={trialHours} setTrialHours={setTrialHours} reason={reason} setReason={setReason} busy={busy} action={action} token={token!} t={t} isRTL={isRTL} refreshVersion={operationRefresh} /> : null}
+          {section === "subscriptions" && token ? <TeamSlotsAdminSection token={token} refreshVersion={operationRefresh} onChanged={()=>setOperationRefresh(v=>v+1)}/> : null}
           {section === "configuration" ? <AdminConfigurationPhase7Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
             refreshVersion={operationRefresh}/> : null}

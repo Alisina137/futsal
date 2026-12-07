@@ -32,6 +32,23 @@ export async function requireTeamLicense(db:Pick<Database,"select">,userId:strin
   if(!await teamLicenseActive(db,userId,teamId,now))
     throw errors.forbidden("TEAM_SUBSCRIPTION_REQUIRED","This team requires an active team-specific subscription in Settings.");
 }
+export type TeamCapacityTx=Parameters<Parameters<Database["transaction"]>[0]>[0];
+export async function reserveTeamCapacity(tx:TeamCapacityTx,userId:string,now:Date){
+  const [account]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).for("update").limit(1);
+  if(account?.status!=="ACTIVE")throw errors.forbidden("ACCOUNT_UNAVAILABLE","An active account is required.");
+  if(!await teamRolePaid(tx,userId,now))throw errors.forbidden("TEAM_OWNER_SUBSCRIPTION_REQUIRED","An active Team Manager subscription is required.");
+  const [base]=await tx.select({id:teams.id}).from(teams).leftJoin(teamExtraSubscriptions,eq(teamExtraSubscriptions.teamId,teams.id))
+    .where(and(eq(teams.managerUserId,userId),eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),sql`${teams.claimedAt} IS NOT NULL`),isNull(teamExtraSubscriptions.id))).limit(1);
+  if(!base)return null;
+  const [slot]=await tx.select({id:teamExtraSubscriptions.id}).from(teamExtraSubscriptions).where(and(eq(teamExtraSubscriptions.userId,userId),isNull(teamExtraSubscriptions.teamId),eq(teamExtraSubscriptions.status,"ACTIVE"),sql`${teamExtraSubscriptions.activeUntil} > ${now}`)).orderBy(asc(teamExtraSubscriptions.requestedAt),asc(teamExtraSubscriptions.id)).for("update").limit(1);
+  if(!slot)throw errors.forbidden("TEAM_ADDITIONAL_SUBSCRIPTION_REQUIRED","A separate paid and activated team subscription is required for another team.");
+  return slot.id;
+}
+export async function consumeTeamCapacity(tx:TeamCapacityTx,userId:string,teamId:string,slotId:string|null,now:Date){
+  if(!slotId)return;
+  const [assigned]=await tx.update(teamExtraSubscriptions).set({teamId,updatedAt:now}).where(and(eq(teamExtraSubscriptions.id,slotId),eq(teamExtraSubscriptions.userId,userId),isNull(teamExtraSubscriptions.teamId),eq(teamExtraSubscriptions.status,"ACTIVE"),sql`${teamExtraSubscriptions.activeUntil} > ${now}`)).returning({id:teamExtraSubscriptions.id});
+  if(!assigned)throw errors.conflict("TEAM_SLOT_CONSUMED","This subscription was already used. Refresh.");
+}
 const iso=(d:Date|null)=>d?.toISOString()??null;
 function displaySlot(s:typeof teamExtraSubscriptions.$inferSelect,teamName:string|null,now:Date){
   return {id:s.id,userId:s.userId,teamId:s.teamId,teamName,

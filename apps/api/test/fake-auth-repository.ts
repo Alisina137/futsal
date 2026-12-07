@@ -280,6 +280,8 @@ export class FakeAuthRepository implements AuthRepository {
     if(!s||s.revokedAt||s.expiresAt.getTime()<=Date.now()||s.refreshTokenHash!==currentHash)return false;
     this.sessions.set(id,{...s,refreshTokenHash:hash,expiresAt});return true;
   }
+  async isSessionActive(userId:string,id:string){const s=this.sessions.get(id);return Boolean(s&&s.userId===userId&&!s.revokedAt&&s.expiresAt.getTime()>Date.now());}
+  async revokeSessionById(userId:string,id:string){const s=this.sessions.get(id);if(s?.userId===userId)this.sessions.set(id,{...s,revokedAt:new Date()});}
   async revokeSessionByRefreshHash(hash: string) { const s=[...this.sessions.values()].find((x)=>x.refreshTokenHash===hash); if (s) this.sessions.set(s.id,{...s,revokedAt:new Date()}); }
   async revokeAllSessionsForUser(userId: string) {
     for (const [id, session] of this.sessions) if (session.userId === userId) this.sessions.set(id, { ...session, revokedAt: new Date() });
