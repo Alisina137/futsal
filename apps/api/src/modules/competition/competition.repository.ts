@@ -33,7 +33,7 @@ import {
   venues,
   venueMediaAssets,
 } from "@leaguekick/database";
-import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNotNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, gte, ilike, inArray, isNull, isNotNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import { recheckPublishedSchedule } from "../timetable/timetable.repository.js";
 import type {
@@ -360,8 +360,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     };
   }
 
-  private async listItems(where: SQL): Promise<CompetitionListItemDto[]> {
-    const rows = await this.db.select({
+  private async listItems(where: SQL,db:Pick<Database,"select"|"selectDistinctOn">=this.db): Promise<CompetitionListItemDto[]> {
+    const rows = await db.select({
       competition: competitions,
       venueName: venues.name,
     }).from(competitions)
@@ -377,10 +377,10 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       // One SQL query for all registration totals instead of one per competition.
       // Do not fetch entire media histories just to display each competition's latest photo.
       const [counts,media]=await Promise.all([
-        this.db.select({id:competitionTeams.competitionId,total:sql<number>`count(*)::int`})
+        db.select({id:competitionTeams.competitionId,total:sql<number>`count(*)::int`})
           .from(competitionTeams).where(and(eq(competitionTeams.status,"ACCEPTED"),
             inArray(competitionTeams.competitionId,ids))).groupBy(competitionTeams.competitionId),
-        this.db.selectDistinctOn([socialPosts.entityId],
+        db.selectDistinctOn([socialPosts.entityId],
           {id:socialPosts.entityId,imageUrl:socialPosts.imageUrl}).from(socialPosts)
           .where(and(eq(socialPosts.entityType,"COMPETITION"),
             eq(socialPosts.status,"PUBLISHED"),eq(socialPosts.visibility,"PUBLIC"),
@@ -516,21 +516,26 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
   async listMyPublicCompetitions(userId:string):Promise<CompetitionListItemDto[]>{
     // Team managers are not required to hold a separate ACTIVE team_memberships
     // row. Include their teams, or active members, without duplicating competitions.
-    const links=await this.db.selectDistinct({competitionId:competitionTeams.competitionId})
+    return this.db.transaction(async tx=>{
+    const links=await tx.selectDistinct({competitionId:competitionTeams.competitionId})
       .from(competitionTeams)
       .innerJoin(teams,eq(teams.id,competitionTeams.teamId))
       .leftJoin(teamMemberships,and(eq(teamMemberships.teamId,teams.id),
         eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE")))
       .innerJoin(competitions,eq(competitions.id,competitionTeams.competitionId))
       .where(and(eq(competitions.published,true),eq(teams.status,"ACTIVE"),
+        or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)),
+        exists(tx.select({id:users.id}).from(users).where(and(eq(users.id,userId),eq(users.status,"ACTIVE")))),
         or(eq(teams.managerUserId,userId),isNotNull(teamMemberships.userId))));
     if(!links.length)return [];
     return this.listItems(and(eq(competitions.published,true),
-      inArray(competitions.id,links.map(link=>link.competitionId)))!);
+      inArray(competitions.id,links.map(link=>link.competitionId)))!,tx);
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
 
   async discoverPublicCompetitions(filters:CompetitionDiscoveryQuery,userId?:string):Promise<CompetitionDiscoveryResponse>{
+    return this.db.transaction(async tx=>{
     // Restrict every discovery query BEFORE pagination, including count and facets.
     const constraints:SQL[]=[
       eq(competitions.published,true),
@@ -565,28 +570,30 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     if(filters.scope==="registration")constraints.push(eq(competitions.status,"REGISTRATION_OPEN"));
     if(filters.scope==="ongoing"||filters.scope==="ongoingFollowedVenues")
       constraints.push(eq(competitions.status,"IN_PROGRESS"));
-    if(filters.scope==="following"&&userId)constraints.push(exists(this.db
+    if(filters.scope==="following"&&userId)constraints.push(exists(tx
       .select({id:socialFollows.entityId}).from(socialFollows)
       .where(and(eq(socialFollows.userId,userId),eq(socialFollows.entityType,"COMPETITION"),
         eq(socialFollows.entityId,competitions.id)))));
-    if(filters.scope==="mine"&&userId)constraints.push(exists(this.db
+    if(filters.scope==="mine"&&userId)constraints.push(exists(tx
       .select({id:competitionTeams.competitionId}).from(competitionTeams)
       .innerJoin(teams,eq(teams.id,competitionTeams.teamId))
       .leftJoin(teamMemberships,and(eq(teamMemberships.teamId,teams.id),
         eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE")))
-      .where(and(eq(competitionTeams.competitionId,competitions.id),
+      .where(and(eq(competitionTeams.competitionId,competitions.id),eq(teams.status,"ACTIVE"),
+        or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)),
         or(eq(teams.managerUserId,userId),isNotNull(teamMemberships.userId))))));
-    if(filters.scope==="ongoingFollowedVenues"&&userId)constraints.push(exists(this.db
+    if(filters.scope==="ongoingFollowedVenues"&&userId)constraints.push(exists(tx
       .select({id:socialFollows.entityId}).from(socialFollows)
       .where(and(eq(socialFollows.userId,userId),eq(socialFollows.entityType,"VENUE"),
         eq(socialFollows.entityId,competitions.venueId)))));
+    if(userId&&["mine","following","ongoingFollowedVenues"].includes(filters.scope))constraints.push(exists(tx.select({id:users.id}).from(users).where(and(eq(users.id,userId),eq(users.status,"ACTIVE")))));
     const where=and(...constraints)!;
-    const acceptedCounts=this.db.select({
+    const acceptedCounts=tx.select({
       competitionId:competitionTeams.competitionId,
       total:sql<number>`count(*)::int`.as("accepted_total"),
     }).from(competitionTeams).where(eq(competitionTeams.status,"ACCEPTED"))
       .groupBy(competitionTeams.competitionId).as("competition_discovery_accepted");
-    const followCounts=this.db.select({
+    const followCounts=tx.select({
       competitionId:socialFollows.entityId,
       total:sql<number>`count(*)::int`.as("follower_total"),
     }).from(socialFollows).where(eq(socialFollows.entityType,"COMPETITION"))
@@ -604,7 +611,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
         when ${competitions.status}='REGISTRATION_OPEN' then 1
         when ${competitions.status}='SCHEDULED' then 2 else 3 end`),
         asc(starts),desc(follows),asc(competitions.id)];
-    const base=()=>this.db.select({
+    const base=()=>tx.select({
       competition:competitions,venueName:venues.name,province:venues.province,city:venues.city,
       accepted:sql<number>`coalesce(${acceptedCounts.total},0)`,
       followerCount:follows,
@@ -616,19 +623,19 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     const [rows,totalRows,provinces,cities]=await Promise.all([
       base().where(where).orderBy(...order)
         .limit(filters.limit).offset((filters.page-1)*filters.limit),
-      this.db.select({total:sql<number>`count(*)::int`}).from(competitions)
+      tx.select({total:sql<number>`count(*)::int`}).from(competitions)
         .innerJoin(venues,eq(competitions.venueId,venues.id)).where(where),
-      this.db.selectDistinct({value:venues.province}).from(competitions)
+      tx.selectDistinct({value:venues.province}).from(competitions)
         .innerJoin(venues,eq(competitions.venueId,venues.id))
         .where(facetBase).orderBy(asc(venues.province)).limit(200),
-      this.db.selectDistinct({value:venues.city}).from(competitions)
+      tx.selectDistinct({value:venues.city}).from(competitions)
         .innerJoin(venues,eq(competitions.venueId,venues.id))
         .where(and(facetBase,filters.province?eq(venues.province,filters.province):undefined))
         .orderBy(asc(venues.city)).limit(500),
     ]);
     const images=new Map<string,string>();
     if(rows.length){
-      const media=await this.db.selectDistinctOn([socialPosts.entityId],
+      const media=await tx.selectDistinctOn([socialPosts.entityId],
         {id:socialPosts.entityId,imageUrl:socialPosts.imageUrl}).from(socialPosts)
         .where(and(eq(socialPosts.entityType,"COMPETITION"),
           eq(socialPosts.status,"PUBLISHED"),eq(socialPosts.visibility,"PUBLIC"),
@@ -660,8 +667,8 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       total,page:filters.page,limit:filters.limit,hasMore:filters.page*filters.limit<total,
       facets:{provinces:provinces.map(item=>item.value),cities:cities.map(item=>item.value)},
     };
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
-
 
   async listMyCompetitionParticipations(userId:string,competitionId?:string):Promise<CompetitionParticipationDto[]>{
     // Query ONLY team memberships of the authenticated caller and teams they manage.
@@ -676,7 +683,9 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       .innerJoin(competitions,eq(competitions.id,competitionTeams.competitionId))
       .leftJoin(teamMemberships,and(eq(teamMemberships.teamId,teams.id),
         eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE")))
-      .where(and(eq(competitions.published,true),ne(competitions.status,"DRAFT"),
+      .where(and(eq(competitions.published,true),ne(competitions.status,"DRAFT"),eq(teams.status,"ACTIVE"),
+        or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)),
+        exists(this.db.select({id:users.id}).from(users).where(and(eq(users.id,userId),eq(users.status,"ACTIVE")))),
         or(eq(teams.managerUserId,userId),isNotNull(teamMemberships.userId)),
         competitionId?eq(competitions.id,competitionId):undefined))
       .orderBy(desc(competitionTeams.updatedAt));
