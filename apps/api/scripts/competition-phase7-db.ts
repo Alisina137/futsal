@@ -705,14 +705,14 @@ try{
   await assert.rejects(()=>notify65.registerDevice(other65,pushInput65,new Date(),sess65b.id),{code:"SESSION_REVOKED"});
   console.log("Phase 65 PostgreSQL: atomic shared team capacity, private report visibility, session-bound push registration and single-session revocation passed.");
   // Phase 66: compare real statements and outputs on the same disposable database.
-  const snapshot66=async(userId:string,sessionId?:string)=>{
+  const measuredAccessProjection66=async(userId:string,sessionId?:string)=>{
     measuredQueries=[];const value=await auth65.accessSnapshot(userId,sessionId);const queries=measuredQueries;measuredQueries=null;
     assert.equal(queries.length,1);assert.ok(!queries[0]!.query.includes("password_hash"));assert.ok(!queries[0]!.query.includes("email_normalized"));
     return value;
   };
   const token66=new TokenService("phase66-test-secret-that-is-long-enough","phase66","mobile");
   let reads66=0;
-  token66.setSnapshotValidator(async(id,sid)=>{reads66++;return snapshot66(id,sid);});
+  token66.setSnapshotValidator(async(id,sid)=>{reads66++;return measuredAccessProjection66(id,sid);});
   const session66=await auth65.createSession({userId:admin60,refreshTokenHash:"phase66-"+stamp,expiresAt:expiry65});
   const adminToken66=(await token66.createAccessToken(admin60,["PLATFORM_ADMIN"],session66.id)).token;
   assert.deepEqual((await token66.verifyAccessToken(adminToken66)).roles,["PLATFORM_ADMIN"]);assert.equal(reads66,1);
@@ -724,9 +724,9 @@ try{
   await q("update users set status='ACTIVE' where id=$1",[admin60]);
   await auth65.revokeSessionById(admin60,session66.id);
   await assert.rejects(()=>token66.verifyAccessToken(adminToken66),{code:"SESSION_REVOKED"});
-  assert.equal((await snapshot66(actor65,sess65b.id)).sessionActive,false);
-  assert.equal((await snapshot66(actor65,sess65.id)).sessionActive,true);
-  assert.equal((await snapshot66(randomUUID())).status,null);
+  assert.equal((await measuredAccessProjection66(actor65,sess65b.id)).sessionActive,false);
+  assert.equal((await measuredAccessProjection66(actor65,sess65.id)).sessionActive,true);
+  assert.equal((await measuredAccessProjection66(randomUUID())).status,null);
   // Extra realistic synthetic social events; no production customer data.
   await q("insert into social_posts(entity_type,entity_id,created_by_user_id,body,visibility,status,created_at,published_at) select 'USER',$1,$1,'CI perf fixture','PUBLIC','PUBLISHED',t,t from generate_series('2026-02-01T00:00:00Z'::timestamptz,'2027-01-30T00:00:00Z'::timestamptz,interval '3 hours') t",[actor65]);
   const oldAnalytics66=new Phase65Analytics(db),newAnalytics66=new DrizzleAdminAnalyticsRepository(db);
