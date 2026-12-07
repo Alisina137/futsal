@@ -639,6 +639,24 @@ try{
   assert.equal(b62.current.newBookings,b62.current.confirmedBookings+b62.current.cancelledBookings+b62.current.pendingBookings);
   assert.ok(!JSON.stringify(b62).includes(actor62));assert.ok(!JSON.stringify(b62).includes("CI private"));
   console.log("Phase 62 PostgreSQL: Kabul windows, partial-day cutoff, all receipt sources, void exclusion, unique engagement, private content exclusion and daily totals passed.");
+  // Phase 63: remaining legacy administrative mutations must recheck live authority.
+  await assert.rejects(()=>billing60.applyVenueAction(admin57,venue60.id,"RESTORE","Denied",now60),{code:"ADMIN_ACCESS_REVOKED"});
+  await assert.rejects(()=>billing60.addSupportNote(admin57,"VENUE",venue60.id,"Denied",now60),{code:"ADMIN_ACCESS_REVOKED"});
+  await assert.rejects(()=>billing60.unpublishPost(admin57,randomUUID(),"Denied",now60),{code:"ADMIN_ACCESS_REVOKED"});
+  await assert.rejects(()=>billing60.closePromotion(admin57,randomUUID(),"Denied",now60),{code:"ADMIN_ACCESS_REVOKED"});
+  const current63=await billing60.getSettings();
+  const settings63={monthlyPriceAfn:current63?.monthlyPriceAfn??1000,annualPriceAfn:current63?.annualPriceAfn??12000,trialDurationHours:current63?.trialDurationHours??72,featureFlags:{...current63?.featureFlags,ci63:true},notificationTemplates:current63?.notificationTemplates??{},reason:"CI integration test only",expectedUpdatedAt:current63?.updatedAt.toISOString()??new Date(0).toISOString()};
+  await assert.rejects(()=>billing60.updateSettings(admin57,settings63,now60),{code:"ADMIN_ACCESS_REVOKED"});
+  await billing60.updateSettings(admin60,settings63,now60);
+  await assert.rejects(()=>billing60.updateSettings(admin60,settings63,now60),{code:"SETTINGS_STALE"});
+  await assert.rejects(()=>billing60.addSupportNote(admin60,"USER",randomUUID(),"Missing target",now60),{code:"TARGET_NOT_FOUND"});
+  await billing60.addSupportNote(admin60,"VENUE",venue60.id,"CI private note",now60);
+  const note63=await billing60.auditPage({page:1,pageSize:10,action:"SUPPORT_NOTE_ADDED",q:venue60.id});
+  assert.equal(note63.total,1);assert.ok(!JSON.stringify(note63).includes("CI private note"));
+  await billing60.applyVenueAction(admin60,venue60.id,"RESTORE","CI restore",now60);
+  assert.equal((await one("select status from venues where id=$1",[venue60.id])).status,"ACTIVE");
+  await assert.rejects(()=>billing60.applyVenueAction(admin60,venue60.id,"RESTORE","Duplicate",now60),{code:"VENUE_ACTION_NO_CHANGE"});
+  console.log("Phase 63 PostgreSQL: live legacy admin authority, atomic settings versioning, redacted support audit and safe venue restoration passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();

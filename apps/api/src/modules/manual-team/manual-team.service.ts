@@ -6,6 +6,7 @@ import {
 import { normalizeAfghanistanPhone, normalizeUsername, type ManualTeamCreateRequest, type ManualTeamUpdateRequest, type ManualTeamClaimRequest } from "@leaguekick/contracts";
 import { and, asc, count, eq, gt, isNotNull, isNull, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
+import {lockBillingAccounts} from "../billing/subscription-lifecycle.js";
 import { hasPremiumWriteAccess } from "../billing/entitlement.js";
 
 /** Offline participants are competition identities, not free Team Owner accounts.
@@ -134,12 +135,16 @@ export class ManualTeamService {
     if (!usernameNormalized) throw errors.badRequest("TEAM_CLAIM_INVALID_USERNAME", "Provide a valid username.");
     const phoneE164 = normalizeAfghanistanPhone(input.phone);
     return this.db.transaction(async tx => {
+      const [target]=await tx.select({id:users.id}).from(users).where(and(eq(users.usernameNormalized,usernameNormalized),eq(users.phoneE164,phoneE164),eq(users.status,"ACTIVE"))).limit(1);
+      if(!target)throw errors.badRequest("TEAM_CLAIM_USER_MISMATCH","Username and phone must match one active account.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${target.id}))`);
+      await lockBillingAccounts(tx,adminUserId,target.id,true);
       const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).for("update").limit(1);
       if (!team || !team.offlineVenueId || team.claimedAt || team.status !== "ACTIVE") {
         throw errors.conflict("OFFLINE_TEAM_NOT_AVAILABLE", "This offline team has already been claimed or is unavailable.");
       }
       const [user] = await tx.select().from(users).where(and(
-        eq(users.usernameNormalized, usernameNormalized), eq(users.phoneE164, phoneE164),
+        eq(users.id,target.id),eq(users.usernameNormalized, usernameNormalized), eq(users.phoneE164, phoneE164),
         eq(users.status, "ACTIVE"),
       )).limit(1);
       if (!user) throw errors.badRequest("TEAM_CLAIM_USER_MISMATCH", "Username and phone must match one active account.");

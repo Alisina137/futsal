@@ -7,7 +7,7 @@ import { z } from "zod";
 import helmet from "helmet";
 import { ZodError } from "zod";
 import { AppError } from "./lib/errors.js";
-import { requireAuth } from "./middleware/auth.js";
+import { requireAuth,requireRole } from "./middleware/auth.js";
 import { createAuthRouter, createRoleSubscriptionAdminRouter } from "./modules/auth/auth.routes.js";
 import type { AuthService } from "./modules/auth/auth.service.js";
 import type { TokenService } from "./modules/auth/token.service.js";
@@ -80,6 +80,7 @@ export type AppDependencies = {
   subscriptionReadiness?:()=>Promise<void>;
   ledgerReadiness?:()=>Promise<void>;
   businessReadiness?:()=>Promise<void>;
+  groupGReadiness?:()=>Promise<void>;
   reputationReadiness?:()=>Promise<void>;
 };
 
@@ -183,6 +184,25 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  // Aggregate Group G gate; one concurrent probe at a time, short success cache.
+  let groupGProbe:Promise<void>|null=null,groupGReadyUntil=0;
+  async function verifyGroupG(){
+    if(Date.now()<groupGReadyUntil)return;
+    if(!groupGProbe){
+      groupGProbe=(async()=>{
+        const checks=[deps.readinessCheck,deps.groupGReadiness,deps.platformOperationsReadiness,deps.trustReadiness,deps.subscriptionReadiness,deps.ledgerReadiness,deps.businessReadiness];
+        if(checks.some(check=>!check)||!deps.commercialService||!deps.adminTrustService||!deps.teamSlots||!deps.manualTeamService||!deps.teamService||!deps.competitionService||!deps.bookingService||!deps.notificationService||!deps.refereeService)throw Error("Unavailable");
+        for(const check of checks)await check!();
+        groupGReadyUntil=Date.now()+10_000;
+      })().finally(()=>{groupGProbe=null;});
+    }
+    await groupGProbe;
+  }
+  app.get("/release/group-g",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{await verifyGroupG();response.json({service:"futsal-api",status:"ready",version:appVersion,phase:63});}
+    catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:63});}
+  });
   app.get("/release/phase-62",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{
@@ -279,6 +299,8 @@ export function createApp(deps: AppDependencies) {
     }
   });
 
+  // Defense in depth: all current and future admin routers inherit the same guard.
+  app.use("/api/v1/admin",requireAuth(deps.tokenService),requireRole("PLATFORM_ADMIN"));
   app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService));
   app.use("/api/v1/admin", createRoleSubscriptionAdminRouter(deps.authService, deps.tokenService));
   if (deps.ownerService) app.use("/api/v1/owner", createOwnerRouter(deps.ownerService, deps.tokenService));

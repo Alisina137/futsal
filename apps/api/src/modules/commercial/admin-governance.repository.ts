@@ -45,6 +45,9 @@ export class DrizzleAdminGovernanceRepository{
     );
   }
   async auditPage(filter:AdminAuditFilter){
+    return this.db.transaction(tx=>new DrizzleAdminGovernanceRepository(tx as unknown as Database).auditSnapshot(filter),{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async auditSnapshot(filter:AdminAuditFilter){
     const where=this.where(filter);
     const [rows,totals]=await Promise.all([
       this.db.select().from(auditLogs).where(where)
@@ -57,7 +60,7 @@ export class DrizzleAdminGovernanceRepository{
       hasMore:filter.page*filter.pageSize<total};
   }
   async csv(filter:AdminAuditFilter){
-    if(!filter.from||!filter.to||localStart(filter.to).getTime()-localStart(filter.from).getTime()>31*86400000)
+    if(!filter.from||!filter.to||localStart(filter.to).getTime()<localStart(filter.from).getTime()||localStart(filter.to).getTime()-localStart(filter.from).getTime()>30*86400000)
       throw errors.badRequest("AUDIT_EXPORT_PERIOD_REQUIRED",
         "A start and end date spanning at most 31 days are required for CSV export.");
     const where=this.where(filter);
@@ -87,7 +90,8 @@ export class DrizzleAdminGovernanceRepository{
     // A successful authenticated diagnostics request proves this API process
     // is alive, and the preceding SQL query establishes a live database read.
     // Neither signal is a substitute for load-balanced uptime monitoring.
-    const declaredVersion=(process.env.APP_VERSION??"").trim().slice(0,80);
+    const configuredVersion=(process.env.APP_VERSION??"").trim();
+    const declaredVersion=(configuredVersion==="dev"||!configuredVersion?process.env.RENDER_GIT_COMMIT?.slice(0,12)??"":configuredVersion).slice(0,80);
     checks.push({key:"api_runtime",state:"PASS" as const,
       detail:`Authenticated API served the request; process uptime ${Math.floor(process.uptime())} seconds`});
     checks.push({key:"database_connection",state:"PASS" as const,

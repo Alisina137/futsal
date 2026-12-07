@@ -67,6 +67,8 @@ jobs:
         run: node scripts/verify-eas-update-config.mjs
       - name: Verify exact release commit
         run: pnpm verify
+      - name: Verify deployed backend matches release commit
+        run: node scripts/smoke-render.mjs --group-g --commit="$GITHUB_SHA"
       - uses: expo/expo-github-action@v8
         with:
           eas-version: 28.1.1

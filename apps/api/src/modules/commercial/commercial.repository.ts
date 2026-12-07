@@ -590,6 +590,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     // Keep venue status, verification and audit in one transaction; never
     // commit an operation without its administrative reason.
     await this.db.transaction(async (tx) => {
+      await lockBillingAccounts(tx,actorUserId);
       const [venue] = await tx.select().from(venues)
         .where(eq(venues.id, venueId)).for("update").limit(1);
       if (!venue) throw errors.badRequest("VENUE_NOT_FOUND", "Venue not found.");
@@ -788,6 +789,7 @@ export class DrizzleCommercialRepository implements CommercialRepository {
   ):Promise<CommercialSettingsRecord>{
     const {reason,expectedUpdatedAt,...next}=input;
     return this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorUserId);
       // A transaction-scoped advisory lock also serializes the very first
       // update before the singleton configuration row exists.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('platform:configuration'))`);
@@ -855,53 +857,64 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     note: string,
     now: Date,
   ) {
-    await this.db.insert(auditLogs).values({
-      actorUserId,
-      action: "SUPPORT_NOTE_ADDED",
-      targetType,
-      targetId,
-      metadata: { note },
-      createdAt: now,
+    await this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorUserId);
+      const target=targetType==="USER"?await tx.select({id:users.id}).from(users).where(eq(users.id,targetId)).for("key share").limit(1):await tx.select({id:venues.id}).from(venues).where(eq(venues.id,targetId)).for("key share").limit(1);
+      if(!target.length)throw errors.badRequest("TARGET_NOT_FOUND","Support target not found.");
+      await tx.insert(auditLogs).values({
+        actorUserId,
+        action: "SUPPORT_NOTE_ADDED",
+        targetType,
+        targetId,
+        metadata: { note },
+        createdAt: now,
+      });
     });
   }
 
   async unpublishPost(actorUserId: string, postId: string, reason: string, now: Date) {
-    const [updated] = await this.db.update(venuePosts).set({
-      status: "UNPUBLISHED",
-      unpublishedAt: now,
-      updatedAt: now,
-    }).where(eq(venuePosts.id, postId)).returning({ id: venuePosts.id });
-    if (!updated) throw errors.badRequest("POST_NOT_FOUND", "Post not found.");
-    await this.db.update(socialPosts).set({
-      status: "UNPUBLISHED",
-      unpublishedAt: now,
-      updatedAt: now,
-    }).where(eq(socialPosts.legacyVenuePostId, postId));
-    await this.db.insert(auditLogs).values({
-      actorUserId,
-      action: "POST_MODERATED_UNPUBLISHED",
-      targetType: "VENUE_POST",
-      targetId: postId,
-      metadata: { reason },
-      createdAt: now,
+    await this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorUserId);
+      const [updated] = await tx.update(venuePosts).set({
+        status: "UNPUBLISHED",
+        unpublishedAt: now,
+        updatedAt: now,
+      }).where(eq(venuePosts.id, postId)).returning({ id: venuePosts.id });
+      if (!updated) throw errors.badRequest("POST_NOT_FOUND", "Post not found.");
+      await tx.update(socialPosts).set({
+        status: "UNPUBLISHED",
+        unpublishedAt: now,
+        updatedAt: now,
+      }).where(eq(socialPosts.legacyVenuePostId, postId));
+      await tx.insert(auditLogs).values({
+        actorUserId,
+        action: "POST_MODERATED_UNPUBLISHED",
+        targetType: "VENUE_POST",
+        targetId: postId,
+        metadata: { reason },
+        createdAt: now,
+      });
     });
   }
 
   async closePromotion(actorUserId: string, promotionId: string, reason: string, now: Date) {
-    const [updated] = await this.db.update(venuePromotions).set({
-      status: "CLOSED",
-      closedAt: now,
-      closeReason: "ADMIN_MODERATION",
-      updatedAt: now,
-    }).where(eq(venuePromotions.id, promotionId)).returning({ id: venuePromotions.id });
-    if (!updated) throw errors.badRequest("PROMOTION_NOT_FOUND", "Promotion not found.");
-    await this.db.insert(auditLogs).values({
-      actorUserId,
-      action: "PROMOTION_MODERATED_CLOSED",
-      targetType: "VENUE_PROMOTION",
-      targetId: promotionId,
-      metadata: { reason },
-      createdAt: now,
+    await this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorUserId);
+      const [updated] = await tx.update(venuePromotions).set({
+        status: "CLOSED",
+        closedAt: now,
+        closeReason: "ADMIN_MODERATION",
+        updatedAt: now,
+      }).where(eq(venuePromotions.id, promotionId)).returning({ id: venuePromotions.id });
+      if (!updated) throw errors.badRequest("PROMOTION_NOT_FOUND", "Promotion not found.");
+      await tx.insert(auditLogs).values({
+        actorUserId,
+        action: "PROMOTION_MODERATED_CLOSED",
+        targetType: "VENUE_PROMOTION",
+        targetId: promotionId,
+        metadata: { reason },
+        createdAt: now,
+      });
     });
   }
 }
