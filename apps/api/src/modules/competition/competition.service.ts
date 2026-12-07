@@ -37,6 +37,7 @@ export class CompetitionService {
     private readonly repository: CompetitionRepository,
     private readonly now: () => Date = () => new Date(),
     private readonly notifications?: NotificationPublisher,
+    private readonly deferNotification?:(args:[string,string,string,string,string[]])=>void,
   ) {}
 
   private async notifyCompetition(
@@ -47,10 +48,11 @@ export class CompetitionService {
     extraUserIds: string[] = [],
   ) {
     if (!this.notifications) return;
-    const followerUserIds = await this.repository.listCompetitionFollowerUserIds(competitionId);
-    const userIds = [...new Set([...followerUserIds, ...extraUserIds])];
-    if (userIds.length === 0) return;
+    if(this.deferNotification){this.deferNotification([competitionId,title,body,dedupeKey,extraUserIds]);return;}
     try {
+      const followerUserIds = await this.repository.listCompetitionFollowerUserIds(competitionId);
+      const userIds = [...new Set([...followerUserIds, ...extraUserIds])];
+      if (userIds.length === 0) return;
       await this.notifications.competitionUpdate({
         competitionId,
         title,
@@ -61,6 +63,14 @@ export class CompetitionService {
     } catch {
       // Competition operations must not fail because notification delivery failed.
     }
+  }
+
+  private async competitionWrite<T>(ownerUserId:string,competitionId:string,matchId:string|undefined,run:(service:CompetitionService)=>Promise<T>):Promise<T>{
+    const queued:Array<[string,string,string,string,string[]]>=[];
+    const result=await this.repository.withCompetitionWrite(competitionId,ownerUserId,this.now(),matchId,repository=>
+      run(new CompetitionService(repository,this.now,this.notifications,args=>queued.push(args))));
+    for(const args of queued)await this.notifyCompetition(...args);
+    return result;
   }
 
   private derive(competition: Awaited<ReturnType<CompetitionRepository["getCompetitionDto"]>>) {
@@ -619,6 +629,10 @@ export class CompetitionService {
   }
 
   async changeState(ownerUserId: string, competitionId: string, input: CompetitionStateRequest) {
+    return this.competitionWrite(ownerUserId,competitionId,undefined,service=>service.changeStateLocked(ownerUserId,competitionId,input));
+  }
+
+  private async changeStateLocked(ownerUserId:string,competitionId:string,input:CompetitionStateRequest){
     const { competition } = await this.ownerCompetition(ownerUserId, competitionId);
     const now = this.now();
 
@@ -692,9 +706,15 @@ export class CompetitionService {
       if (competition.status !== "REGISTRATION_CLOSED") {
         throw errors.conflict("REGISTRATION_MUST_BE_CLOSED", "Close registration before generating fixtures.");
       }
+      if((await this.repository.getCompetitionDto(competitionId))?.matches.length)throw errors.conflict("FIXTURES_LOCKED","Fixtures already exist for this competition.");
       const accepted = (await this.repository.listCompetitionTeams(competitionId))
         .filter((team) => team.status === "ACCEPTED")
         .sort((a,b) => (a.seed ?? Number.MAX_SAFE_INTEGER) - (b.seed ?? Number.MAX_SAFE_INTEGER) || a.teamId.localeCompare(b.teamId));
+      if(accepted.length>competition.maxTeams)throw errors.conflict("COMPETITION_FULL","Accepted teams exceed capacity.");
+      for(const entry of accepted){
+        const team=await this.repository.getTeam(entry.teamId);
+        if(!team||team.status!=="ACTIVE")throw errors.conflict("TEAM_NOT_FOUND","Remove archived teams before generating fixtures.");
+      }
       if (accepted.length < 2) {
         throw errors.badRequest("NOT_ENOUGH_TEAMS", "At least two accepted teams are required.");
       }
@@ -714,7 +734,7 @@ export class CompetitionService {
         );
       } else {
         const groupCount = competition.groupCount ?? 0;
-        if (groupCount < 2 || accepted.length < groupCount) {
+        if (groupCount < 2 || accepted.length < groupCount*Math.max(2,competition.qualifiersPerGroup??1)) {
           throw errors.badRequest("INVALID_GROUP_CONFIGURATION", "Not enough accepted teams for the configured groups.");
         }
         const assignments = assignGroups(
@@ -755,6 +775,7 @@ export class CompetitionService {
         throw errors.conflict("GROUP_STAGE_INCOMPLETE", "Complete all group-stage matches first.");
       }
       const current = await this.getOwner(ownerUserId, competitionId);
+      if(!["SCHEDULED","IN_PROGRESS"].includes(competition.status)||current.matches.some(m=>m.stage==="KNOCKOUT"))throw errors.conflict("KNOCKOUT_LOCKED","The knockout bracket is already generated or the competition is closed.");
       const grouped = new Map<string, typeof current.standings>();
       for (const row of current.standings) {
         if (!row.groupName) continue;
@@ -763,7 +784,7 @@ export class CompetitionService {
         grouped.set(row.groupName, existing);
       }
       const qualifierIds = qualifiedTeams(grouped, competition.qualifiersPerGroup ?? 1);
-      if (qualifierIds.length < 2) {
+      if (qualifierIds.length < 2||qualifierIds.length!==(competition.groupCount??0)*(competition.qualifiersPerGroup??1)) {
         throw errors.badRequest("NOT_ENOUGH_QUALIFIERS", "At least two teams must qualify for knockout.");
       }
       const accepted = (await this.repository.listCompetitionTeams(competitionId))
@@ -1020,7 +1041,12 @@ export class CompetitionService {
     matchId: string,
     input: CompetitionMatchResultRequest,
   ) {
+    return this.competitionWrite(ownerUserId,competitionId,matchId,service=>service.enterResultLocked(ownerUserId,competitionId,matchId,input));
+  }
+
+  private async enterResultLocked(ownerUserId:string,competitionId:string,matchId:string,input:CompetitionMatchResultRequest){
     const { competition } = await this.ownerCompetition(ownerUserId, competitionId);
+    if(!["SCHEDULED","IN_PROGRESS","COMPLETED","ARCHIVED"].includes(competition.status))throw errors.conflict("COMPETITION_NOT_SCHEDULED","Competition results are unavailable in this state.");
     const match = await this.repository.getMatch(matchId);
     if (!match || match.competitionId !== competitionId) {
       throw errors.badRequest("MATCH_NOT_FOUND", "Competition match not found.");
@@ -1104,7 +1130,11 @@ export class CompetitionService {
       const qualifierIds = qualifiedTeams(grouped, competition.qualifiersPerGroup ?? 1);
       const accepted = (await this.repository.listCompetitionTeams(competitionId))
         .filter((team)=>team.status==="ACCEPTED"&&qualifierIds.includes(team.teamId));
-      await this.repository.replaceKnockoutStage(
+      const existingIds=[...new Set(before.matches.filter(m=>m.stage==="KNOCKOUT").flatMap(m=>[m.homeTeamId,m.awayTeamId]).filter((id):id is string=>!!id))].sort();
+      const unchanged=JSON.stringify(existingIds)===JSON.stringify([...qualifierIds].sort());
+      if(!unchanged&&before.matches.some(m=>m.stage==="KNOCKOUT"&&m.status==="SCHEDULED")&&!confirmImpact)
+        throw errors.conflict("IMPACT_CONFIRMATION_REQUIRED","Confirm the impact before replacing scheduled knockout fixtures.");
+      if(!unchanged)await this.repository.replaceKnockoutStage(
         competitionId,
         generateKnockoutPlan(qualifierIds.map((teamId)=>{
           const team=accepted.find((item)=>item.teamId===teamId)!;
@@ -1115,7 +1145,7 @@ export class CompetitionService {
       );
     }
 
-    if (!competition.materialPlayStartedAt || competition.status === "SCHEDULED") {
+    if (["SCHEDULED","IN_PROGRESS"].includes(competition.status)&&(!competition.materialPlayStartedAt || competition.status === "SCHEDULED")) {
       await this.repository.setCompetitionState(competitionId, {
         status: "IN_PROGRESS",
         materialPlayStartedAt: competition.materialPlayStartedAt ?? now,
