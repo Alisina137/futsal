@@ -32,7 +32,7 @@ const checks = [
   [rootLayout.includes('LogBox.ignoreLogs(["Cannot connect to Expo CLI."])'), "Expo CLI disconnect warning suppression"],
   [connectivityBanner.includes('t("network.offlineTitle")') && connectivityBanner.includes('t("network.backOnline")'), "localized offline/back-online banner"],
   [mobileApi.includes("probeApi") && mobileApi.includes("systemApi") && mobileApi.includes("probe: () => probeApi()"), "bounded API health probe"],
-  [networkProvider.includes("API_PROBE_INTERVAL_MS") && networkProvider.includes("apiReconnectVersion") &&
+  [networkProvider.includes("apiProbeDelay(apiProbeHistory.current)")&&healthPolicy.includes("API_PROBE_INTERVAL_MS") && networkProvider.includes("apiReconnectVersion") &&
    networkProvider.includes("advanceApiProbe(apiProbeHistory.current,succeeded,Date.now())") &&
    networkProvider.includes("isOnlineRef.current") &&
    healthPolicy.includes("API_FAILURE_THRESHOLD = 3") &&
