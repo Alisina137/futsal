@@ -32,6 +32,7 @@ import { ConfigurationSection, SupportSection, ModerationSection, AuditSection }
 import { ManualTeamsAdminSection } from "../../../src/components/admin/ManualTeamsAdminSection";
 import {TeamSlotsAdminSection} from "../../../src/components/admin/TeamSlotsAdminSection";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import { adminApi, ApiRequestError } from "../../../src/lib/api";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
@@ -49,8 +50,9 @@ export default function AdminScreen(){
 function AdminWorkspace() {
   const { session, signOut } = useAuth();
   const { t, isRTL, language } = useLocale();
-  const { width } = useWindowDimensions();
-  const desktop = width >= 980;
+  const { width,fontScale } = useWindowDimensions();
+  const insets=useSafeAreaInsets();
+  const desktop = width >= 980 && fontScale<=1.3;
   const token = session?.accessToken;
   const isAdmin = session?.user.roles.includes("PLATFORM_ADMIN") ?? false;
   // Opening the admin navigation always focuses its first section.
@@ -226,7 +228,7 @@ function AdminWorkspace() {
   const sectionTitle = adminPhase4Label(section,language) ??
     t((adminNavItems.find((item) => item.key === section)?.labelKey ?? "phase7.admin.dashboard") as never);
 
-  return <View style={[styles.adminRoot, { flexDirection: desktop ? (isRTL ? "row-reverse" : "row") : "column" }]}>
+  return <View style={[styles.adminRoot, { paddingTop:insets.top,paddingBottom:insets.bottom,paddingLeft:insets.left,paddingRight:insets.right,flexDirection: desktop ? (isRTL ? "row-reverse" : "row") : "column" }]}>
     <AdminSidebar
       desktop={desktop}
       isRTL={isRTL}
@@ -242,25 +244,25 @@ function AdminWorkspace() {
       <View style={[styles.topbar, { flexDirection:desktop?(isRTL?"row-reverse":"row"):"column", alignItems:desktop?"center":"stretch" }]}>
         <View style={styles.topbarCopy}>
           <View style={[styles.adminBreadcrumb,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <AppText variant="caption" muted>Futsal Admin</AppText>
+            <AppText variant="caption" muted>{t("phase7.admin.title")}</AppText>
             <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={14} color={colors.textMuted}/>
             <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{sectionTitle}</AppText>
           </View>
-          <AppText variant="title" weight="bold">{sectionTitle}</AppText>
+          <AppText variant="title" weight="bold" accessibilityRole="header">{sectionTitle}</AppText>
           <AppText muted>{t("phase7.admin.subtitle")}</AppText>
         </View>
         <View style={[styles.topbarActions, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
           <View style={styles.adminBadge}>
             <Ionicons name="shield-checkmark" size={16} color={colors.success}/>
-            <AppText variant="caption" weight="bold" style={{ color: colors.success }}>PLATFORM_ADMIN</AppText>
+            <AppText variant="caption" weight="bold" style={{ color: colors.success }}>{t("role.PLATFORM_ADMIN")}</AppText>
           </View>
           <Button label={t("common.retry")} onPress={() => {if(actionLock.current||pending)return;setManualRefresh(n=>n+1);void load();}} loading={loading} variant="secondary" />
           {!desktop?<Button label={t("common.signOut")} onPress={()=>void signOut()} variant="secondary" />:null}
         </View>
       </View>
 
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content,!desktop&&{paddingHorizontal:spacing.md}]} keyboardShouldPersistTaps="handled">
-        {message ? <View style={[styles.notice, message === t("phase7.admin.actionError") ? styles.noticeError : styles.noticeSuccess]}>
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content,!desktop&&{paddingHorizontal:spacing.md}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {message ? <View accessibilityLiveRegion="polite" style={[styles.notice, message === t("phase7.admin.actionError") ? styles.noticeError : styles.noticeSuccess]}>
           <Ionicons name={message === t("phase7.admin.actionError") ? "alert-circle-outline" : "checkmark-circle-outline"} size={18} color={message === t("phase7.admin.actionError") ? colors.danger : colors.success}/>
           <AppText weight="medium" style={{ color: message === t("phase7.admin.actionError") ? colors.danger : colors.success }}>{message}</AppText>
         </View> : null}
