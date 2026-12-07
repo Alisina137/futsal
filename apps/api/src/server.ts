@@ -86,11 +86,8 @@ const auth = new AuthService(authRepository, tokens, {
   exposePasswordResetCode: env.NODE_ENV !== "production" && env.PASSWORD_RESET_DEV_MODE,
   ...(deliverEmailCode ? { deliverEmailCode } : {}),
 });
-tokens.setAccessValidator(async (userId) => (await authRepository.getUserById(userId))?.status ?? null);
-tokens.setSessionRevocationValidator((userId)=>authRepository.getSessionsRevokedAt(userId));
-tokens.setSessionValidator((userId,sessionId)=>authRepository.isSessionActive(userId,sessionId));
-// Revalidate all granted roles on the next request, not when the JWT expires.
-tokens.setAdminRoleValidator(async(userId)=>(await authRepository.getUserById(userId))?.roles??[]);
+// A single fresh database projection preserves immediate revocation and derived roles.
+tokens.setSnapshotValidator((userId,sessionId)=>authRepository.accessSnapshot(userId,sessionId));
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
 const notificationRepository = new DrizzleNotificationRepository(db);
 const notificationService = new NotificationService(notificationRepository);
