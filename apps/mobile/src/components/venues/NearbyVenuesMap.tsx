@@ -15,6 +15,8 @@ type Props={
   maxPins?:number;showOrigin?:boolean;
 };
 
+function safeMapImageUrl(value:string|null){return value&&/^https?:\/\//i.test(value)?value:null;}
+
 function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,showOrigin=true):string{
   // Only serializable, bounded location data is passed to the embedded map.
   // Escape HTML-breaking characters so venue names never become executable script.
@@ -22,7 +24,7 @@ function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,s
     position,showOrigin,
     venues:venues.slice(0,Math.min(25,Math.max(1,maxPins))).map(v=>({
       id:v.id,name:v.name,latitude:v.latitude,longitude:v.longitude,
-      imageUrl:resolveMediaImageUrl(v.imageUrl),
+      imageUrl:safeMapImageUrl(resolveMediaImageUrl(v.imageUrl)),
     })),
   }).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
 
@@ -89,7 +91,7 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
       const data=message as {type?:string;id?:string};
       if(data.type==="ready")onReady();
       if(data.type==="error")onFailed();
-      if(data.type==="select"&&data.id&&venues.some(venue=>venue.id===data.id))onSelect(data.id);
+      if(data.type==="select"&&data.id&&venues.slice(0,Math.min(25,Math.max(1,maxPins))).some(venue=>venue.id===data.id))onSelect(data.id);
     }catch{}
   }
   return <View testID="nearby-venues-map" style={styles.root}>
@@ -97,6 +99,9 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
       style={styles.web}
       source={source}
       originWhitelist={["*"]}
+      onShouldStartLoadWithRequest={request=>request.url==="about:blank"||request.url.startsWith("data:text/html")}
+      allowFileAccess={false}
+      mixedContentMode="never"
       javaScriptEnabled
       domStorageEnabled={false}
       cacheEnabled
