@@ -1,3 +1,4 @@
+import {AdminTrustService} from "../src/modules/trust/admin-trust.service.js";
 import {DrizzleAdminOperationsRepository} from "../src/modules/commercial/admin-operations.repository.js";
 /**
  * Disposable-Postgres integration: real competition repository, transaction locks,
@@ -482,6 +483,47 @@ try{
   await assert.rejects(()=>ops58.updateCase(admin58,case58.id,"RESOLVED","Rewrite","CI immutable",now(),resolved58.updatedAt),{code:"CASE_CLOSED"});
   assert.equal((await one("select count(*)::int as n from audit_logs where target_id=$1 and action in ('ADMIN_CASE_OPENED','ADMIN_CASE_UPDATED')",[target58])).n,3);
   console.log("Phase 58 PostgreSQL: Groups E/F operations integration, current admin authority, duplicate case race, version conflict, transition and audit atomicity passed.");
+  // Phase 59: real trust records, live privileges, private notes, history and version conflicts.
+  const trust59=new AdminTrustService(db);
+  const reporter59=await insertUser("report59"),other59=await insertUser("other59");
+  const input59={targetType:"USER" as const,targetId:other59,category:"OTHER",description:"CI moderation report"};
+  const reportRace59=await Promise.allSettled([trust59.submitReport(reporter59,input59),trust59.submitReport(reporter59,input59)]);
+  assert.equal(reportRace59.filter(r=>r.status==="fulfilled").length,1);
+  const my59=await trust59.myReports(reporter59,{page:1,pageSize:25});
+  assert.equal(my59.total,1);assert.equal((await trust59.myReports(other59,{page:1,pageSize:25})).total,0);
+  assert.ok(!("resolutionNote" in my59.items[0]!));assert.ok(!("reviewedByUserId" in my59.items[0]!));
+  const report59=my59.items[0]!;
+  await assert.rejects(()=>trust59.reviewReport(admin57,report59.id,"REVIEWING","Denied"),{code:"ADMIN_ACCESS_REVOKED"});
+  const reviewed59=await trust59.reviewReport(admin58,report59.id,"REVIEWING","CI reviewed",report59.updatedAt.toISOString());
+  await assert.rejects(()=>trust59.reviewReport(admin58,report59.id,"RESOLVED","Stale",report59.updatedAt.toISOString()),{code:"REPORT_STALE"});
+  await trust59.reviewReport(admin58,report59.id,"RESOLVED","CI resolved",reviewed59.updatedAt.toISOString());
+  await assert.rejects(()=>trust59.reviewReport(admin58,report59.id,"DISMISSED","Closed"),{code:"REPORT_CLOSED"});
+  assert.equal((await trust59.myReports(reporter59,{page:1,pageSize:25})).items[0]?.status,"RESOLVED");
+  const ticket59=await trust59.createTicket(reporter59,{category:"BOOKINGS",subject:"CI booking dispute",description:"CI test booking support"});
+  await assert.rejects(()=>trust59.ticketDetail(ticket59.id,other59,false),{code:"TICKET_NOT_FOUND"});
+  await assert.rejects(()=>trust59.replyTicket(other59,ticket59.id,"Forbidden reply"),{code:"TICKET_NOT_FOUND"});
+  await assert.rejects(()=>trust59.updateTicket(admin57,ticket59.id,{status:"IN_PROGRESS",priority:"HIGH",assignedToUserId:null,note:"Denied"}),{code:"ADMIN_ACCESS_REVOKED"});
+  const changed59=await trust59.updateTicket(admin58,ticket59.id,{status:"IN_PROGRESS",priority:"HIGH",assignedToUserId:admin58,note:"Private investigation",expectedUpdatedAt:ticket59.updatedAt.toISOString()});
+  await assert.rejects(()=>trust59.updateTicket(admin58,ticket59.id,{status:"RESOLVED",priority:"HIGH",assignedToUserId:admin58,note:"Stale",expectedUpdatedAt:ticket59.updatedAt.toISOString()}),{code:"TICKET_STALE"});
+  const waiting59=await trust59.updateTicket(admin58,ticket59.id,{status:"WAITING_FOR_USER",priority:"HIGH",assignedToUserId:admin58,note:"Await evidence",expectedUpdatedAt:changed59.updatedAt.toISOString()});
+  await trust59.replyTicket(admin58,ticket59.id,"Public support response",true);
+  await trust59.replyTicket(reporter59,ticket59.id,"CI user evidence");
+  const user59=await trust59.ticketDetail(ticket59.id,reporter59,false);
+  assert.equal(user59.ticket.status,"IN_PROGRESS");assert.equal(user59.ticket.assignedToUserId,null);
+  assert.ok(user59.events.every(e=>e.visibility==="PUBLIC"));assert.ok(user59.events.some(e=>e.note==="Public support response"&&e.actorUserId===null));
+  assert.ok((await trust59.ticketDetail(ticket59.id,admin58,true)).events.some(e=>e.note==="Private investigation"));
+  await q("insert into support_ticket_events(ticket_id,actor_user_id,action,note,visibility,created_at) select $1,$2,'REPLY','CI history '||n,'PUBLIC',clock_timestamp()+n*interval '1 second' from generate_series(1,55)n",[ticket59.id,reporter59]);
+  const newest59=await trust59.ticketDetail(ticket59.id,reporter59,false,1);
+  const older59=await trust59.ticketDetail(ticket59.id,reporter59,false,2);
+  assert.equal(newest59.events.length,50);assert.ok(newest59.hasOlderEvents);assert.ok(newest59.events.some(e=>e.note==="CI history 55"));assert.ok(!older59.hasOlderEvents);
+  assert.equal(newest59.eventTotal,newest59.events.length+older59.events.length);
+  const resolved59=await trust59.updateTicket(admin58,ticket59.id,{status:"RESOLVED",priority:"HIGH",assignedToUserId:admin58,note:"Resolved dispute",expectedUpdatedAt:user59.ticket.updatedAt.toISOString()});
+  await trust59.updateTicket(admin58,ticket59.id,{status:"CLOSED",priority:"HIGH",assignedToUserId:admin58,note:"Closed dispute",expectedUpdatedAt:resolved59.updatedAt.toISOString()});
+  await assert.rejects(()=>trust59.replyTicket(reporter59,ticket59.id,"Closed reply"),{code:"TICKET_CLOSED"});
+  const tickets59=await trust59.tickets({page:1,pageSize:25,kind:"BOOKINGS",q:"CI booking dispute"},reporter59);
+  assert.equal(tickets59.total,1);assert.equal(tickets59.items[0]?.assignedToUserId,null);
+  await assert.rejects(()=>trust59.moderate(admin57,"USER",reporter59,"WARN","Denied"),{code:"ADMIN_ACCESS_REVOKED"});
+  console.log("Phase 59 PostgreSQL: report privacy, live admin grants, stale edits, private notes, public replies, history pagination and closed disputes passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
