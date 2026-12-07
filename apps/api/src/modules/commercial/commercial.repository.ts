@@ -467,6 +467,9 @@ export class DrizzleCommercialRepository implements CommercialRepository {
     })));
   }
 
+  listUsersPageFiltered(query:string|undefined,page:number,pageSize:number,sort:"newest"|"oldest",filters:import("@leaguekick/contracts").AdminUserDirectoryFilter){
+    return new DrizzleAdminUsersRepository(this.db).page(query,page,pageSize,sort,filters);
+  }
   listUsersFiltered(query:string|undefined,page:number,pageSize:number,sort:"newest"|"oldest",filters:import("@leaguekick/contracts").AdminUserDirectoryFilter){
     return new DrizzleAdminUsersRepository(this.db).listUsers(query,page,pageSize,sort,filters);
   }
