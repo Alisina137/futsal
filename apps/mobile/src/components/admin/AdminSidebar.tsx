@@ -1,11 +1,12 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {useEffect,useRef,useState} from "react";
-import {Pressable,ScrollView,View} from "react-native";
+import {Pressable,ScrollView,View,useWindowDimensions} from "react-native";
 import {AppText} from "../ui/AppText";
 import {styles} from "./AdminStyles";
 import {adminNavItems,type SectionKey} from "./admin-navigation";
 import {adminPhase4Label} from "./admin-phase4-labels";
+import {useReducedMotion} from "../../hooks/useReducedMotion";
 import {useLocale} from "../../providers/LocaleProvider";
 
 const groups=[
@@ -24,6 +25,7 @@ export function AdminSidebar({
   t:(key:any,params?:Record<string,string|number>)=>string;
 }){
   const {language}=useLocale();
+  const {height}=useWindowDimensions();const reduced=useReducedMotion();
   const [mobileOpen,setMobileOpen]=useState(false);
   const [collapsed,setCollapsed]=useState<string[]>(["management","commercial","platform"]);
   const navRef=useRef<ScrollView>(null);
@@ -37,10 +39,10 @@ export function AdminSidebar({
       ?previous.filter(id=>id!==activeGroup):previous);
     const frame=requestAnimationFrame(()=>{
       const y=(groupPositions.current.get(activeGroup)??0)+(positions.current.get(section)??0);
-      if(y!==undefined)navRef.current?.scrollTo({y:Math.max(0,y-100),animated:true});
+      if(y!==undefined)navRef.current?.scrollTo({y:Math.max(0,y-100),animated:!reduced});
     });
     return()=>cancelAnimationFrame(frame);
-  },[section,activeGroup,mobileOpen,desktop]);
+  },[section,activeGroup,mobileOpen,desktop,reduced]);
   function toggle(id:string){
     if(id===activeGroup)return;
     setCollapsed(previous=>previous.includes(id)?previous.filter(x=>x!==id):[...previous,id]);
@@ -50,22 +52,22 @@ export function AdminSidebar({
     <View style={[styles.brand,{flexDirection:rowDirection}]}>
       <View style={styles.brandMark}><Ionicons name="football" size={24} color="#FFFFFF"/></View>
       <View style={{flex:1,minWidth:0}}>
-        <AppText variant="bodyLarge" weight="bold" style={{color:"#FFFFFF"}}>Futsal Admin</AppText>
+        <AppText variant="bodyLarge" weight="bold" style={{color:"#FFFFFF"}}>{t("phase7.admin.title")}</AppText>
         <AppText variant="caption" style={{color:"#AFC5E8"}}>{t("phase7.admin.subtitle")}</AppText>
       </View>
-      {!desktop?<Pressable onPress={()=>setMobileOpen(x=>!x)} accessibilityRole="button"
+      {!desktop?<Pressable testID="admin-nav-menu" onPress={()=>setMobileOpen(x=>!x)} accessibilityRole="button"
         accessibilityLabel={t("phase7.admin.nav.menu")}
         accessibilityState={{expanded:mobileOpen}}
         style={styles.adminMenuButton}>
         <Ionicons name={mobileOpen?"close":"menu"} color="#FFFFFF" size={25}/>
       </Pressable>:null}
     </View>
-    {desktop||mobileOpen?<ScrollView ref={navRef} style={desktop?styles.adminNavScroll:{maxHeight:440,flexGrow:0}} contentContainerStyle={styles.adminNavGroups}
+    {desktop||mobileOpen?<ScrollView ref={navRef} style={desktop?styles.adminNavScroll:{maxHeight:Math.min(440,Math.max(90,height*.34)),flexGrow:0}} contentContainerStyle={styles.adminNavGroups}
       keyboardShouldPersistTaps="handled">
       {groups.map(group=>{
         const open=!collapsed.includes(group.id);
         return <View key={group.id} style={{gap:4}} onLayout={e=>{groupPositions.current.set(group.id,e.nativeEvent.layout.y);}}>
-          <Pressable onPress={()=>toggle(group.id)}
+          <Pressable testID={`admin-nav-group-${group.id}`} onPress={()=>toggle(group.id)}
             accessibilityRole="button" disabled={group.id===activeGroup} accessibilityState={{expanded:open,disabled:group.id===activeGroup}}
             style={[styles.adminGroupHeader,{flexDirection:rowDirection}]}>
             <Ionicons name={group.icon} size={16} color="#AFC5E8"/>
@@ -75,7 +77,7 @@ export function AdminSidebar({
           </Pressable>
           {open?adminNavItems.filter(item=>(group.sections as readonly string[]).includes(item.key)).map(item=>{
             const active=item.key===section;
-            return <Pressable key={item.key} accessibilityRole="button"
+            return <Pressable key={item.key} testID={`admin-nav-${item.key}`} accessibilityRole="button"
               onLayout={event=>{positions.current.set(item.key,event.nativeEvent.layout.y);}}
               accessibilityState={{selected:active}} onPress={()=>{
                 onSelect(item.key);if(!desktop)setMobileOpen(false);
@@ -94,7 +96,7 @@ export function AdminSidebar({
     {desktop||mobileOpen?<View style={styles.sidebarFooter}>
       <View style={[styles.adminIdentity,{flexDirection:rowDirection}]}>
         <View style={styles.avatar}><Ionicons name="person" size={18} color={colors.primary}/></View>
-        <View style={{flex:1}}>
+        <View style={{flex:1,minWidth:0}}>
           <AppText weight="semibold" style={{color:"#FFFFFF"}}>{displayName}</AppText>
           {username?<AppText variant="caption" style={{color:"#AFC5E8"}} forceLtr>@{username}</AppText>:null}
         </View>
