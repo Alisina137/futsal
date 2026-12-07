@@ -97,8 +97,9 @@ export class DrizzleAdminUsersRepository {
       await tx.select({id:teams.id}).from(teamMemberships).innerJoin(teams,eq(teamMemberships.teamId,teams.id))
         .where(and(eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE"),or(eq(teamMemberships.role,"PLAYER"),eq(teamMemberships.role,"CAPTAIN")),eq(teams.status,"ACTIVE"),sql`(${teams.offlineVenueId} is null or ${teams.claimedAt} is not null)`)).limit(1),
     ];
-    const now=Date.now();
-    const activePaid=new Set(paid.filter(p=>p.status==="ACTIVE"&&!!p.activeUntil&&p.activeUntil.getTime()>now).map(p=>p.role));
+    const now=(await tx.select({at:sql<Date>`now()`}).from(users).where(eq(users.id,userId)).limit(1))[0]?.at;
+    const evaluationTime=now?new Date(now).getTime():Date.now();
+    const activePaid=new Set(paid.filter(p=>p.status==="ACTIVE"&&!!p.activeUntil&&p.activeUntil.getTime()>evaluationTime).map(p=>p.role));
     const grantedRoles=stored.map(s=>s.role)
       .filter(r=>(r!=="VENUE_OWNER"&&r!=="TEAM_MANAGER")||activePaid.has(r));
     if(refs.length&&!grantedRoles.includes("REFEREE"))grantedRoles.push("REFEREE");
@@ -127,7 +128,7 @@ export class DrizzleAdminUsersRepository {
     for(const team of members)if(!teamMap.has(team.id))teamMap.set(team.id,{
       id:team.id,name:team.name,relationship:team.role,status:team.status});
     const result={
-      user:{id:user.id,displayName:user.displayName,username:user.username,phone:user.phoneE164,
+      user:{id:user.id,displayName:user.displayName,username:user.username,phone:user.phoneE164??"",
         status:user.status,roles:effectiveRoles,createdAt:user.createdAt.toISOString(),
         city:user.city,updatedAt:user.updatedAt.toISOString()},
       effectiveRoles,roleProvenance:provenance,conflicts,
