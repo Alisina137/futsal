@@ -3,64 +3,38 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 const SESSION_KEY = "leaguekick.auth.session.v1";
-
-type BrowserStorage = {
-  getItem: (key: string) => string | null;
-  setItem: (key: string, value: string) => void;
-  removeItem: (key: string) => void;
-};
-
-function browserStorage(): BrowserStorage | null {
-  if (Platform.OS !== "web") return null;
-  try {
-    const stores=globalThis as unknown as {
-      localStorage?:BrowserStorage;sessionStorage?:BrowserStorage;
-    };
-    if(process.env.EXPO_PUBLIC_ADMIN_MODE==="true"){
-      // Admin credentials never persist beyond the current browser session.
-      // Erase older localStorage credentials left by previous admin builds.
-      stores.localStorage?.removeItem(SESSION_KEY);
-      return stores.sessionStorage??null;
-    }
-    return stores.localStorage??null;
-  } catch {
-    return null;
-  }
+type BrowserStorage={getItem:(key:string)=>string|null;setItem:(key:string,value:string)=>void;removeItem:(key:string)=>void;};
+function stores(){
+ return globalThis as unknown as {localStorage?:BrowserStorage;sessionStorage?:BrowserStorage};
 }
-
-export async function readStoredSession(): Promise<AuthResponse | null> {
-  try {
-    const storage = browserStorage();
-    const value = storage
-      ? storage.getItem(SESSION_KEY)
-      : await SecureStore.getItemAsync(SESSION_KEY);
-    return value ? (JSON.parse(value) as AuthResponse) : null;
-  } catch {
-    return null;
+function isAdmin(session:AuthResponse){return session.user.roles.includes("PLATFORM_ADMIN")||process.env.EXPO_PUBLIC_ADMIN_MODE==="true";}
+export async function readStoredSession():Promise<AuthResponse|null>{
+ try{
+  if(Platform.OS==="web"){
+    const s=stores();
+    const temporary=s.sessionStorage?.getItem(SESSION_KEY);
+    if(temporary){s.localStorage?.removeItem(SESSION_KEY);return JSON.parse(temporary) as AuthResponse;}
+    const raw=s.localStorage?.getItem(SESSION_KEY);
+    if(!raw)return null;
+    const session=JSON.parse(raw) as AuthResponse;
+    // Never restore an old administrator token from persistent browser storage.
+    if(isAdmin(session)){s.localStorage?.removeItem(SESSION_KEY);return null;}
+    return session;
   }
+  const value=await SecureStore.getItemAsync(SESSION_KEY);return value?JSON.parse(value) as AuthResponse:null;
+ }catch{return null;}
 }
-
-export async function writeStoredSession(session: AuthResponse): Promise<void> {
-  const value = JSON.stringify(session);
-  const storage = browserStorage();
-
-  if (storage) {
-    storage.setItem(SESSION_KEY, value);
-    return;
-  }
-
-  await SecureStore.setItemAsync(SESSION_KEY, value, {
-    keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
-  });
+export async function writeStoredSession(session:AuthResponse):Promise<void>{
+ const value=JSON.stringify(session);
+ if(Platform.OS==="web"){
+   const s=stores();
+   if(isAdmin(session)){s.localStorage?.removeItem(SESSION_KEY);(s.sessionStorage??null)?.setItem(SESSION_KEY,value);}
+   else{s.sessionStorage?.removeItem(SESSION_KEY);s.localStorage?.setItem(SESSION_KEY,value);}
+   return;
+ }
+ await SecureStore.setItemAsync(SESSION_KEY,value,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
 }
-
-export async function clearStoredSession(): Promise<void> {
-  const storage = browserStorage();
-
-  if (storage) {
-    storage.removeItem(SESSION_KEY);
-    return;
-  }
-
-  await SecureStore.deleteItemAsync(SESSION_KEY);
+export async function clearStoredSession():Promise<void>{
+ if(Platform.OS==="web"){const s=stores();s.sessionStorage?.removeItem(SESSION_KEY);s.localStorage?.removeItem(SESSION_KEY);return;}
+ await SecureStore.deleteItemAsync(SESSION_KEY);
 }
