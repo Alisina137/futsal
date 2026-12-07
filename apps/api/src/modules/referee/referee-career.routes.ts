@@ -25,6 +25,7 @@ export type CareerRecord={
  submittedAt:Date|null;reviewedAt:Date|null;homeScore:number|null;awayScore:number|null;
  status:string;matchStatus:string;events:Event[];
 };
+function recordedScore(events:Event[]){return {homeScore:events.filter(e=>e.kind==="GOAL"&&e.side==="HOME").length,awayScore:events.filter(e=>e.kind==="GOAL"&&e.side==="AWAY").length};}
 function filterStart(period:CareerWindow,now:Date){
  const days:Record<string,number>={"7d":7,"30d":30,"90d":90};
  return days[period]?now.getTime()-days[period]!*86400000:null;
@@ -38,7 +39,7 @@ export function careerSummary(rows:CareerRecord[],period:CareerWindow,now:Date,
 ){
  const calendar=supportedCareerCalendar(requestedCalendar);
  const start=filterStart(period,now),year=careerCalendarParts(now,calendar).year;
- const withinPeriod=(finishedAt:Date|null)=>!!finishedAt&&(
+ const withinPeriod=(finishedAt:Date|null)=>!!finishedAt&&finishedAt<=now&&(
    period==="all"||
    period==="year"&&careerCalendarParts(finishedAt,calendar).year===year||
    start!==null&&finishedAt.getTime()>=start&&finishedAt.getTime()<=now.getTime());
@@ -77,19 +78,21 @@ export function careerSummary(rows:CareerRecord[],period:CareerWindow,now:Date,
        venueId:r.venueId,venueName:r.venueName,
        homeName:r.homeName,awayName:r.awayName,
        finishedAt:r.finishedAt?.toISOString()??null,
-       homeScore:r.homeScore,awayScore:r.awayScore}))};
+       homeScore:r.homeScore,awayScore:r.awayScore,reportScore:recordedScore(r.events),
+       resultCorrected:r.matchStatus==="CORRECTED"}))};
 }
 type ReportPdfData={matchId:string;competitionName:string;venueName:string;refereeName:string;
  homeName:string;awayName:string;startedAt:Date|null;finishedAt:Date|null;reviewedAt:Date|null;
- score:{homeScore:number;awayScore:number};events:Event[];summary:string};
+ score:{homeScore:number;awayScore:number};reportScore:{homeScore:number;awayScore:number};resultCorrected:boolean;events:Event[];summary:string};
 const TTL=90000;
 export class RefereeCareerService{
  private tickets=new Map<string,{expires:number;report:ReportPdfData}>();
  constructor(private db:Database,private now:()=>Date=()=>new Date()){}
  async career(userId:string,period:CareerWindow,calendar:RefereeCareerCalendar="gregory"){
-   const [person]=await this.db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+   return this.db.transaction(async tx=>{
+   const [person]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
    if(person?.status!=="ACTIVE")throw errors.forbidden("REFEREE_ACCOUNT_INACTIVE","Your account is unavailable.");
-   const rows=await this.db.select({report:refereeMatchReports,match:competitionMatches,
+   const rows=await tx.select({report:refereeMatchReports,match:competitionMatches,
      competitionName:competitions.name,competitionVenueId:competitions.venueId,venueName:venues.name})
      .from(refereeMatchReports)
      .innerJoin(competitionMatches,eq(competitionMatches.id,refereeMatchReports.matchId))
@@ -98,7 +101,7 @@ export class RefereeCareerService{
      .where(eq(refereeMatchReports.refereeUserId,userId));
    const teamIds=[...new Set(rows.flatMap(x=>[x.match.homeTeamId,x.match.awayTeamId])
      .filter((v):v is string=>!!v))];
-   const teamNames=teamIds.length?await this.db.select({id:teams.id,name:teams.name})
+   const teamNames=teamIds.length?await tx.select({id:teams.id,name:teams.name})
      .from(teams).where(inArray(teams.id,teamIds)):[];
    const names=new Map(teamNames.map(x=>[x.id,x.name]));
    return careerSummary(rows.map(({report,match,competitionName,competitionVenueId,venueName})=>({
@@ -110,8 +113,11 @@ export class RefereeCareerService{
      reviewedAt:report.reviewedAt,homeScore:match.homeScore,awayScore:match.awayScore,
      events:report.events,status:report.status,matchStatus:match.status,
    })),period,this.now(),calendar);
+   },{isolationLevel:"repeatable read",accessMode:"read only"});
  }
  async newTicket(userId:string,matchId:string,owner:boolean){
+   const [actor]=await this.db.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
+   if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_PDF_FORBIDDEN","You cannot access this referee report.");
    const [row]=await this.db.select({report:refereeMatchReports,match:competitionMatches,
      ownerUserId:venues.ownerUserId,competitionName:competitions.name,venueName:venues.name,
      refereeName:users.displayName})
@@ -136,6 +142,7 @@ export class RefereeCareerService{
      startedAt:row.report.startedAt,finishedAt:row.report.finishedAt,
      reviewedAt:row.report.reviewedAt,
      score:{homeScore:row.match.homeScore??0,awayScore:row.match.awayScore??0},
+     reportScore:recordedScore(row.report.events),resultCorrected:row.match.status==="CORRECTED",
      events:row.report.events,summary:row.report.summary,
    };
    const now=this.now().getTime();
@@ -157,7 +164,7 @@ export function createRefereeCareerRouter(service:RefereeCareerService,tokens:To
  const downloadLimiter=rateLimit({windowMs:60000,limit:8,
    standardHeaders:"draft-8",legacyHeaders:false});
  const limit=(fn:(userId:string,req:Request)=>Promise<unknown>)=>
-   async(req:Request,res:Response,next:NextFunction)=>{try{res.json(await fn(req.auth!.userId,req));}catch(e){next(e);}};
+   async(req:Request,res:Response,next:NextFunction)=>{res.setHeader("Cache-Control","no-store");try{res.json(await fn(req.auth!.userId,req));}catch(e){next(e);}};
  router.get("/referee/career",auth,limit((uid,req)=>service.career(uid,
    windowSchema.parse(req.query.period),calendarSchema.parse(req.query.calendar))));
  router.post("/referee/matches/:matchId/pdf-ticket",auth,downloadLimiter,limit((uid,req)=>
