@@ -192,6 +192,7 @@ export interface CommercialRepository {
   openAdminCase?(actor:string,kind:AdminOperationKind,id:string,reason:string,note:string,now:Date):Promise<AdminCaseDto>;
   updateAdminCase?(actor:string,id:string,state:"OPEN"|"UNDER_REVIEW"|"RESOLVED",
     reason:string,note:string,now:Date):Promise<AdminCaseDto>;
+  listUsersPageFiltered?(query:string|undefined,page:number,pageSize:number,sort:"newest"|"oldest",filters:AdminUserDirectoryFilter):Promise<{users:AdminUserDto[];total:number;page:number;pageSize:number;hasMore:boolean}>;
   listUsersFiltered?(query:string|undefined,page:number,pageSize:number,sort:"newest"|"oldest",filters:AdminUserDirectoryFilter):Promise<AdminUserDto[]>;
   countUsersFiltered?(query:string|undefined,filters:AdminUserDirectoryFilter):Promise<number>;
   getUserDetail?(userId:string):Promise<AdminUserDetailDto|null>;
