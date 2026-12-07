@@ -48,7 +48,7 @@ assert(sections.includes('testID="competition-registration-cta"')
   &&sections.includes('live.length>0?<View testID="competition-live-scoreboard"'),
   "Registration-open CTA precedes conditional live scoreboard and opens the Teams registration tab.");
 assert(api.includes('router.get("/competitions/:competitionId/matches/:matchId"')
-  &&service.includes("async getPublicMatch(")&&service.includes("await this.getPublic(competitionId)")
+  &&service.includes("async getPublicMatch(")&&service.includes("await this.readPublic(competitionId,reader)")
   &&service.includes("competition.matches.find(x=>x.id===matchId)")
   &&repo.includes("async listPublicMatchPlayerStats(")
   &&repo.includes("eq(playerMatchStats.matchId,matchId)")
