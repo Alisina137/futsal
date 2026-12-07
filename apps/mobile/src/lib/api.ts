@@ -1127,7 +1127,7 @@ export const teamApi = {
 
 
 
-export type AdminTrustRecord={id:string;kind?:"POST"|"COMMENT"|"PROMOTION";body?:string;
+export type AdminTrustRecord={id:string;kind?:"POST"|"COMMENT"|"PROMOTION"|"REVIEW";body?:string;
   imageUrl?:string|null;status:string;author?:string;authorUserId?:string;
   targetType?:string;targetId?:string;category?:string;description?:string;
   resolutionNote?:string|null;subject?:string;priority?:string;requesterUserId?:string;
@@ -1135,18 +1135,20 @@ export type AdminTrustRecord={id:string;kind?:"POST"|"COMMENT"|"PROMOTION";body?
   scheduledAt?:string;totalRecipients?:number;deliveredRecipients?:number;
   createdAt:string;updatedAt?:string;note?:string};
 export type AdminTrustPage={items:AdminTrustRecord[];total:number;page:number;pageSize:number;hasMore:boolean};
-export type AdminSupportEvent={id:string;actorUserId:string;action:string;note:string;
+export type AdminSupportEvent={id:string;actorUserId:string|null;action:string;note:string;visibility?:"PUBLIC"|"INTERNAL";
   previousStatus:string|null;nextStatus:string|null;createdAt:string};
+export type SupportDetail={ticket:AdminTrustRecord;events:AdminSupportEvent[];eventPage:number;eventTotal:number;hasOlderEvents:boolean};
 export type AdminTrustDelivery={notificationId:string;channel:string;status:string;attempts:number;
   lastAttemptAt:string|null;error:string|null;userId:string;title:string;createdAt:string};
 export const trustApi={
   report:(token:string,input:{targetType:string;targetId:string;category:string;description:string})=>
     request<{id:string;status:string}>("/api/v1/trust/reports",{method:"POST",body:JSON.stringify(input)},token),
-  myTickets:(token:string)=>request<AdminTrustPage>("/api/v1/trust/tickets",{},token),
+  myTickets:(token:string,page=1,signal?:AbortSignal)=>request<AdminTrustPage>(`/api/v1/trust/tickets?page=${page}`,signal?{signal}:{},token),
+  myReports:(token:string,page=1,signal?:AbortSignal)=>request<AdminTrustPage>(`/api/v1/trust/reports?page=${page}`,signal?{signal}:{},token),
   createTicket:(token:string,input:{category:string;subject:string;description:string})=>
     request<AdminTrustRecord>("/api/v1/trust/tickets",{method:"POST",body:JSON.stringify(input)},token),
-  myTicket:(token:string,id:string)=>request<{ticket:AdminTrustRecord;events:AdminSupportEvent[]}>(
-    "/api/v1/trust/tickets/"+encodeURIComponent(id),{},token),
+  myTicket:(token:string,id:string,eventPage=1,signal?:AbortSignal)=>request<SupportDetail>(
+    "/api/v1/trust/tickets/"+encodeURIComponent(id)+"?eventPage="+eventPage,signal?{signal}:{},token),
   reply:(token:string,id:string,note:string)=>request<{updated:boolean}>(
     "/api/v1/trust/tickets/"+encodeURIComponent(id)+"/replies",{method:"POST",body:JSON.stringify({note})},token),
 };
@@ -1163,13 +1165,13 @@ export const adminTrustApi={
   moderate:(token:string,kind:string,id:string,action:string,reason:string)=>
     request<{updated:boolean}>("/api/v1/admin/moderation/"+encodeURIComponent(kind)+"/"+encodeURIComponent(id),
       {method:"POST",body:JSON.stringify({action,reason})},token),
-  reviewReport:(token:string,id:string,status:string,note:string)=>
+  reviewReport:(token:string,id:string,status:string,note:string,expectedUpdatedAt?:string)=>
     request<{item:AdminTrustRecord}>("/api/v1/admin/reports/"+encodeURIComponent(id),
-      {method:"PATCH",body:JSON.stringify({status,note})},token),
-  ticket:(token:string,id:string)=>request<{ticket:AdminTrustRecord;events:AdminSupportEvent[]}>(
-    "/api/v1/admin/support/tickets/"+encodeURIComponent(id),{},token),
+      {method:"PATCH",body:JSON.stringify({status,note,expectedUpdatedAt})},token),
+  ticket:(token:string,id:string,eventPage=1,signal?:AbortSignal)=>request<SupportDetail>(
+    "/api/v1/admin/support/tickets/"+encodeURIComponent(id)+"?eventPage="+eventPage,signal?{signal}:{},token),
   updateTicket:(token:string,id:string,input:{status:string;priority:string;
-    assignedToUserId:string|null;note:string})=>
+    assignedToUserId:string|null;note:string;expectedUpdatedAt?:string|undefined})=>
     request<{item:AdminTrustRecord}>("/api/v1/admin/support/tickets/"+encodeURIComponent(id),
       {method:"PATCH",body:JSON.stringify(input)},token),
   ticketReply:(token:string,id:string,note:string)=>request<{updated:boolean}>(
