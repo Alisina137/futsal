@@ -67,7 +67,7 @@ assert.ok(storage.includes('s.sessionStorage??null')&&
   "Browser admin credentials must not persist in old localStorage.");
 assert.ok(token.includes('setAdminRoleValidator')&&
   token.includes('ADMIN_ACCESS_REVOKED')&&
-  server.includes('tokens.setAdminRoleValidator'),
+  server.includes('tokens.setSnapshotValidator'),
   "Revoked platform-admin role must take effect on the next API request.");
 assert.ok(root.includes('<AdminConfirmModal')&&
   root.includes('setPending({task,success,refresh')&&
