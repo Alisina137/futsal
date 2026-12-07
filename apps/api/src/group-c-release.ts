@@ -15,7 +15,7 @@ const folder=new URL("../../../packages/database/drizzle/",import.meta.url);
 const latest="0045_recurring_bookings";
 const expected=()=>{
  const entries=JSON.parse(readFileSync(new URL("meta/_journal.json",folder),"utf8")).entries as Array<{tag:string;when:number}>;
- if(![46,47,48].includes(entries.length)||entries[45]?.tag!==latest||(entries.length>=47&&entries[46]?.tag!=="0046_booking_attendance")||(entries.length===48&&entries[47]?.tag!=="0047_venue_review_reputation"))throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
+ if(![46,47,48,49].includes(entries.length)||entries[45]?.tag!==latest||(entries.length>=47&&entries[46]?.tag!=="0046_booking_attendance")||(entries.length>=48&&entries[47]?.tag!=="0047_venue_review_reputation")||(entries.length===49&&entries[48]?.tag!=="0048_push_session_binding"))throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
  return entries.map((entry,index)=>{
    const bytes=readFileSync(new URL(entry.tag+".sql",folder));
    const hash=createHash("sha256").update(bytes).digest("hex");
@@ -45,7 +45,7 @@ async function checkIdentity(client:Client,target:Target){
 async function history(client:Client){
  const {rows}=await client.query("select created_at,hash from drizzle.__drizzle_migrations order by created_at,id");
  const wanted=expected();
- if(![45,46,47,48].includes(rows.length)||rows.length>wanted.length||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
+ if(![45,46,47,48,49].includes(rows.length)||rows.length>wanted.length||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
    throw new Error("GROUP_C_HISTORY_MISMATCH");
  return {count:rows.length,last:wanted[45]!};
 }
@@ -176,7 +176,7 @@ export async function applyReputationMigration(pool:Pool,url:string,target=group
   const h=await history(client);if(h.count<47)throw Error("GROUP_D_PREVIOUS_MIGRATION_REQUIRED");
   requireComplete(await schema(client));requireAttendance(await attendanceSchema(client));
   const before=await reputationSchema(client);
-  if(h.count===48){requireReputation(before);await client.query("commit");return "already_applied" as const;}
+  if(h.count>=48){requireReputation(before);await client.query("commit");return "already_applied" as const;}
   if(before.reviews||before.reports)throw Error("GROUP_D_REPUTATION_SCHEMA_MISMATCH");
   const entry=expected()[47];if(!entry||entry.tag!==reputationTag)throw Error("GROUP_D_HISTORY_MISMATCH");
   const migration=readFileSync(new URL(reputationTag+".sql",folder),"utf8");
@@ -190,7 +190,42 @@ export async function applyReputationMigration(pool:Pool,url:string,target=group
 export async function verifyReputationRelease(pool:Pool,url:string,target=groupCNeonTarget){
  assertTarget(url,target);const client=await pool.connect();
  try{await client.query("begin read only");await client.query("set local statement_timeout='5s'");await checkIdentity(client,target);
- if((await history(client)).count!==48)throw Error("GROUP_D_REPUTATION_MIGRATION_PENDING");
+ if((await history(client)).count<48)throw Error("GROUP_D_REPUTATION_MIGRATION_PENDING");
  requireComplete(await schema(client));requireAttendance(await attendanceSchema(client));requireReputation(await reputationSchema(client));await client.query("commit");
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}finally{client.release();}
+}
+
+const pushBindingTag="0048_push_session_binding";
+async function pushBindingSchema(client:Client){
+ const {rows}=await client.query(`select exists(select 1 from information_schema.columns where table_schema='public' and table_name='push_devices' and column_name='session_id' and data_type='uuid' and is_nullable='YES') as binding,
+ exists(select 1 from pg_constraint where conrelid=to_regclass('public.push_devices') and confrelid=to_regclass('public.sessions') and contype='f' and pg_get_constraintdef(oid) like '%session_id%') as fk,
+ exists(select 1 from pg_index i join pg_class c on c.oid=i.indexrelid where i.indrelid=to_regclass('public.push_devices') and c.relname='push_devices_session_idx' and i.indisvalid) as idx`);
+ return rows[0]!;
+}
+function requirePushBinding(s:Record<string,unknown>){if(!Object.values(s).every(v=>v===true))throw Error("GROUP_H_PUSH_BINDING_SCHEMA_MISMATCH");}
+export async function applyPushBindingMigration(pool:Pool,url:string,target=groupCNeonTarget){
+ assertTarget(url,target);const client=await pool.connect();
+ try{
+  await client.query("begin");await client.query("set local lock_timeout='5s'");await client.query("set local statement_timeout='20s'");await client.query("set local search_path=public");
+  await checkIdentity(client,target);await client.query("lock table drizzle.__drizzle_migrations in share row exclusive mode");
+  const h=await history(client);if(h.count<48)throw Error("GROUP_H_PREVIOUS_MIGRATION_REQUIRED");
+  requireComplete(await schema(client));requireAttendance(await attendanceSchema(client));requireReputation(await reputationSchema(client));
+  const before=await pushBindingSchema(client);
+  if(h.count===49){requirePushBinding(before);await client.query("commit");return "already_applied" as const;}
+  if(Object.values(before).some(Boolean))throw Error("GROUP_H_PUSH_BINDING_SCHEMA_MISMATCH");
+  const entry=expected()[48];if(!entry||entry.tag!==pushBindingTag)throw Error("GROUP_H_HISTORY_MISMATCH");
+  const migration=readFileSync(new URL(pushBindingTag+".sql",folder),"utf8");
+  if(createHash("sha256").update(migration).digest("hex")!==entry.hash)throw Error("GROUP_H_HISTORY_MISMATCH");
+  for(const statement of migration.split("--> statement-breakpoint"))if(statement.trim())await client.query(statement);
+  await client.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[entry.hash,entry.when]);
+  requirePushBinding(await pushBindingSchema(client));if((await history(client)).count!==49)throw Error("GROUP_H_HISTORY_MISMATCH");
+  await client.query("commit");return "applied" as const;
+ }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}finally{client.release();}
+}
+export async function verifyPushBindingRelease(pool:Pool,url:string,target=groupCNeonTarget){
+ assertTarget(url,target);const client=await pool.connect();
+ try{await client.query("begin read only");await client.query("set local statement_timeout='5s'");await checkIdentity(client,target);
+ if((await history(client)).count!==49)throw Error("GROUP_H_PUSH_BINDING_MIGRATION_PENDING");
+ requireComplete(await schema(client));requireAttendance(await attendanceSchema(client));requireReputation(await reputationSchema(client));requirePushBinding(await pushBindingSchema(client));await client.query("commit");
  }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}finally{client.release();}
 }
