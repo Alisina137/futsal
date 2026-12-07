@@ -193,7 +193,14 @@ function VenueDirectory(){
   // A successful foreground-only location lookup also updates distance sorting
   // for the exact same applied query, date and price filters.
   useEffect(()=>{
-    if(!geo.point)return;
+    if(!geo.point){
+      if(geo.failure){
+        activePoint.current=null;
+        const current=lastSearchRef.current;
+        void load(current.query,current.province,current.filters);
+      }
+      return;
+    }
     activePoint.current=geo.point;
     const {query:activeQuery,filters:applied}=lastSearchRef.current;
     // "Use my location" means discover nearest across provinces, while
@@ -201,7 +208,7 @@ function VenueDirectory(){
     const sorted={...applied,sort:"nearest" as const};
     filtersRef.current=sorted;setFilters(sorted);setProvince("");
     void load(activeQuery,"",sorted);
-  },[geo.point,load]);
+  },[geo.point,geo.failure,load]);
 
   // Screen state remains mounted while opening a venue profile. Refresh real
   // results on return without resetting the selected province/query or scroll.
@@ -314,7 +321,7 @@ function VenueDirectory(){
   }),[venues,metrics]);
   const center=geo.point??defaultPoint??(mappedVenues[0]?
     {latitude:mappedVenues[0].latitude,longitude:mappedVenues[0].longitude}:null);
-  const mapSelected=venues.find(venue=>venue.id===mapSelectedId);
+  const mapSelected=venues.find(venue=>venue.id===mapSelectedId&&mappedVenues.some(pin=>pin.id===venue.id));
   const showResults=Boolean(searchSnapshotAt)&&!filterError;
   const initialLoading=loading&&!showResults;
   async function openDirections(latitude:number,longitude:number){
@@ -666,12 +673,16 @@ function VenueDirectory(){
         </View>:null}
         {geo.state==="locating"?<NearbyDeviceLocation key={geo.attempt}
           onLocation={geo.onLocation} onError={geo.onError}/>:null}
-        {(geo.state==="denied"||geo.state==="timeout")?<View style={styles.mapNotice}>
+        {geo.failure?<View style={styles.mapNotice}>
           <AppText variant="caption" style={{color:colors.danger,flex:1}}>
-            {t(geo.state==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
+            {t(geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
           </AppText>
-          <Button variant="secondary" label={t("booking.setDefaultLocation")}
-            onPress={()=>router.push("/profile/account")}/>
+          <View style={{gap:spacing.xs}}>
+            {geo.failure==="denied"?<Button variant="secondary" label={t("booking.locationSettings")}
+              onPress={()=>{void Linking.openSettings().catch(()=>{});}}/>:null}
+            <Button variant="secondary" label={t("booking.setDefaultLocation")}
+              onPress={()=>router.push("/profile/account")}/>
+          </View>
         </View>:null}
         {(geo.source==="default"||(defaultPoint&&!geo.point))?<AppText variant="caption" muted>
           {t("booking.mapProfilePosition")}
