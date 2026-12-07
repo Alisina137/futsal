@@ -18,6 +18,7 @@ export function createStartupGate(
     if (pending) return pending;
     const deadline = now() + STARTUP_BUDGET_MS;
     pending = (async () => {
+      let failures=0;
       while (now() < deadline) {
         const remaining = deadline - now();
         if (await probe(Math.min(remaining, 20_000)).catch(() => false)) {
@@ -25,7 +26,7 @@ export function createStartupGate(
           return true;
         }
         const left = deadline - now();
-        if (left > 0) await sleep(Math.min(1_000, left));
+        if (left > 0) await sleep(Math.min(1_000*2**Math.min(failures++,3), left));
       }
       return false;
     })().finally(() => { pending = null; });
