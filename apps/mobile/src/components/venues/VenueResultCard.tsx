@@ -3,7 +3,7 @@ import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import { router } from "expo-router";
 import type {AvailabilitySlotDto} from "@leaguekick/contracts";
 import {VenueSlotShortcuts} from "./VenueSlotShortcuts";
-import {useState} from "react";
+import {memo,useState} from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { resolveMediaImageUrl } from "../../lib/api";
 import { useLocale } from "../../providers/LocaleProvider";
@@ -21,6 +21,8 @@ type Props={
   follow?:{following:boolean;busy:boolean;disabled:boolean;onPress:()=>void;error?:string|undefined}|undefined;
   /** Responsive two-column directory cards; full-width everywhere else. */
   twoColumn?:boolean;
+  /** Fixed carousel width; skip redundant native layout measurements. */
+  knownWidth?:number;
   availableCount?:number|undefined;
   distanceKm?:number|null|undefined;
   /** Live search previews, only supplied on the main venue directory. */
@@ -36,13 +38,14 @@ type Props={
  * Photo-first discovery card, with date-scoped availability above the actions.
  * Booking is a deep link to live availability, never an automatic reservation.
  */
-export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEnabled,twoColumn=false,
+export const VenueResultCard=memo(function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEnabled,twoColumn=false,knownWidth,
   availableCount,distanceKm,address,rating,follow,
   nextSlots,availabilityDate,timeZone,snapshotAt,onRefreshResults,testID}:Props){
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(imageUrl);
   const [failedImage,setFailedImage]=useState<string|null>(null);
-  const [cardWidth,setCardWidth]=useState(0);
+  const [measuredWidth,setMeasuredWidth]=useState(0);
+  const cardWidth=knownWidth??measuredWidth;
   // Measure the card rather than the screen: the same component is also used
   // in map selections, discovery lists and narrow carousel slides.
   const {fontScale}=useWindowDimensions();
@@ -57,10 +60,10 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
       ...(availabilityDate?{bookingDate:availabilityDate}:{})}});
 
   return <View testID={testID??`venue-result-card-${id}`}
-    onLayout={event=>{
+    onLayout={knownWidth===undefined?event=>{
       const width=event.nativeEvent.layout.width;
-      if(Math.abs(width-cardWidth)>1)setCardWidth(width);
-    }}
+      if(Math.abs(width-measuredWidth)>1)setMeasuredWidth(width);
+    }:undefined}
     style={[styles.card,twoColumn&&styles.gridCard]}>
     <View style={[styles.identityRow,{flexDirection:stacked?"column":direction}]}>
       <View style={[styles.imageColumn,stacked?styles.imageColumnStacked:styles.imageColumnWide]}>
@@ -128,7 +131,7 @@ export function VenueResultCard({id,name,city,province,imageUrl,onlineBookingEna
         </Pressable>
       </View>
   </View>;
-}
+});
 
 const styles=StyleSheet.create({
   card:{width:"100%",borderWidth:1,borderColor:colors.border,borderRadius:radius.lg,
