@@ -999,7 +999,7 @@ export class CompetitionService {
     }
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
-    if (endsAt.getTime() <= startsAt.getTime()) {
+    if (!Number.isFinite(startsAt.getTime())||!Number.isFinite(endsAt.getTime())||endsAt.getTime() <= startsAt.getTime()) {
       throw errors.badRequest("INVALID_MATCH_INTERVAL", "Match end must be after start.");
     }
     if (startsAt.getTime() <= this.now().getTime()) {
@@ -1010,6 +1010,7 @@ export class CompetitionService {
     }
 
     await this.repository.scheduleMatchAtomic({
+      ownerUserId,
       competitionId,
       matchId,
       venueId: venue.id,
