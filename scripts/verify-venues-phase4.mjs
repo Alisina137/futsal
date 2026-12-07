@@ -35,7 +35,7 @@ assert.ok(screen.includes('setProvince("");')&&
   "Opt-in 'my location' must rank across provinces using real detected coordinates or saved fallback.");
 assert.ok(location.includes("PermissionsAndroid.request(fine")&&
   location.includes('PermissionsAndroid.request(coarse)')&&
-  location.includes('setTimeout(()=>fallback("timeout"),10_000)')&&
+  location.includes('setTimeout(()=>fallback("timeout",revision),10_000)')&&
   location.includes('setSource("default")')&&
   location.includes('setSource("device")')&&
   location.includes("settled.current=true;cancelDeadline();"),
