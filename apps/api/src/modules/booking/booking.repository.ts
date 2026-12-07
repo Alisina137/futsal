@@ -279,6 +279,19 @@ export class DrizzleBookingRepository implements BookingRepository {
     return rows.length>0;
   }
 
+  async venueRatingAggregates(venueIds:string[]){
+    const result=new Map<string,{averageRating:number;reviewCount:number}>();
+    // Bounded batches; the only data exposed is counts and averages of verified reviews.
+    for(let start=0;start<venueIds.length;start+=500){
+      const rows=await this.db.select({venueId:venueReviews.venueId,
+        averageRating:sql<number>`avg(${venueReviews.rating})::float8`,
+        reviewCount:sql<number>`count(*)::int`}).from(venueReviews)
+        .where(inArray(venueReviews.venueId,venueIds.slice(start,start+500))).groupBy(venueReviews.venueId);
+      for(const row of rows)result.set(row.venueId,{averageRating:Number(row.averageRating),reviewCount:Number(row.reviewCount)});
+    }
+    return result;
+  }
+
   async countVenueFollowers(){
     const rows=await this.db.select({venueId:socialFollows.entityId,
       followers:sql<number>`count(*)::integer`}).from(socialFollows)
