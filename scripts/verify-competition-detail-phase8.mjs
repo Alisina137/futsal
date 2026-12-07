@@ -41,7 +41,7 @@ required(screen,[
   'void competitionApi.media(competitionId).then(result=>',
   'if(valid())setMediaPosts(result.posts.filter(post=>',
   'post.competitionId===competitionId&&post.status==="PUBLISHED"',
-  '}).catch(()=>{if(valid())setMediaPosts([]);});',
+  '}).catch(()=>{if(valid()){setMediaPosts([]);setMediaError(true);}});',
   'setCompetition(next);',
   'const availableSubtabs=competition?allowedCompetitionSubtabs(',
   'myAcceptedTeamId={(()=>{',
