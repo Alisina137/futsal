@@ -16,25 +16,24 @@ export function buildVenueDiscovery(
   const q=normalize(filters.q??"");
   if(!q)return {provinces,suggestions:[]};
   const scoped=eligible.filter(row=>!filters.province||row.province===filters.province);
-  const sorted=[...scoped].sort((a,b)=>
-    Number(!normalize(a.name).startsWith(q))-Number(!normalize(b.name).startsWith(q))
-    ||a.name.localeCompare(b.name,"en",{sensitivity:"base"}));
-  const matches=(value:string)=>normalize(value).includes(q);
+  const score=(value:string)=>normalize(value)===q?0:normalize(value).startsWith(q)?1:normalize(value).includes(q)?2:3;
   const items:VenueSearchSuggestion[]=[];
   const unique=new Set<string>();
-  function add(kind:VenueSearchSuggestion["kind"],label:string,detail:string,query:string){
-    const key=`${kind}:${normalize(query)}`;
-    if(!query.trim()||unique.has(key)||items.length>=8)return;
-    unique.add(key);items.push({kind,label,detail,query});
-  }
-  // Venue names have priority; users can also pick a specific city/province/address.
-  for(const row of sorted){
-    if(matches(row.name))add("VENUE",row.name,`${row.city}, ${row.province}`,row.name);
-  }
-  for(const row of sorted){
+  const candidates:VenueSearchSuggestion[]=[];
+  for(const row of scoped){
+    if(score(row.name)<3)candidates.push({kind:"VENUE",label:row.name,detail:[...new Set([row.city,row.province])].join(", "),query:row.name});
     for(const value of [row.city,row.province,row.address]){
-      if(matches(value))add("LOCATION",value,row.province,value);
+      if(score(value)<3)candidates.push({kind:"LOCATION",label:value,detail:row.province,query:value});
     }
+  }
+  // Exact matches first, then prefixes, then substrings. Venue wins a tie.
+  candidates.sort((a,b)=>score(a.query)-score(b.query)||Number(a.kind!=="VENUE")-Number(b.kind!=="VENUE")||
+    a.label.localeCompare(b.label,"en",{sensitivity:"base"})||a.detail.localeCompare(b.detail));
+  for(const item of candidates){
+    const key=item.kind+":"+normalize(item.query);
+    if(!item.query.trim()||unique.has(key))continue;
+    if(items.length>=8)break;
+    unique.add(key);items.push(item);
   }
   return {provinces,suggestions:items};
 }

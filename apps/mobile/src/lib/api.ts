@@ -614,6 +614,7 @@ export const venueApi = {
   search: (filters:VenueDirectoryFilters)=>{
     const params=new URLSearchParams();
     params.set("date",filters.date);
+    if(filters.amenities?.length)params.set("amenities",filters.amenities.join(","));
     if(filters.province)params.set("province",filters.province);
     if(filters.q)params.set("q",filters.q);
     if(filters.startTime)params.set("startTime",filters.startTime);
@@ -637,7 +638,7 @@ export const venueApi = {
     if(filters?.q)params.set("q",filters.q.slice(0,120));
     if(filters?.province)params.set("province",filters.province);
     const query=params.toString();
-    return request<VenueDiscoveryResponse>(`/api/v1/venues/discovery${query?`?${query}`:""}`);
+    return request<VenueDiscoveryResponse>(`/api/v1/venues/discovery${query?`?${query}`:""}`,{cache:"no-store"});
   },
   list: (filters?: { city?: string; province?: string; q?: string }) => {
     const params = new URLSearchParams();

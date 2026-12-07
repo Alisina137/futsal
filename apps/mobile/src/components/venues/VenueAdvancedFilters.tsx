@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
-import type {VenueDirectorySort} from "@leaguekick/contracts";
+import type {VenueDirectorySort,VenueAmenity} from "@leaguekick/contracts";
 import {useState} from "react";
 import {Pressable,StyleSheet,TextInput,View} from "react-native";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -13,7 +13,7 @@ import {activeVenueFilterKeys,clearVenueFilter,isTonightVenueFilter,tonightVenue
 export type VenuePeriod="any"|"morning"|"afternoon"|"evening"|"custom";
 export type VenueFilterDraft={
   date:string;period:VenuePeriod;startTime:string;endTime:string;
-  availableOnly:boolean;minPrice:string;maxPrice:string;sort:VenueDirectorySort;
+  availableOnly:boolean;minPrice:string;maxPrice:string;sort:VenueDirectorySort;amenities?:VenueAmenity[];
 };
 export const venueToday=()=>{
   const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
@@ -24,8 +24,9 @@ export const venueDateAdd=(date:string,n:number)=>
   new Date(Date.parse(date+"T12:00:00Z")+n*86400000).toISOString().slice(0,10);
 export const newVenueFilters=():VenueFilterDraft=>({
   date:venueToday(),period:"any",startTime:"06:00",endTime:"23:00",
-  availableOnly:false,minPrice:"",maxPrice:"",sort:"recommended",
+  availableOnly:false,minPrice:"",maxPrice:"",sort:"recommended",amenities:[],
 });
+const facilityOptions:VenueAmenity[]=["LIGHTING","PARKING","CHANGING_ROOM","SHOWERS","TOILETS","SEATING","DRINKING_WATER","EQUIPMENT_RENTAL"];
 const sortOptions:VenueDirectorySort[]=["recommended","nearest","lowestPrice","mostFollowed","availableSoonest"];
 const periods:VenuePeriod[]=["any","morning","afternoon","evening","custom"];
 const localeOf=(language:string)=>language==="en"?"en-GB":language;
@@ -72,6 +73,7 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
       case "minPrice":return tr("minimum")+": "+value.minPrice+" AFN";
       case "maxPrice":return tr("maximum")+": "+value.maxPrice+" AFN";
       case "sort":return tr(value.sort);
+      default:return t(("vd2.amenity."+key.slice("amenity:".length)) as never);
     }
   };
   return <View testID="venue-advanced-filters" style={styles.root}>
@@ -154,6 +156,20 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
             accessibilityLabel={tr("maximum")} style={styles.priceInput}/>
         </View>
       </View>
+      <AppText weight="semibold">{tr("facilities")}</AppText>
+      <AppText variant="caption" muted>{tr("facilitiesHint")}</AppText>
+      <View testID="venue-facility-filters" style={[styles.activeChips,{flexDirection:direction}]}>
+        {facilityOptions.map(amenity=>{
+          const selected=(value.amenities??[]).includes(amenity);
+          return <Pressable key={amenity} testID={"venue-facility-"+amenity}
+            accessibilityRole="checkbox" accessibilityState={{checked:selected}}
+            onPress={()=>set("amenities",selected?(value.amenities??[]).filter(item=>item!==amenity):[...(value.amenities??[]),amenity])}
+            style={[styles.facilityOption,{flexDirection:direction},selected&&styles.quickSelected]}>
+            <Ionicons name={selected?"checkbox":"square-outline"} size={18} color={colors.primary}/>
+            <AppText variant="caption" style={styles.chipLabel}>{t(("vd2.amenity."+amenity) as never)}</AppText>
+          </Pressable>;
+        })}
+      </View>
       <OptionSelect label={tr("sort")} testID="venue-sort-select" inlineLabel
         value={value.sort} options={sortOptions.map(sort=>({value:sort,label:tr(sort)}))}
         onChange={sort=>set("sort",sort)}/>
@@ -205,6 +221,7 @@ const styles=StyleSheet.create({
   activeChip:{maxWidth:"100%",minHeight:44,borderRadius:radius.pill,backgroundColor:colors.primarySoft,
     paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,alignItems:"center",gap:spacing.xs},
   chipLabel:{color:colors.primary,flexShrink:1},
+  facilityOption:{minHeight:44,maxWidth:"100%",borderRadius:radius.md,borderWidth:1,borderColor:colors.border,paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,alignItems:"center",gap:spacing.xs},
   savedSection:{gap:spacing.xs},
   savedToggle:{minHeight:44,alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
   savedMenu:{borderWidth:1,borderColor:colors.border,borderRadius:radius.md,backgroundColor:colors.surface,paddingHorizontal:spacing.sm},

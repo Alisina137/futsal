@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {venueViewPreferenceKey,resolveVenueViewPreference,type VenueViewMode} from "../../../src/lib/venue-view-preference";
+import {useVenueRecentSearches} from "../../../src/lib/use-venue-recent-searches";
 import {groupCText} from "../../../src/lib/group-c-text";
 import {validVenueFilterRange} from "../../../src/lib/venue-filter-actions";
 import {readSavedVenueFilters,savedVenueFiltersKey} from "../../../src/lib/discovery-preferences";
@@ -77,6 +78,8 @@ function VenueDirectory(){
   const geo=useVenueMapLocation(defaultPoint);
   const activePoint=useRef<VenueMapPoint|null>(null);
   const [query,setQuery]=useState("");
+  const history=useVenueRecentSearches(session?.user.id);
+  const [suggestionStatus,setSuggestionStatus]=useState<"idle"|"loading"|"ready"|"error">("idle");
   const [province,setProvince]=useState(DEFAULT_PROVINCE);
   const [provinceOptions,setProvinceOptions]=useState<string[]>([]);
   const [provincePickerOpen,setProvincePickerOpen]=useState(false);
@@ -150,6 +153,7 @@ function VenueDirectory(){
         ...(nextQuery.trim()?{q:nextQuery.trim()}:{}),
         ...(nextProvince?{province:nextProvince}:{}),
         ...times,
+        ...(activeFilters.amenities?.length?{amenities:activeFilters.amenities}:{}),
         ...(min!==undefined?{minPriceAfn:min}:{}),
         ...(max!==undefined?{maxPriceAfn:max}:{}),
         availableOnly:activeFilters.availableOnly,sort:activeFilters.sort,...location,
@@ -213,14 +217,15 @@ function VenueDirectory(){
   // so that slower responses cannot overwrite suggestions for newer text.
   useEffect(()=>{
     if(!suggestionsVisible||!query.trim()){
-      setSuggestions([]);
+      setSuggestionStatus("idle");setSuggestions([]);
       return;
     }
     let active=true;
+    setSuggestionStatus("loading");
     const timer=setTimeout(()=>{
       void venueApi.discovery({q:query.trim(),...(province?{province}:{})})
-        .then(result=>{if(active)setSuggestions(result.suggestions);})
-        .catch(()=>{if(active)setSuggestions([]);});
+        .then(result=>{if(active){setSuggestions(result.suggestions);setSuggestionStatus("ready");}})
+        .catch(()=>{if(active){setSuggestions([]);setSuggestionStatus("error");}});
     },260);
     return ()=>{active=false;clearTimeout(timer);};
   },[query,province,suggestionsVisible]);
@@ -244,12 +249,14 @@ function VenueDirectory(){
     setError(null);
     nameSearchTimer.current=setTimeout(()=>{
       nameSearchTimer.current=null;
+      history.remember(nextQuery);
       applySearch(nextQuery,province,filtersRef.current);
     },2000);
   }
 
   function selectSuggestion(suggestion:VenueSearchSuggestion){
     setQuery(suggestion.query);
+    history.remember(suggestion.query);
     applySearch(suggestion.query,province);
   }
 
@@ -475,13 +482,40 @@ function VenueDirectory(){
             returnKeyType="search"
             onFocus={()=>{setSearchFocused(true);setSuggestionsVisible(true);}}
             onBlur={()=>setSearchFocused(false)}
-            onSubmitEditing={()=>applySearch()}
+            onSubmitEditing={()=>{history.remember(query);applySearch();}}
             onChangeText={changeVenueQuery}
           />
+          {query.length>0?<Pressable testID="venue-clear-query" accessibilityRole="button" accessibilityLabel={t("booking.history.clearQuery")}
+            onPress={()=>{setQuery("");applySearch("",province);setSuggestionsVisible(true);}} style={styles.clearQuery}>
+            <Ionicons name="close-circle" size={18} color={colors.textMuted}/>
+          </Pressable>:null}
         </View>
       </View>
       {optionsError?<AppText variant="caption" accessibilityLiveRegion="polite" style={{color:colors.danger}}>{t("booking.provinceOptionsError")}</AppText>:null}
 
+      {suggestionsVisible&&!query.trim()&&history.items.length>0?<View testID="venue-recent-searches" style={styles.suggestionsBox}>
+        <View style={[styles.historyHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <AppText weight="semibold" variant="caption" style={{flex:1}}>{t("booking.history.title")}</AppText>
+          <Pressable accessibilityRole="button" onPress={history.clear} style={styles.historyClear}>
+            <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("booking.history.clear")}</AppText>
+          </Pressable>
+        </View>
+        {history.items.map(item=><View key={item} style={[styles.historyRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={item}
+            onPress={()=>{setQuery(item);history.remember(item);applySearch(item,province);}}
+            style={[styles.historySelect,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            <Ionicons name="time-outline" size={18} color={colors.textMuted}/>
+            <AppText style={{flex:1}}>{item}</AppText>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("booking.history.remove")+": "+item}
+            onPress={()=>history.remove(item)} style={styles.historyRemove}>
+            <Ionicons name="close" size={20} color={colors.textMuted}/>
+          </Pressable>
+        </View>)}
+      </View>:null}
+      {history.failed&&suggestionsVisible?<AppText variant="caption" style={{color:colors.danger}} accessibilityLiveRegion="polite">{t("booking.history.storageError")}</AppText>:null}
+      {suggestionsVisible&&query.trim()&&suggestionStatus!=="idle"&&suggestions.length===0?
+        <AppText variant="caption" muted accessibilityLiveRegion="polite">{t(suggestionStatus==="loading"?"booking.history.suggesting":suggestionStatus==="error"?"booking.history.suggestionsError":"booking.history.noSuggestions")}</AppText>:null}
       {suggestionsVisible&&query.trim().length>0&&suggestions.length>0?
         <View testID="venue-search-suggestions" style={styles.suggestionsBox}>
           {suggestions.map((item,index)=><Pressable
@@ -728,6 +762,11 @@ const styles=StyleSheet.create({
   mapSelected:{gap:spacing.sm,backgroundColor:colors.surface,borderRadius:radius.lg,
     padding:spacing.sm,borderWidth:1,borderColor:colors.border},
   resultsMessage:{gap:spacing.md,alignItems:"center",padding:spacing.lg},
+  historyHeading:{alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.sm},
+  historyClear:{minHeight:44,justifyContent:"center",paddingHorizontal:spacing.xs},
+  historyRow:{alignItems:"center",borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
+  historySelect:{flex:1,minHeight:44,alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
+  historyRemove:{width:44,minHeight:44,alignItems:"center",justifyContent:"center"},
   suggestionsBox:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
     borderRadius:radius.md,overflow:"hidden"},
   suggestionRow:{alignItems:"center",gap:spacing.sm,minHeight:54,
@@ -744,6 +783,7 @@ const styles=StyleSheet.create({
   provinceValue:{fontSize:13,lineHeight:18},
   searchInputShell:{minHeight:50,borderWidth:1,borderColor:colors.controlBorder,borderRadius:radius.md,
     backgroundColor:colors.surface,alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.xs},
+  clearQuery:{width:44,minHeight:44,alignItems:"center",justifyContent:"center"},
   searchInputFocused:{borderColor:colors.primary,backgroundColor:colors.fieldFocused},
   searchInput:{flex:1,minWidth:0,minHeight:48,paddingVertical:spacing.xs,paddingHorizontal:0,color:colors.text,fontSize:13},
   modalRoot:{flex:1,justifyContent:"center",alignItems:"center",padding:spacing.md},

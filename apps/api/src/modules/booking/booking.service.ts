@@ -169,10 +169,12 @@ export class BookingService {
     const latest=new Date(Date.parse(today+"T12:00:00Z")+60*86400000).toISOString().slice(0,10);
     if(filters.date<today||filters.date>latest)
       throw errors.badRequest("INVALID_SEARCH_DATE","Search dates must be within the next 60 days.");
-    const {venues}=await this.listPublicVenues({
+    const {venues:publicVenues}=await this.listPublicVenues({
       ...(filters.province?{province:filters.province}:{}),
       ...(filters.q?{q:filters.q}:{}),
     });
+    // Every selected facility must be explicitly recorded by the venue.
+    const venues=publicVenues.filter(venue=>(filters.amenities??[]).every(amenity=>venue.amenities.includes(amenity)));
     const followers=await this.repository.countVenueFollowers?.()??new Map<string,number>();
     const ratings=await this.repository.venueRatingAggregates?.(venues.map(venue=>venue.id)).catch(()=>undefined);
     const rows:VenueDirectoryResponse["results"]=[];

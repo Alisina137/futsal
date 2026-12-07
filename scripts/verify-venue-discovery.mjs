@@ -33,11 +33,11 @@ check(page.includes('testID="venue-name-location-search"')
   &&page.includes('item.kind==="VENUE"?"football-outline":"location-outline"'),
   "Search must offer venue name or place suggestions with correct icons.");
 check(page.includes('setTimeout(()=>')&&page.includes("clearTimeout(timer)")
-  &&page.includes("if(active)setSuggestions"),
+  &&page.includes("if(active){setSuggestions"),
   "Suggestions must debounce typing and reject stale results.");
 check(page.includes('onPress={()=>selectSuggestion(item)}')&&page.includes("applySearch(suggestion.query,province)"),
   "Suggestions must be tappable and apply search.");
-check(page.includes('onSubmitEditing={()=>applySearch()}'),
+check(page.includes('onSubmitEditing={()=>{history.remember(query);applySearch();}}'),
   "Keyboard search action must apply the query.");
 check(api.includes('request<VenueDiscoveryResponse>')&&schema.includes("venueDiscoveryResponseSchema"),
   "Typed API and contract are required for suggestion/province requests.");
@@ -59,7 +59,7 @@ const rowEnd=page.indexOf("{optionsError?",rowStart);
 const row=page.slice(rowStart,rowEnd);
 check(rowStart>=0&&rowEnd>rowStart&&row.includes('testID="venue-province-select"')&&row.includes('testID="venue-name-location-search"'),"Province and search must share the primary row.");
 check(row.includes('flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"')&&page.includes("windowWidth<340||fontScale>1.3"),"Primary row must mirror RTL and stack for narrow or enlarged text.");
-check(row.includes('name="location-outline"')&&row.includes('name="search-outline"')&&row.includes('accessibilityLabel={t("booking.venueNameLocation")}')&&row.includes('onSubmitEditing={()=>applySearch()}'),"Primary fields require icons, accessible labels and keyboard submission.");
+check(row.includes('name="location-outline"')&&row.includes('name="search-outline"')&&row.includes('accessibilityLabel={t("booking.venueNameLocation")}')&&row.includes('onSubmitEditing={()=>{history.remember(query);applySearch();}}'),"Primary fields require icons, accessible labels and keyboard submission.");
 check(!page.includes('<Button label={t("booking.search")}'),"Auto search must not display a duplicate large Search button.");
 check(page.includes("provinceWidth:{flex:2,minWidth:0}")&&page.includes("searchWidth:{flex:3,minWidth:0}"),"Search field should receive more space than the province.");
 for(const key of [
