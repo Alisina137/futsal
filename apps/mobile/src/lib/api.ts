@@ -1596,7 +1596,7 @@ export type RefereeMatchReport={
 };
 export type RefereeReportMatch={
   id:string;competitionId:string;homeTeamId:string|null;awayTeamId:string|null;
-  matchStatus:string;stage:string;startsAt:string|null;durationMinutes:number;
+  matchStatus:string;stage:string;startsAt:string|null;durationMinutes:number;authorized?:boolean;
 };
 export type RefereeReportMember={teamId:string;userId:string;name:string;shirtNumber:number|null};
 export type OrganizerRefereeReport=RefereeMatchReport&{
@@ -1606,7 +1606,7 @@ export type OrganizerRefereeReport=RefereeMatchReport&{
 };
 export const refereePhase2Api={
   get:(token:string,matchId:string)=>request<{report:RefereeMatchReport|null;match:RefereeReportMatch;roster:RefereeReportMember[]}>(
-    `/api/v1/referee/matches/${matchId}/report`,{},token),
+    `/api/v1/referee/matches/${matchId}/report`,{cache:"no-store"},token),
   update:(token:string,matchId:string,input:{revision:number;checks?:RefereeMatchChecks;summary?:string})=>
     request<{report:RefereeMatchReport}>(`/api/v1/referee/matches/${matchId}/report`,
       {method:"PATCH",body:JSON.stringify(input)},token),
