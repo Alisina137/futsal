@@ -234,9 +234,8 @@ async function networkRequest<T>(path: string, init: RequestInit = {}, accessTok
           RETRYABLE_HTTP_STATUSES.has(response.status),
           errorBody?.error?.details,
         );
-        if (error.code === "ACCOUNT_SUSPENDED"||error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&response.status===401)) {
-          accountAccessListener?.(error.code, accessToken);
-        }
+        if(error.code==="ACCOUNT_SUSPENDED")accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
+        else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&response.status===401))accountAccessListener?.(error.code,accessToken);
         if (safeRead && error.retryable && attempt + 1 < maxAttempts) {
           await delay(READ_RETRY_DELAY_MS);
           continue;
