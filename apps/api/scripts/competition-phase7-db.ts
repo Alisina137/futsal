@@ -11,6 +11,7 @@ import {DrizzleCompetitionRepository} from "../src/modules/competition/competiti
 import {CompetitionService} from "../src/modules/competition/competition.service.js";
 import {DrizzleBookingRepository} from "../src/modules/booking/booking.repository.js";
 import {RefereeService} from "../src/modules/referee/referee.routes.js";
+import {RefereePhase2Service} from "../src/modules/referee/referee-phase2.routes.js";
 import {TeamManagerPhase2Service} from "../src/modules/team/team-manager-phase2.routes.js";
 import {TeamManagerPhase3Service} from "../src/modules/team/team-manager-phase3.routes.js";
 
@@ -309,6 +310,34 @@ try{
   await assert.rejects(()=>referee50.saveProfile(ref50,profile51),{code:"REFEREE_UNAVAILABLE"});
   await assert.rejects(()=>referee50.respond(ref50,m50.id,{action:"WITHDRAW_REQUESTED"}),{code:"REFEREE_VENUE_REQUIRED"});
   console.log("Phase 51 PostgreSQL: account eligibility, idempotent decline, cancelled assignments and grant revocation passed.");
+  // Phase 52: real match lifecycle, concurrent event recording and atomic audit.
+  await q("insert into venue_referees(venue_id,user_id,assigned_by_user_id) values($1,$2,$3)",[venue.id,ref50,owner]);
+  const live52=new RefereePhase2Service(db,service,undefined,()=>at50(180));
+  assert.equal((await live52.get(ref50,m50.id)).report,null);
+  await assert.rejects(()=>live52.clockAction(ref50,m50.id,{action:"START",revision:0}),{code:"CHECKLIST_INCOMPLETE"});
+  const checked52=await live52.update(ref50,m50.id,{revision:0,checks:{homePresent:true,awayPresent:true,rosterChecked:true,venueReady:true}});
+  const started52=await live52.clockAction(ref50,m50.id,{action:"START",revision:checked52.report.revision});
+  assert.ok(started52.report.startedAt);
+  const event52={id:randomUUID(),kind:"GOAL" as const,side:"HOME" as const,playerUserId:null,period:1,details:"CI goal",recordedOffline:true,elapsedSeconds:0};
+  const other52={...event52,id:randomUUID(),side:"AWAY" as const};
+  await Promise.all([live52.addEvent(ref50,m50.id,event52),live52.addEvent(ref50,m50.id,other52)]);
+  const recorded52=(await live52.get(ref50,m50.id)).report!;
+  assert.deepEqual(recorded52.score,{homeScore:1,awayScore:1});
+  const retried52=await live52.addEvent(ref50,m50.id,event52);
+  assert.equal(retried52.report.revision,recorded52.revision);
+  await assert.rejects(()=>live52.addEvent(ref50,m50.id,{...event52,side:"AWAY"}),{code:"EVENT_ID_CONFLICT"});
+  await assert.rejects(()=>live52.clockAction(ref50,m50.id,{action:"PAUSE",revision:started52.report.revision}),{code:"REFEREE_REPORT_STALE"});
+  const removed52=await live52.deleteEvent(ref50,m50.id,other52.id,"CI retraction",recorded52.revision);
+  assert.equal(removed52.report.score.awayScore,0);
+  assert.equal((await one("select count(*)::int as n from audit_logs where target_id=$1 and action='REFEREE_EVENT_RETRACTED'",[m50.id])).n,1);
+  const finished52=await live52.clockAction(ref50,m50.id,{action:"FINISH",revision:removed52.report.revision});
+  const submitted52=await live52.submit(ref50,m50.id,{revision:finished52.report.revision});
+  assert.equal(submitted52.report.status,"SUBMITTED");
+  assert.equal((await one("select count(*)::int as n from audit_logs where target_id=$1 and action='REFEREE_REPORT_SUBMITTED'",[m50.id])).n,1);
+  await q("update competitions set status='CANCELLED' where id=$1",[cup49.id]);
+  assert.equal((await live52.get(ref50,m50.id)).match.authorized,false);
+  await assert.rejects(()=>live52.update(ref50,m50.id,{revision:submitted52.report.revision,summary:"Blocked"}),{code:"MATCH_ALREADY_OFFICIAL"});
+  console.log("Phase 52 PostgreSQL: kickoff, concurrent events, idempotency, stale revisions, audit and closed competition passed.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
