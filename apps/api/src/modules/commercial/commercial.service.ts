@@ -528,6 +528,18 @@ export class CommercialService {
     if(!this.repository.subscriptionDirectory)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
     return this.repository.subscriptionDirectory(filters,this.now());
   }
+  async billingReport(filters:import("@leaguekick/contracts").AdminBillingFilters){
+    if(!this.repository.billingReport)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
+    return this.repository.billingReport(filters,this.now());
+  }
+  async billingReconcile(actor:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile){
+    if(!this.repository.billingReconcile)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
+    return this.repository.billingReconcile(actor,id,input,this.now());
+  }
+  async billingCsv(filters:import("@leaguekick/contracts").AdminBillingFilters){
+    if(!this.repository.billingCsv)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
+    return this.repository.billingCsv(filters);
+  }
   async billingReceipts(filters:import("@leaguekick/contracts").AdminBillingFilters){
     if(!this.repository.billingReceipts)throw errors.badRequest("BILLING_UNAVAILABLE","Billing is unavailable.");
     return this.repository.billingReceipts(filters);
