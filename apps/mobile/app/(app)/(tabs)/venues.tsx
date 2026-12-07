@@ -698,11 +698,10 @@ function VenueDirectory(){
       </View>:null}
       {!loading&&!error&&!filterError&&viewMode==="list"&&venues.length>0?<FlatList
         testID="venue-results-carousel"
-        horizontal nestedScrollEnabled
+        horizontal inverted={isRTL} nestedScrollEnabled
         data={venues} keyExtractor={venue=>venue.id}
         showsHorizontalScrollIndicator={false}
         snapToInterval={resultCardWidth+spacing.sm} snapToAlignment="start" decelerationRate="fast"
-        contentContainerStyle={{flexDirection:isRTL?"row-reverse":"row"}}
         ItemSeparatorComponent={()=> <View style={{width:spacing.sm}}/>}
         renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard
           id={venue.id}
