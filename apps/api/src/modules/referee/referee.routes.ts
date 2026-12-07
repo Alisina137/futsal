@@ -4,7 +4,7 @@ import {z} from "zod";
 import {and,eq,gt,inArray,lt,or,sql} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
 import {competitionMatches,competitions,refereeMatchResponses,refereeMatchReports,refereeProfiles,
-  teamMemberships,teams,users,venueReferees,venues} from "@leaguekick/database";
+  teamMemberships,teams,users,userRoles,venueReferees,venues} from "@leaguekick/database";
 import {errors} from "../../lib/errors.js";
 import {requireAuth} from "../../middleware/auth.js";
 import type {TokenService} from "../auth/token.service.js";
@@ -67,31 +67,39 @@ export function availabilityAllows(start:Date,end:Date,
   return slots.some(slot=>slot.day===from.day&&slot.start<=from.clock&&slot.end>=to.clock);
 }
 
+type RefereeReader=Pick<Database,"select">;
 export class RefereeService{
   constructor(private readonly db:Database,private readonly now:()=>Date=()=>new Date()){}
-  private async authorization(userId:string){
-    const [person,authorized]=await Promise.all([
-      this.db.select({id:users.id,name:users.displayName,status:users.status,
+  private async authorization(userId:string,reader:RefereeReader=this.db,write=false){
+    const [person,authorized,roles]=await Promise.all([
+      reader.select({id:users.id,name:users.displayName,status:users.status,
         city:users.city,image:users.profileImageUrl}).from(users).where(eq(users.id,userId)).limit(1),
-      this.db.select({id:venues.id,name:venues.name,city:venues.city,province:venues.province,
+      reader.select({id:venues.id,name:venues.name,city:venues.city,province:venues.province,
         address:venues.address,latitude:venues.latitude,longitude:venues.longitude})
         .from(venueReferees).innerJoin(venues,eq(venueReferees.venueId,venues.id))
         .where(eq(venueReferees.userId,userId)),
+      reader.select({role:userRoles.role}).from(userRoles)
+        .where(and(eq(userRoles.userId,userId),eq(userRoles.role,"REFEREE"))).limit(1),
     ]);
     if(person[0]?.status!=="ACTIVE")throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
+    if(!authorized.length&&!roles.length){
+      const history=write?[]:await reader.select({matchId:refereeMatchResponses.matchId})
+        .from(refereeMatchResponses).where(eq(refereeMatchResponses.refereeUserId,userId)).limit(1);
+      if(!history.length)throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
+    }
     return {person:person[0]!,venues:authorized};
   }
-  private async assignments(userId:string){
-    const {venues:allowed}=await this.authorization(userId);
+  private async assignments(userId:string,reader:RefereeReader=this.db){
+    const {venues:allowed}=await this.authorization(userId,reader);
     // Keep historical invitations visible after the organizer changes referees.
     // A historical response is proof of a previous assignment, not permission
     // to accept an invitation or edit the new referee's match report.
-    const responses=await this.db.select().from(refereeMatchResponses)
+    const responses=await reader.select().from(refereeMatchResponses)
       .where(eq(refereeMatchResponses.refereeUserId,userId));
     const previousIds=[...new Set(responses.map(r=>r.matchId))];
-    const records=await this.db.select({
+    const records=await reader.select({
       match:competitionMatches,competitionName:competitions.name,format:competitions.format,
-      duration:competitions.matchDurationMinutes,venueName:venues.name,
+      duration:competitions.matchDurationMinutes,competitionStatus:competitions.status,venueName:venues.name,
       venueAddress:venues.address,latitude:venues.latitude,longitude:venues.longitude,
     }).from(competitionMatches)
       .innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
@@ -99,12 +107,12 @@ export class RefereeService{
       .where(previousIds.length?or(eq(competitionMatches.refereeUserId,userId),
         inArray(competitionMatches.id,previousIds)):eq(competitionMatches.refereeUserId,userId));
     const teamIds=[...new Set(records.flatMap(r=>[r.match.homeTeamId,r.match.awayTeamId]).filter((v):v is string=>!!v))];
-    const teamNames=teamIds.length?await this.db.select({id:teams.id,name:teams.name}).from(teams)
+    const teamNames=teamIds.length?await reader.select({id:teams.id,name:teams.name}).from(teams)
       .where(inArray(teams.id,teamIds)):[];
     const names=new Map(teamNames.map(t=>[t.id,t.name]));
     const responseIds=records.map(r=>r.match.id);
     const byId=new Map(responses.map(r=>[r.matchId,r]));
-    const reports=responseIds.length?await this.db.select({
+    const reports=responseIds.length?await reader.select({
       matchId:refereeMatchReports.matchId,refereeUserId:refereeMatchReports.refereeUserId,
       status:refereeMatchReports.status,startedAt:refereeMatchReports.startedAt,
       finishedAt:refereeMatchReports.finishedAt,
@@ -112,7 +120,7 @@ export class RefereeService{
       inArray(refereeMatchReports.matchId,responseIds))):[];
     const reportsById=new Map(reports.map(r=>[r.matchId,r]));
     const allowedVenues=new Set(allowed.map(v=>v.id));
-    return records.map(({match,competitionName,format,duration,venueName,venueAddress,latitude,longitude})=>{
+    return records.map(({match,competitionName,format,duration,competitionStatus,venueName,venueAddress,latitude,longitude})=>{
       const reply=byId.get(match.id);
       const report=reportsById.get(match.id);
       const authorized=match.refereeUserId===userId&&allowedVenues.has(match.venueId??"");
@@ -124,7 +132,7 @@ export class RefereeService{
         venueId:match.venueId,venueName,venueAddress,latitude,longitude,
         startsAt:match.startsAt?.toISOString()??null,
         endsAt:match.endsAt?.toISOString()??null,durationMinutes:duration,
-        matchStatus:match.status,homeScore:match.homeScore,awayScore:match.awayScore,
+        matchStatus:competitionStatus==="CANCELLED"&&["UNSCHEDULED","SCHEDULED","POSTPONED"].includes(match.status)?"CANCELLED" as const:match.status,homeScore:match.homeScore,awayScore:match.awayScore,
         responseStatus:reply?.status??"PENDING",
         responseReason:reply?.reason??null,
         respondedAt:reply?.respondedAt?.toISOString()??null,
@@ -133,27 +141,35 @@ export class RefereeService{
         reportFinishedAt:report?.finishedAt?.toISOString()??null,
         authorized,
       };
-    }).sort((a,b)=>(a.startsAt??"").localeCompare(b.startsAt??""));
+    }).sort((a,b)=>(a.startsAt??"").localeCompare(b.startsAt??"")||a.id.localeCompare(b.id));
   }
   async overview(userId:string){
+    return this.db.transaction(async tx=>{
     const [identity,matches,profile]=await Promise.all([
-      this.authorization(userId),this.assignments(userId),this.profile(userId)]);
+      this.authorization(userId,tx),this.assignments(userId,tx),this.profileRecord(userId,tx)]);
+    const now=this.now().getTime();
     const confirmed=matches.filter(m=>m.responseStatus==="ACCEPTED"&&m.authorized);
     const completed=confirmed.filter(m=>["COMPLETED","CORRECTED"].includes(m.matchStatus));
     const pending=matches.filter(m=>m.responseStatus==="PENDING"&&m.authorized&&
-      m.matchStatus==="SCHEDULED"&&!!m.startsAt&&Date.parse(m.startsAt)>this.now().getTime());
+      m.matchStatus==="SCHEDULED"&&!!m.startsAt&&Date.parse(m.startsAt)>now);
     const upcoming=confirmed.filter(m=>m.authorized&&m.matchStatus==="SCHEDULED"&&!!m.startsAt&&
-      Date.parse(m.startsAt)>this.now().getTime());
+      Date.parse(m.startsAt)>now);
     return {person:identity.person,venues:identity.venues,profile,
       assignments:matches,
       stats:{total:matches.length,upcoming:upcoming.length,pending:pending.length,
         completed:completed.length,accepted:confirmed.length,
         declined:matches.filter(m=>m.responseStatus==="DECLINED").length},
       nextMatch:upcoming[0]??null};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async profile(userId:string){
-    await this.authorization(userId);
-    const [row]=await this.db.select().from(refereeProfiles).where(eq(refereeProfiles.userId,userId)).limit(1);
+    return this.db.transaction(async tx=>{
+      await this.authorization(userId,tx);
+      return this.profileRecord(userId,tx);
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async profileRecord(userId:string,reader:RefereeReader){
+    const [row]=await reader.select().from(refereeProfiles).where(eq(refereeProfiles.userId,userId)).limit(1);
     return {level:row?.level??null,experienceYears:row?.experienceYears??0,
       biography:row?.biography??null,
       acceptingAssignments:row?.acceptingAssignments??true,
@@ -161,12 +177,10 @@ export class RefereeService{
       exceptions:row?.exceptions??[]};
   }
   async saveProfile(userId:string,raw:z.infer<typeof refereeProfileSchema>){
-    await this.authorization(userId);
     const data={...refereeProfileSchema.parse(raw),updatedAt:this.now()};
     await this.db.transaction(async tx=>{
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
-      const [actor]=await tx.select({status:users.status}).from(users).where(eq(users.id,userId)).limit(1);
-      if(actor?.status!=="ACTIVE")throw errors.forbidden("REFEREE_UNAVAILABLE","Account is unavailable.");
+      await this.authorization(userId,tx,true);
       await tx.insert(refereeProfiles).values({userId,...data}).onConflictDoUpdate({target:refereeProfiles.userId,set:data});
     });
     return {profile:await this.profile(userId)};
@@ -216,6 +230,7 @@ export class RefereeService{
       if((input.action==="DECLINED"||input.action==="WITHDRAW_REQUESTED")&&
         (match.status!=="SCHEDULED"||!match.startsAt||match.startsAt<=now))
         throw errors.conflict("REFEREE_INVITATION_CLOSED","This match is no longer open for appointment changes.");
+      if(status===input.action)return {status};
       if(input.action==="ACCEPTED"){
         if(status==="ACCEPTED")return {status};
         if(status!=="PENDING")throw errors.conflict("REFEREE_INVITATION_CLOSED","This assignment must be reissued by its organizer.");
@@ -264,6 +279,7 @@ export function createRefereeRouter(service:RefereeService,tokens:TokenService){
   const router=Router(),auth=requireAuth(tokens);
   const limit=rateLimit({windowMs:60_000,limit:35,standardHeaders:"draft-8",legacyHeaders:false});
   const handle=(fn:(uid:string,req:Request)=>Promise<unknown>)=>async(req:Request,res:Response,next:NextFunction)=>{
+    res.setHeader("Cache-Control","no-store");
     try{res.json(await fn(req.auth!.userId,req));}catch(e){next(e);}
   };
   router.get("/referee/overview",auth,handle(user=>service.overview(user)));
