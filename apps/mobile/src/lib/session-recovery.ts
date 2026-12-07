@@ -6,6 +6,7 @@ export function classifySessionFailure(error: unknown): SessionFailure {
   if (typeof error !== "object" || error === null) return "unchanged";
   const value = error as { code?: string; status?: number | null; isTransient?: boolean };
   if (value.isTransient || value.status === 429 || (typeof value.status === "number" && value.status >= 500)) return "offline";
+  if(value.code==="ADMIN_ACCESS_REVOKED")return "signed_out";
   if (value.code === "ACCOUNT_SUSPENDED") return "suspended";
   if (value.status === 401 && ["INVALID_REFRESH_TOKEN","ACCOUNT_UNAVAILABLE","SESSION_REVOKED"].includes(value.code ?? "")) return "signed_out";
   return "unchanged";
