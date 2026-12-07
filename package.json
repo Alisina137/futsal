@@ -230,7 +230,7 @@
     "verify:venues-redesign-part4": "node --experimental-strip-types --test scripts/tests/venue-view-preference.test.mjs && node scripts/verify-venues-redesign-part4.mjs",
     "verify:venues-redesign-part5": "node scripts/verify-venues-redesign-part5.mjs",
     "verify:venues-redesign-part6": "node --experimental-strip-types --test scripts/tests/venue-discovery-part6.test.mjs && node scripts/verify-venues-redesign-part6.mjs",
-    "verify:venues-redesign-part7": "node scripts/verify-venues-redesign-part7.mjs"
+    "verify:venues-redesign-part7": "node --experimental-strip-types scripts/verify-venues-redesign-part7.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.10.0",
