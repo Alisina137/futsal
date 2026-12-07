@@ -89,11 +89,12 @@ export class AuthService {
     }
   }
 
-  private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string): Promise<AuthResponse> {
+  private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date()): Promise<AuthResponse> {
     const access = await this.tokens.createAccessToken(user.id, user.roles);
     const refresh = this.tokens.createRefreshToken();
     await this.repository.createSession({
       userId: user.id,
+      expectedPasswordHash:user.passwordHash,authenticatedAt,
       refreshTokenHash: refresh.hash,
       expiresAt: refresh.expiresAt,
       ...(deviceLabel ? { deviceLabel } : {}),
@@ -404,12 +405,13 @@ export class AuthService {
   }
 
   async login(input: LoginRequest, deviceLabel?: string): Promise<AuthResponse> {
+    const authenticatedAt=new Date();
     const user = await this.repository.findUserByIdentifier(input.identifier);
     if (!user || !(await argon2.verify(user.passwordHash, input.password))) {
       throw errors.unauthorized("INVALID_CREDENTIALS", "The identifier or password is incorrect.");
     }
     this.ensureActive(user);
-    return this.createAuthResponse(user, deviceLabel);
+    return this.createAuthResponse(user, deviceLabel,authenticatedAt);
   }
 
   async refresh(refreshToken: string): Promise<AuthResponse> {
