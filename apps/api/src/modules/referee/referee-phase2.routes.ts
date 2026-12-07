@@ -46,6 +46,8 @@ const reviewSchema=z.object({
 export type RefereeEvent=z.infer<typeof refereeEventSchema> & {elapsedSeconds:number};
 type Clock={elapsedSeconds:number;period:number;runningSince:string|null};
 type Match=typeof competitionMatches.$inferSelect;
+type ReportReader=Pick<Database,"select">;
+type ReportWriter=Pick<Database,"select"|"insert">;
 const emptyChecks={homePresent:false,awayPresent:false,rosterChecked:false,venueReady:false};
 const emptyClock:Clock={elapsedSeconds:0,period:1,runningSince:null};
 export function effectiveSeconds(clock:Clock,now:Date){
@@ -96,8 +98,8 @@ export class RefereePhase2Service{
     catch(error){console.error(JSON.stringify({event:"referee_notification_failed",
       kind:title,errorType:error instanceof Error?error.name:typeof error}));}
   }
-  private async access(userId:string,matchId:string,write:boolean){
-    const [record]=await this.db.select({match:competitionMatches,competition:competitions,
+  private async access(userId:string,matchId:string,write:boolean,reader:ReportReader=this.db){
+    const [record]=await reader.select({match:competitionMatches,competition:competitions,
       ownerUserId:venues.ownerUserId,userStatus:users.status})
       .from(competitionMatches).innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
       .innerJoin(venues,eq(venues.id,competitions.venueId))
@@ -105,20 +107,22 @@ export class RefereePhase2Service{
       .where(and(eq(competitionMatches.id,matchId),eq(competitionMatches.refereeUserId,userId))).limit(1);
     if(!record||record.userStatus!=="ACTIVE")throw errors.forbidden("REFEREE_MATCH_REQUIRED","You do not officiate this match.");
     const [response,auth]=await Promise.all([
-      this.db.select({status:refereeMatchResponses.status}).from(refereeMatchResponses)
+      reader.select({status:refereeMatchResponses.status}).from(refereeMatchResponses)
         .where(and(eq(refereeMatchResponses.matchId,matchId),eq(refereeMatchResponses.refereeUserId,userId))).limit(1),
-      this.db.select({id:venueReferees.venueId}).from(venueReferees)
+      reader.select({id:venueReferees.venueId}).from(venueReferees)
         .where(and(eq(venueReferees.userId,userId),eq(venueReferees.venueId,record.competition.venueId))).limit(1),
     ]);
     if(response[0]?.status!=="ACCEPTED")throw errors.forbidden("REFEREE_NOT_CONFIRMED","Accept the assignment first.");
     if(!auth.length){
       if(write)throw errors.forbidden("REFEREE_VENUE_REQUIRED","Venue authorization was removed.");
-      const [oldReport]=await this.db.select({status:refereeMatchReports.status})
+      const [oldReport]=await reader.select({status:refereeMatchReports.status})
         .from(refereeMatchReports).where(and(eq(refereeMatchReports.matchId,matchId),
           eq(refereeMatchReports.refereeUserId,userId))).limit(1);
       if(!oldReport||!["SUBMITTED","CHANGES_REQUESTED","APPROVING","APPROVED"].includes(oldReport.status))
         throw errors.forbidden("REFEREE_VENUE_REQUIRED","Venue authorization was removed.");
     }
+    if(write&&!["SCHEDULED","IN_PROGRESS"].includes(record.competition.status))
+      throw errors.conflict("MATCH_ALREADY_OFFICIAL","Competition is no longer open for officiating.");
     if(write&&!["SCHEDULED","IN_PROGRESS"].includes(record.match.status))
       throw errors.conflict("MATCH_ALREADY_OFFICIAL","Official result is finalized or match is unavailable.");
     return {...record,authorized:auth.length>0};
@@ -130,14 +134,15 @@ export class RefereePhase2Service{
     if(!record)throw errors.forbidden("COMPETITION_OWNER_REQUIRED","You do not own this competition.");
   }
   async get(userId:string,matchId:string){
-    const {match,competition,authorized}=await this.access(userId,matchId,false);
+    return this.db.transaction(async tx=>{
+    const {match,competition,authorized}=await this.access(userId,matchId,false,tx);
     const [rows,roster]=await Promise.all([
-      this.db.select().from(refereeMatchReports).where(eq(refereeMatchReports.matchId,matchId)).limit(1),
-      authorized?this.db.select({teamId:teamMemberships.teamId,userId:teamMemberships.userId,
+      tx.select().from(refereeMatchReports).where(eq(refereeMatchReports.matchId,matchId)).limit(1),
+      authorized?tx.select({teamId:teamMemberships.teamId,userId:teamMemberships.userId,
         name:users.displayName,shirtNumber:teamMemberships.shirtNumber})
         .from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
         .where(and(inArray(teamMemberships.teamId,[match.homeTeamId,match.awayTeamId].filter((v):v is string=>!!v)),
-          eq(teamMemberships.status,"ACTIVE"))):Promise.resolve([]),
+          eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE"))):Promise.resolve([]),
     ]);
     const row=rows[0];
     // No report is created merely by viewing a match.
@@ -146,6 +151,7 @@ export class RefereePhase2Service{
         awayTeamId:match.awayTeamId,matchStatus:match.status,stage:match.stage,
         startsAt:match.startsAt?.toISOString()??null,durationMinutes:competition.matchDurationMinutes},
       roster};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   private format(row:typeof refereeMatchReports.$inferSelect){
     const clock=row.clock??emptyClock;
@@ -157,11 +163,17 @@ export class RefereePhase2Service{
       reviewedAt:row.reviewedAt?.toISOString()??null,feedback:row.feedback};
   }
   // Locking the match serializes event, checklist, clock and submission writes.
-  private async mutate(userId:string,matchId:string,revision:number,
-    fn:(row:typeof refereeMatchReports.$inferSelect,match:Match)=>
+  private async mutate(userId:string,matchId:string,revision:number|null,
+    fn:(row:typeof refereeMatchReports.$inferSelect,match:Match,tx:ReportWriter)=>
       Partial<typeof refereeMatchReports.$inferInsert> | Promise<Partial<typeof refereeMatchReports.$inferInsert>>){
     const {match}=await this.access(userId,matchId,true);
     const result=await this.db.transaction(async tx=>{
+      // Same lock ordering as competition scheduling: competition row, referee, match.
+      const [competition]=await tx.select({status:competitions.status}).from(competitions)
+        .where(eq(competitions.id,match.competitionId)).for("update");
+      if(!competition||!["SCHEDULED","IN_PROGRESS"].includes(competition.status))
+        throw errors.conflict("MATCH_ALREADY_OFFICIAL","Competition is no longer open for officiating.");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${userId}))`);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${matchId}))`);
       const [fresh]=await tx.select().from(competitionMatches)
         .where(eq(competitionMatches.id,matchId)).limit(1);
@@ -194,11 +206,12 @@ export class RefereePhase2Service{
       if(!row||row.refereeUserId!==userId)
         throw errors.forbidden("REFEREE_REPORT_OWNERSHIP","This report belongs to another referee.");
       if(!canEdit(row.status))throw errors.conflict("REFEREE_REPORT_LOCKED","This report is under organizer review.");
-      if(row.revision!==revision)throw errors.conflict("REFEREE_REPORT_STALE","Report changed. Refresh before editing.");
-      const patch=await fn(row,fresh);
+      if(revision!==null&&row.revision!==revision)throw errors.conflict("REFEREE_REPORT_STALE","Report changed. Refresh before editing.");
+      const patch=await fn(row,fresh,tx);
+      if(Object.keys(patch).length===0)return row;
       const [updated]=await tx.update(refereeMatchReports).set({...patch,revision:row.revision+1,
         updatedAt:this.now()}).where(and(eq(refereeMatchReports.matchId,matchId),
-          eq(refereeMatchReports.refereeUserId,userId),eq(refereeMatchReports.revision,revision)))
+          eq(refereeMatchReports.refereeUserId,userId),eq(refereeMatchReports.revision,row.revision)))
         .returning();
       if(!updated)throw errors.conflict("REFEREE_REPORT_STALE","Report changed. Refresh before editing.");
       return updated;
@@ -218,6 +231,8 @@ export class RefereePhase2Service{
       const seconds=effectiveSeconds(clock,now);
       if(input.action==="START"){
         if(row.startedAt)throw errors.conflict("MATCH_STARTED","Match already started.");
+        if(!match.startsAt||!match.endsAt||match.endsAt<=match.startsAt||!match.homeTeamId||!match.awayTeamId||match.homeTeamId===match.awayTeamId)
+          throw errors.conflict("MATCH_NOT_READY","A valid scheduled fixture is required.");
         if(!checksComplete(row.checks))throw errors.conflict("CHECKLIST_INCOMPLETE","Complete pre-match checks first.");
         if(match.startsAt&&now.getTime()<match.startsAt.getTime()-30*60_000)
           throw errors.conflict("KICKOFF_TOO_EARLY","Match cannot start more than 30 minutes early.");
@@ -241,11 +256,18 @@ export class RefereePhase2Service{
     });
   }
   async addEvent(userId:string,matchId:string,input:z.infer<typeof refereeEventSchema>){
-    return this.mutate(userId,matchId,await this.revision(matchId),async(row,match)=>{
+    return this.mutate(userId,matchId,null,async(row,match,tx)=>{
       if(!row.startedAt)throw errors.conflict("MATCH_NOT_STARTED","Kick off before recording events.");
       if(row.finishedAt&&row.status!=="CHANGES_REQUESTED")
         throw errors.conflict("MATCH_FINISHED","The match is finished.");
-      if(row.events.some(event=>event.id===input.id))return {};
+      const duplicate=row.events.find(event=>event.id===input.id);
+      if(duplicate){
+        if(duplicate.kind!==input.kind||duplicate.side!==input.side||duplicate.playerUserId!==input.playerUserId||
+          (duplicate.assistingUserId??null)!==(input.assistingUserId??null)||duplicate.period!==input.period||
+          duplicate.details!==input.details||(input.recordedOffline&&input.elapsedSeconds!==undefined&&duplicate.elapsedSeconds!==input.elapsedSeconds))
+          throw errors.conflict("EVENT_ID_CONFLICT","This event ID belongs to a different event.");
+        return {};
+      }
       if(row.events.length>=300)throw errors.conflict("EVENT_LIMIT","Maximum 300 recorded events.");
       if(input.kind!=="INCIDENT"&&!input.side)throw errors.badRequest("EVENT_TEAM_REQUIRED","Choose the team for this event.");
       if(input.side&&!(input.side==="HOME"?match.homeTeamId:match.awayTeamId))
@@ -257,13 +279,16 @@ export class RefereePhase2Service{
         if(!person)continue;
         if(!input.side)throw errors.badRequest("EVENT_TEAM_REQUIRED","Choose the player's team.");
         const teamId=input.side==="HOME"?match.homeTeamId:match.awayTeamId;
-        const [member]=await this.db.select({id:teamMemberships.userId}).from(teamMemberships)
-          .where(and(eq(teamMemberships.userId,person),
+        const [member]=await tx.select({id:teamMemberships.userId}).from(teamMemberships)
+          .innerJoin(users,eq(users.id,teamMemberships.userId))
+          .where(and(eq(users.status,"ACTIVE"),eq(teamMemberships.userId,person),
             eq(teamMemberships.teamId,teamId!),eq(teamMemberships.status,"ACTIVE"))).limit(1);
         if(!member)throw errors.forbidden("EVENT_PLAYER_NOT_ON_TEAM","Player is not on this team's roster.");
       }
       const clock=row.clock??emptyClock;
       const liveSeconds=effectiveSeconds(clock,this.now());
+      if(!input.recordedOffline&&!row.finishedAt&&input.period!==clock.period)
+        throw errors.conflict("EVENT_PERIOD_IN_FUTURE","Refresh the match period before recording.");
       if(input.period>clock.period)
         throw errors.conflict("EVENT_PERIOD_IN_FUTURE","Refresh the match period before recording.");
       if(input.recordedOffline&&input.elapsedSeconds!==undefined&&
@@ -279,22 +304,17 @@ export class RefereePhase2Service{
       return {events:proposed};
     });
   }
-  private async revision(matchId:string){
-    const [row]=await this.db.select({revision:refereeMatchReports.revision})
-      .from(refereeMatchReports).where(eq(refereeMatchReports.matchId,matchId)).limit(1);
-    return row?.revision??0;
-  }
   async deleteEvent(userId:string,matchId:string,eventId:string,reason:string,revision:number){
-    const result=await this.mutate(userId,matchId,revision,row=>{
+    const result=await this.mutate(userId,matchId,revision,async(row,_match,tx)=>{
       if(row.finishedAt&&row.status!=="CHANGES_REQUESTED")
         throw errors.conflict("MATCH_FINISHED","The match is finished.");
       if(!row.events.some(x=>x.id===eventId))
         throw errors.badRequest("EVENT_NOT_FOUND","This event does not exist.");
+      await tx.insert(auditLogs).values({actorUserId:userId,action:"REFEREE_EVENT_RETRACTED",
+        targetType:"competition_match",targetId:matchId,
+        metadata:{eventId,reason},createdAt:this.now()});
       return {events:row.events.filter(x=>x.id!==eventId)};
     });
-    await this.db.insert(auditLogs).values({actorUserId:userId,action:"REFEREE_EVENT_RETRACTED",
-      targetType:"competition_match",targetId:matchId,
-      metadata:{eventId,reason},createdAt:this.now()});
     return result;
   }
   async submit(userId:string,matchId:string,input:z.infer<typeof submitSchema>){
@@ -433,6 +453,7 @@ export function createRefereePhase2Router(service:RefereePhase2Service,tokens:To
   const router=Router(),auth=requireAuth(tokens);
   const limit=rateLimit({windowMs:60_000,limit:100,standardHeaders:"draft-8",legacyHeaders:false});
   const handle=(fn:(u:string,r:Request)=>Promise<unknown>)=>async(req:Request,res:Response,next:NextFunction)=>{
+    res.setHeader("Cache-Control","no-store");
     try{res.json(await fn(req.auth!.userId,req));}catch(error){next(error);}
   };
   router.get("/referee/matches/:matchId/report",auth,handle((u,r)=>service.get(u,id.parse(r.params.matchId))));
