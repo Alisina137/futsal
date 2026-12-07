@@ -37,7 +37,7 @@ type Props={
   value:VenueFilterDraft;onChange:(draft:VenueFilterDraft)=>void;
   hasSavedLocation:boolean;error:string|null;
   onApply:(draft:VenueFilterDraft)=>void;
-  savedActions?:{busy:boolean;saveLabel:string;restoreLabel:string;onSave:()=>void;onRestore:()=>void};
+  savedActions?:{busy:boolean;saveLabel:string;restoreLabel:string;onSave:()=>void;onRestore:()=>void}|undefined;
 };
 export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,error,savedActions}:Props){
   const {t,isRTL,language}=useLocale();
