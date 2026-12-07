@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {createDatabase} from "@leaguekick/database";
+import {DrizzleAdminAnalyticsRepository} from "../src/modules/commercial/admin-analytics.repository.js";
 import {verifyGroupFRelease} from "../src/group-f-release.js";
 import {competitionDiscoveryQuerySchema} from "@leaguekick/contracts";
 import {DrizzleCompetitionRepository} from "../src/modules/competition/competition.repository.js";
@@ -400,6 +401,15 @@ try{
   assert.equal((await career53.career(ref50,"all")).history.find(x=>x.matchId===m50.id)?.resultCorrected,true);
   await assert.rejects(()=>career53.newTicket(owner50,m50.id,true),{code:"REFEREE_PDF_FORBIDDEN"});
   console.log("Phase 55 PostgreSQL: production schema probe and final cross-role history verified.");
+  const analytics56=await new DrizzleAdminAnalyticsRepository(db).snapshot(new Date(),30);
+  assert.equal(analytics56.daily.length,30);
+  assert.equal(analytics56.metrics.newUsers,analytics56.daily.reduce((n,d)=>n+d.newUsers,0));
+  assert.equal(analytics56.metrics.confirmedBookings,analytics56.daily.reduce((n,d)=>n+d.confirmedBookings,0));
+  assert.equal(analytics56.metrics.recordedVenuePaymentsAfn,analytics56.daily.reduce((n,d)=>n+d.recordedVenuePaymentsAfn,0));
+  assert.ok(analytics56.totals.users>=analytics56.totals.activeAccounts);
+  assert.equal(analytics56.period.timezone,"Asia/Kabul");
+  assert.equal(analytics56.revenueScope,"RECORDED_VENUE_PAYMENTS_ONLY");
+  console.log("Phase 56 PostgreSQL: coherent dashboard snapshot, daily totals, scopes and Kabul period verified.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
