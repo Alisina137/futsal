@@ -31,7 +31,7 @@ export function AdminBusinessAnalyticsSection({data,interval}:{data:AdminAnalyti
    <AppText muted variant="caption">{l.previous}: {date(b.previousPeriod.from)} — {date(b.previousPeriod.to)}</AppText>
    <AppText muted variant="caption">{l.periodNote}</AppText>
   </Card>
-  {(Object.keys(businessMetricGroups) as (keyof typeof businessMetricGroups)[]).map(group=><Card key={group} style={{gap:spacing.md}}>
+  {(Object.keys(businessMetricGroups) as (keyof typeof businessMetricGroups)[]).map(group=><Card testID={`phase67-business-${group}`} key={group} style={{gap:spacing.md}}>
    <AppText accessibilityRole="header" variant="bodyLarge" weight="bold">{t(`phase67.${group}`)}</AppText>
    <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.md}}>{businessMetricGroups[group].map(k=>{const change=businessChange(b.current[k],b.previous[k]);return <View key={k} style={{borderTopWidth:1,borderColor:colors.border,paddingVertical:spacing.sm,gap:spacing.xs,minWidth:0,flexGrow:0,flexShrink:1,flexBasis:columns===1?"100%":columns===2?"47%":"30%"}}>
     <AppText weight="semibold">{l[k]}</AppText>
