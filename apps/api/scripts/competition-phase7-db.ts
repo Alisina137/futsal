@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {createDatabase} from "@leaguekick/database";
+import {verifyGroupFRelease} from "../src/group-f-release.js";
 import {competitionDiscoveryQuerySchema} from "@leaguekick/contracts";
 import {DrizzleCompetitionRepository} from "../src/modules/competition/competition.repository.js";
 import {CompetitionService} from "../src/modules/competition/competition.service.js";
@@ -35,6 +36,7 @@ const insertUser=async(role:string)=>{
   return row.id as string;
 };
 try{
+  await verifyGroupFRelease(sql=>pool.query(sql));
   const owner=await insertUser("owner");
   const managerIds=await Promise.all([insertUser("mgr1"),insertUser("mgr2"),insertUser("mgr3")]);
   const venue=await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,verified_at,setup_completed_at) values($1,$2,'0000000000','Kabul','Kabul','CI-only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now(),now()) returning id",[owner,"Phase 7 Arena "+stamp]);
@@ -391,6 +393,13 @@ try{
   assert.equal((await live52.get(ref50,m50.id)).match.authorized,false);
   await assert.rejects(()=>live52.update(ref50,m50.id,{revision:submitted52.report.revision,summary:"Blocked"}),{code:"MATCH_ALREADY_OFFICIAL"});
   console.log("Phase 52 PostgreSQL: kickoff, concurrent events, idempotency, stale revisions, audit and closed competition passed.");
+  // Final public/owner/referee acceptance after cancellation must retain official history.
+  const public55=await service.getPublicMatch(cup49.id,m50.id);
+  assert.equal(public55.match.status,"CORRECTED");
+  assert.equal(public55.match.homeScore,0);assert.equal(public55.match.awayScore,1);
+  assert.equal((await career53.career(ref50,"all")).history.find(x=>x.matchId===m50.id)?.resultCorrected,true);
+  await assert.rejects(()=>career53.newTicket(owner50,m50.id,true),{code:"REFEREE_PDF_FORBIDDEN"});
+  console.log("Phase 55 PostgreSQL: production schema probe and final cross-role history verified.");
   console.log("Phase 7 PostgreSQL passed: last-slot race, atomic limit reduction, private photo isolation, manager inclusion, fee redaction.");
 }finally{
   await pool.end();
