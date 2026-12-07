@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {FollowedVenueDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
-import {useState} from "react";
+import {memo,useState} from "react";
 import {Image,Pressable,StyleSheet,View} from "react-native";
 import {resolveMediaImageUrl} from "../../lib/api";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -10,7 +10,7 @@ import {AppText} from "../ui/AppText";
 
 /** Compact photo-first tile. The photo/name and calendar shortcut remain
  * independent touch targets; the heart indicates an existing follow only. */
-export function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
+export const FollowedVenueTile=memo(function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
   const {t,isRTL}=useLocale();
   const image=resolveMediaImageUrl(venue.imageUrl);
   const [failedImage,setFailedImage]=useState<string|null>(null);
@@ -22,7 +22,7 @@ export function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
       accessibilityHint={venue.city} onPress={openDetails}
       style={({pressed})=>[styles.detailsTarget,pressed&&styles.pressed]}>
       <View style={styles.photo}>
-        {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover"
+        {image&&failedImage!==image?<Image source={{uri:image}} style={styles.image} resizeMode="cover" resizeMethod="resize"
           onError={()=>setFailedImage(image)}/>:<View style={styles.fallback}>
           <Ionicons name="football-outline" size={28} color={colors.primary}/>
         </View>}
@@ -40,7 +40,7 @@ export function FollowedVenueTile({venue}:{venue:FollowedVenueDto}){
       <Ionicons name="calendar-outline" size={19} color={colors.primary}/>
     </Pressable>
   </View>;
-}
+});
 const styles=StyleSheet.create({
   tile:{width:144,borderRadius:radius.md,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface,overflow:"hidden",position:"relative"},

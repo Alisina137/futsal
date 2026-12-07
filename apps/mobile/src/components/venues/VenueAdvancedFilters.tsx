@@ -1,14 +1,14 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {VenueDirectorySort,VenueAmenity} from "@leaguekick/contracts";
-import {useState} from "react";
-import {Pressable,StyleSheet,TextInput,View} from "react-native";
+import {useMemo,useState} from "react";
+import {Pressable,StyleSheet,TextInput,View,useWindowDimensions} from "react-native";
 import {useLocale} from "../../providers/LocaleProvider";
 import {formatClock12From24Hour} from "../../lib/clock-display";
 import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 import {AppText} from "../ui/AppText";
 import {OptionSelect} from "../ui/OptionSelect";
-import {activeVenueFilterKeys,clearVenueFilter,isTonightVenueFilter,tonightVenueFilters,type VenueFilterKey} from "../../lib/venue-filter-actions";
+import {normalizeVenuePriceInput,activeVenueFilterKeys,clearVenueFilter,isTonightVenueFilter,tonightVenueFilters,type VenueFilterKey} from "../../lib/venue-filter-actions";
 
 export type VenuePeriod="any"|"morning"|"afternoon"|"evening"|"custom";
 export type VenueFilterDraft={
@@ -43,6 +43,8 @@ type Props={
 export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,error,savedActions}:Props){
   const {t,isRTL,language}=useLocale();
   const tr=(key:string)=>t(("booking.filter."+key) as never);
+  const {width,fontScale}=useWindowDimensions();
+  const stack=width<340||fontScale>1.3;
   const [advanced,setAdvanced]=useState(false);
   const [savedOpen,setSavedOpen]=useState(false);
   const today=venueToday(),limit=venueDateAdd(today,60);
@@ -54,12 +56,12 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
     if(date<today||date>limit)return;
     set("date",date);
   }
-  const dateOptions=Array.from({length:61},(_,index)=>{
+  const dateOptions=useMemo(()=>Array.from({length:61},(_,index)=>{
     const date=venueDateAdd(today,index);
     const prefix=index===0?tr("today"):index===1?tr("tomorrow"):null;
     const formatted=displayDate(date,language);
     return {value:date,label:prefix?prefix+" · "+formatted:formatted,testID:"venue-date-"+date};
-  });
+  }),[today,language,t]);
   const selectedDateLabel=value.date===today?tr("today"):value.date===tomorrow?tr("tomorrow"):displayDate(value.date,language);
   const custom=value.period==="custom";
   const activeKeys=activeVenueFilterKeys(value,today);
@@ -77,10 +79,10 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
     }
   };
   return <View testID="venue-advanced-filters" style={styles.root}>
-    <View testID="venue-date-time-row" style={[styles.dateTimeRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <OptionSelect label={tr("date")} testID="venue-date-select" leadingIcon="calendar-outline" containerStyle={styles.halfField}
+    <View testID="venue-date-time-row" style={[styles.dateTimeRow,{flexDirection:stack?"column":isRTL?"row-reverse":"row"}]}>
+      <OptionSelect label={tr("date")} testID="venue-date-select" leadingIcon="calendar-outline" containerStyle={stack?styles.fullField:styles.halfField}
         value={value.date} displayValue={selectedDateLabel} options={dateOptions} onChange={chooseDate}/>
-      <OptionSelect label={tr("time")} testID="venue-time-select" leadingIcon="time-outline" containerStyle={styles.halfField}
+      <OptionSelect label={tr("time")} testID="venue-time-select" leadingIcon="time-outline" containerStyle={stack?styles.fullField:styles.halfField}
         value={value.period} options={periods.map(period=>({value:period,label:tr(period)}))}
         onChange={period=>set("period",period)}/>
     </View>
@@ -93,7 +95,7 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
         {formatClock12From24Hour(value.startTime)} – {formatClock12From24Hour(value.endTime)}
       </AppText>
     </View>:null}
-    <View testID="venue-filter-quick-actions" style={[styles.quickRow,{flexDirection:direction}]}>
+    <View testID="venue-filter-quick-actions" style={[styles.quickRow,{flexDirection:stack?"column":direction}]}>
       <Pressable testID="venue-quick-available" accessibilityRole="switch" accessibilityState={{checked:value.availableOnly}}
         onPress={()=>set("availableOnly",!value.availableOnly)}
         style={[styles.quickAction,{flexDirection:direction},value.availableOnly&&styles.quickSelected]}>
@@ -140,18 +142,18 @@ export function VenueAdvancedFilters({value,onChange,onApply,hasSavedLocation,er
         <Ionicons name={value.availableOnly?"checkbox":"square-outline"} size={24} color={colors.primary}/>
       </Pressable>
       <AppText weight="semibold">{tr("price")}</AppText>
-      <View style={[styles.prices,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View style={[styles.prices,{flexDirection:stack?"column":isRTL?"row-reverse":"row"}]}>
         <View style={{flex:1,gap:4}}>
           <AppText variant="caption">{tr("minimum")}</AppText>
           <TextInput testID="venue-min-price" keyboardType="number-pad" maxLength={7}
-            value={value.minPrice} onChangeText={s=>set("minPrice",s.replace(/[^0-9]/g,""))}
+            value={value.minPrice} onChangeText={s=>set("minPrice",normalizeVenuePriceInput(s))}
             placeholder="AFN" placeholderTextColor={colors.textMuted}
             accessibilityLabel={tr("minimum")} style={styles.priceInput}/>
         </View>
         <View style={{flex:1,gap:4}}>
           <AppText variant="caption">{tr("maximum")}</AppText>
           <TextInput testID="venue-max-price" keyboardType="number-pad" maxLength={7}
-            value={value.maxPrice} onChangeText={s=>set("maxPrice",s.replace(/[^0-9]/g,""))}
+            value={value.maxPrice} onChangeText={s=>set("maxPrice",normalizeVenuePriceInput(s))}
             placeholder="AFN" placeholderTextColor={colors.textMuted}
             accessibilityLabel={tr("maximum")} style={styles.priceInput}/>
         </View>
@@ -204,6 +206,7 @@ const styles=StyleSheet.create({
   root:{gap:spacing.sm},
   dateTimeRow:{gap:spacing.sm,alignItems:"flex-end"},
   halfField:{flex:1,minWidth:0},
+  fullField:{width:"100%",minWidth:0},
   customTimes:{gap:spacing.sm},
   quickRow:{gap:spacing.sm},
   quickAction:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,

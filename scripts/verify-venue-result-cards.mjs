@@ -29,7 +29,7 @@ assert(detail.includes('focusAvailability==="1"')&&
   venueNavigation.includes('reserve:"slots"')&&detail.includes("<VenueReserveContent")
   &&detailSections.includes('venueApi.availability(')&&screen.includes("scrollRef"),
   "Reserve Online must open Reserve > Available Slots and load real availability, never silently scroll to Media.");
-assert(listing.includes('renderItem={({item:venue})=><View style={{width:resultCardWidth}}><VenueResultCard')
+assert(listing.includes('renderItem={renderVenueCard}')&&listing.includes('knownWidth={resultCardWidth}')
   &&listing.includes('imageUrl={venue.pageCoverImageUrl??venue.pageProfileImageUrl}')
   &&listing.includes('onlineBookingEnabled={venue.onlineBookingEnabled}'),
   "Venue search must use real cover images with profile fallback and booking status.");

@@ -611,7 +611,7 @@ export const venueApi = {
   reviews:(venueId:string,page=1,sort:"recent"|"highest"|"lowest"="recent",rating?:number)=>
     networkRequest<VenueReviewSummary>(
       `/api/v1/venues/${encodeURIComponent(venueId)}/reviews?page=${page}&sort=${sort}${rating?`&rating=${rating}`:""}`,{cache:"no-store"}),
-  search: (filters:VenueDirectoryFilters)=>{
+  search: (filters:VenueDirectoryFilters,signal?:AbortSignal)=>{
     const params=new URLSearchParams();
     params.set("date",filters.date);
     if(filters.amenities?.length)params.set("amenities",filters.amenities.join(","));
@@ -629,16 +629,16 @@ export const venueApi = {
     }
     // Dynamic availability should never be served from stale GET cache entries.
     return request<VenueDirectoryResponse>("/api/v1/venues/search?"+params.toString(),
-      {headers:{"Cache-Control":"no-store"}});
+      {headers:{"Cache-Control":"no-store"},cache:"no-store",...(signal?{signal}:{})});
   },
   nearby: (latitude:number,longitude:number)=>
     request<NearbyVenuesResponse>(`/api/v1/venues/nearby?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`),
-  discovery: (filters?:{q?:string;province?:string})=>{
+  discovery: (filters?:{q?:string;province?:string},signal?:AbortSignal)=>{
     const params=new URLSearchParams();
     if(filters?.q)params.set("q",filters.q.slice(0,120));
     if(filters?.province)params.set("province",filters.province);
     const query=params.toString();
-    return request<VenueDiscoveryResponse>(`/api/v1/venues/discovery${query?`?${query}`:""}`,{cache:"no-store"});
+    return request<VenueDiscoveryResponse>(`/api/v1/venues/discovery${query?`?${query}`:""}`,{cache:"no-store",...(signal?{signal}:{})});
   },
   list: (filters?: { city?: string; province?: string; q?: string }) => {
     const params = new URLSearchParams();

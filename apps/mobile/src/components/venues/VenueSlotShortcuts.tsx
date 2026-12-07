@@ -2,12 +2,22 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {AvailabilitySlotDto,PublicVenueDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
-import {useEffect,useRef,useState} from "react";
-import {ActivityIndicator,Pressable,StyleSheet,View} from "react-native";
+import {useEffect,useMemo,useRef,useState} from "react";
+import {ActivityIndicator,Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
 import {venueApi} from "../../lib/api";
 import {formatAppClock} from "../../lib/clock-display";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
+
+const dateFormatters=new Map<string,Intl.DateTimeFormat>();
+const kabulDateFormatter=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"});
+function previewDateFormatter(locale:string){
+  const cached=dateFormatters.get(locale);
+  if(cached)return cached;
+  const formatter=new Intl.DateTimeFormat(locale,{timeZone:"UTC",calendar:"gregory",weekday:"short",day:"numeric",month:"short"});
+  dateFormatters.set(locale,formatter);
+  return formatter;
+}
 
 type Props={
   venue:Pick<PublicVenueDto,"id"|"name"|"timezone">;
@@ -24,6 +34,8 @@ type Props={
  * A chip never performs a booking or trusts a cached public search snapshot. */
 export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,onRefresh,onSeeAll}:Props){
   const {t,language,isRTL}=useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const stackSlots=width<340||fontScale>1.3;
   const tr=(key:string,params?:Record<string,string|number>)=>
     t(("booking.preview."+key) as never,params);
   const [checking,setChecking]=useState<string|null>(null);
@@ -43,8 +55,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
     setChecking(null);setError(null);setUnavailable(null);
   },[date,snapshotAt,venue.id]);
   const locale=language==="en"?"en-GB":language;
-  const readableDate=new Intl.DateTimeFormat(locale,{timeZone:"UTC",calendar:"gregory",
-    weekday:"short",day:"numeric",month:"short"}).format(new Date(date+"T12:00:00Z"));
+  const readableDate=useMemo(()=>previewDateFormatter(locale).format(new Date(date+"T12:00:00Z")),[locale,date]);
   const keyFor=(slot:AvailabilitySlotDto)=>slot.areaId+"-"+slot.startsAt;
   async function checkAndContinue(slot:AvailabilitySlotDto){
     const key=keyFor(slot);
@@ -78,7 +89,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
       }
     }
   }
-  const todayParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const todayParts=kabulDateFormatter.formatToParts(new Date());
   const todayRecord=Object.fromEntries(todayParts.map(part=>[part.type,part.value]));
   const today=todayRecord.year+"-"+todayRecord.month+"-"+todayRecord.day;
   const dateLabel=date===today?t("booking.filter.today"):readableDate;
@@ -101,12 +112,13 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
     {!availableCount||slots.length===0?<View testID="venue-preview-empty" style={styles.empty}>
       <AppText variant="caption" muted>{tr("none")}</AppText>
     </View>:
-    <View style={[styles.chips,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    <View style={[styles.chips,{flexDirection:stackSlots?"column":isRTL?"row-reverse":"row"}]}>
       {slots.slice(0,3).map(slot=>{
         const key=keyFor(slot),busy=checking===key,blocked=unavailable===key;
+        const clock=formatAppClock(slot.startsAt,venue.timezone);
         return <Pressable key={key} testID={"venue-preview-slot-"+key}
           accessibilityRole="button"
-          accessibilityLabel={formatAppClock(slot.startsAt,venue.timezone)+", "+
+          accessibilityLabel={clock+", "+
             slot.priceAfn+" AFN"}
           accessibilityHint={tr("tapHint")+". "+tr("verifyNote")}
           accessibilityState={{busy,disabled:blocked||checking!==null}}
@@ -116,7 +128,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
           {busy?<ActivityIndicator size="small" color={colors.primary}/>:null}
           <AppText weight="bold" variant="caption" forceLtr
             style={styles.time}>
-            {formatAppClock(slot.startsAt,venue.timezone)}
+            {clock}
           </AppText>
           <AppText weight="bold" variant="caption" forceLtr
             style={styles.price}>{slot.priceAfn} AFN</AppText>
@@ -128,7 +140,7 @@ export function VenueSlotShortcuts({venue,date,slots,availableCount,snapshotAt,o
       <Ionicons name="alert-circle-outline" size={16} color={colors.danger}/>
       <AppText variant="caption" accessibilityLiveRegion="polite"
         style={{color:colors.danger,flex:1}}>{tr(error)}</AppText>
-      <Pressable accessibilityRole="button" onPress={onRefresh} testID="venue-preview-refresh">
+      <Pressable accessibilityRole="button" onPress={onRefresh} testID="venue-preview-refresh" style={{minHeight:44,justifyContent:"center"}}>
         <AppText variant="caption" weight="bold" style={{color:colors.primary}}>
           {t("common.retry")}
         </AppText>

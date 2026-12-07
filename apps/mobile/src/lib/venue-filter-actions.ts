@@ -35,3 +35,8 @@ export function validVenueFilterRange(value:VenueFilterDraft){
     (value.minPrice===""||value.maxPrice===""||Number(value.minPrice)<=Number(value.maxPrice))&&
     (value.period!=="custom"||value.startTime<=value.endTime);
 }
+
+/** Accept Arabic-Indic and Persian digits used by Dari and Pashto keyboards. */
+export function normalizeVenuePriceInput(raw:string){
+  return raw.replace(/[\u0660-\u0669\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-(c.charCodeAt(0)>=0x6f0?0x6f0:0x660))).replace(/[^0-9]/g,"").slice(0,7);
+}
