@@ -188,14 +188,14 @@ export class RefereePhase2Service{
       // An invitation can be withdrawn or a venue grant revoked after preflight.
       const [[actor],[accepted],[venueGrant]]=await Promise.all([
         tx.select({status:users.status}).from(users)
-          .where(eq(users.id,userId)).limit(1),
+          .where(eq(users.id,userId)).limit(1).for("share"),
         tx.select({status:refereeMatchResponses.status}).from(refereeMatchResponses)
           .where(and(eq(refereeMatchResponses.matchId,matchId),
             eq(refereeMatchResponses.refereeUserId,userId))).limit(1),
         tx.select({venueId:venueReferees.venueId}).from(venueReferees)
           .innerJoin(competitions,eq(competitions.venueId,venueReferees.venueId))
           .where(and(eq(competitions.id,fresh.competitionId),
-            eq(venueReferees.userId,userId))).limit(1),
+            eq(venueReferees.userId,userId))).limit(1).for("share",{of:venueReferees}),
       ]);
       if(!refereeMutationAuthorized(actor?.status,accepted?.status,!!venueGrant))
         throw errors.forbidden("REFEREE_AUTHORIZATION_CHANGED",
@@ -393,6 +393,8 @@ export class RefereePhase2Service{
         throw errors.conflict("REPORT_REVIEW_IN_PROGRESS","The result is being published. Try again shortly.");
       if(row.report.status!=="SUBMITTED"&&!legacy)
         throw errors.conflict("REPORT_NOT_SUBMITTED","Only submitted reports can be reviewed.");
+      if(!["SCHEDULED","IN_PROGRESS","COMPLETED","CORRECTED"].includes(row.match.status))
+        throw errors.conflict("MATCH_ALREADY_OFFICIAL","This match is no longer available for review.");
       const official=["COMPLETED","CORRECTED"].includes(row.match.status);
       if(input.action==="RETURN"){
         if(official)throw errors.conflict("MATCH_ALREADY_OFFICIAL","An official result exists. Review the correction instead.");
