@@ -120,13 +120,13 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       setTotal(result.total);setCurrentPage(page);setHasMore(result.hasMore);
       setFacets(result.facets);setLoadedScope(scope);
     }catch{
-      if(requestId.current===id){
+      if(requestId.current===id&&scopeRef.current===scope){
         // A failed next page must never erase already-loaded competitions.
         if(append)setLoadMoreError(true);
         else setError(t("competition.loadError"));
       }
     }finally{
-      if(requestId.current===id){setLoading(false);setLoadingMore(false);}
+      if(requestId.current===id&&scopeRef.current===scope){setLoading(false);setLoadingMore(false);}
     }
   },[mainToken,modeScope,privateScope,token,t,scope]);
 
