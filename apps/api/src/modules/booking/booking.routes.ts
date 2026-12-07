@@ -48,6 +48,7 @@ export function createPublicVenueRouter(booking: BookingService) {
         const optionalNumber=(key:string)=>query[key]===undefined?undefined:z.coerce.number().parse(query[key]);
         const input=venueDirectoryFiltersSchema.parse({
           date:optionalString("date"),
+          ...(query.amenities!==undefined?{amenities:typeof query.amenities==="string"?query.amenities.split(","):query.amenities}:{}),
           ...(optionalString("province")!==undefined?{province:optionalString("province")}:{}),
           ...(optionalString("q")!==undefined?{q:optionalString("q")}:{}),
           ...(optionalString("startTime")!==undefined?{startTime:optionalString("startTime")}:{}),
