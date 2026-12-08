@@ -1,3 +1,4 @@
+import {pageAfterEmpty} from "../../lib/api-request-policy";
 import { colors, spacing } from "@leaguekick/design-tokens";
 import type { AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto } from "@leaguekick/contracts";
 import { View,useWindowDimensions } from "react-native";
@@ -44,7 +45,7 @@ export function SubscriptionsSection({reason,setReason,busy,action,token,refresh
   useEffect(()=>{
     const ctrl=new AbortController();setRoles([]);setRoleTotal(0);setRoleLoading(true);setRoleError("");
     const timer=setTimeout(()=>{void adminApi.subscriptionDirectory(token,{kind:"PAID_ROLE",q:q.trim(),page:rolePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(Math.max(1,Math.ceil(data.total/20)));return;}setRoles(data.items);setRoleTotal(data.total);})
+      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(pageAfterEmpty(data.page,data.total,20));return;}setRoles(data.items);setRoleTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setRoleError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setRoleLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
@@ -52,7 +53,7 @@ export function SubscriptionsSection({reason,setReason,busy,action,token,refresh
   useEffect(()=>{
     const ctrl=new AbortController();setVenueRows([]);setVenueTotal(0);setVenueLoading(true);setVenueError("");
     const timer=setTimeout(()=>{void adminApi.subscriptionDirectory(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(Math.max(1,Math.ceil(data.total/20)));return;}setVenueRows(data.items);setVenueTotal(data.total);})
+      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(pageAfterEmpty(data.page,data.total,20));return;}setVenueRows(data.items);setVenueTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setVenueError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setVenueLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
