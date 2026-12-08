@@ -13,8 +13,8 @@ for(const m of ['lockBillingAccounts(tx,input.actorUserId)','lockBillingAccounts
 for(const m of ['lockBillingAccounts(tx,input.actorUserId,input.userId,true)','venueUntil','existing?.trialStartedAt','addSubscriptionMonths(base','oldVenue||oldPaid','pg_advisory_xact_lock'])assert.ok(role.includes(m),m);
 for(const m of ['lockBillingAccounts(tx,adminUserId,target.userId)','teamRolePaid(tx,slot.userId,now)','addSubscriptionMonths(base','TEAM_SLOT_PAYMENT_NOT_REQUESTED','oldVenue||oldPaid'])assert.ok(slot.includes(m),m);
 for(const m of ['f.kind==="VENUE"','f.kind==="PAID_ROLE"','from(teamExtraSubscriptions)','limit(f.pageSize).offset(offset)','isolationLevel:"repeatable read"','evaluateVenueEntitlement(s,now)','count(*)'])assert.ok(directory.includes(m),m);
-assert.ok(ui.includes('subscriptionDirectory<AdminRoleSubscriptionDto>')&&ui.includes('subscriptionDirectory<AdminVenueDto>')&&ui.includes('ctrl.abort()')&&ui.includes('target===venue.id')&&ui.includes('copy.renew'));
-assert.ok(extra.includes('subscriptionDirectory<TeamExtraSlot>')&&extra.includes('activationLock.current')&&extra.includes('confirmSlot?.id!==slot.id'));
+assert.ok(ui.includes('subscriptionDirectory(token,{kind:"PAID_ROLE"')&&ui.includes('subscriptionDirectory(token,{kind:"VENUE"')&&ui.includes('ctrl.abort()')&&ui.includes('target===venue.id')&&ui.includes('copy.renew'));
+assert.ok(extra.includes('subscriptionDirectory(token,{kind:"EXTRA_TEAM"')&&extra.includes('activationLock.current')&&extra.includes('confirmSlot?.id!==slot.id'));
 assert.ok(read("apps/api/src/modules/commercial/commercial.routes.ts").includes('"/subscriptions/directory"'));
 assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-60"')&&read("scripts/smoke-render.mjs").includes('--phase-60'));
 assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 60 PostgreSQL: serialized renewals"));
