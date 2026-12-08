@@ -1,3 +1,4 @@
+import type {AdminAction} from "./admin-action";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {ScrollView,View} from "react-native";
@@ -91,7 +92,7 @@ function SummaryRow({k,v}:{k:string;v:unknown}){
 }
 export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action,refreshVersion}:{
  mode:TrustSection;token:string;reason:string;setReason:(value:string)=>void;
- busy:boolean;action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+ busy:boolean;action:AdminAction;
  refreshVersion:number;
 }){
  const {language,isRTL}=useLocale();
