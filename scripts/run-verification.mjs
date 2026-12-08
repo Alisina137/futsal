@@ -6,6 +6,8 @@ const root=fileURLToPath(new URL("../",import.meta.url));
 const pkg=JSON.parse(readFileSync(new URL("../package.json",import.meta.url),"utf8"));
 const gates=JSON.parse(readFileSync(new URL("./verification-gates.json",import.meta.url),"utf8"));
 if(!Array.isArray(gates)||gates.length!==new Set(gates).size||gates.some(k=>typeof k!=="string"||!/^[\w:-]+$/.test(k)||k==="verify"||typeof pkg.scripts[k]!=="string"))throw Error("Invalid verification manifest");
+const legacy=pkg.scripts.verify.split(' && ').map(command=>command.startsWith('pnpm ')?command.slice(5):null);
+if(JSON.stringify(legacy)!==JSON.stringify(gates))throw Error('Verification manifest differs from canonical pnpm verify chain');
 const started=performance.now();
 const pnpm=process.env.npm_execpath;
 for(const name of gates){
