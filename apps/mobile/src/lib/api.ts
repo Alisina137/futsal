@@ -1211,11 +1211,16 @@ export const adminTrustApi={
     {method:"POST",body:JSON.stringify({reason})},token),
 };
 
+type SubscriptionDirectoryFilter=import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter;
+type DirectoryRows={VENUE:AdminVenueDto;PAID_ROLE:AdminRoleSubscriptionDto;EXTRA_TEAM:TeamExtraSlot};
+type DirectoryPage<T>={items:T[];total:number;page:number;pageSize:number;hasMore:boolean};
+function subscriptionDirectory<K extends keyof DirectoryRows>(token:string,filters:Omit<SubscriptionDirectoryFilter,"kind">&{kind:K},signal?:AbortSignal){
+  const params=queryParams(filters);
+  return request<DirectoryPage<DirectoryRows[K]>>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
+}
+
 export const adminApi = {
-  subscriptionDirectory:<T,>(token:string,filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,signal?:AbortSignal)=>{
-    const params=queryParams(filters);
-    return request<{items:T[];total:number;page:number;pageSize:number;hasMore:boolean}>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
-  },
+  subscriptionDirectory,
   billingReport:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,signal?:AbortSignal)=>{
     const params=queryParams(filters);
     return request<import("@leaguekick/contracts").AdminBillingReport>("/api/v1/admin/billing/report?"+params.toString(),signal?{signal}:{},token);
