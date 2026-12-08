@@ -1,3 +1,4 @@
+import type {AdminAction} from "./admin-action";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import type {PlatformSettingsDto,PlatformSettingsUpdateRequest} from "@leaguekick/contracts";
 import {useEffect,useState} from "react";
@@ -59,7 +60,7 @@ function fromDto(v:PlatformSettingsDto):Draft{
 }
 export function AdminConfigurationPhase7Section({token,reason,setReason,busy,action,refreshVersion}:{
  token:string;reason:string;setReason:(v:string)=>void;busy:boolean;
- action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+ action:AdminAction;
  refreshVersion:number;
 }){
  const {language,isRTL}=useLocale();const l=localeLabels[language]??localeLabels.en;
