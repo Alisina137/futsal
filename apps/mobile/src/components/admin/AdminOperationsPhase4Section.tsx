@@ -1,4 +1,5 @@
 import {formatCompetitionDateTime} from "../../lib/date-time";
+import type {AdminAction} from "./admin-action";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,spacing,radius} from "@leaguekick/design-tokens";
 import type {AdminCaseDto,AdminOperationDetail,AdminOperationItem,AdminOperationKind} from "@leaguekick/contracts";
@@ -118,7 +119,7 @@ function Issue({title}:{title:string}){
 }
 export function AdminOperationsPhase4Section({kind,token,reason,setReason,busy,action,refreshVersion}:{
  kind:Section;token:string;reason:string;setReason:(v:string)=>void;busy:boolean;
- action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+ action:AdminAction;
  refreshVersion:number;
 }){
  const {language,isRTL,t}=useLocale();
