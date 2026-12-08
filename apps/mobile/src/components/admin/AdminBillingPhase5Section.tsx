@@ -1,3 +1,4 @@
+import type {AdminAction} from "./admin-action";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,spacing,radius} from "@leaguekick/design-tokens";
 import type {AdminBillingFilters,AdminBillingReceipt,AdminBillingSummary} from "@leaguekick/contracts";
@@ -82,7 +83,7 @@ function Metric({label,value}:{label:string;value:string}){
 }
 export function AdminBillingPhase5Section({token,busy,reason,setReason,action,refreshVersion}:{
  token:string;busy:boolean;reason:string;setReason:(s:string)=>void;
- action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+ action:AdminAction;
  refreshVersion:number;
 }){
  const {language,isRTL}=useLocale();

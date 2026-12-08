@@ -31,5 +31,7 @@ assert.equal(await shared,true);
 const api=readFileSync("apps/mobile/src/lib/api.ts","utf8");
 assert.ok(api.includes("const maxAttempts = safeRead ? 2 : 1"));
 assert.ok(api.includes("await waitForGate(startupGate.wait(), init.signal)"));
-assert.ok(api.includes('if(init.signal||init.cache==="no-store"||path.startsWith("/api/v1/owner/")||path.startsWith("/api/v1/admin/")'));
+assert.ok(api.includes("if(bypassApiCache(path,init))"));
+const policy=readFileSync("apps/mobile/src/lib/api-request-policy.ts","utf8");
+assert.ok(policy.includes('init.signal||init.cache==="no-store"||path.startsWith("/api/v1/owner/")||path.startsWith("/api/v1/admin/")'));
 console.log("Phase 10: bounded shared cold-start readiness, per-caller cancellation, and no write replay passed.");

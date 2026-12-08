@@ -1,3 +1,4 @@
+import type {AdminAction} from "./admin-action";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { AdminUserDetailDto, AdminUserDirectoryFilter, AdminUserDto } from "@leaguekick/contracts";
@@ -91,7 +92,7 @@ export function AdminUsersPhase3Section(props:{
   page:number;total:number;onPage:(n:number)=>void;sort:"newest"|"oldest";
   onSort:(s:"newest"|"oldest")=>void;reason:string;setReason:(v:string)=>void;
   loading:boolean;busy:boolean;reload:()=>void;
-  action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+  action:AdminAction;
   token:string;t:(key:any,params?:Record<string,string|number>)=>string;isRTL:boolean;
   statusFilter:StatusFilter;onStatusFilter:(s:StatusFilter)=>void;
   roleFilter:RoleFilter;onRoleFilter:(s:RoleFilter)=>void;

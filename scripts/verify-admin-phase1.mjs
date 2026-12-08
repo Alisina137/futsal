@@ -20,8 +20,8 @@ const routes=read("apps/api/src/modules/commercial/commercial.routes.ts");
 const i18n=read("packages/localization/src/index.ts");
 
 for(const name of [
-  "AdminStyles","AdminSidebar","AdminDashboardSection","AdminDirectorySections",
-  "AdminBillingSection","AdminOperationsSections","AdminConfirmModal",
+  "AdminStyles","AdminSidebar","AdminDashboardSection","AdminUsersPhase3Section",
+  "AdminBillingSection","AdminOperationsPhase4Section","AdminTrustPhase6Section","AdminConfigurationPhase7Section","AdminConfirmModal",
 ])assert.ok(root.includes(name),"Missing reusable section in admin root: "+name);
 assert.ok(root.length<22000,"Main admin screen must stay modular, not 600+ lines.");
 for(const marker of ["dashboard","users","venues","manualTeams","subscriptions",
@@ -59,7 +59,8 @@ assert.ok(service.includes("listUsersPage")&&service.includes("listVenuesPage"))
 assert.ok(routes.includes('router.get("/users/page"')&&routes.includes('router.get("/venues/page"'));
 assert.ok(routes.includes('requireRole("PLATFORM_ADMIN")'),
   "Paged admin endpoints must remain role-protected.");
-assert.ok(api.includes('path.startsWith("/api/v1/admin/")')&&
+const policy=read("apps/mobile/src/lib/api-request-policy.ts");
+assert.ok(api.includes("bypassApiCache(path,init)")&&policy.includes('path.startsWith("/api/v1/admin/")')&&
   api.includes('init.signal?.addEventListener("abort",externalAbort'),
   "Admin queries must bypass local cache and obey abort.");
 assert.ok(storage.includes('s.sessionStorage??null')&&

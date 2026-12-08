@@ -29,7 +29,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/verify-eas-update-config.mjs
-      - run: pnpm verify
+      - name: Read-only dependency advisory review
+        run: node scripts/audit-dependencies.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: dependency-audit
+      - run: pnpm verify:timed
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
         env:
           EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com

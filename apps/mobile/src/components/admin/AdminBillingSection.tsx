@@ -1,7 +1,7 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { AdminDashboardResponse, AdminUserDto, AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto, PlatformSettingsDto, AdminAuditLogDto } from "@leaguekick/contracts";
-import { Pressable, View,useWindowDimensions } from "react-native";
+import {pageAfterEmpty} from "../../lib/api-request-policy";
+import { colors, spacing } from "@leaguekick/design-tokens";
+import type { AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto } from "@leaguekick/contracts";
+import { View,useWindowDimensions } from "react-native";
 import {useState,useEffect} from "react";
 import {billingWide,subscriptionStatusKey} from "../../lib/phase67-layout";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -14,8 +14,16 @@ import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 
-export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL,refreshVersion=0 }: any) {
-  const {language}=useLocale();
+import type {AdminAction} from "./admin-action";
+type SubscriptionProps={token:string;busy:boolean;reason:string;setReason:(value:string)=>void;action:AdminAction;refreshVersion?:number};
+export function SubscriptionsSection({reason,setReason,busy,action,token,refreshVersion=0}:SubscriptionProps) {
+  const [payments,setPayments]=useState<SubscriptionPaymentDto[]>([]);
+  const [paymentVenueId,setPaymentVenueId]=useState("");
+  const [months,setMonths]=useState("1");
+  const [amountAfn,setAmountAfn]=useState("1000");
+  const [paymentRef,setPaymentRef]=useState("");
+  const [trialHours,setTrialHours]=useState("72");
+  const {language,t,isRTL}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const [panelWidth,setPanelWidth]=useState(0);
   const wide=billingWide(panelWidth?Math.max(0,panelWidth-2*spacing.lg):Math.max(0,width-96),fontScale);
@@ -36,16 +44,16 @@ export function SubscriptionsSection({ roleSubscriptions, venues, payments, paym
   const [revision,setRevision]=useState(0);
   useEffect(()=>{
     const ctrl=new AbortController();setRoles([]);setRoleTotal(0);setRoleLoading(true);setRoleError("");
-    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminRoleSubscriptionDto>(token,{kind:"PAID_ROLE",q:q.trim(),page:rolePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(Math.max(1,Math.ceil(data.total/20)));return;}setRoles(data.items);setRoleTotal(data.total);})
+    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory(token,{kind:"PAID_ROLE",q:q.trim(),page:rolePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
+      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(pageAfterEmpty(data.page,data.total,20));return;}setRoles(data.items);setRoleTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setRoleError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setRoleLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
   },[token,q,status,rolePage,revision,refreshVersion]);
   useEffect(()=>{
     const ctrl=new AbortController();setVenueRows([]);setVenueTotal(0);setVenueLoading(true);setVenueError("");
-    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminVenueDto>(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(Math.max(1,Math.ceil(data.total/20)));return;}setVenueRows(data.items);setVenueTotal(data.total);})
+    const timer=setTimeout(()=>{void adminApi.subscriptionDirectory(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
+      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(pageAfterEmpty(data.page,data.total,20));return;}setVenueRows(data.items);setVenueTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setVenueError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setVenueLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};

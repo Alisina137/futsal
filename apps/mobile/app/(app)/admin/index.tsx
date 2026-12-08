@@ -1,15 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type {
-  AdminAuditLogDto,
   AdminAnalyticsResponse,
   AdminAnalyticsDays,
-  AdminRoleSubscriptionDto,
   AdminUserDto,
   AdminUserDirectoryFilter,
-  AdminVenueDto,
-  PlatformSettingsDto,
-  SubscriptionPaymentDto,
 } from "@leaguekick/contracts";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { styles } from "../../../src/components/admin/AdminStyles";
@@ -19,7 +14,6 @@ import { AdminSidebar } from "../../../src/components/admin/AdminSidebar";
 import { AdminConfirmModal } from "../../../src/components/admin/AdminConfirmModal";
 import { DashboardSection } from "../../../src/components/admin/AdminDashboardSection";
 import {AdminAnalyticsSection} from "../../../src/components/admin/AdminAnalyticsSection";
-import { VenuesSection } from "../../../src/components/admin/AdminDirectorySections";
 import { AdminOperationsPhase4Section } from "../../../src/components/admin/AdminOperationsPhase4Section";
 import {AdminTrustPhase6Section} from "../../../src/components/admin/AdminTrustPhase6Section";
 import { AdminUsersPhase3Section } from "../../../src/components/admin/AdminUsersPhase3Section";
@@ -27,7 +21,6 @@ import { SubscriptionsSection } from "../../../src/components/admin/AdminBilling
 import { AdminBillingPhase5Section } from "../../../src/components/admin/AdminBillingPhase5Section";
 import {AdminConfigurationPhase7Section} from "../../../src/components/admin/AdminConfigurationPhase7Section";
 import {AdminGovernancePhase7Section} from "../../../src/components/admin/AdminGovernancePhase7Section";
-import { ConfigurationSection, SupportSection, ModerationSection, AuditSection } from "../../../src/components/admin/AdminOperationsSections";
 
 import { ManualTeamsAdminSection } from "../../../src/components/admin/ManualTeamsAdminSection";
 import {TeamSlotsAdminSection} from "../../../src/components/admin/TeamSlotsAdminSection";
@@ -60,13 +53,6 @@ function AdminWorkspace() {
   const [analytics,setAnalytics]=useState<AdminAnalyticsResponse|null>(null);
   const [analyticsDays,setAnalyticsDays]=useState<AdminAnalyticsDays>(30);
   const [users, setUsers] = useState<AdminUserDto[]>([]);
-  const [venues, setVenues] = useState<AdminVenueDto[]>([]);
-  const [duplicates, setDuplicates] = useState<AdminVenueDto[][]>([]);
-  const [audit, setAudit] = useState<AdminAuditLogDto[]>([]);
-  const [settings, setSettings] = useState<PlatformSettingsDto | null>(null);
-  const [payments, setPayments] = useState<SubscriptionPaymentDto[]>([]);
-  const [roleSubscriptions, setRoleSubscriptions] = useState<AdminRoleSubscriptionDto[]>([]);
-  const [paymentVenueId, setPaymentVenueId] = useState("");
 
   const [query, setQuery] = useState("");
   const [queryDraft,setQueryDraft]=useState("");
@@ -77,22 +63,9 @@ function AdminWorkspace() {
   const [roleFilter,setRoleFilter]=useState<NonNullable<AdminUserDirectoryFilter["role"]>|"ALL">("ALL");
   const [cityFilter,setCityFilter]=useState("");
   const [selectedUserId,setSelectedUserId]=useState<string|null>(null);
-  const [venueTotal,setVenueTotal]=useState(0);
   const loadSequence=useRef(0);
   const abortController=useRef<AbortController|null>(null);
   const [reason, setReason] = useState("");
-  const [months, setMonths] = useState("1");
-  const [amountAfn, setAmountAfn] = useState("1000");
-  const [paymentRef, setPaymentRef] = useState("");
-  const [trialHours, setTrialHours] = useState("72");
-  const [monthly, setMonthly] = useState("1000");
-  const [annual, setAnnual] = useState("12000");
-  const [configTrialHours, setConfigTrialHours] = useState("72");
-  const [supportTargetType, setSupportTargetType] = useState<"USER" | "VENUE">("VENUE");
-  const [supportTargetId, setSupportTargetId] = useState("");
-  const [supportNote, setSupportNote] = useState("");
-  const [postId, setPostId] = useState("");
-  const [promotionId, setPromotionId] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
@@ -148,7 +121,6 @@ function AdminWorkspace() {
       // Phase 4 child screens own cancellable, filter-scoped loads; do not double-fetch.
     }
     else if(section==="subscriptions"){
-      setRoleSubscriptions([]);setVenues([]);setPayments([]);setPaymentVenueId("");
       // Phase 60: child subscription directories load bounded server pages.
     }
     else if(section==="configuration"||section==="audit"||section==="readiness"){
@@ -304,7 +276,7 @@ function AdminWorkspace() {
           {section === "subscriptions" ? <AdminBillingPhase5Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
             refreshVersion={operationRefresh}/> : null}
-          {section === "subscriptions" ? <SubscriptionsSection roleSubscriptions={roleSubscriptions} venues={venues} payments={payments} paymentVenueId={paymentVenueId} setPayments={setPayments} setPaymentVenueId={setPaymentVenueId} months={months} setMonths={setMonths} amountAfn={amountAfn} setAmountAfn={setAmountAfn} paymentRef={paymentRef} setPaymentRef={setPaymentRef} trialHours={trialHours} setTrialHours={setTrialHours} reason={reason} setReason={setReason} busy={busy} action={action} token={token!} t={t} isRTL={isRTL} refreshVersion={operationRefresh} /> : null}
+          {section === "subscriptions" ? <SubscriptionsSection reason={reason} setReason={setReason} busy={busy} action={action} token={token!} refreshVersion={operationRefresh} /> : null}
           {section === "subscriptions" && token ? <TeamSlotsAdminSection token={token} refreshVersion={operationRefresh} onChanged={()=>setOperationRefresh(v=>v+1)}/> : null}
           {section === "configuration" ? <AdminConfigurationPhase7Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
