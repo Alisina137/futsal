@@ -1,3 +1,4 @@
+import {isSafeRead,bypassApiCache,RETRYABLE_HTTP_STATUSES,queryParams} from "./api-request-policy";
 import type {
   AccountProfileUpdateRequest,
   AdminRoleSubscriptionActivationRequest,
@@ -137,7 +138,7 @@ const baseUrl=(configuredBase??(__DEV__?"http://localhost:4000":"")).trim().repl
 const validBase=(()=>{try{const u=new URL(baseUrl);return !u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==="/"&&(u.protocol==="https:"||(__DEV__&&u.protocol==="http:"));}catch{return false;}})();
 const REQUEST_TIMEOUT_MS = 12_000;
 const READ_RETRY_DELAY_MS = 300;
-const RETRYABLE_HTTP_STATUSES = new Set([502, 503, 504]);
+
 const startupGate = createStartupGate(probeReady, Date.now, delay);
 const useRenderStartupGate = isRenderApi(baseUrl);
 
@@ -187,10 +188,6 @@ function validCriticalResponse(path:string,body:unknown,method:string){
   if(pathname?.startsWith("/api/v1/venues/")&&pathname.endsWith("/availability"))return venueAvailabilityResponseSchema.safeParse(body).success;
   if(pathname==="/api/v1/bookings"&&method==="POST")return bookingDtoSchema.safeParse((body as {booking?:unknown})?.booking).success;
   return true;
-}
-function isSafeRead(init: RequestInit) {
-  const method = (init.method ?? "GET").toUpperCase();
-  return method === "GET" || method === "HEAD";
 }
 
 function delay(ms: number) {
@@ -293,7 +290,7 @@ async function request<T>(path: string, init: RequestInit = {}, accessToken?: st
   if (isSafeRead(init)) {
     // Sensitive live administration must never be served from the app's offline
     // cache, and stale page queries must obey the caller's abort signal.
-    if(init.signal||init.cache==="no-store"||path.startsWith("/api/v1/owner/")||path.startsWith("/api/v1/admin/")||path.startsWith("/api/v1/venues/search?")||path.startsWith("/api/v1/competitions/discover")||path.endsWith("/participation"))
+    if(bypassApiCache(path,init))
       return networkRequest<T>(path,init,accessToken);
     return cachedApiRead(path, accessToken, () => networkRequest<T>(path, init, accessToken));
   }
@@ -1216,16 +1213,16 @@ export const adminTrustApi={
 
 export const adminApi = {
   subscriptionDirectory:<T,>(token:string,filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=queryParams(filters);
     return request<{items:T[];total:number;page:number;pageSize:number;hasMore:boolean}>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
   },
   billingReport:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=queryParams(filters);
     return request<import("@leaguekick/contracts").AdminBillingReport>("/api/v1/admin/billing/report?"+params.toString(),signal?{signal}:{},token);
   },
   billingReconcile:(token:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile)=>request<{state:string;reviewId:string}>("/api/v1/admin/billing/receipts/"+encodeURIComponent(id)+"/reconcile",{method:"POST",body:JSON.stringify(input)},token),
   billingExport:async(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=queryParams(filters);
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
     try{
       const response=await fetch(baseUrl+"/api/v1/admin/billing/export?"+params.toString(),{signal:controller.signal,headers:{Authorization:"Bearer "+token,Accept:"text/csv"},cache:"no-store"});
