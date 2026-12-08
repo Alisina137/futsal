@@ -43,7 +43,7 @@ for(const [key,href,icon,page] of paths){
 assert(screen.indexOf("<PublicTopNavigation/>")<screen.indexOf("<KeyboardAvoidingView"),
   "Top navigation must be fixed above the scrollable page content.");
 assert(bar.includes('flexDirection:isRTL?"row-reverse":"row"'),"Dari and Pashto must reverse the physical tab order.");
-assert(bar.includes("numberOfLines={2}")&&bar.includes("styles.labelActive")
+assert(bar.includes("numberOfLines={fitTabs?2:undefined}")&&bar.includes("styles.labelActive")
   &&bar.includes("{item.label}</AppText>")&&bar.includes("minHeight:layout.navMinHeight"),
   "Every one of five navigation icons must have an always-visible localized label underneath.");
 assert(bar.includes("accessibilityRole=\"tab\"")&&bar.includes("accessibilityState={{selected:active}}"),
@@ -73,6 +73,6 @@ assert(locales.split('"social.latestPosts"').length-1===3,
   "Latest-posts label must exist in English, Dari and Pashto.");
 console.log("Public top navigation verified: five shared fixed destinations, RTL, selected states, real notification badges, admin separation, personalized and discovery feed.");
 
-assert(bar.includes('language==="en"&&styles.englishLabel')&&bar.includes("fontSize:typography.size.caption-1")&&bar.includes("scrollEnabled={!fitTabs}")&&bar.includes('fitRow:{width:"100%"}')&&bar.includes("fitTab:{flexShrink:1,minWidth:0}"),"English tabs must fit the viewport with one-point smaller labels; preserve accessible overflow fallback.");
+assert(bar.includes('language==="en"&&fontScale<=1.3&&styles.englishLabel')&&bar.includes("fontSize:typography.size.caption-1")&&bar.includes("scrollEnabled={!fitTabs}")&&bar.includes('fitRow:{width:"100%"}')&&bar.includes("fitTab:{flexShrink:1,minWidth:0}"),"English tabs must fit the viewport with one-point smaller labels; preserve accessible overflow fallback.");
 
 assert(bar.includes("flexGrow:publicTabFitWeight(item.href)")&&bar.includes('language==="en"&&{paddingHorizontal:englishTabHorizontalPadding(item.href)}'),"English compact tabs must yield additional width to the two long labels without altering RTL.");

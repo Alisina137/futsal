@@ -1,12 +1,18 @@
 import { Redirect, Stack } from "expo-router";
+import {colors,spacing} from "@leaguekick/design-tokens";
+import {ActivityIndicator,View} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
+import {AppText} from "../../src/components/ui/AppText";
+import {useLocale} from "../../src/providers/LocaleProvider";
 import { useAuth } from "../../src/providers/AuthProvider";
 
 const adminMode = process.env.EXPO_PUBLIC_ADMIN_MODE === "true";
 
 export default function ProtectedLayout() {
-  const { status } = useAuth();
+  const { status,session } = useAuth();
+  const {t}=useLocale();
 
-  if(status==="hydrating")return null;
+  if(status==="hydrating"||(status!=="anonymous"&&!session))return <SafeAreaView style={{flex:1,backgroundColor:colors.background,alignItems:"center",justifyContent:"center"}}><View accessible accessibilityRole="progressbar" accessibilityState={{busy:true}} accessibilityLabel={t("phase67.loadingSession")} style={{gap:spacing.md,alignItems:"center",padding:spacing.lg}}><ActivityIndicator color={colors.primary}/><AppText muted>{t("phase67.loadingSession")}</AppText></View></SafeAreaView>;
   if (status === "anonymous") {
     return <Redirect href={adminMode ? { pathname: "/login", params: { next: "/admin" } } : "/login"} />;
   }

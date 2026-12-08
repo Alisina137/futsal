@@ -6,9 +6,11 @@ import {
   StyleSheet,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
+import {canUseInlineField} from "../../lib/phase67-layout";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
 
@@ -38,14 +40,17 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   ...props
 }, ref) {
   const { isRTL, language, t } = useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const [fieldWidth,setFieldWidth]=useState(0);
+  const inline=inlineLabel&&canUseInlineField(fieldWidth||width,fontScale);
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const rtl = forceLtr ? false : isRTL;
   const passwordField = Boolean(secureTextEntry);
   useEffect(()=>{if(!passwordField)setPasswordVisible(false);},[passwordField]);
 
-  const labelElement=<AppText weight="medium" style={[inlineLabel&&styles.inlineLabel,(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined]}>{label}</AppText>;
-  const inputElement=<View style={[styles.inputShell,inlineLabel&&styles.inlineInputShell]}>
+  const labelElement=<AppText weight="medium" style={[inline&&styles.inlineLabel,(error || invalid) ? styles.errorLabel : focused ? styles.focusedLabel : undefined]}>{label}</AppText>;
+  const inputElement=<View style={[styles.inputShell,inline&&styles.inlineInputShell]}>
       <TextInput
         ref={ref}
         {...props}
@@ -74,7 +79,8 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
         ]}
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={label}
-        accessibilityHint={error ?? hint}
+        accessibilityHint={error ?? hint ?? props.accessibilityHint}
+        allowFontScaling={props.allowFontScaling??true}
         accessibilityLanguage={language==="en"?"en-GB":language}
         accessibilityState={{ disabled: props.editable === false }}
         selectionColor={colors.primary}
@@ -99,8 +105,8 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
       </Pressable> : null}
     </View>;
 
-  return <View style={[styles.wrapper, containerStyle]}>
-    {inlineLabel?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
+  return <View style={[styles.wrapper, containerStyle]} onLayout={event=>setFieldWidth(event.nativeEvent.layout.width)}>
+    {inline?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
     {error
       ? <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{error}</AppText>
       : hint
@@ -112,6 +118,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
 const styles = StyleSheet.create({
   wrapper: {
     gap: spacing.sm,
+    minWidth:0,maxWidth:"100%",
   },
   inlineRow:{alignItems:"center",gap:spacing.sm,minWidth:0},
   inlineLabel:{maxWidth:"38%",flexShrink:1},
@@ -138,10 +145,10 @@ const styles = StyleSheet.create({
     fontSize: typography.size.body,
   },
   passwordInputLtr: {
-    paddingRight: 58,
+    paddingRight: touchTarget+spacing.sm+4,
   },
   passwordInputRtl: {
-    paddingLeft: 58,
+    paddingLeft: touchTarget+spacing.sm+4,
   },
   inputFocused: {
     borderColor: colors.primary,

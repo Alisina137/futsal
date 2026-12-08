@@ -31,6 +31,7 @@ import { ConfigurationSection, SupportSection, ModerationSection, AuditSection }
 
 import { ManualTeamsAdminSection } from "../../../src/components/admin/ManualTeamsAdminSection";
 import {TeamSlotsAdminSection} from "../../../src/components/admin/TeamSlotsAdminSection";
+import {SafeAreaView} from "react-native-safe-area-context";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { adminApi, ApiRequestError } from "../../../src/lib/api";
 import { AppText } from "../../../src/components/ui/AppText";
@@ -43,14 +44,14 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 
 export default function AdminScreen(){
   const {session}=useAuth();
-  return <AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/>;
+  return <SafeAreaView style={{flex:1,backgroundColor:colors.background}} edges={["top","left","right","bottom"]}><AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/></SafeAreaView>;
 }
 
 function AdminWorkspace() {
   const { session, signOut } = useAuth();
   const { t, isRTL, language } = useLocale();
-  const { width } = useWindowDimensions();
-  const desktop = width >= 980;
+  const { width,fontScale } = useWindowDimensions();
+  const desktop = width >= 980*Math.max(1,fontScale);
   const token = session?.accessToken;
   const isAdmin = session?.user.roles.includes("PLATFORM_ADMIN") ?? false;
   // Opening the admin navigation always focuses its first section.
@@ -259,10 +260,10 @@ function AdminWorkspace() {
         </View>
       </View>
 
-      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content,!desktop&&{paddingHorizontal:spacing.md}]} keyboardShouldPersistTaps="handled">
-        {message ? <View style={[styles.notice, message === t("phase7.admin.actionError") ? styles.noticeError : styles.noticeSuccess]}>
+      <ScrollView ref={scrollRef} style={styles.scroll} contentContainerStyle={[styles.content,!desktop&&{paddingHorizontal:spacing.md}]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        {message ? <View accessibilityLiveRegion="polite" style={[styles.notice, message === t("phase7.admin.actionError") ? styles.noticeError : styles.noticeSuccess]}>
           <Ionicons name={message === t("phase7.admin.actionError") ? "alert-circle-outline" : "checkmark-circle-outline"} size={18} color={message === t("phase7.admin.actionError") ? colors.danger : colors.success}/>
-          <AppText weight="medium" style={{ color: message === t("phase7.admin.actionError") ? colors.danger : colors.success }}>{message}</AppText>
+          <AppText weight="medium" style={{flex:1,minWidth:0, color: message === t("phase7.admin.actionError") ? colors.danger : colors.success }}>{message}</AppText>
         </View> : null}
 
         {loadIssues.length > 0 ? <View style={[styles.notice, styles.noticeWarning]}>

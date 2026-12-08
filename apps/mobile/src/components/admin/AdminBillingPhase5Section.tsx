@@ -197,7 +197,7 @@ export function AdminBillingPhase5Section({token,busy,reason,setReason,action,re
      {loading?<AppText muted>{l.receipts}…</AppText>:error&&rows.length===0?null:rows.length===0?
        <AppText muted>{l.empty}</AppText>:rows.map(row=><View key={row.kind+row.id}
         style={[styles.dataRow,{flexDirection:dir}]}>
-        <View style={{flex:1,minWidth:210,gap:4}}>
+        <View style={{flexGrow:1,flexShrink:1,flexBasis:210,minWidth:0,gap:4}}>
           <AppText weight="bold">{row.accountName}</AppText>
           <AppText variant="caption" muted>{typelabel(row.kind)} · {row.description}</AppText>
           <AppText weight="semibold">{fmt(row.amountAfn)} AFN · {row.status==="RECORDED"?l.recorded:l.voided}</AppText>

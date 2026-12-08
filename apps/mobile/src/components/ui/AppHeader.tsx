@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { drawerMaxHeight } from "../../lib/responsive-layout";
+import {useReducedMotion} from "../../hooks/useReducedMotion";
 import { useAuth } from "../../providers/AuthProvider";
 import {availableDashboardRoles} from "../../lib/dashboard-role-options";
 import { useLocale } from "../../providers/LocaleProvider";
@@ -18,7 +19,8 @@ export function AppHeader(){
   const {session}=useAuth();
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
-  const {height:windowHeight}=useWindowDimensions();
+  const {height:windowHeight,fontScale}=useWindowDimensions();
+  const reduced=useReducedMotion();
   const pathname=usePathname();
   const [menuOpen,setMenuOpen]=useState(false);
   useEffect(()=>setMenuOpen(false),[pathname,session?.user.id]);
@@ -80,7 +82,7 @@ export function AppHeader(){
             style={styles.brandLogo}
             accessibilityLabel={t("common.appName")}
           />
-          <AppText variant="bodyLarge" weight="bold" style={styles.brandTitle} numberOfLines={1}>
+          <AppText variant="bodyLarge" weight="bold" style={styles.brandTitle} numberOfLines={fontScale>1.3?2:1}>
             {t("common.appName")}
           </AppText>
         </View>
@@ -101,17 +103,17 @@ export function AppHeader(){
     <Modal
       visible={menuOpen}
       transparent
-      animationType="fade"
+      animationType={reduced?"none":"fade"}
       statusBarTranslucent
       onRequestClose={()=>setMenuOpen(false)}
     >
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("navigation.closeMenu")}
+        accessible={false}
         style={styles.modalRoot}
         onPress={()=>setMenuOpen(false)}
       >
         <Pressable
+          accessible={false} accessibilityViewIsModal
           onPress={(event)=>event.stopPropagation()}
           style={[
             styles.drawer,
@@ -139,7 +141,7 @@ export function AppHeader(){
           </View>
 
           <ScrollView
-            contentContainerStyle={styles.menuList}
+            keyboardShouldPersistTaps="handled" contentContainerStyle={styles.menuList}
             showsVerticalScrollIndicator={false}
           >
             {items.map((item)=>{
@@ -279,7 +281,7 @@ const styles=StyleSheet.create({
     marginBottom:spacing.md,
   },
   drawerIdentity:{
-    flex:1,
+    flex:1,minWidth:0,
     gap:2,
   },
   drawerBrandLogo:{width:38,height:38,resizeMode:"contain"},
