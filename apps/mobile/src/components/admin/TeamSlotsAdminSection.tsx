@@ -1,3 +1,4 @@
+import {pageAfterEmpty} from "../../lib/api-request-policy";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {View} from "react-native";
@@ -27,7 +28,7 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
   const activationLock=useRef(false);
   const load=useCallback(async()=>{
     const request=++sequence.current;setSlots([]);setTotal(0);setLoading(true);setConfirmSlot(null);setPaymentRef("");setError(null);
-    try{const data=await adminApi.subscriptionDirectory(token,{kind:"EXTRA_TEAM",q:q.trim(),page,pageSize:20,...(filter==="ALL"?{}:{status:filter})});if(request===sequence.current){if(page>1&&data.items.length===0){setPage(Math.max(1,Math.ceil(data.total/20)));return;}setSlots(data.items);setTotal(data.total);}}
+    try{const data=await adminApi.subscriptionDirectory(token,{kind:"EXTRA_TEAM",q:q.trim(),page,pageSize:20,...(filter==="ALL"?{}:{status:filter})});if(request===sequence.current){if(page>1&&data.items.length===0){setPage(pageAfterEmpty(data.page,data.total,20));return;}setSlots(data.items);setTotal(data.total);}}
     catch(e){if(request===sequence.current)setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
     finally{if(request===sequence.current)setLoading(false);}
   },[token,t,page,q,filter]);
