@@ -35,7 +35,7 @@ jobs:
         with:
           name: dependency-audit
           path: dependency-audit
-      - run: pnpm verify
+      - run: pnpm verify:timed
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
         env:
           EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
