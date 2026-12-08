@@ -1,7 +1,6 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { AdminDashboardResponse, AdminUserDto, AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto, PlatformSettingsDto, AdminAuditLogDto } from "@leaguekick/contracts";
-import { Pressable, View,useWindowDimensions } from "react-native";
+import { colors, spacing } from "@leaguekick/design-tokens";
+import type { AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto } from "@leaguekick/contracts";
+import { View,useWindowDimensions } from "react-native";
 import {useState,useEffect} from "react";
 import {billingWide,subscriptionStatusKey} from "../../lib/phase67-layout";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -14,8 +13,16 @@ import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 
-export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL,refreshVersion=0 }: any) {
-  const {language}=useLocale();
+import type {AdminAction} from "./admin-action";
+type SubscriptionProps={token:string;busy:boolean;reason:string;setReason:(value:string)=>void;action:AdminAction;refreshVersion?:number};
+export function SubscriptionsSection({reason,setReason,busy,action,token,refreshVersion=0}:SubscriptionProps) {
+  const [payments,setPayments]=useState<SubscriptionPaymentDto[]>([]);
+  const [paymentVenueId,setPaymentVenueId]=useState("");
+  const [months,setMonths]=useState("1");
+  const [amountAfn,setAmountAfn]=useState("1000");
+  const [paymentRef,setPaymentRef]=useState("");
+  const [trialHours,setTrialHours]=useState("72");
+  const {language,t,isRTL}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const [panelWidth,setPanelWidth]=useState(0);
   const wide=billingWide(panelWidth?Math.max(0,panelWidth-2*spacing.lg):Math.max(0,width-96),fontScale);
