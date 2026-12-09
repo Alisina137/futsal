@@ -129,6 +129,7 @@ import {authResponseSchema,userDtoSchema,adminAnalyticsResponseSchema,adminBilli
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
 import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
+import { apiQueryParams } from "./api-query";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
 import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
 
@@ -1216,16 +1217,16 @@ export const adminTrustApi={
 
 export const adminApi = {
   subscriptionDirectory:<T,>(token:string,filters:import("@leaguekick/contracts").AdminSubscriptionDirectoryFilter,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=apiQueryParams(filters);
     return request<{items:T[];total:number;page:number;pageSize:number;hasMore:boolean}>("/api/v1/admin/subscriptions/directory?"+params.toString(),signal?{signal}:{},token);
   },
   billingReport:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=apiQueryParams(filters);
     return request<import("@leaguekick/contracts").AdminBillingReport>("/api/v1/admin/billing/report?"+params.toString(),signal?{signal}:{},token);
   },
   billingReconcile:(token:string,id:string,input:import("@leaguekick/contracts").AdminBillingReconcile)=>request<{state:string;reviewId:string}>("/api/v1/admin/billing/receipts/"+encodeURIComponent(id)+"/reconcile",{method:"POST",body:JSON.stringify(input)},token),
   billingExport:async(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters)=>{
-    const params=new URLSearchParams();for(const [key,value] of Object.entries(filters)){if(value!==undefined)params.set(key,String(value));}
+    const params=apiQueryParams(filters);
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
     try{
       const response=await fetch(baseUrl+"/api/v1/admin/billing/export?"+params.toString(),{signal:controller.signal,headers:{Authorization:"Bearer "+token,Accept:"text/csv"},cache:"no-store"});
@@ -1235,10 +1236,7 @@ export const adminApi = {
   },
   billingReceipts:(token:string,filters:import("@leaguekick/contracts").AdminBillingFilters,
     signal?:AbortSignal)=>{
-    const params=new URLSearchParams();
-    for(const [key,value] of Object.entries(filters)){
-      if(value!==undefined&&value!==null&&String(value).trim()!=="")params.set(key,String(value));
-    }
+    const params=apiQueryParams(filters,true);
     return request<{items:import("@leaguekick/contracts").AdminBillingReceipt[];total:number;
       page:number;pageSize:number;hasMore:boolean}>(
       "/api/v1/admin/billing/receipts?"+params.toString(),signal?{signal}:{},token);
@@ -1257,10 +1255,7 @@ export const adminApi = {
 
   operationsPage:(token:string,kind:import("@leaguekick/contracts").AdminOperationKind,
     filters:Partial<import("@leaguekick/contracts").AdminOperationFilters>,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();
-    for(const [key,value] of Object.entries(filters)){
-      if(value!==undefined&&value!==null&&String(value).trim()!=="")params.set(key,String(value));
-    }
+    const params=apiQueryParams(filters,true);
     return request<{items:import("@leaguekick/contracts").AdminOperationItem[];total:number;page:number;pageSize:number;hasMore:boolean}>(
       "/api/v1/admin/operations/"+kind+"?"+params.toString(),signal?{signal}:{},token);
   },
@@ -1343,18 +1338,12 @@ export const adminApi = {
   audit: (accessToken: string) =>
     request<{ logs: AdminAuditLogDto[] }>("/api/v1/admin/audit", {}, accessToken),
   auditPage:(accessToken:string,filters:import("@leaguekick/contracts").AdminAuditFilter,signal?:AbortSignal)=>{
-    const params=new URLSearchParams();
-    for(const [key,value] of Object.entries(filters)){
-      if(value!==undefined&&value!==null&&String(value).trim())params.set(key,String(value));
-    }
+    const params=apiQueryParams(filters,true);
     return request<{items:AdminAuditLogDto[];page:number;pageSize:number;total:number;hasMore:boolean}>(
       "/api/v1/admin/audit/page?"+params.toString(),signal?{signal}:{},accessToken);
   },
   auditExport:async(accessToken:string,filters:import("@leaguekick/contracts").AdminAuditFilter)=>{
-    const params=new URLSearchParams();
-    for(const [key,value] of Object.entries(filters)){
-      if(value!==undefined&&value!==null&&String(value).trim())params.set(key,String(value));
-    }
+    const params=apiQueryParams(filters,true);
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
     try{
