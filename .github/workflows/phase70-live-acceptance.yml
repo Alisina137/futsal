@@ -37,7 +37,6 @@ jobs:
       PASSWORD_RESET_SECRET: disposable-phase70-reset-secret-never-use-in-production
       PUSH_DISPATCH_MODE: external
       REQUEST_LOGGING: "false"
-      PHASE70_FIXTURE_FILE: ${{ runner.temp }}/phase70-fixtures.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +48,7 @@ jobs:
         with:
           node-version: 24.13.0
           cache: pnpm
+      - run: echo "PHASE70_FIXTURE_FILE=$RUNNER_TEMP/phase70-fixtures.json" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - run: pnpm --filter @leaguekick/api build
