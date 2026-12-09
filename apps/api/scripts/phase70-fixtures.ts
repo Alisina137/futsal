@@ -4,7 +4,7 @@ import {writeFile} from "node:fs/promises";
 import {createDatabase} from "@leaguekick/database";
 const url=new URL(process.env.DATABASE_URL??"");
 if(process.env.CI!=="true"||url.hostname!=="127.0.0.1"||url.pathname!=="/futsal_ci"||process.env.NODE_ENV!=="test")throw Error("Phase 70 requires disposable CI DB");
-const {pool}=createDatabase(url);
+const {pool}=createDatabase(url.href);
 const api="http://127.0.0.1:4170";
 const password="Disposable-QA70-password!";
 const roles=["normal","owner","manager","player","referee","admin"] as const;
