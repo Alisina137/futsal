@@ -9,6 +9,8 @@ import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {TextField} from "../ui/TextField";
+import {SubscriptionPagination} from "./SubscriptionPagination";
+import {adminPageCount} from "../../lib/admin-pagination";
 function countOrOne(value:string){const n=Number(value);return Number.isInteger(n)&&n>0&&n<=24?n:1;}
 export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:string;refreshVersion?:number;onChanged?:()=>void}){
   const {t,language,isRTL}=useLocale();
@@ -16,7 +18,7 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
   const [slots,setSlots]=useState<TeamExtraSlot[]>([]);
   const [q,setQ]=useState(""),[filter,setFilter]=useState<"ALL"|"PENDING"|"ACTIVE"|"EXPIRED"|"CANCELLED">("ALL");
   const [page,setPage]=useState(1),[total,setTotal]=useState(0),[loading,setLoading]=useState(true);
-  const copy={search:t("phase67.searchTeamSubscriptions"),all:t("phase67.all"),prev:t("phase67.previous"),next:t("phase67.next")};
+  const copy={search:t("phase67.searchTeamSubscriptions"),all:t("phase67.all")};
   const [error,setError]=useState<string|null>(null);
   const [busy,setBusy]=useState<string|null>(null);
   const [months,setMonths]=useState("1");
@@ -27,7 +29,7 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
   const activationLock=useRef(false);
   const load=useCallback(async()=>{
     const request=++sequence.current;setSlots([]);setTotal(0);setLoading(true);setConfirmSlot(null);setPaymentRef("");setError(null);
-    try{const data=await adminApi.subscriptionDirectory<TeamExtraSlot>(token,{kind:"EXTRA_TEAM",q:q.trim(),page,pageSize:20,...(filter==="ALL"?{}:{status:filter})});if(request===sequence.current){if(page>1&&data.items.length===0){setPage(Math.max(1,Math.ceil(data.total/20)));return;}setSlots(data.items);setTotal(data.total);}}
+    try{const data=await adminApi.subscriptionDirectory<TeamExtraSlot>(token,{kind:"EXTRA_TEAM",q:q.trim(),page,pageSize:20,...(filter==="ALL"?{}:{status:filter})});if(request===sequence.current){if(page>1&&data.items.length===0){setPage(adminPageCount(data.total,20));return;}setSlots(data.items);setTotal(data.total);}}
     catch(e){if(request===sequence.current)setError(e instanceof ApiRequestError?e.message:t("tmBilling.loadError"));}
     finally{if(request===sequence.current)setLoading(false);}
   },[token,t,page,q,filter]);
@@ -75,6 +77,6 @@ export function TeamSlotsAdminSection({token,refreshVersion=0,onChanged}:{token:
         <Button label={t("common.cancel")} variant="secondary" onPress={()=>setConfirmSlot(null)}/>
       </Card>:null}
     </View>)}
-    <AppText muted variant="caption">{t("phase67.page",{page,pages:Math.max(1,Math.ceil(total/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.prev} variant="secondary" disabled={loading||busy!==null||page<=1} onPress={()=>setPage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={loading||busy!==null||page*20>=total} onPress={()=>setPage(p=>p+1)}/></View>
+    <SubscriptionPagination page={page} total={total} disabled={loading||busy!==null} onPage={setPage}/>
   </Card>;
 }
