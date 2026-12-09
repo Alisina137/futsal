@@ -7,7 +7,8 @@ const phase59=args.includes("--phase-59");
 const phase60=args.includes("--phase-60");
 const phase61=args.includes("--phase-61");
 const phase62=args.includes("--phase-62");
-const phase66=args.includes("--phase-66");
+const phase69=args.includes("--phase-69");
+const phase66=args.includes("--phase-66")||phase69;
 const phase65=args.includes("--phase-65")||phase66;
 const groupG=args.includes("--group-g")||args.includes("--phase-63")||phase65;
 const expected=args.find(v=>v.startsWith("--commit="))?.slice(9);
@@ -15,7 +16,7 @@ if(expected&&!/^[a-f0-9]{12,40}$/i.test(expected))throw Error("Use the expected 
 const base=new URL(args.find(value=>!value.startsWith("--"))??"https://futsal-api-u8qu.onrender.com");
 if(base.protocol!=="https:" || base.username || base.password) throw new Error("Use a public HTTPS API URL without credentials.");
 let version;
-for(const [path,status] of [["/health","ok"],["/ready","ready"],...(groupE?[["/release/group-e","ready"]]:[]),...(groupF?[["/release/group-f","ready"]]:[]),...(phase58?[["/release/phase-58","ready"]]:[]),...(phase59?[["/release/phase-59","ready"]]:[]),...(phase60?[["/release/phase-60","ready"]]:[]),...(phase61?[["/release/phase-61","ready"]]:[]),...(phase62?[["/release/phase-62","ready"]]:[]),...(groupG?[["/release/group-g","ready"]]:[]),...(phase65?[["/release/phase-65","ready"]]:[]),...(phase66?[["/release/phase-66","ready"]]:[])]){
+for(const [path,status] of [["/health","ok"],["/ready","ready"],...(groupE?[["/release/group-e","ready"]]:[]),...(groupF?[["/release/group-f","ready"]]:[]),...(phase58?[["/release/phase-58","ready"]]:[]),...(phase59?[["/release/phase-59","ready"]]:[]),...(phase60?[["/release/phase-60","ready"]]:[]),...(phase61?[["/release/phase-61","ready"]]:[]),...(phase62?[["/release/phase-62","ready"]]:[]),...(groupG?[["/release/group-g","ready"]]:[]),...(phase65?[["/release/phase-65","ready"]]:[]),...(phase66?[["/release/phase-66","ready"]]:[]),...(phase69?[["/release/phase-69","ready"]]:[])]){
   const started=Date.now();
   const response=await fetch(new URL(path,base),{signal:AbortSignal.timeout(75_000),headers:{Accept:"application/json"},cache:"no-store"});
   const data=await response.json().catch(()=>null);
@@ -25,6 +26,7 @@ for(const [path,status] of [["/health","ok"],["/ready","ready"],...(groupE?[["/r
   if(version===undefined)version=data.version;
   assert.equal(data.version,version,"Endpoints report different deployed versions");
   if(expected)assert.ok(expected.startsWith(data.version)&&data.version.length>=12,"Deployed version differs from requested commit");
+  if(path==="/release/phase-69")assert.equal(data?.phase,69,"Phase 69 deployment gate mismatch");
   if(path==="/release/phase-66")assert.equal(data?.phase,66,"Phase 66 deployment gate mismatch");
   if(path==="/release/phase-65")assert.equal(data?.phase,65,"Phase 65 deployment gate mismatch");
   if(path==="/release/group-g")assert.equal(data?.phase,63,"Group G deployment gate mismatch");
