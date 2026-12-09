@@ -134,7 +134,7 @@ export function createApp(deps: AppDependencies) {
     response.on("finish",()=>{
       const durationMs=Math.max(0,Date.now()-startedAt);
       telemetry.observe(response.statusCode,durationMs);
-      if(deps.requestLogging)console.info(JSON.stringify({event:"http_request",requestId,method:request.method,path:safeRequestPath(request.path,request.route?.path,request.baseUrl),statusCode:response.statusCode,durationMs}));
+      if(deps.requestLogging)console.info(JSON.stringify({event: "http_request",requestId,method:request.method,path:safeRequestPath(request.path,request.route?.path,request.baseUrl),statusCode:response.statusCode,durationMs}));
     });
     response.on("close",()=>{if(!response.writableFinished)telemetry.abort();});
     next();
