@@ -6,6 +6,7 @@ on:
     paths:
       - "packages/database/scripts/seed-competition-story.mjs"
       - "scripts/test-competition-story-db.mjs"
+      - "scripts/phase69-app-recovery-drill.sh"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
       - "apps/api/src/modules/marketing/**"
@@ -42,6 +43,7 @@ on:
     paths:
       - "packages/database/scripts/seed-competition-story.mjs"
       - "scripts/test-competition-story-db.mjs"
+      - "scripts/phase69-app-recovery-drill.sh"
       - "apps/api/scripts/competition-phase7-db.ts"
       - "apps/api/src/modules/competition/**"
       - "apps/api/src/modules/marketing/**"
@@ -131,3 +133,41 @@ jobs:
       - run: pnpm --filter @leaguekick/api exec tsx scripts/group-d-integration-phase34-db.ts
 
       - run: pnpm --filter @leaguekick/api exec tsx scripts/team-discovery-phase36-db.ts
+
+      - name: Full application synthetic backup and restore
+        run: |
+          docker exec -i "${{ job.services.postgres.id }}" bash -s < scripts/phase69-app-recovery-drill.sh | tee phase69-full-recovery.log
+          grep '^{"scope":"full_application_synthetic"' phase69-full-recovery.log > phase69-full-recovery-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase69-full-recovery-evidence
+          path: phase69-full-recovery-evidence.json
+      - name: Checkout previous verified release for isolated rollback rehearsal
+        if: github.event_name == 'pull_request' && github.head_ref == 'group-h-phase-69-operations'
+        uses: actions/checkout@v4
+        with:
+          ref: 02afa56f63e57a5d95f0cbd03b41e7bbf37a3bd3
+          path: phase69-rollback-baseline
+          persist-credentials: false
+      - name: Rehearse prior release startup against isolated restored database
+        if: github.event_name == 'pull_request' && github.head_ref == 'group-h-phase-69-operations'
+        working-directory: phase69-rollback-baseline
+        env:
+          DATABASE_URL: postgresql://qa:qa_disposable_only@127.0.0.1:5432/futsal_restore_ci
+          NODE_ENV: test
+          API_PORT: "4199"
+          APP_VERSION: phase68-rollback-rehearsal
+          ACCESS_TOKEN_SECRET: disposable-ci-secret-not-for-production-123456789
+          PASSWORD_RESET_SECRET: disposable-ci-reset-secret-not-for-production-123456789
+          PUSH_DISPATCH_MODE: external
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @leaguekick/api build
+          node apps/api/dist/server.js > /tmp/phase69-rollback-api.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:4199/ready > /tmp/phase69-rollback-ready.json; then break; fi
+            sleep 1
+          done
+          node -e 'const assert=require("node:assert/strict");const r=require("/tmp/phase69-rollback-ready.json");assert.equal(r.service,"futsal-api");assert.equal(r.status,"ready");assert.equal(r.version,"phase68-rollback-rehearsal");console.log("Verified prior Phase 68 release starts against isolated restored schema; no production rollback performed.");'
