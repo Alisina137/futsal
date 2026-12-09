@@ -1,0 +1,25 @@
+name: Phase 70 production smoke
+on:
+  push:
+    branches: [verify-phase70-production]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6940ebc95466bf33b194f41a42f061a6f9da3320
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Verify exact merged release candidate and production readiness
+        run: |
+          for attempt in 1 2 3 4; do
+            if node scripts/smoke-render.mjs --phase-69 --commit=6940ebc95466bf33b194f41a42f061a6f9da3320; then exit 0; fi
+            if [ "$attempt" -lt 4 ]; then sleep 20; fi
+          done
+          exit 1
