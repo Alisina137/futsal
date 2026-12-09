@@ -1,6 +1,7 @@
 /** Phase 70 fixtures: live disposable API, localhost PostgreSQL only. */
 import assert from "node:assert/strict";
 import {writeFile} from "node:fs/promises";
+import {registerRequestSchema} from "@leaguekick/contracts";
 import {createDatabase} from "@leaguekick/database";
 const url=new URL(process.env.DATABASE_URL??"");
 if(process.env.CI!=="true"||url.hostname!=="127.0.0.1"||url.pathname!=="/futsal_ci"||process.env.NODE_ENV!=="test")throw Error("Phase 70 requires disposable CI DB");
@@ -14,9 +15,10 @@ const one=async(sql:string,params:unknown[]=[]) => (await q(sql,params)).rows[0]
 const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN"} as const;
 try{
  for(const role of roles){
-   const username="phase70_"+role;
-   const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username,password,confirmPassword:password,preferredLanguage:"en"})});
-   assert.equal(res.status,201,"register "+role);
+   const username="qa70_"+role;
+   const registration=registerRequestSchema.parse({username,password,confirmPassword:password,preferredLanguage:"en"});
+   const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(registration)});
+   if(res.status!==201){const error=await res.json().catch(()=>null);throw Error("Synthetic registration failed: "+role+" HTTP "+res.status+" "+(error?.error?.code??"unknown"));}
    const body=await res.json() as {user:{id:string}};
    actors[role]={id:body.user.id,username,role:grants[role]};
    await q("update users set display_name=$2,email_normalized=$3,email_verified_at=now() where id=$1",[body.user.id,"QA70 "+role,username+"@futsal.test"]);
