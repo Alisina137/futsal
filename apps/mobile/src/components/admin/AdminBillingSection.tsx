@@ -1,6 +1,6 @@
 import { colors, spacing } from "@leaguekick/design-tokens";
 import type { AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto } from "@leaguekick/contracts";
-import { Pressable, View,useWindowDimensions } from "react-native";
+import { View,useWindowDimensions } from "react-native";
 import {useState,useEffect} from "react";
 import type { TranslationKey } from "@leaguekick/localization";
 import {billingWide,subscriptionStatusKey} from "../../lib/phase67-layout";
@@ -13,6 +13,9 @@ import { TextField } from "../ui/TextField";
 import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
+import type { AdminAction } from "./admin-action";
+import { SubscriptionPagination } from "./SubscriptionPagination";
+import { adminPageCount } from "../../lib/admin-pagination";
 
 export type SubscriptionsSectionProps = {
   payments: SubscriptionPaymentDto[];
@@ -30,7 +33,7 @@ export type SubscriptionsSectionProps = {
   reason: string;
   setReason: (value: string) => void;
   busy: boolean;
-  action: (task: () => Promise<unknown>, success: string, refresh?: boolean, target?: string) => Promise<void>;
+  action: AdminAction;
   token: string;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   isRTL: boolean;
@@ -45,7 +48,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
   const dir=isRTL?"row-reverse":"row";
   const fieldStyle=wide?styles.smallField:styles.fullField;
   const statusLabel=(v:string)=>t(subscriptionStatusKey(v));
-  const copy={search:t("phase67.searchSubscriptions"),all:t("phase67.all"),select:t("phase67.select"),renew:t("phase67.renew"),expires:t("phase67.expires"),previous:t("phase67.previous"),next:t("phase67.next"),unlimited:t("phase67.unlimited"),hint:t("phase67.reviewPayment")};
+  const copy={search:t("phase67.searchSubscriptions"),all:t("phase67.all"),select:t("phase67.select"),renew:t("phase67.renew"),expires:t("phase67.expires"),unlimited:t("phase67.unlimited"),hint:t("phase67.reviewPayment")};
   const [target,setTarget]=useState("");
   const [q,setQ]=useState(""),[status,setStatus]=useState<"ALL"|NonNullable<AdminSubscriptionDirectoryFilter["status"]>>("ALL");
   const [rolePage,setRolePage]=useState(1),[venuePage,setVenuePage]=useState(1);
@@ -60,7 +63,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
   useEffect(()=>{
     const ctrl=new AbortController();setRoles([]);setRoleTotal(0);setRoleLoading(true);setRoleError("");
     const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminRoleSubscriptionDto>(token,{kind:"PAID_ROLE",q:q.trim(),page:rolePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(Math.max(1,Math.ceil(data.total/20)));return;}setRoles(data.items);setRoleTotal(data.total);})
+      .then(data=>{if(ctrl.signal.aborted)return;if(rolePage>1&&data.items.length===0){setRolePage(adminPageCount(data.total,20));return;}setRoles(data.items);setRoleTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setRoleError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setRoleLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
@@ -68,7 +71,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
   useEffect(()=>{
     const ctrl=new AbortController();setVenueRows([]);setVenueTotal(0);setVenueLoading(true);setVenueError("");
     const timer=setTimeout(()=>{void adminApi.subscriptionDirectory<AdminVenueDto>(token,{kind:"VENUE",q:q.trim(),page:venuePage,pageSize:20,...(status==="ALL"?{}:{status})},ctrl.signal)
-      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(Math.max(1,Math.ceil(data.total/20)));return;}setVenueRows(data.items);setVenueTotal(data.total);})
+      .then(data=>{if(ctrl.signal.aborted)return;if(venuePage>1&&data.items.length===0){setVenuePage(adminPageCount(data.total,20));return;}setVenueRows(data.items);setVenueTotal(data.total);})
       .catch(e=>{if(!ctrl.signal.aborted)setVenueError(e instanceof ApiRequestError?e.message:t("phase7.admin.loadError"));})
       .finally(()=>{if(!ctrl.signal.aborted)setVenueLoading(false);});},250);
     return()=>{clearTimeout(timer);ctrl.abort();};
@@ -109,7 +112,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
           disabled={busy||paymentRef.trim().length<3||Number(months)<1||Number(months)>24||!Number.isInteger(Number(months))}
         /></View>:null}
       </View>)}
-      <AppText variant="caption" muted>{t("phase67.page",{page:rolePage,pages:Math.max(1,Math.ceil(roleTotal/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={roleLoading||rolePage<=1} onPress={()=>setRolePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={roleLoading||rolePage*20>=roleTotal} onPress={()=>setRolePage(p=>p+1)}/></View>
+      <SubscriptionPagination page={rolePage} total={roleTotal} disabled={roleLoading} onPage={setRolePage}/>
     </Card>
     <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.payments")}</AppText>
@@ -151,7 +154,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
         }, t("phase7.admin.paymentsLoaded"), false)} variant="secondary"/>
       </View></>:null}
     </Card>)}
-    <AppText variant="caption" muted>{t("phase67.page",{page:venuePage,pages:Math.max(1,Math.ceil(venueTotal/20))})}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><Button label={copy.previous} variant="secondary" disabled={venueLoading||venuePage<=1} onPress={()=>setVenuePage(p=>p-1)}/><Button label={copy.next} variant="secondary" disabled={venueLoading||venuePage*20>=venueTotal} onPress={()=>setVenuePage(p=>p+1)}/></View>
+    <SubscriptionPagination page={venuePage} total={venueTotal} disabled={venueLoading} onPage={setVenuePage}/>
 
     {paymentVenueId ? <Card style={styles.panel}>
       <AppText variant="bodyLarge" weight="bold">{t("phase7.admin.paymentHistory")}</AppText>
