@@ -16,7 +16,7 @@ ORDER BY schemaname,tablename
 \gexec
 SQL
 }
-started=$(date +%s)
+started=$(date +%s%3N)
 fingerprint > "$dir/source.txt"
 test "$(wc -l < "$dir/source.txt")" -gt 20
 pg_dump --format=custom --no-owner --no-acl --file="$dir/futsal-ci.dump"
@@ -29,5 +29,5 @@ pg_restore --single-transaction --exit-on-error --no-owner --no-acl --dbname=fut
 fingerprint > "$dir/restored.txt"
 cmp "$dir/source.txt" "$dir/restored.txt"
 test "$(psql -XAtqc "select count(*) from pg_constraint where contype='f' and convalidated")" -gt 0
-elapsed=$(( $(date +%s) - started ))
-printf '{"scope":"full_application_synthetic","tables_matched":%s,"backup_restore_seconds":%d,"row_fingerprints":"matched","constraints":"present","production_rpo":"unmeasured","production_rto":"unmeasured"}\n' "$(wc -l < "$dir/source.txt" | tr -d ' ')" "$elapsed"
+elapsed=$(( $(date +%s%3N) - started ))
+printf '{"scope":"full_application_synthetic","tables_matched":%s,"backup_restore_ms":%d,"row_fingerprints":"matched","constraints":"present","production_rpo":"unmeasured","production_rto":"unmeasured"}\n' "$(wc -l < "$dir/source.txt" | tr -d ' ')" "$elapsed"
