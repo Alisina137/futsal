@@ -24,6 +24,14 @@ describe("Phase 69 operational reliability",()=>{
   expect(safeRequestPath("/secret/abc",undefined,"")).toBe("/unmatched");
   expect(safeRequestPath("/api/v1/users/secret","/users/:id","/api/v1")).toBe("/api/v1/users/:id");
  });
+ it("emits bounded window alerts once per threshold per window",()=>{
+  let now=0;const emit=vi.fn();const metrics=createHttpTelemetry(()=>now,emit);
+  for(let i=0;i<15;i++)metrics.observe(i<4?503:200,i<5?4000:100);
+  expect(emit).toHaveBeenCalledTimes(2);
+  expect(metrics.snapshot().window).toMatchObject({requests:15,serverErrors:4,slowRequests:5,errorAlert:true,slowAlert:true});
+  now=300000;metrics.observe(200,10);
+  expect(metrics.snapshot().window).toMatchObject({requests:1,serverErrors:0,errorAlert:false,slowAlert:false});
+ });
  it("waits for receipts, distinguishes provider rejection and expires missing receipts",async()=>{
   let now=0;
   const send=vi.fn(async(_ids:string[])=>({"ticket-good":{status:"ok" as const},"ticket-bad":{status:"error" as const,details:{error:"DeviceNotRegistered"}}}));
