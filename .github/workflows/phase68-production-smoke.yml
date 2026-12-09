@@ -1,0 +1,20 @@
+name: Phase 68 production smoke
+on:
+  push:
+    branches: [verify-phase68-production]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 02afa56f63e57a5d95f0cbd03b41e7bbf37a3bd3
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Verify live exact merged version and release readiness
+        run: node scripts/smoke-render.mjs --phase-66 --commit=02afa56f63e57a5d95f0cbd03b41e7bbf37a3bd3
