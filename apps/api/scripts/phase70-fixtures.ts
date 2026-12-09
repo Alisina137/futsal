@@ -1,0 +1,51 @@
+/** Phase 70 fixtures: live disposable API, localhost PostgreSQL only. */
+import assert from "node:assert/strict";
+import {writeFile} from "node:fs/promises";
+import {createDatabase} from "@leaguekick/database";
+const url=new URL(process.env.DATABASE_URL??"");
+if(process.env.CI!=="true"||url.hostname!=="127.0.0.1"||url.pathname!=="/futsal_ci"||process.env.NODE_ENV!=="test")throw Error("Phase 70 requires disposable CI DB");
+const {pool}=createDatabase(url);
+const api="http://127.0.0.1:4170";
+const password="Disposable-QA70-password!";
+const roles=["normal","owner","manager","player","referee","admin"] as const;
+const actors={} as Record<typeof roles[number],{id:string;username:string;role:string|null}>;
+const q=async(sql:string,params:unknown[]=[])=>pool.query(sql,params);
+const one=async(sql:string,params:unknown[]=[]) => (await q(sql,params)).rows[0];
+const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN"} as const;
+try{
+ for(const role of roles){
+   const username="phase70_"+role;
+   const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username,password,confirmPassword:password,preferredLanguage:"en"})});
+   assert.equal(res.status,201,"register "+role);
+   const body=await res.json() as {user:{id:string}};
+   actors[role]={id:body.user.id,username,role:grants[role]};
+   await q("update users set display_name=$2,email_normalized=$3,email_verified_at=now() where id=$1",[body.user.id,"QA70 "+role,username+"@futsal.test"]);
+ }
+ for(const role of ["owner","manager","admin"] as const)await q("insert into user_roles(user_id,role) values($1,$2)",[actors[role].id,grants[role]]);
+ for(const role of ["owner","manager"] as const)await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '365 days')",[actors[role].id,grants[role],role==="owner"?1000:300]);
+ const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,'QA70 Arena','0000000000','Kabul','Kabul','Synthetic CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actors.owner.id])).id;
+ const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'QA70 Court',60,1000,true) returning id",[venue])).id;
+ await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '365 days')",[venue]);
+ await q("insert into venue_opening_hours(venue_id,day_of_week,is_closed,opens_at,closes_at) select $1,d,false,'08:00','22:00' from generate_series(0,6) d",[venue]);
+ const team=(await one("insert into teams(name,city,manager_user_id,status,privacy) values('QA70 Team','Kabul',$1,'ACTIVE','PUBLIC') returning id",[actors.manager.id])).id;
+ await q("insert into team_manager_profiles(team_id,province,allow_join_requests) values($1,'Kabul',true)",[team]);
+ await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'MANAGER'),($1,$3,'PLAYER')",[team,actors.manager.id,actors.player.id]);
+ await q("insert into player_profiles(user_id,public_display_name,visibility) values($1,'QA70 Player','PUBLIC')",[actors.player.id]);
+ await q("insert into venue_referees(venue_id,user_id,assigned_by_user_id) values($1,$2,$3)",[venue,actors.referee.id,actors.owner.id]);
+ for(const role of roles){
+   const res=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:actors[role].username,password})});
+   assert.equal(res.status,200,"login "+role);
+   const data=await res.json() as {user:{roles:string[];id:string};accessToken:string;refreshToken:string};
+   assert.equal(data.user.id,actors[role].id);
+   assert.deepEqual(data.user.roles,grants[role]?[grants[role]]:[]);
+   const headers={authorization:"Bearer "+data.accessToken};
+   const admin=await fetch(api+"/api/v1/admin/operations-health",{headers});
+   assert.equal(admin.status,role==="admin"?200:403,"admin boundary "+role);
+   const owner=await fetch(api+"/api/v1/owner/settings",{headers});
+   assert.equal(owner.status,role==="owner"?200:403,"owner boundary "+role);
+   await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({refreshToken:data.refreshToken})});
+   assert.equal((await fetch(api+"/api/v1/users/me",{headers})).status,401,"revoked session "+role);
+ }
+ await writeFile(process.env.PHASE70_FIXTURE_FILE!,JSON.stringify({actors,venue,area,team,password}),{mode:0o600});
+ console.log("Phase 70: six synthetic role accounts, live login/authorization/session revocation verified.");
+}finally{await pool.end();}
