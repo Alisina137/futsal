@@ -406,8 +406,8 @@ export class AdminTrustService{
       // fails. Never encourage a duplicate campaign by returning HTTP 500;
       // the periodic worker safely resumes SCHEDULED/SENDING campaigns.
       try{await this.dispatchDue();}
-      catch(e){console.error(JSON.stringify({event:"admin_announcement_immediate_dispatch_failed",
-        announcementId:created.id,message:e instanceof Error?e.message:String(e)}));}
+      catch{console.error(JSON.stringify({event:"admin_announcement_immediate_dispatch_failed",
+        reason:"DISPATCH_FAILED"}));}
     }
     return created;
   }
