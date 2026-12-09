@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {AdminAnalyticsDays,AdminAnalyticsResponse} from "@leaguekick/contracts";
-import {useState} from "react";
+import {useMemo,useState} from "react";
 import {Pressable,View} from "react-native";
 import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -9,7 +9,7 @@ import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
 import {AdminMetricChart,AdminPeriodPicker} from "./AdminAnalyticsVisuals";
 import {AdminBusinessAnalyticsSection} from "./AdminBusinessAnalyticsSection";
-import {safeRatio,type AnalyticsInterval} from "./admin-analytics-display";
+import {adminNumberFormatter,safeRatio,type AnalyticsInterval} from "./admin-analytics-display";
 
 const fullIntervals=["day","week","month"] as const;
 const longIntervals=["week","month"] as const;
@@ -17,7 +17,7 @@ function Breakdown({title,description,entries}:{
   title:string;description:string;entries:{name:string;value:number}[];
 }){
   const {language,t,isRTL}=useLocale();
-  const fmt=new Intl.NumberFormat(language==="en"?"en-US":language);
+  const fmt=useMemo(()=>adminNumberFormatter(language),[language]);
   const max=Math.max(1,...entries.map(item=>item.value));
   return <Card style={{gap:spacing.md,padding:spacing.lg,flexGrow:1,flexBasis:280,flexShrink:1,minWidth:0}}>
     <AppText variant="bodyLarge" weight="bold">{title}</AppText>
@@ -42,7 +42,8 @@ export function AdminAnalyticsSection({data,days,onDays}:{
 }){
   const {t,language,isRTL}=useLocale();
   const [interval,setInterval]=useState<AnalyticsInterval>(days===365?"month":days===90?"week":"day");
-  const n=(v:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(v);
+  const formatter=useMemo(()=>adminNumberFormatter(language),[language]);
+  const n=(v:number)=>formatter.format(v);
   if(!data)return <View style={{gap:spacing.md}}><AdminPeriodPicker value={days} onChange={onDays}/><AppText muted>{t("admin2.empty" as never)}</AppText></View>;
   const m=data.metrics,k=data.totals;
   const stats=[

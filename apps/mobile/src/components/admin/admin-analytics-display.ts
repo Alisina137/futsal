@@ -33,3 +33,8 @@ export function businessChange(current:number,previous:number):number|null{
 export function groupBusinessDaily(days:NonNullable<AdminAnalyticsResponse["business"]>["daily"],field:"recordedRevenueAfn"|"newBookings"|"engagementActions",interval:AnalyticsInterval):AnalyticsBar[]{
   return groupAnalyticsDaily(days.map(d=>({date:d.date,newUsers:d[field],newVenues:0,newTeams:0,newCompetitions:0,confirmedBookings:0,bookingGmvAfn:0,recordedVenuePaymentsAfn:0})),"newUsers",interval);
 }
+
+/** Preserve the existing locale and rounding policy across analytics views. */
+export function adminNumberFormatter(language: string, maximumFractionDigits?: number): Intl.NumberFormat {
+  return new Intl.NumberFormat(language === "en" ? "en-US" : language, maximumFractionDigits === undefined ? undefined : {maximumFractionDigits});
+}

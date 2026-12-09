@@ -12,6 +12,7 @@ import {Card} from "../ui/Card";
 import {TextField} from "../ui/TextField";
 import {AdminPagination} from "./AdminPagination";
 import {styles} from "./AdminStyles";
+import type {AdminAction} from "./admin-action";
 
 type Kind="ALL"|"VENUE"|"PAID_ROLE"|"EXTRA_TEAM";
 type Status="ALL"|"RECORDED"|"VOIDED";
@@ -82,7 +83,7 @@ function Metric({label,value}:{label:string;value:string}){
 }
 export function AdminBillingPhase5Section({token,busy,reason,setReason,action,refreshVersion}:{
  token:string;busy:boolean;reason:string;setReason:(s:string)=>void;
- action:(task:()=>Promise<unknown>,success:string,refresh?:boolean,target?:string)=>Promise<void>;
+ action:AdminAction;
  refreshVersion:number;
 }){
  const {language,isRTL}=useLocale();

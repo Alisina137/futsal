@@ -18,6 +18,7 @@ const runtime = read("apps/api/src/runtime-config.ts");
 const apiApp = read("apps/api/src/app.ts");
 const server = read("apps/api/src/server.ts");
 const mobileApi = read("apps/mobile/src/lib/api.ts");
+const responsePolicy = read("apps/mobile/src/lib/api-response-policy.ts");
 const auth = read("apps/mobile/src/providers/AuthProvider.tsx");
 const root = read("apps/mobile/app/_layout.tsx");
 const support = read("apps/mobile/app/(app)/support.tsx");
@@ -83,11 +84,12 @@ for (const marker of [
 
 for (const marker of [
   "const maxAttempts = safeRead ? 2 : 1",
-  'method === "GET" || method === "HEAD"',
   "RETRYABLE_HTTP_STATUSES",
   'timedOut ? "TIMEOUT" : "NETWORK_ERROR"',
   "systemApi",
 ]) requireText(mobileApi, marker, "Mobile resilience invariant missing");
+requireText(responsePolicy, 'method === "GET" || method === "HEAD"', "Read-only retry policy missing");
+requireText(mobileApi, "isSafeRead(init)", "Read-only retry policy wiring missing");
 requireText(auth, "classifySessionFailure(error)", "Transient auth preservation missing");
 requireText(auth, "error.isTransient", "Offline/timeout and transient HTTP account preservation missing");
 

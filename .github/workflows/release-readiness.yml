@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# Superseded PR builds need not consume runner time; main runs are never cancelled.
+concurrency:
+  group: release-readiness-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
     runs-on: ubuntu-24.04 # Browser test runner supported by the pinned Playwright release
@@ -29,7 +34,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node scripts/verify-eas-update-config.mjs
-      - run: pnpm verify
+      - name: Full regression, types, tests and workspace build (timed)
+        run: time -p pnpm verify
       - run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
         env:
           EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
@@ -46,5 +52,15 @@ jobs:
           path: phase67-browser-evidence
           if-no-files-found: ignore
       - run: node scripts/verify-netlify-web-deploy.mjs
-      - run: pnpm --filter @leaguekick/api build
+      # pnpm verify ends with the recursive workspace build; reuse its API bundle.
       - run: node scripts/verify-api-esm-bundle.mjs
+      - name: Upgraded dependency compatibility
+        run: node scripts/verify-phase68-security-dependencies.mjs
+      - name: Production dependency security audit
+        run: pnpm audit --prod --json > dependency-audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase68-dependency-audit
+          path: dependency-audit.json
+          if-no-files-found: ignore
