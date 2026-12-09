@@ -1161,7 +1161,7 @@ export const trustApi={
   reply:(token:string,id:string,note:string)=>request<{updated:boolean}>(
     "/api/v1/trust/tickets/"+encodeURIComponent(id)+"/replies",{method:"POST",body:JSON.stringify({note})},token),
 };
-export type OperationsHealth={version:string;scope:"PROCESS_LOCAL";http:{requests:number;serverErrors:number;aborted:number;latencyBounds:number[];latencyBuckets:number[]};workers:{pushMode:"embedded"|"external";push:OperationalWorker|null;media:OperationalWorker;campaigns:OperationalWorker;receipts:{pending:number;providerAccepted:number;providerRejected:number;unknown:number;lookupFailures:number;unregistered:number}|null}|null};
+export type OperationsHealth={version:string;scope:"PROCESS_LOCAL";http:{requests:number;serverErrors:number;aborted:number;latencyBounds:number[];latencyBuckets:number[];window?:{startedAt:number;requests:number;serverErrors:number;slowRequests:number;errorAlert:boolean;slowAlert:boolean}};workers:{pushMode:"embedded"|"external";push:OperationalWorker|null;media:OperationalWorker;campaigns:OperationalWorker;receipts:{pending:number;providerAccepted:number;providerRejected:number;unknown:number;lookupFailures:number;unregistered:number}|null}|null};
 type OperationalWorker={state:"STARTING"|"HEALTHY"|"DEGRADED"|"STALE"|"STOPPED";runs:number;failures:number;skipped:number;lastSuccessAt:number|null;lastDurationMs:number|null};
 export const adminTrustApi={
   operationsHealth:(token:string,signal?:AbortSignal)=>request<OperationsHealth>("/api/v1/admin/operations-health",signal?{signal}:{},token),
