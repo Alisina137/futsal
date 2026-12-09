@@ -1,4 +1,4 @@
-# Futsal Pilot Privacy Notice
+# Futsal Privacy Notice — Release Review Draft
 
 **Status:** implementation-aligned pilot draft; review and publish through the operator's official channel before public store release.
 
@@ -6,7 +6,9 @@
 
 The current product can process:
 
-- account identity such as display name, username, phone number, preferred language and roles;
+- account identity such as display name, username, optional phone number, verified email, optional age and profile details, preferred language and roles;
+- optional saved location/coordinates and nearby venue discovery;
+- user images, reviews, support requests and reports;
 - venue profile, location text, opening hours, areas, prices and operational status;
 - booking details, booking source, times, prices, cancellation state and related identifiers;
 - team, roster, competition, fixture, result and player-stat data;
@@ -49,7 +51,10 @@ The release build can show the operator-configured support email in Settings →
 
 ## Advertising/data sale
 
-No advertising-data sale integration is implemented in the Phase 8 pilot codebase. If the deployed product later adds advertising, analytics, payments, or other data-sharing integrations, this notice and store disclosures must be updated before those integrations are enabled.
+No advertising-data sale integration has been identified in the reviewed application code; verify actual providers and shipped SDKs before approval. If the deployed product later adds advertising, analytics, payments, or other data-sharing integrations, this notice and store disclosures must be updated before those integrations are enabled.
 
 ## Account privacy tools (Phase 20B)
 Profile → Privacy and data provides a password-confirmed account snapshot, active sessions and global session revocation, existing location/notification/player visibility settings, and a verified deletion-request workflow. Export excludes credentials and internal records; additional records may be requested through support. Deletion requests are not immediate deletion. Operators must review obligations again and apply an approved retention policy before fulfilment. Requests can be tracked in Support. Never request or record passwords in a support ticket.
+
+## External deletion request pathway (Phase 71)
+The web app exposes `/account-deletion` without requiring installation. It explains the verified request process and links to sign-in, the existing private deletion workflow, and password recovery. A configured monitored public support email must handle users who cannot sign in. The route itself does not delete accounts. Operator must approve actual deletion/retention procedures and publish the final privacy notice at a public HTTPS URL; this draft is not a claim of completed deletion or legal compliance.

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "candidateCommit": "",
+  "packageName": "com.leaguekick.app",
+  "runtime": "1.0.0",
+  "channel": "production",
+  "approvedBy": "",
+  "approvedAt": "",
+  "gates": [
+    {
+      "id": "device",
+      "description": "Phase 70 physical Android report on the approved candidate",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "account",
+      "description": "Play Console developer identity, account type and country eligibility verified",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "billing",
+      "description": "Play digital subscriptions compliant; merchant eligibility and physical-booking distinction approved",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "privacy",
+      "description": "Published privacy notice, support contact, external deletion request and verified actual deletion/retention procedure",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "moderation",
+      "description": "UGC terms acceptance, user/content reporting, blocking and moderation operation verified",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "signing",
+      "description": "Production signing, package ID, Play App Signing, versionCode and EAS channel verified",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "binary",
+      "description": "Signed AAB inspected: target API >=36, 16 KB alignment, permissions and native runtime compatibility",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "testing",
+      "description": "Required Play testing, app access, content rating, audience, data safety and policy review verified",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "operations",
+      "description": "Production capacity, backup/recovery, alerts, monitoring and incident/rollback plan approved",
+      "status": "pending",
+      "evidence": ""
+    },
+    {
+      "id": "listing",
+      "description": "Authentic screenshots, listing, support details and authorized release approval",
+      "status": "pending",
+      "evidence": ""
+    }
+  ]
+}

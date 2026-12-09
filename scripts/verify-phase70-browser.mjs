@@ -46,19 +46,26 @@ async function scenario(role,language,width){
  });
  const slug=role+"-"+language+"-"+width;
  const visible=async loc=>{await loc.waitFor({state:"visible",timeout:35000});await loc.scrollIntoViewIfNeeded();const b=await loc.boundingBox();assert.ok(b&&b.x>=-2&&b.x+b.width<=width+2,slug+" horizontal bounds");};
- const login=async account=>{
-  await page.goto(origin+"/login",{waitUntil:"domcontentloaded"});
+ const login=async (account,returnToDeletion=false)=>{
+  await page.goto(origin+"/login"+(returnToDeletion?"?next=%2Faccount-deletion":""),{waitUntil:"domcontentloaded"});
   const identifier=page.getByLabel(translate(language,"auth.identifier"),{exact:true});
   await visible(identifier);
   await identifier.fill(fixture.actors[account].username);
   await page.getByLabel(translate(language,"auth.password"),{exact:true}).fill(fixture.password);
   const success=page.waitForResponse(r=>r.url().includes("/api/v1/auth/login")&&r.request().method()==="POST"&&r.status()===200);
   await page.getByRole("button",{name:translate(language,"auth.login"),exact:true}).click();
-  await success;await page.waitForURL(/\/home(?:[?#].*)?$/,{timeout:35000});
+  await success;await page.waitForURL(returnToDeletion?/\/account-deletion(?:[?#].*)?$/:/\/home(?:[?#].*)?$/,{timeout:35000});
  };
  const navigate=async p=>page.goto(origin+p,{waitUntil:"domcontentloaded"});
  try{
-  await login(role);
+  if(role==="normal"){
+   await navigate("/account-deletion");await visible(page.getByTestId("phase71-deletion-continue"));
+   await page.getByTestId("phase71-deletion-continue").click();await page.waitForURL(/\/login\?/);
+   await login(role,true);
+   await visible(page.getByTestId("phase71-deletion-continue"));
+   await page.getByTestId("phase71-deletion-continue").click();await page.waitForURL(/\/profile\/privacy(?:[?#].*)?$/);
+   console.log("Phase 71 public deletion entry "+language+": unauthenticated access, safe sign-in return and authenticated privacy route passed");
+  }else await login(role);
   const loggedInMs=Date.now()-started;
   if(role==="normal"){
    await navigate("/bookings");

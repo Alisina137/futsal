@@ -17,31 +17,31 @@ From the repository root:
 ```powershell
 pnpm install
 pnpm verify
-pnpm dlx eas-cli@latest login
+npx eas-cli@28.1.1 login
 cd apps\mobile
-pnpm dlx eas-cli@latest project:init
+npx eas-cli@28.1.1 project:info
 ```
 
-The EAS account/project association is external configuration and must not be guessed or committed as another person's project ID.
+The EAS project is already linked to @alisina137/leaguekick. Verify association using project:info; do not reinitialize or regenerate signing credentials.
 
 Configure the preview/production `EXPO_PUBLIC_API_URL` as an HTTPS endpoint reachable by the device. Never place API secrets, database credentials, JWT secrets, or admin credentials in `EXPO_PUBLIC_*` values.
 
 ## Internal APK
 
 ```powershell
-cd C:\projects\futsal\apps\mobile
-pnpm dlx eas-cli@latest build --platform android --profile preview
+cd D:\projects\futsal\apps\mobile
+npx eas-cli@28.1.1 build --platform android --profile preview
 ```
 
 Install that APK on at least one small Android phone and one representative larger Android device before pilot expansion.
 
 ## Play AAB
 
-After all Phase 8 go/no-go checks are signed off:
+Only after the owner approves an AAB build and the applicable Phase 71 pre-build gates in docs/PHASE-71-PLAY-RELEASE.md are satisfied:
 
 ```powershell
-cd C:\projects\futsal\apps\mobile
-pnpm dlx eas-cli@latest build --platform android --profile production
+cd D:\projects\futsal\apps\mobile
+npx eas-cli@28.1.1 build --platform android --profile production
 ```
 
 The production profile uses remote auto-incremented build numbers. Keep the user-facing semantic version in `app.json` deliberate.
@@ -67,4 +67,4 @@ Before public Play submission, the operator must supply and publish:
 
 ## Pilot update rule
 
-An APK/AAB is releasable only from a commit where `pnpm verify` is green and the live-device items in `docs/PHASE-08-TEST-PLAN.md` have been recorded. A successful build alone is not release signoff.
+A successful build alone is not release signoff. Verify Phase 70 device acceptance and the exact-candidate Phase 71 evidence manifest. Inspect the signed AAB for API 36+, 16 KB support, permissions and signing; do not submit until all launch gates pass.

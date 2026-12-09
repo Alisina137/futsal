@@ -15,6 +15,7 @@ const nav=readFileSync("apps/mobile/src/components/admin/admin-navigation.ts","u
 const styles=readFileSync("apps/mobile/src/components/admin/AdminStyles.ts","utf8");
 const protectedLayout = readFileSync("apps/mobile/app/(app)/_layout.tsx", "utf8");
 const authLayout = readFileSync("apps/mobile/app/(auth)/_layout.tsx", "utf8");
+const destination = readFileSync("apps/mobile/src/lib/login-destination.ts", "utf8");
 const authStorage = readFileSync("apps/mobile/src/lib/auth-storage.ts", "utf8");
 
 assert(packageJson.scripts?.["dev:admin"] === "node scripts/dev-admin.mjs", "dev:admin script is missing or changed.");
@@ -25,10 +26,10 @@ assert(launcher.includes('"--web"'), "Admin launcher must start the Expo web tar
 assert(launcher.includes('"8082"'), "Admin launcher must default to the dedicated admin port 8082.");
 assert(index.includes('process.env.EXPO_PUBLIC_ADMIN_MODE === "true"'), "Root route must recognize admin mode.");
 assert(index.includes('"/admin"'), "Root route must redirect admin mode to /admin.");
-assert(login.includes('router.replace(adminPortal?"/admin":"/home")'), "Login must return admin mode to /admin.");
-assert(login.includes('params.next==="/admin"||process.env.EXPO_PUBLIC_ADMIN_MODE==="true"'), "Admin login must remain in admin mode even after auth routing.");
+assert(login.includes("router.replace(destination)")&&login.includes("loginDestination(params.next"), "Login must use the shared safe return destination.");
+assert(destination.includes('adminMode||next==="/admin"')&&destination.includes('return "/admin"'), "Admin login must remain in admin mode even after auth routing.");
 assert(protectedLayout.includes('params: { next: "/admin" }'), "Protected admin routes must preserve /admin when redirecting to login.");
-assert(authLayout.includes('adminMode ? "/admin" : "/home"'), "Authenticated admin mode must redirect to /admin.");
+assert(authLayout.includes("loginDestination(next,adminMode)"), "Authenticated admin mode must use the same safe destination.");
 assert(authStorage.includes('Platform.OS==="web"'), "Auth storage must have a browser-specific persistence path.");
 assert(authStorage.includes('localStorage'), "Admin web sessions must persist in browser storage.");
 assert(admin.includes('roles.includes("PLATFORM_ADMIN")'), "Admin screen must remain PLATFORM_ADMIN-gated.");

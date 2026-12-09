@@ -3,6 +3,7 @@ import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import {loginDestination} from "../../src/lib/login-destination";
 import { ApiRequestError } from "../../src/lib/api";
 import { AuthHero } from "../../src/components/auth/AuthHero";
 import { Button } from "../../src/components/ui/Button";
@@ -17,7 +18,8 @@ export default function LoginScreen(){
   const {t,isRTL}=useLocale();
   const {signIn}=useAuth();
   const params=useLocalSearchParams<{reset?:string;next?:string}>();
-  const adminPortal=params.next==="/admin"||process.env.EXPO_PUBLIC_ADMIN_MODE==="true";
+  const destination=loginDestination(params.next,process.env.EXPO_PUBLIC_ADMIN_MODE==="true");
+  const adminPortal=destination==="/admin";
   const identifierRef=useRef<TextInput>(null);
   const passwordRef=useRef<TextInput>(null);
   const [identifier,setIdentifier]=useState("");
@@ -51,7 +53,7 @@ export default function LoginScreen(){
     clearErrors();
     try{
       await signIn({identifier:identifier.trim(),password});
-      router.replace(adminPortal?"/admin":"/home");
+      router.replace(destination);
     }catch(cause){
       if(cause instanceof ApiRequestError&&(
         cause.code==="INVALID_CREDENTIALS"||

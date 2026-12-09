@@ -22,6 +22,11 @@ on:
         type: string
         required: false
 
+      production_evidence:
+        description: Sanitized exact-candidate release evidence JSON (production only)
+        type: string
+        required: false
+
 permissions:
   contents: read
 
@@ -61,6 +66,13 @@ jobs:
         with:
           node-version: 24.13.0
           cache: pnpm
+      - name: Validate production approval evidence
+        if: inputs.channel == 'production'
+        env:
+          PHASE71_RELEASE_EVIDENCE: ${{ inputs.production_evidence }}
+        run: |
+          test -n "$PHASE71_RELEASE_EVIDENCE" || { echo "::error::Production release evidence is required."; exit 1; }
+          node --experimental-strip-types scripts/verify-phase71-release.mjs
       - name: Install frozen workspace dependencies
         run: pnpm install --frozen-lockfile
       - name: Validate resolved EAS project and runtime

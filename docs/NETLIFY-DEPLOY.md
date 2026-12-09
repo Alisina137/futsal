@@ -12,7 +12,7 @@ Android bundle or `apps/mobile` source directory. `expo.web.output` is
 ## Netlify site settings
 
 1. Connect the Netlify site to `Alisina137/futsal`, deploying branch
-   `main`. Auto-deploy on GitHub push must be enabled.
+   `main`. Automatic deployments should be disabled by the operator when not needed; deploy manually only at an approved milestone. No provider settings have been changed by this document.
 2. In **Project configuration → Build & deploy → Continuous deployment →
    Build settings**, leave **Base directory** empty (repository root).
    If Netlify offers **Package directory**, it may be left empty because
@@ -45,7 +45,7 @@ Android bundle or `apps/mobile` source directory. `expo.web.output` is
 
 ## Local validation
 
-From `C:\projects\futsal` after `pnpm install`:
+From `D:\projects\futsal` after `pnpm install`:
 
 ```powershell
 pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
