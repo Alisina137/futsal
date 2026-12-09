@@ -3,6 +3,7 @@ import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {apiQueryParams} from "../apps/mobile/src/lib/api-query.ts";
 import {adminPageCount,adminPageState} from "../apps/mobile/src/lib/admin-pagination.ts";
+import {adminNumberFormatter} from "../apps/mobile/src/components/admin/admin-analytics-display.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 
 test("API filter encoding preserves legacy omission rules and values",()=>{
@@ -40,4 +41,12 @@ test("shared helpers are wired into the actual production call sites",()=>{
   assert.ok((api.match(/apiQueryParams\(filters/g)??[]).length>=7);
   assert.match(api,/path\.startsWith\("\/api\/v1\/admin\/"\)/);
   assert.match(read("apps/mobile/src/components/admin/AdminBillingPhase5Section.tsx"),/action:AdminAction/);
+});
+
+test("shared analytics formatting matches original locale and precision",()=>{
+ for(const lang of ["en","fa-AF","ps-AF"])for(const digits of [undefined,0,1]){
+  const previous=new Intl.NumberFormat(lang==="en"?"en-US":lang,digits===undefined?undefined:{maximumFractionDigits:digits});
+  const current=adminNumberFormatter(lang,digits);
+  for(const value of [0,1,1234.56,-1234.56,1000000])assert.equal(current.format(value),previous.format(value));
+ }
 });
