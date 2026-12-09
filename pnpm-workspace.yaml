@@ -5,3 +5,14 @@ packages:
 allowBuilds:
   argon2: true
   esbuild: true
+
+# Phase 68: narrowly scoped production security fixes; preserve native packages.
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
+  "body-parser@>=2.0.0 <2.4.0": "2.4.0"
+  "node-forge@<=1.4.0": "1.4.1"
+  "ws@>=7.0.0 <7.5.14": "7.5.14"
+  "ws@>=8.0.0 <8.23.0": "8.23.0"
+  "zod@>=4.0.0 <4.6.6": "4.6.6"
+  "@expo/cli>zod": "4.6.6"
+  "query-string@7.1.3>decode-uri-component": "0.5.1"
