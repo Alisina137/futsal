@@ -1,3 +1,4 @@
+import {createReceiptTracker} from "./operations/push-receipts.js";
 import {createWorkerLoop} from "./operations/worker-loop.js";
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
@@ -92,8 +93,9 @@ tokens.setSnapshotValidator((userId,sessionId)=>authRepository.accessSnapshot(us
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
 const notificationRepository = new DrizzleNotificationRepository(db);
 const notificationService = new NotificationService(notificationRepository);
-const pushDispatcher=new PushDispatcher(new DrizzlePushDeliveryStore(db));
-const pushLoop=createWorkerLoop("push",async()=>{const count=await pushDispatcher.run();if(count>0)console.info(JSON.stringify({event:"push_batch_processed",count}));},30_000);
+const receipts=createReceiptTracker();
+const pushDispatcher=new PushDispatcher(new DrizzlePushDeliveryStore(db),undefined,undefined,receipts.accept);
+const pushLoop=createWorkerLoop("push",async()=>{await receipts.poll();const count=await pushDispatcher.run();if(count>0)console.info(JSON.stringify({event:"push_batch_processed",count}));},30_000);
 const pushTimer=setInterval(()=>{if(env.PUSH_DISPATCH_MODE==="embedded")void pushLoop.tick();},30_000);
 pushTimer.unref();
 if(env.PUSH_DISPATCH_MODE==="embedded")void pushLoop.tick();
@@ -151,7 +153,7 @@ const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
   appVersion: deployedVersion,
   requestLogging: env.REQUEST_LOGGING,
-  operationalSnapshot:()=>({pushMode:env.PUSH_DISPATCH_MODE,push:env.PUSH_DISPATCH_MODE==="embedded"?pushLoop.snapshot():null,media:mediaLoop.snapshot(),campaigns:trustLoop.snapshot()}),
+  operationalSnapshot:()=>({pushMode:env.PUSH_DISPATCH_MODE,push:env.PUSH_DISPATCH_MODE==="embedded"?pushLoop.snapshot():null,media:mediaLoop.snapshot(),campaigns:trustLoop.snapshot(),receipts:env.PUSH_DISPATCH_MODE==="embedded"?receipts.snapshot():null}),
   phase69Readiness:async()=>{await pool.query("select 1");const snapshots=[mediaLoop.snapshot(),trustLoop.snapshot(),...(env.PUSH_DISPATCH_MODE==="embedded"?[pushLoop.snapshot()]:[])];if(snapshots.some(s=>s.state!=="HEALTHY"))throw Error("Worker health not established");},
   groupCReadiness:async()=>verifyGroupCRelease(pool,env.DATABASE_URL),
   groupDReadiness:async()=>verifyAttendanceRelease(pool,env.DATABASE_URL),
