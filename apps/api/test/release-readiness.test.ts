@@ -169,3 +169,8 @@ describe("Group D integration release boundary",()=>{
     }
   });
 });
+
+it("Phase 69 refuses public operational metrics and missing worker readiness",async()=>{
+ const api=app();const health=await request(api).get("/api/v1/admin/operations-health");expect(health.status).toBe(401);
+ const ready=await request(api).get("/release/phase-69");expect(ready.status).toBe(503);expect(ready.body.phase).toBe(69);
+});
