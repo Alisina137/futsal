@@ -1,4 +1,4 @@
-# Google Play Listing — Pilot Draft
+# Google Play Listing — Phase 71 Review Draft
 
 ## App name
 
@@ -6,7 +6,7 @@ Futsal
 
 ## Short description
 
-Book futsal venues, manage teams, competitions, and venue operations.
+Book futsal courts, discover teams and follow competitions.
 
 ## Full description — English
 
@@ -18,7 +18,7 @@ Venue owners can manage one venue from a mobile-first operating schedule, record
 
 Futsal supports Dari, Pashto and English with RTL-aware navigation for Afghanistan-first use.
 
-Availability is treated as live operational inventory. Booking confirmation is performed by the server so conflicting reservations cannot both be confirmed.
+Availability is treated as live operational inventory. Booking confirmation is performed by the server. Venue and team management features may require paid access; the current digital entitlement/payment model is under Play policy review and must be resolved before publication.
 
 ## Suggested category
 
@@ -56,3 +56,6 @@ Do not place real phone numbers, access tokens, payment references, or private c
 - data-safety answers;
 - country availability;
 - final production screenshots.
+
+## Release blockers
+See `docs/PHASE-71-PLAY-RELEASE.md` and `DATA-SAFETY-REVIEW.md`. Do not submit draft copy, fabricated screenshots, unsupported privacy claims or off-Play digital payment instructions. The actual listing must reflect the approved billing/distribution model and available functionality.
