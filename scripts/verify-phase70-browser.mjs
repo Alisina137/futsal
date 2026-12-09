@@ -79,8 +79,10 @@ async function scenario(role,language,width){
    await visible(page.getByText(translate(language,"phase7.admin.denied"),{exact:true}));
    await page.getByRole("button",{name:translate(language,"common.signOut"),exact:true}).click();
    await page.waitForURL(/\/login(?:[?#].*)?$/,{timeout:35000});
-   await login("player");await navigate("/bookings");
-   await page.waitForResponse(r=>r.url().includes("/api/v1/bookings/me")&&r.status()===200).catch(()=>{});
+   await login("player");
+   const scopedRead=page.waitForResponse(r=>r.url().includes("/api/v1/bookings/me")&&r.status()===200);
+   await navigate("/bookings");const scopedResponse=await scopedRead;
+   const scopedData=await scopedResponse.json();assert.ok(scopedData.bookings.every(b=>b.playerUserId===fixture.actors.player.id));
    await visible(page.getByTestId("my-reservations-panel"));
    assert.equal(await page.getByTestId("my-reservations-panel").getByText("QA70 Arena",{exact:true}).count(),0,"private reservation leaked across actor change");
   }else{
