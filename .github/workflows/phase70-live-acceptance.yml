@@ -1,0 +1,85 @@
+name: Phase 70 live acceptance
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: phase70-live-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  live-acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: futsal_ci
+          POSTGRES_USER: qa
+          POSTGRES_PASSWORD: qa_disposable_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qa -d futsal_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      CI: "true"
+      NODE_ENV: test
+      DATABASE_URL: postgresql://qa:qa_disposable_only@127.0.0.1:5432/futsal_ci
+      API_PORT: "4170"
+      APP_VERSION: phase70-disposable-ci
+      ACCESS_TOKEN_SECRET: disposable-phase70-test-secret-never-use-in-production
+      PASSWORD_RESET_SECRET: disposable-phase70-reset-secret-never-use-in-production
+      PUSH_DISPATCH_MODE: external
+      REQUEST_LOGGING: "false"
+      PHASE70_FIXTURE_FILE: ${{ runner.temp }}/phase70-fixtures.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm --filter @leaguekick/api build
+      - name: Start disposable API and seed role accounts
+        run: |
+          node apps/api/dist/server.js > "$RUNNER_TEMP/phase70-api.log" 2>&1 &
+          echo "$!" > "$RUNNER_TEMP/phase70-api.pid"
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:4170/ready; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4170/ready
+          pnpm --filter @leaguekick/api exec tsx scripts/phase70-fixtures.ts
+      - name: Export actual web application for isolated live API
+        run: pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-phase70
+        env:
+          EXPO_PUBLIC_API_URL: https://phase70.invalid
+          FUTSAL_RELEASE_PREFLIGHT: "true"
+      - name: Run browser acceptance against real disposable API
+        run: |
+          npm install --prefix "$RUNNER_TEMP/phase70-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/phase70-browser/node_modules/.bin/playwright" install --with-deps chromium
+          PHASE70_PLAYWRIGHT_MODULE="$RUNNER_TEMP/phase70-browser/node_modules/playwright/index.mjs" node --experimental-strip-types scripts/verify-phase70-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase70-live-browser-evidence
+          path: phase70-evidence
+          if-no-files-found: ignore
+      - name: Stop disposable API and remove private synthetic fixture file
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/phase70-api.pid" ]; then kill "$(cat "$RUNNER_TEMP/phase70-api.pid")" 2>/dev/null || true; fi
+          rm -f "$PHASE70_FIXTURE_FILE" "$RUNNER_TEMP/phase70-api.log"
