@@ -6,7 +6,7 @@ import {formatCalendarDate} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
-import {groupAnalyticsDaily,groupBusinessDaily,type AnalyticsInterval,type AnalyticsMeasure} from "./admin-analytics-display";
+import {adminNumberFormatter,groupAnalyticsDaily,groupBusinessDaily,type AnalyticsInterval,type AnalyticsMeasure} from "./admin-analytics-display";
 import type {AdminAnalyticsResponse} from "@leaguekick/contracts";
 
 const periods:readonly AdminAnalyticsDays[]=[7,30,90,365];
@@ -37,9 +37,7 @@ export function AdminMetricChart({data,field="newUsers",businessField,interval,t
   const points=useMemo(()=>businessField?groupBusinessDaily(data.business?.daily??[],businessField,interval):groupAnalyticsDaily(data.daily,field,interval),
     [data.daily,data.business?.daily,businessField,field,interval]);
   const highest=Math.max(1,...points.map(p=>p.value));
-  const formatter=useMemo(()=>new Intl.NumberFormat(language==="en"?"en-US":language,{
-    maximumFractionDigits:0,
-  }),[language]);
+  const formatter=useMemo(()=>adminNumberFormatter(language,0),[language]);
   const formatted=(v:number)=>formatter.format(v)+(currency?" AFN":"");
   return <Card style={{padding:spacing.lg,gap:spacing.md,flexGrow:1,flexBasis:280,flexShrink:1,minWidth:0}}>
     <AppText accessibilityRole="header" variant="bodyLarge" weight="bold">{title}</AppText>
