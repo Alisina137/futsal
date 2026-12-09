@@ -29,7 +29,7 @@ assert.ok(button.includes("onFocus=")&&button.includes("accessibilityState=")&&b
 assert.ok(field.includes("canUseInlineField(fieldWidth||width,fontScale)")&&field.includes("allowFontScaling"));
 assert.ok(modal.includes("ScrollView")&&modal.includes("SafeAreaView")&&modal.includes("accessibilityViewIsModal")&&modal.includes('animationType={reduced?"none":"fade"}'));
 assert.ok(!modal.includes("style={styles.sheet} accessible"));
-assert.ok(analytics.includes("businessMetricGroups[group].map")&&analytics.includes("useMemo(()=>new Intl.NumberFormat"));
+assert.ok(analytics.includes("businessMetricGroups[group].map")&&analytics.includes("useMemo(()=>adminNumberFormatter(language,1)")&&read("apps/mobile/src/components/admin/admin-analytics-display.ts").includes("new Intl.NumberFormat"));
 assert.ok(root.includes("if(!fontsReady||!ready)")&&root.includes("fonts and locale ready"));
 assert.ok(protectedLayout.indexOf('if(status==="hydrating"')<protectedLayout.indexOf("return <Stack"));
 assert.ok(header.includes("style={styles.header}")&&header.includes("style={styles.drawerHeader}")&&header.includes("accessibilityViewIsModal"));
