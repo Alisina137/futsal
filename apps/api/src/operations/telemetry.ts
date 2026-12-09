@@ -17,6 +17,6 @@ export function safeRequestPath(path:string,routePath:unknown,baseUrl:string){
   // Never log attacker-supplied unknown paths or values, including encoded secrets.
   if(path==="/health"||path==="/ready")return path;
   if(typeof routePath!=="string")return "/unmatched";
-  const safeBase=baseUrl.replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi,":id");
+  const safeBase=["","/api/v1","/api/v1/admin","/api/v1/auth","/api/v1/owner","/api/v1/venues","/api/v1/bookings","/api/v1/notifications"].includes(baseUrl)?baseUrl:"";
   return /^[\/a-zA-Z0-9:_-]*$/.test(safeBase)&&/^[\/a-zA-Z0-9:_-]*$/.test(routePath)?safeBase+routePath:"/matched";
 }
