@@ -1,0 +1,52 @@
+name: Phase 68 lockfile generation
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  regenerate:
+    if: github.head_ref == 'group-h-phase-68-maintainability' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Generate lockfile using pinned pnpm
+        run: pnpm install --lockfile-only --ignore-scripts --no-frozen-lockfile
+      - name: Emit generated lockfile for reviewed repository commit
+        run: |
+          sha256sum pnpm-lock.yaml
+          base64 -w 1000 pnpm-lock.yaml | sed 's/^/PHASE68_LOCK_CHUNK:/'
+          printf '\nPHASE68_LOCK_END\n'
+      - name: Install candidate and run compatibility smoke
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @leaguekick/mobile exec expo config --type public >/dev/null
+          pnpm --filter @leaguekick/mobile exec expo export --platform web --output-dir dist-web
+        env:
+          EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
+          FUTSAL_RELEASE_PREFLIGHT: "true"
+      - name: Security audit
+        if: always()
+        run: |
+          set +e
+          pnpm audit --prod --json > dependency-audit.json
+          status=$?
+          node -e 'const x=require("./dependency-audit.json"); console.log(JSON.stringify(x.metadata)); for(const a of Object.values(x.advisories||{}))console.log(JSON.stringify({name:a.module_name,severity:a.severity,patched:a.patched_versions,vulnerable:a.vulnerable_versions,versions:a.findings?.map(f=>f.version),id:a.github_advisory_id}));'
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase68-generated-lock
+          path: |
+            pnpm-lock.yaml
+            dependency-audit.json
