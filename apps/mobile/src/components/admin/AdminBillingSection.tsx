@@ -1,8 +1,8 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { AdminDashboardResponse, AdminUserDto, AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto, PlatformSettingsDto, AdminAuditLogDto } from "@leaguekick/contracts";
+import { colors, spacing } from "@leaguekick/design-tokens";
+import type { AdminVenueDto, AdminRoleSubscriptionDto, SubscriptionPaymentDto } from "@leaguekick/contracts";
 import { Pressable, View,useWindowDimensions } from "react-native";
 import {useState,useEffect} from "react";
+import type { TranslationKey } from "@leaguekick/localization";
 import {billingWide,subscriptionStatusKey} from "../../lib/phase67-layout";
 import {useLocale} from "../../providers/LocaleProvider";
 import {formatCompetitionDateTime} from "../../lib/date-time";
@@ -14,7 +14,30 @@ import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 
-export function SubscriptionsSection({ roleSubscriptions, venues, payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL,refreshVersion=0 }: any) {
+export type SubscriptionsSectionProps = {
+  payments: SubscriptionPaymentDto[];
+  paymentVenueId: string;
+  setPayments: (value: SubscriptionPaymentDto[]) => void;
+  setPaymentVenueId: (value: string) => void;
+  months: string;
+  setMonths: (value: string) => void;
+  amountAfn: string;
+  setAmountAfn: (value: string) => void;
+  paymentRef: string;
+  setPaymentRef: (value: string) => void;
+  trialHours: string;
+  setTrialHours: (value: string) => void;
+  reason: string;
+  setReason: (value: string) => void;
+  busy: boolean;
+  action: (task: () => Promise<unknown>, success: string, refresh?: boolean, target?: string) => Promise<void>;
+  token: string;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  isRTL: boolean;
+  refreshVersion?: number;
+};
+
+export function SubscriptionsSection({ payments, paymentVenueId, setPayments, setPaymentVenueId, months, setMonths, amountAfn, setAmountAfn, paymentRef, setPaymentRef, trialHours, setTrialHours, reason, setReason, busy, action, token, t, isRTL,refreshVersion=0 }: SubscriptionsSectionProps) {
   const {language}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const [panelWidth,setPanelWidth]=useState(0);
