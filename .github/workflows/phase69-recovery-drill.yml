@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: phase69_ci
           POSTGRES_PASSWORD: phase69_ci
@@ -30,9 +30,10 @@ jobs:
           persist-credentials: false
       - name: Isolated synthetic backup and restore
         run: |
-          command -v pg_dump
-          pg_dump --version
-          bash scripts/phase69-restore-drill.sh
+          # Use the server image's matching PostgreSQL 18 client binaries.
+          docker exec "${{ job.services.postgres.id }}" pg_dump --version
+          docker exec -i "${{ job.services.postgres.id }}" bash -s < scripts/phase69-restore-drill.sh | tee phase69-drill.log
+          grep '^{"scope":"synthetic_only"' phase69-drill.log > phase69-restore-evidence.json
       - uses: actions/upload-artifact@v4
         with:
           name: phase69-synthetic-restore-evidence
