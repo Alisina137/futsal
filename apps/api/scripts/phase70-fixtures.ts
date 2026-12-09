@@ -46,6 +46,27 @@ try{
    await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({refreshToken:data.refreshToken})});
    assert.equal((await fetch(api+"/api/v1/users/me",{headers})).status,401,"revoked session "+role);
  }
+ const login=async(role:"normal"|"player")=>{
+   const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:actors[role].username,password})});
+   assert.equal(r.status,200);return (await r.json() as {accessToken:string}).accessToken;
+ };
+ const [normalToken,playerToken]=await Promise.all([login("normal"),login("player")]);
+ const day=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
+ const availability=await fetch(api+"/api/v1/venues/"+venue+"/availability?date="+day);
+ assert.equal(availability.status,200);
+ const {slots}=await availability.json() as {slots:Array<{areaId:string;startsAt:string;endsAt:string;priceAfn:number;status:string}>};
+ const slot=slots.find(x=>x.areaId===area);assert.ok(slot);
+ const book=(token:string,key:string)=>fetch(api+"/api/v1/bookings",{method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({areaId:area,startsAt:slot.startsAt,expectedEndsAt:slot.endsAt,expectedPriceAfn:slot.priceAfn,idempotencyKey:key})});
+ const race=await Promise.all([book(normalToken,"qa70-normal-reservation"),book(normalToken,"qa70-normal-reservation")]);
+ assert.ok(race.every(r=>r.status===201),"same-key replay");const results=await Promise.all(race.map(r=>r.json())) as Array<{booking:{id:string}}>;
+ assert.equal(results[0]!.booking.id,results[1]!.booking.id);
+ const conflict=await book(playerToken,"qa70-player-conflict");assert.equal(conflict.status,409);
+ const mine=async(token:string)=>fetch(api+"/api/v1/bookings/me",{headers:{authorization:"Bearer "+token}}).then(r=>r.json()) as Promise<{bookings:Array<{id:string;playerUserId:string}>}>;
+ assert.ok((await mine(normalToken)).bookings.some(b=>b.id===results[0]!.booking.id));
+ assert.ok(!(await mine(playerToken)).bookings.some(b=>b.id===results[0]!.booking.id));
+ const rejected=await fetch(api+"/api/v1/bookings/"+results[0]!.booking.id+"/cancel",{method:"POST",headers:{authorization:"Bearer "+playerToken,"content-type":"application/json"},body:"{}"});
+ assert.ok([403,404].includes(rejected.status),"cross-account cancel rejected");
+ console.log("Phase 70: real API duplicate booking replay, conflict and cross-account isolation passed.");
  await writeFile(process.env.PHASE70_FIXTURE_FILE!,JSON.stringify({actors,venue,area,team,password}),{mode:0o600});
  console.log("Phase 70: six synthetic role accounts, live login/authorization/session revocation verified.");
 }finally{await pool.end();}
