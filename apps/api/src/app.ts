@@ -1,3 +1,4 @@
+import {createHttpTelemetry,safeRequestPath} from "./operations/telemetry.js";
 import { randomUUID } from "node:crypto";
 import { accountProfileUpdateRequestSchema } from "@leaguekick/contracts";
 import cors from "cors";
@@ -83,17 +84,10 @@ export type AppDependencies = {
   groupGReadiness?:()=>Promise<void>;
   phase65Readiness?:()=>Promise<void>;
   phase66Readiness?:()=>Promise<void>;
+  phase69Readiness?:()=>Promise<void>;
+  operationalSnapshot?:()=>object;
   reputationReadiness?:()=>Promise<void>;
 };
-
-function normalizePath(path: string) {
-  return path
-    .replace(/(\/referee\/reports\/download\/)[a-f0-9]{64}\b/gi,"$1:ticket")
-    .replace(
-      /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi,
-      ":id",
-    );
-}
 
 function requestIdOf(response: Response) {
   return String(response.locals.requestId ?? "");
@@ -118,6 +112,7 @@ function sendError(
 
 export function createApp(deps: AppDependencies) {
   const app = express();
+  const telemetry=createHttpTelemetry();
   const appVersion = deps.appVersion ?? "dev";
   const allowedOrigins = (deps.corsOrigin ?? "*")
     .split(",")
@@ -135,19 +130,13 @@ export function createApp(deps: AppDependencies) {
     response.locals.requestId = requestId;
     response.setHeader("X-Request-Id", requestId);
 
-    if (deps.requestLogging) {
-      const startedAt = Date.now();
-      response.on("finish", () => {
-        console.info(JSON.stringify({
-          event: "http_request",
-          requestId,
-          method: request.method,
-          path: normalizePath(request.path),
-          statusCode: response.statusCode,
-          durationMs: Date.now() - startedAt,
-        }));
-      });
-    }
+    const startedAt=Date.now();
+    response.on("finish",()=>{
+      const durationMs=Math.max(0,Date.now()-startedAt);
+      telemetry.observe(response.statusCode,durationMs);
+      if(deps.requestLogging)console.info(JSON.stringify({event:"http_request",requestId,method:request.method,path:safeRequestPath(request.path,request.route?.path,request.baseUrl),statusCode:response.statusCode,durationMs}));
+    });
+    response.on("close",()=>{if(!response.writableFinished)telemetry.abort();});
     next();
   });
   app.use(cors({
@@ -200,6 +189,11 @@ export function createApp(deps: AppDependencies) {
     }
     await groupGProbe;
   }
+  app.get("/release/phase-69",async(_request,response)=>{
+    response.setHeader("Cache-Control","no-store");
+    try{if(!deps.phase65Readiness||!deps.phase66Readiness||!deps.phase69Readiness)throw Error("Unavailable");await verifyGroupG();await deps.phase65Readiness();await deps.phase66Readiness();await deps.phase69Readiness();response.json({service:"futsal-api",status:"ready",version:appVersion,phase:69});}
+    catch{response.status(503).json({service:"futsal-api",status:"not_ready",version:appVersion,phase:69});}
+  });
   app.get("/release/phase-66",async(_request,response)=>{
     response.setHeader("Cache-Control","no-store");
     try{if(!deps.phase65Readiness||!deps.phase66Readiness)throw Error("Unavailable");await verifyGroupG();await deps.phase65Readiness();await deps.phase66Readiness();response.json({service:"futsal-api",status:"ready",version:appVersion,phase:66});}
@@ -313,6 +307,7 @@ export function createApp(deps: AppDependencies) {
 
   // Defense in depth: all current and future admin routers inherit the same guard.
   app.use("/api/v1/admin",requireAuth(deps.tokenService),requireRole("PLATFORM_ADMIN"));
+  app.get("/api/v1/admin/operations-health",(_request,response)=>{response.setHeader("Cache-Control","no-store");response.json({version:appVersion,scope:"PROCESS_LOCAL",http:telemetry.snapshot(),workers:deps.operationalSnapshot?.()??null});});
   app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService));
   app.use("/api/v1/admin", createRoleSubscriptionAdminRouter(deps.authService, deps.tokenService));
   if (deps.ownerService) app.use("/api/v1/owner", createOwnerRouter(deps.ownerService, deps.tokenService));
@@ -439,7 +434,7 @@ export function createApp(deps: AppDependencies) {
     console.error(JSON.stringify({
       event: "unhandled_api_error",
       requestId: requestIdOf(response),
-      errorType: error instanceof Error ? error.name : typeof error,
+      errorType: error instanceof Error ? "Error" : "Unknown",
     }));
     sendError(response, 500, "INTERNAL_ERROR", "The server could not complete the request.");
   });
