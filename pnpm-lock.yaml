@@ -178,6 +178,9 @@ overrides:
   glob@>=13.0.0 <14.0.6: 14.0.6
   minimatch@>=10.0.0 <11.0.10: 11.0.10
 
+patchedDependencies:
+  query-string@7.1.3: 3a5c937e39d1f5886785fa17ee81da9fa57ff9390a4edef84ccf74e8e5444174
+
 importers:
 
   .:
@@ -7597,7 +7600,7 @@ snapshots:
       fast-deep-equal: 3.1.3
       invariant: 2.2.4
       nanoid: 3.3.19
-      query-string: 7.1.3
+      query-string: 7.1.3(patch_hash=3a5c937e39d1f5886785fa17ee81da9fa57ff9390a4edef84ccf74e8e5444174)
       react: 19.2.3
       react-fast-compare: 3.2.2
       react-is: 19.3.0
@@ -8952,7 +8955,7 @@ snapshots:
       es-define-property: 1.0.1
       side-channel: 1.1.1
 
-  query-string@7.1.3:
+  query-string@7.1.3(patch_hash=3a5c937e39d1f5886785fa17ee81da9fa57ff9390a4edef84ccf74e8e5444174):
     dependencies:
       decode-uri-component: 0.5.1
       filter-obj: 1.1.0
