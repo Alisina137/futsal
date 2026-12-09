@@ -25,7 +25,7 @@ assert.ok(auth.includes("async accessSnapshot")&&token.includes("snapshotValidat
 assert.equal((analytics.match(/await tx\.execute\(/g)||[]).length,1);
 assert.equal((business.match(/await db\.execute\(/g)||[]).length,2);
 assert.ok(business.includes("events AS MATERIALIZED")&&business.includes("receipts AS MATERIALIZED"));
-assert.ok(api.includes("ensureApiConfig()")&&api.includes("validCriticalResponse")&&api.includes("authResponseSchema.safeParse"));
+assert.ok(api.includes("ensureApiConfig()")&&api.includes("validCriticalResponse")&&read("apps/mobile/src/lib/api-response-policy.ts").includes("authResponseSchema.safeParse"));
 assert.ok(read("apps/api/src/app.ts").includes('"/release/phase-66"'));
 assert.ok(read("apps/api/scripts/competition-phase7-db.ts").includes("Phase 66 PostgreSQL"));
 console.log("Phase 66: bounded adaptive scheduling, shared flights, startup budget and 3-statement aggregate budget passed.");
