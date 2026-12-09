@@ -4,7 +4,6 @@ import type {
   AdminAuditLogDto,
   AdminAnalyticsResponse,
   AdminAnalyticsDays,
-  AdminRoleSubscriptionDto,
   AdminUserDto,
   AdminUserDirectoryFilter,
   AdminVenueDto,
@@ -60,12 +59,10 @@ function AdminWorkspace() {
   const [analytics,setAnalytics]=useState<AdminAnalyticsResponse|null>(null);
   const [analyticsDays,setAnalyticsDays]=useState<AdminAnalyticsDays>(30);
   const [users, setUsers] = useState<AdminUserDto[]>([]);
-  const [venues, setVenues] = useState<AdminVenueDto[]>([]);
   const [duplicates, setDuplicates] = useState<AdminVenueDto[][]>([]);
   const [audit, setAudit] = useState<AdminAuditLogDto[]>([]);
   const [settings, setSettings] = useState<PlatformSettingsDto | null>(null);
   const [payments, setPayments] = useState<SubscriptionPaymentDto[]>([]);
-  const [roleSubscriptions, setRoleSubscriptions] = useState<AdminRoleSubscriptionDto[]>([]);
   const [paymentVenueId, setPaymentVenueId] = useState("");
 
   const [query, setQuery] = useState("");
@@ -148,7 +145,7 @@ function AdminWorkspace() {
       // Phase 4 child screens own cancellable, filter-scoped loads; do not double-fetch.
     }
     else if(section==="subscriptions"){
-      setRoleSubscriptions([]);setVenues([]);setPayments([]);setPaymentVenueId("");
+      setPayments([]);setPaymentVenueId("");
       // Phase 60: child subscription directories load bounded server pages.
     }
     else if(section==="configuration"||section==="audit"||section==="readiness"){
@@ -304,7 +301,7 @@ function AdminWorkspace() {
           {section === "subscriptions" ? <AdminBillingPhase5Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
             refreshVersion={operationRefresh}/> : null}
-          {section === "subscriptions" ? <SubscriptionsSection roleSubscriptions={roleSubscriptions} venues={venues} payments={payments} paymentVenueId={paymentVenueId} setPayments={setPayments} setPaymentVenueId={setPaymentVenueId} months={months} setMonths={setMonths} amountAfn={amountAfn} setAmountAfn={setAmountAfn} paymentRef={paymentRef} setPaymentRef={setPaymentRef} trialHours={trialHours} setTrialHours={setTrialHours} reason={reason} setReason={setReason} busy={busy} action={action} token={token!} t={t} isRTL={isRTL} refreshVersion={operationRefresh} /> : null}
+          {section === "subscriptions" ? <SubscriptionsSection payments={payments} paymentVenueId={paymentVenueId} setPayments={setPayments} setPaymentVenueId={setPaymentVenueId} months={months} setMonths={setMonths} amountAfn={amountAfn} setAmountAfn={setAmountAfn} paymentRef={paymentRef} setPaymentRef={setPaymentRef} trialHours={trialHours} setTrialHours={setTrialHours} reason={reason} setReason={setReason} busy={busy} action={action} token={token!} t={t} isRTL={isRTL} refreshVersion={operationRefresh} /> : null}
           {section === "subscriptions" && token ? <TeamSlotsAdminSection token={token} refreshVersion={operationRefresh} onChanged={()=>setOperationRefresh(v=>v+1)}/> : null}
           {section === "configuration" ? <AdminConfigurationPhase7Section token={token!}
             reason={reason} setReason={setReason} busy={busy} action={action}
