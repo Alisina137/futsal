@@ -72,7 +72,7 @@ for (const marker of [
   'app.get("/ready"',
   '"Cache-Control", "no-store"',
   'event: "http_request"',
-  "normalizePath(request.path)",
+  "safeRequestPath(request.path,request.route?.path,request.baseUrl)",
 ]) requireText(apiApp, marker, "API release hardening missing");
 
 for (const marker of [

@@ -1,3 +1,4 @@
+import {recordOperationalEvent} from "../lib/operational-events";
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { colors, spacing } from "@leaguekick/design-tokens";
@@ -18,7 +19,7 @@ class CrashBoundary extends Component<BoundaryProps, { failed: boolean }> {
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo) {
-    console.error("Unhandled mobile UI error");
+    recordOperationalEvent("ui_crash");
   }
 
   render() {
@@ -35,7 +36,7 @@ export function AppCrashBoundary({ children }: { children: ReactNode }) {
       <View style={styles.card}>
         <AppText variant="title" weight="bold">{t("crash.title")}</AppText>
         <AppText>{t("crash.body")}</AppText>
-        <Button label={t("crash.retry")} onPress={() => setResetKey((value) => value + 1)}/>
+        <Button label={t("crash.retry")} onPress={() => {recordOperationalEvent("ui_recovery_requested");setResetKey((value) => value + 1);}}/>
       </View>
     </View>
   }>{children}</CrashBoundary>;

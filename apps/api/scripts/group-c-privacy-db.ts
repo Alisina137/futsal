@@ -53,6 +53,11 @@ try{
  const id=requests[0]!.body.id;
  const stored=await pool.query("select count(*)::int n from support_tickets where requester_user_id=$1",[a.user.id]);
  assert.equal(stored.rows[0].n,1);
+ // A verified deletion cannot be falsely marked fulfilled by a generic ticket update.
+ await pool.query("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[b.user.id]);
+ await assert.rejects(()=>trust.updateTicket(b.user.id,id,{status:"RESOLVED",priority:"NORMAL",assignedToUserId:b.user.id,note:"Synthetic closure attempt"}),e=>(e as {code?:string}).code==="PRIVACY_FULFILLMENT_REVIEW_REQUIRED");
+ const inProgress=await trust.updateTicket(b.user.id,id,{status:"IN_PROGRESS",priority:"NORMAL",assignedToUserId:b.user.id,note:"Synthetic assigned review"});
+ assert.equal(inProgress.status,"IN_PROGRESS");
  const own=await request(app).get("/api/v1/trust/tickets/"+id).set(ah);
  assert.equal(own.status,200);assert.ok(own.body.events.every((e:{visibility:string})=>e.visibility==="PUBLIC"));
  assert.equal((await request(app).get("/api/v1/trust/tickets/"+id).set(bh)).status,400);

@@ -342,6 +342,11 @@ export class AdminTrustService{
         .for("update").limit(1);
       if(!prior)throw errors.badRequest("TICKET_NOT_FOUND","Support ticket not found.");
       if(prior.status==="CLOSED")throw errors.conflict("TICKET_CLOSED","Closed tickets are immutable.");
+      // Identity-verified deletion is not a generic ticket resolution. No approved destructive fulfillment exists yet.
+      if(input.status==="RESOLVED"||input.status==="CLOSED"){
+        const [verified]=await tx.select({id:supportTicketEvents.id}).from(supportTicketEvents).where(and(eq(supportTicketEvents.ticketId,id),eq(supportTicketEvents.action,"PRIVACY_IDENTITY_VERIFIED"))).limit(1);
+        if(verified)throw errors.conflict("PRIVACY_FULFILLMENT_REVIEW_REQUIRED","Verified deletion requests require an approved privacy fulfillment procedure before closure.");
+      }
       if(input.expectedUpdatedAt&&Date.parse(input.expectedUpdatedAt)!==prior.updatedAt.getTime())throw errors.conflict("TICKET_STALE","Ticket changed. Refresh before editing.");
       now=new Date(Math.max(now.getTime(),prior.updatedAt.getTime()+1));
       if(input.status==="OPEN"&&prior.status!=="OPEN")
@@ -406,8 +411,8 @@ export class AdminTrustService{
       // fails. Never encourage a duplicate campaign by returning HTTP 500;
       // the periodic worker safely resumes SCHEDULED/SENDING campaigns.
       try{await this.dispatchDue();}
-      catch(e){console.error(JSON.stringify({event:"admin_announcement_immediate_dispatch_failed",
-        announcementId:created.id,message:e instanceof Error?e.message:String(e)}));}
+      catch{console.error(JSON.stringify({event:"admin_announcement_immediate_dispatch_failed",
+        reason:"DISPATCH_FAILED"}));}
     }
     return created;
   }

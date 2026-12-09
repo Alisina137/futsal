@@ -1,3 +1,5 @@
+import {createReceiptTracker} from "./operations/push-receipts.js";
+import {createWorkerLoop} from "./operations/worker-loop.js";
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
 import {verifyGroupFRelease} from "./group-f-release.js";
@@ -91,20 +93,12 @@ tokens.setSnapshotValidator((userId,sessionId)=>authRepository.accessSnapshot(us
 const ownerRepository = new DrizzleOwnerOnboardingRepository(db);
 const notificationRepository = new DrizzleNotificationRepository(db);
 const notificationService = new NotificationService(notificationRepository);
-const pushDispatcher=new PushDispatcher(new DrizzlePushDeliveryStore(db));
-let pushTickBusy=false;
-let activePushTick:Promise<void>|null=null;
-const dispatchPush=()=>{
-  if(env.PUSH_DISPATCH_MODE!=="embedded"||pushTickBusy)return;
-  pushTickBusy=true;
-  activePushTick=pushDispatcher.run().then(count=>{
-    if(count>0)console.log(JSON.stringify({event:"push_batch_processed",count}));
-  }).catch(()=>console.error(JSON.stringify({event:"push_dispatch_failed"})))
-    .finally(()=>{pushTickBusy=false;activePushTick=null;});
-};
-const pushTimer=setInterval(dispatchPush,30_000);
+const receipts=createReceiptTracker();
+const pushDispatcher=new PushDispatcher(new DrizzlePushDeliveryStore(db),undefined,undefined,receipts.accept);
+const pushLoop=createWorkerLoop("push",async()=>{await receipts.poll();const count=await pushDispatcher.run();if(count>0)console.info(JSON.stringify({event:"push_batch_processed",count}));},30_000);
+const pushTimer=setInterval(()=>{if(env.PUSH_DISPATCH_MODE==="embedded")void pushLoop.tick();},30_000);
 pushTimer.unref();
-dispatchPush();
+if(env.PUSH_DISPATCH_MODE==="embedded")void pushLoop.tick();
 
 const timetableRepository = new DrizzleTimetableRepository(db);
 const timetable = new TimetableService(timetableRepository);
@@ -112,15 +106,10 @@ const bookingRepository = new DrizzleBookingRepository(db);
 const booking = new BookingService(bookingRepository, undefined, notificationService, timetable);
 const marketingRepository = new DrizzleMarketingRepository(db);
 const marketing = new MarketingService(marketingRepository, booking, undefined, notificationService);
-const mediaLifecycleTimer = setInterval(() => {
-  void marketing.refreshScheduledMedia().catch((error) => {
-    console.error(JSON.stringify({
-      event: "media_lifecycle_refresh_failed",
-      message: error instanceof Error ? error.message : String(error),
-    }));
-  });
-}, 60_000);
+const mediaLoop=createWorkerLoop("media",()=>marketing.refreshScheduledMedia(),60_000);
+const mediaLifecycleTimer=setInterval(()=>void mediaLoop.tick(),60_000);
 mediaLifecycleTimer.unref();
+void mediaLoop.tick();
 const teamRepository = new DrizzleTeamRepository(db);
 const teamService = new TeamService(teamRepository, undefined, notificationService);
 const competitionRepository = new DrizzleCompetitionRepository(db);
@@ -128,12 +117,10 @@ const competitionService = new CompetitionService(competitionRepository, undefin
 const commercialRepository = new DrizzleCommercialRepository(db);
 const commercialService = new CommercialService(commercialRepository);
 const trustService=new AdminTrustService(db);
-const trustTimer=setInterval(()=>{
-  void trustService.dispatchDue().catch(e=>console.error(JSON.stringify({
-    event:"admin_announcement_dispatch_error",message:e instanceof Error?e.message:String(e),
-  })));
-},60_000);
+const trustLoop=createWorkerLoop("campaigns",()=>trustService.dispatchDue(),60_000);
+const trustTimer=setInterval(()=>void trustLoop.tick(),60_000);
 trustTimer.unref();
+void trustLoop.tick();
 const owner = new OwnerOnboardingService(
   ownerRepository,
   undefined,
@@ -166,6 +153,8 @@ const app = createApp({
   corsOrigin: env.CORS_ORIGIN,
   appVersion: deployedVersion,
   requestLogging: env.REQUEST_LOGGING,
+  operationalSnapshot:()=>({pushMode:env.PUSH_DISPATCH_MODE,push:env.PUSH_DISPATCH_MODE==="embedded"?pushLoop.snapshot():null,media:mediaLoop.snapshot(),campaigns:trustLoop.snapshot(),receipts:env.PUSH_DISPATCH_MODE==="embedded"?receipts.snapshot():null}),
+  phase69Readiness:async()=>{await pool.query("select 1");const snapshots=[mediaLoop.snapshot(),trustLoop.snapshot(),...(env.PUSH_DISPATCH_MODE==="embedded"?[pushLoop.snapshot()]:[])];if(snapshots.some(s=>s.state!=="HEALTHY"))throw Error("Worker health not established");},
   groupCReadiness:async()=>verifyGroupCRelease(pool,env.DATABASE_URL),
   groupDReadiness:async()=>verifyAttendanceRelease(pool,env.DATABASE_URL),
   // Read-only schema probe. Never run migrations or write production data.
@@ -263,18 +252,20 @@ async function shutdown(signal: string) {
   clearInterval(pushTimer);
   clearInterval(mediaLifecycleTimer);
   clearInterval(trustTimer);
+  const drained=Promise.all([pushLoop.stop(),mediaLoop.stop(),trustLoop.stop()]);
   console.log(JSON.stringify({ event: "api_shutdown_started", signal }));
 
   const forceTimer = setTimeout(() => {
     console.error(JSON.stringify({ event: "api_shutdown_forced", signal }));
     server.closeAllConnections();
+    process.exit(1);
   }, 10_000);
   forceTimer.unref();
 
   server.close(async () => {
-    clearTimeout(forceTimer);
-    await activePushTick;
+    await drained;
     await pool.end();
+    clearTimeout(forceTimer);
     console.log(JSON.stringify({ event: "api_shutdown_complete", signal }));
     process.exit(0);
   });

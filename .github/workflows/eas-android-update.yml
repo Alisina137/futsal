@@ -68,7 +68,7 @@ jobs:
       - name: Verify exact release commit
         run: pnpm verify
       - name: Verify deployed backend matches release commit
-        run: node scripts/smoke-render.mjs --phase-66 --commit="$GITHUB_SHA"
+        run: node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"
       - uses: expo/expo-github-action@v8
         with:
           eas-version: 28.1.1

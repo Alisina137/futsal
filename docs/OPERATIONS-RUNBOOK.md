@@ -151,10 +151,10 @@ A backup is not considered validated until it has been restored into an isolated
 
 ```powershell
 $env:RESTORE_DATABASE_URL="<isolated restore/test database URL>"
-.\scripts\restore-postgres.ps1 -BackupFile ".\artifacts\backups\futsal-YYYYMMDD-HHMMSS.dump" -ConfirmRestore
+.\scripts\restore-postgres.ps1 -BackupFile ".\artifacts\backups\futsal-YYYYMMDD-HHMMSS.dump" -ExpectedRestoreDatabase "futsal_restore" -ConfirmRestore
 ```
 
-The restore script never falls back to the application database URL and refuses an exact match with configured application/direct URLs.
+The restore script never falls back to the application database URL, refuses an exact match with configured application/direct URLs, checks the archive SHA256, verifies the explicitly named isolated empty database and restores in one transaction without dropping existing objects. See [Phase 69 operational controls](PHASE-69-OPERATIONS.md).
 
 After restoration:
 

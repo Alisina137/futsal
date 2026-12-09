@@ -1,0 +1,40 @@
+name: Phase 69 recovery drill
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  synthetic-restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: phase69_ci
+          POSTGRES_PASSWORD: phase69_ci
+          POSTGRES_DB: phase69_source
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phase69_ci -d phase69_source"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Isolated synthetic backup and restore
+        run: |
+          # Use the server image's matching PostgreSQL 18 client binaries.
+          docker exec "${{ job.services.postgres.id }}" pg_dump --version
+          docker exec -i "${{ job.services.postgres.id }}" bash -s < scripts/phase69-restore-drill.sh | tee phase69-drill.log
+          grep '^{"scope":"synthetic_only"' phase69-drill.log > phase69-restore-evidence.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phase69-synthetic-restore-evidence
+          path: phase69-restore-evidence.json
