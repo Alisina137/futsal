@@ -26,7 +26,7 @@ const labels={
     create:"Create announcement",title:"Announcement title",body:"Message",
     audience:"Audience",value:"Target user ID, role or city",when:"Scheduled at (ISO 8601 UTC)",
     now:"Use current time",cancel:"Cancel announcement",process:"Process due announcements",
-    queued:"Queue failed push delivery",retryInfo:"Push SENT means gateway accepted, not device delivery. PENDING is queued. Requeue requires a running worker.",gatewayAccepted:"Gateway accepted; device unverified",ops:"Server diagnostics (since restart)",opsUnknown:"Diagnostics unavailable",requests:"Completed requests",errors5xx:"Server errors",aborted:"Aborted requests",workers:"Workers",provider:"Provider accepted / rejected / pending",
+    queued:"Queue failed push delivery",retryInfo:"Push SENT means gateway accepted, not device delivery. PENDING is queued. Requeue requires a running worker.",gatewayAccepted:"Gateway accepted; device unverified",ops:"Server diagnostics (since restart)",opsUnknown:"Diagnostics unavailable",requests:"Completed requests",errors5xx:"Server errors",aborted:"Aborted requests",workers:"Workers",provider:"Provider accepted / rejected / pending",windowAlert:"Current 5-minute warning",slowAlert:"Slow request rate",serverAlert:"Server error rate",
     privateNote:"Internal note — administrators only",publicReply:"Public reply — visible to requester",older:"Older messages",newer:"Newer messages",internal:"Internal",public:"Public",delivery:"Recipients delivered",safety:"Sensitive information is visible only to platform administrators.",
   },
   "fa-AF":{moderation:"نظارت بر محتوا",reports:"گزارش‌های کاربران",support:"درخواست‌های پشتیبانی",
@@ -42,7 +42,7 @@ const labels={
     body:"پیام",audience:"مخاطبان",value:"شناسه کاربر، نقش یا شهر",
     when:"زمان نشر (ISO 8601 UTC)",now:"زمان فعلی",cancel:"لغو اعلان",
     process:"پردازش اعلان‌های سررسید",queued:"ارسال دوباره به صف",
-    retryInfo:"وضعیت ارسال پوش به معنای پذیرش درگاه است، نه تحویل به دستگاه. ارسال دوباره نیازمند سرویس فعال است.",gatewayAccepted:"پذیرفته‌شده در درگاه؛ تحویل نامشخص",ops:"تشخیص سرور (از زمان راه‌اندازی)",opsUnknown:"تشخیص در دسترس نیست",requests:"درخواست‌های تکمیل‌شده",errors5xx:"خطاهای سرور",aborted:"درخواست‌های قطع‌شده",workers:"پردازشگرها",provider:"پذیرش / رد / انتظار ارائه‌دهنده",
+    retryInfo:"وضعیت ارسال پوش به معنای پذیرش درگاه است، نه تحویل به دستگاه. ارسال دوباره نیازمند سرویس فعال است.",gatewayAccepted:"پذیرفته‌شده در درگاه؛ تحویل نامشخص",ops:"تشخیص سرور (از زمان راه‌اندازی)",opsUnknown:"تشخیص در دسترس نیست",requests:"درخواست‌های تکمیل‌شده",errors5xx:"خطاهای سرور",aborted:"درخواست‌های قطع‌شده",workers:"پردازشگرها",provider:"پذیرش / رد / انتظار ارائه‌دهنده",windowAlert:"هشدار پنج دقیقه فعلی",slowAlert:"نرخ درخواست کند",serverAlert:"نرخ خطای سرور",
     privateNote:"یادداشت داخلی — فقط مدیران",publicReply:"پاسخ عمومی — قابل مشاهده برای درخواست‌کننده",older:"پیام‌های قدیمی‌تر",newer:"پیام‌های جدیدتر",internal:"داخلی",public:"عمومی",delivery:"دریافت‌کنندگان",safety:"این معلومات تنها به مدیران پلتفرم نمایش داده می‌شود.",
   },
   "ps-AF":{moderation:"د منځپانګې څارنه",reports:"د کاروونکو راپورونه",support:"د ملاتړ ټکټونه",
@@ -60,7 +60,7 @@ const labels={
     value:"د کاروونکي پېژند، رول یا ښار",when:"د لېږلو وخت (ISO 8601 UTC)",
     now:"اوسنی وخت",cancel:"خبرتیا لغوه کړئ",process:"وخت رسېدلې خبرتیاوې ولېږئ",
     queued:"بیا کتار ته واچوئ",
-    retryInfo:"د پوش لېږل د دروازې منل دي، نه وسیلې ته رسېدل. بیا کتار فعال خدمت غواړي.",gatewayAccepted:"دروازې منلی؛ وسیلې ته رسېدل نامعلوم",ops:"د سرور تشخیص (له بیا چالان راهیسې)",opsUnknown:"تشخیص نشته",requests:"بشپړې غوښتنې",errors5xx:"د سرور تېروتنې",aborted:"پرې شوې غوښتنې",workers:"کاري بهیرونه",provider:"منل شوي / رد شوي / منتظر",
+    retryInfo:"د پوش لېږل د دروازې منل دي، نه وسیلې ته رسېدل. بیا کتار فعال خدمت غواړي.",gatewayAccepted:"دروازې منلی؛ وسیلې ته رسېدل نامعلوم",ops:"د سرور تشخیص (له بیا چالان راهیسې)",opsUnknown:"تشخیص نشته",requests:"بشپړې غوښتنې",errors5xx:"د سرور تېروتنې",aborted:"پرې شوې غوښتنې",workers:"کاري بهیرونه",provider:"منل شوي / رد شوي / منتظر",windowAlert:"د اوسنیو پنځو دقیقو خبرداری",slowAlert:"د ورو غوښتنو کچه",serverAlert:"د سرور تېروتنو کچه",
     privateNote:"داخلي یادښت — یوازې مدیران",publicReply:"عام ځواب — غوښتونکي ته ښکاري",older:"زاړه پیغامونه",newer:"نوي پیغامونه",internal:"داخلي",public:"عام",delivery:"رسېدلي کسان",safety:"حساس معلومات یوازې اډمین ته ښکاري.",
   },
 };
@@ -214,6 +214,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
       <AppText weight="bold">{l.ops}</AppText>
       {opsFailed?<AppText muted>{l.opsUnknown}</AppText>:!ops?<AppText muted>{l.loading}</AppText>:<View style={{gap:spacing.sm}}>
         <View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}><SummaryRow k={l.requests} v={ops.http.requests}/><SummaryRow k={l.errors5xx} v={ops.http.serverErrors}/><SummaryRow k={l.aborted} v={ops.http.aborted}/></View>
+        {ops.http.window?.errorAlert||ops.http.window?.slowAlert?<AppText style={{color:colors.danger}} accessibilityLiveRegion="polite">{l.windowAlert}: {[ops.http.window.errorAlert?l.serverAlert:null,ops.http.window.slowAlert?l.slowAlert:null].filter(Boolean).join(" · ")}</AppText>:null}
         {ops.workers?<><AppText muted>{l.workers}</AppText><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}>{(["push","media","campaigns"] as const).map(name=><SummaryRow key={name} k={name} v={ops.workers?.[name]?.state??ops.workers?.pushMode}/>)}</View>{ops.workers.receipts?<SummaryRow k={l.provider} v={ops.workers.receipts.providerAccepted+" / "+ops.workers.receipts.providerRejected+" / "+ops.workers.receipts.pending}/>:null}</>:null}
       </View>}
    </Card>:null}
