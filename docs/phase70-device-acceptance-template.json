@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "device": {
+    "model": "",
+    "androidVersion": "",
+    "runtime": "",
+    "channel": "",
+    "updateId": "",
+    "apiVersion": "",
+    "testedAt": "",
+    "tester": "",
+    "environment": "",
+    "testApiHost": ""
+  },
+  "cases": [
+    {
+      "id": "70-D01",
+      "domain": "Authentication",
+      "task": "Sign in with valid credentials, reject invalid credentials, sign out and verify next account does not see previous data.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D02",
+      "domain": "Authentication",
+      "task": "Verify email and password recovery with an authorized test mailbox; check expired code and session revocation.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D03",
+      "domain": "Discovery",
+      "task": "Browse, search and filter venues, teams and competitions; open details and return without losing filters.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D04",
+      "domain": "Reservations",
+      "task": "Reserve an available slot, verify price/time, cancel and check My Reservations; use authorized staging only.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D05",
+      "domain": "Reservations",
+      "task": "Submit competing booking requests and recurring booking; verify no duplicate or overlapping records.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D06",
+      "domain": "Venue owner",
+      "task": "Check setup, timetable, blocking, manual booking, approval, attendance and subscription readouts.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D07",
+      "domain": "Team manager",
+      "task": "Create/manage team, invitations, roster, activities, permissions and subscription/extra-team rules.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D08",
+      "domain": "Player",
+      "task": "Check assigned team, activities, profile privacy and career statistics; remove role and verify access changes.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D09",
+      "domain": "Competition",
+      "task": "Create and manage league/group/knockout, registration, fixtures, standings and official correction.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D10",
+      "domain": "Referee",
+      "task": "Accept assignment, record match events offline, reconnect, submit report and verify deduplication and review.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D11",
+      "domain": "Administration",
+      "task": "Review subscriptions, receipts, support and moderation; verify confirmation, cancellation and authorization.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D12",
+      "domain": "Privacy",
+      "task": "Password-confirmed export, verified deletion request and global sign-out; no real deletion in test.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D13",
+      "domain": "Notifications",
+      "task": "Verify permission granted/denied, background notification, tap navigation, unread count and account switch.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D14",
+      "domain": "Network",
+      "task": "Cold start, airplane mode, slow network, reconnect, retry and app resume without false sign-out or duplicate writes.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D15",
+      "domain": "Accessibility",
+      "task": "TalkBack, 200% font size, small screen, keyboard, rotation where supported, system bars and touch targets.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D16",
+      "domain": "Localization",
+      "task": "English, Dari and Pashto across primary tabs, date/time, currency, RTL and mixed Latin identifiers.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D17",
+      "domain": "Performance",
+      "task": "Measure cold launch, first useful data, venue scrolling, tab switching and recovery on named Android device.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D18",
+      "domain": "Release identity",
+      "task": "Verify installed Android update ID, channel, runtime and exact API commit; restart and confirm OTA adoption.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D19",
+      "domain": "Native features",
+      "task": "Verify camera/gallery permissions and file selection, calendar/share, notification settings and map fallback.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "70-D20",
+      "domain": "Security",
+      "task": "Direct navigation and account switching cannot expose another role or private object; verify denied state.",
+      "status": "pending",
+      "languages": [],
+      "observation": "",
+      "evidence": ""
+    }
+  ]
+}
