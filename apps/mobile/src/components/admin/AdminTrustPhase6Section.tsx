@@ -26,7 +26,7 @@ const labels={
     create:"Create announcement",title:"Announcement title",body:"Message",
     audience:"Audience",value:"Target user ID, role or city",when:"Scheduled at (ISO 8601 UTC)",
     now:"Use current time",cancel:"Cancel announcement",process:"Process due announcements",
-    queued:"Queue failed push delivery",retryInfo:"Requeue only: sending requires a configured push worker. Do not treat PENDING as delivered.",
+    queued:"Queue failed push delivery",retryInfo:"Push SENT means gateway accepted, not device delivery. PENDING is queued. Requeue requires a running worker.",gatewayAccepted:"Gateway accepted; device unverified",
     privateNote:"Internal note — administrators only",publicReply:"Public reply — visible to requester",older:"Older messages",newer:"Newer messages",internal:"Internal",public:"Public",delivery:"Recipients delivered",safety:"Sensitive information is visible only to platform administrators.",
   },
   "fa-AF":{moderation:"نظارت بر محتوا",reports:"گزارش‌های کاربران",support:"درخواست‌های پشتیبانی",
@@ -42,7 +42,7 @@ const labels={
     body:"پیام",audience:"مخاطبان",value:"شناسه کاربر، نقش یا شهر",
     when:"زمان نشر (ISO 8601 UTC)",now:"زمان فعلی",cancel:"لغو اعلان",
     process:"پردازش اعلان‌های سررسید",queued:"ارسال دوباره به صف",
-    retryInfo:"فقط به صف برمی‌گردد؛ ارسال پوش به سرویس فعال نیاز دارد.",
+    retryInfo:"وضعیت ارسال پوش به معنای پذیرش درگاه است، نه تحویل به دستگاه. ارسال دوباره نیازمند سرویس فعال است.",gatewayAccepted:"پذیرفته‌شده در درگاه؛ تحویل نامشخص",
     privateNote:"یادداشت داخلی — فقط مدیران",publicReply:"پاسخ عمومی — قابل مشاهده برای درخواست‌کننده",older:"پیام‌های قدیمی‌تر",newer:"پیام‌های جدیدتر",internal:"داخلی",public:"عمومی",delivery:"دریافت‌کنندگان",safety:"این معلومات تنها به مدیران پلتفرم نمایش داده می‌شود.",
   },
   "ps-AF":{moderation:"د منځپانګې څارنه",reports:"د کاروونکو راپورونه",support:"د ملاتړ ټکټونه",
@@ -60,7 +60,7 @@ const labels={
     value:"د کاروونکي پېژند، رول یا ښار",when:"د لېږلو وخت (ISO 8601 UTC)",
     now:"اوسنی وخت",cancel:"خبرتیا لغوه کړئ",process:"وخت رسېدلې خبرتیاوې ولېږئ",
     queued:"بیا کتار ته واچوئ",
-    retryInfo:"دا یوازې کتار ته ځي؛ د پوش لېږلو لپاره فعال سرویس اړین دی.",
+    retryInfo:"د پوش لېږل د دروازې منل دي، نه وسیلې ته رسېدل. بیا کتار فعال خدمت غواړي.",gatewayAccepted:"دروازې منلی؛ وسیلې ته رسېدل نامعلوم",
     privateNote:"داخلي یادښت — یوازې مدیران",publicReply:"عام ځواب — غوښتونکي ته ښکاري",older:"زاړه پیغامونه",newer:"نوي پیغامونه",internal:"داخلي",public:"عام",delivery:"رسېدلي کسان",safety:"حساس معلومات یوازې اډمین ته ښکاري.",
   },
 };
@@ -204,7 +204,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
       <AppText weight="bold">{l.deliveries}</AppText>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
         {deliveryTotals.map(v=><SummaryRow key={v.channel+v.status}
-          k={v.channel+" · "+v.status} v={v.total}/>)}
+          k={v.channel+" · "+(v.channel==="PUSH"&&v.status==="SENT"?l.gatewayAccepted:v.status)} v={v.total}/>)}
       </View>
       <AppText variant="caption" muted>{l.retryInfo}</AppText>
    </Card>:null}
@@ -256,7 +256,7 @@ export function AdminTrustPhase6Section({mode,token,reason,setReason,busy,action
        return <View key={item.id??delivery.notificationId+":"+delivery.channel} style={[styles.dataRow,{flexDirection:dir}]}>
          <View style={{flex:1,minWidth:230,gap:spacing.xs}}>
            <AppText weight="bold">{item.title??item.subject??item.author??recordKind??"Item"}</AppText>
-           <AppText variant="caption" muted>{recordKind} · {item.status}</AppText>
+           <AppText variant="caption" muted>{recordKind} · {mode==="deliveries"&&delivery.channel==="PUSH"&&delivery.status==="SENT"?l.gatewayAccepted:item.status}</AppText>
            {item.body||item.description?<AppText numberOfLines={3}>{item.body??item.description}</AppText>:null}
            {item.imageUrl?<AppText variant="caption" muted forceLtr numberOfLines={1}>{item.imageUrl}</AppText>:null}
            <AppText variant="caption" muted>{date(item.createdAt)}</AppText>
