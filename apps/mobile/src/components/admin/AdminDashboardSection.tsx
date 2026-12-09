@@ -1,6 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {AdminAnalyticsDays,AdminAnalyticsResponse} from "@leaguekick/contracts";
+import {useMemo} from "react";
+import {adminNumberFormatter} from "./admin-analytics-display";
 import {Pressable,View,useWindowDimensions} from "react-native";
 import {formatCalendarDate,formatCalendarTime} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -18,9 +20,10 @@ export function DashboardSection({data,days,onDays,setSection}:{
 }){
   const {t,language,isRTL}=useLocale();
   const {width}=useWindowDimensions();
+  const formatter=useMemo(()=>adminNumberFormatter(language),[language]);
   const updatedLabel=language==="en"?"Last refreshed":language==="fa-AF"?"آخرین تازه‌سازی":"وروستی تازه کول";
   if(!data)return <View style={{gap:spacing.md}}><AdminPeriodPicker value={days} onChange={onDays}/><AppText muted>{t("admin2.empty" as never)}</AppText></View>;
-  const n=(value:number)=>new Intl.NumberFormat(language==="en"?"en-US":language).format(value);
+  const n=(value:number)=>formatter.format(value);
   const money=(value:number)=>n(value)+" AFN";
   const m=data.metrics,k=data.totals,a=data.attention;
   const allReceiptsLabel=language==="fa-AF"?"تمام رسیدهای ثبت‌شده اشتراک":language==="ps-AF"?"ټول ثبت شوي ګډون رسیدونه":"All recorded subscription receipts";
