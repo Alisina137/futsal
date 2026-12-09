@@ -103,7 +103,8 @@ export const expoPushTransport:PushTransport=async payload=>{
 export class PushDispatcher{
   constructor(private readonly store:PushDeliveryStore,
     private readonly send:PushTransport=expoPushTransport,
-    private readonly now:()=>Date=()=>new Date()){}
+    private readonly now:()=>Date=()=>new Date(),
+    private readonly acceptedTicket:(id:string|undefined)=>void=()=>{}){}
   async run(limit=5):Promise<number>{
     const batch = Number.isFinite(limit) ? Math.max(1,Math.min(5,Math.floor(limit))) : 5;
     const jobs=await this.store.claim(this.now(),batch);
@@ -122,7 +123,7 @@ export class PushDispatcher{
         let accepted=0;
         for(let index=0;index<tokens.length;index++){
           const ticket=tickets[index];
-          if(ticket?.status==="ok"){accepted++;continue;}
+          if(ticket?.status==="ok"){accepted++;this.acceptedTicket(ticket.id);continue;}
           const raw=ticket?.details?.error;
           const code=raw && ["DeviceNotRegistered","MessageTooBig","MessageRateExceeded","MismatchSenderId","InvalidCredentials"].includes(raw)?raw:"GATEWAY_REJECTED";
           if(code==="DeviceNotRegistered")await this.store.disableToken(tokens[index]!);
