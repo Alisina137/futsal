@@ -129,7 +129,7 @@ export class PushDispatcher{
           failures.push(code);
         }
         if(accepted>0)await this.store.settle(job.notificationId,"SENT",
-          failures.length?("Other device tickets rejected: "+failures.join(",")):null,job.attempts);
+          "Gateway accepted; device delivery unverified"+(failures.length?("; other device tickets rejected: "+failures.join(",")):""),job.attempts);
         else if(failures.every(x=>x==="DeviceNotRegistered"))
           await this.store.settle(job.notificationId,"SKIPPED","All device tokens expired",job.attempts);
         else await this.store.settle(job.notificationId,job.attempts>=3?"FAILED":"PENDING",
