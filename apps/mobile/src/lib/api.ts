@@ -125,7 +125,7 @@ import type {
   AdminTrialExtensionRequest,
   SubscriptionPaymentDto,
 } from "@leaguekick/contracts";
-import {authResponseSchema,userDtoSchema,adminAnalyticsResponseSchema,adminBillingReportSchema,bookingDtoSchema,venueAvailabilityResponseSchema} from "@leaguekick/contracts";
+import {validCriticalResponse,isSafeRead} from "./api-response-policy";
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
 import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
@@ -179,21 +179,6 @@ function notifyAccountError(error:ApiRequestError,accessToken?:string){
   if(error.code==="ACCOUNT_SUSPENDED")accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
   else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&error.status===401))accountAccessListener?.(error.code,accessToken);
 }
-function validCriticalResponse(path:string,body:unknown,method:string){
-  const pathname=path.split("?")[0];
-  if(["/api/v1/auth/register","/api/v1/auth/login","/api/v1/auth/refresh"].includes(pathname??""))return authResponseSchema.safeParse(body).success;
-  if(pathname==="/api/v1/users/me")return userDtoSchema.safeParse((body as {user?:unknown})?.user).success;
-  if(pathname==="/api/v1/admin/analytics")return adminAnalyticsResponseSchema.safeParse(body).success;
-  if(pathname==="/api/v1/admin/billing/report")return adminBillingReportSchema.safeParse(body).success;
-  if(pathname?.startsWith("/api/v1/venues/")&&pathname.endsWith("/availability"))return venueAvailabilityResponseSchema.safeParse(body).success;
-  if(pathname==="/api/v1/bookings"&&method==="POST")return bookingDtoSchema.safeParse((body as {booking?:unknown})?.booking).success;
-  return true;
-}
-function isSafeRead(init: RequestInit) {
-  const method = (init.method ?? "GET").toUpperCase();
-  return method === "GET" || method === "HEAD";
-}
-
 function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
