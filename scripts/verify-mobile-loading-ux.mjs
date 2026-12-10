@@ -30,10 +30,15 @@ for(const file of appFiles){
   }
   if(/const\s*\[\s*loading\s*,\s*setLoading\s*\]\s*=\s*useState\(true\)/.test(source)
     && !source.includes("DataLoadingState")
+    && !(rel==="apps/mobile/app/(app)/notifications.tsx"
+      && source.includes("loading?<InboxSkeleton/>")
+      && source.includes("function InboxSkeleton()")
+      && source.includes("accessibilityElementsHidden")
+      && source.includes("styles.skeletonBar"))
     && !(rel.endsWith("/(tabs)/bookings.tsx")
       && source.includes("ReservationsPanel")
       && reservationsPanel.includes("<DataLoadingState"))){
-    issues.push(`${rel}: initial page loading state must render DataLoadingState.`);
+    issues.push(`${rel}: initial page loading state must render DataLoadingState or the approved inbox skeleton.`);
   }
 }
 
