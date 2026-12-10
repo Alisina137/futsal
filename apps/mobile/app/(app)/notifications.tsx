@@ -1,27 +1,25 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {colors,radius,spacing,layout} from "@leaguekick/design-tokens";
 import type {NotificationDto,NotificationListFilter} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useMemo,useRef,useState} from "react";
-import {Alert,AppState,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {Alert,AppState,Modal,Pressable,ScrollView,SectionList,StyleSheet,View,useWindowDimensions} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
 import {notificationApi} from "../../src/lib/api";
 import {formatLocalDateTimeParts,formatPostTimeAgo} from "../../src/lib/date-time";
 import {publishNotificationUnread} from "../../src/lib/notification-events";
 import {AppText} from "../../src/components/ui/AppText";
 import {Button} from "../../src/components/ui/Button";
 import {Card} from "../../src/components/ui/Card";
-import {DataLoadingState} from "../../src/components/ui/DataLoadingState";
-import {Screen} from "../../src/components/ui/Screen";
+import {AppHeader} from "../../src/components/ui/AppHeader";
+import {PublicTopNavigation} from "../../src/components/ui/PublicTopNavigation";
+import {pagePadding} from "../../src/lib/responsive-layout";
 import {useAuth} from "../../src/providers/AuthProvider";
 import {useLocale} from "../../src/providers/LocaleProvider";
 
 const PAGE_SIZE=30;
 const FILTERS:NotificationListFilter[]=["ALL","UNREAD","BOOKINGS","VENUES","TEAMS","COMPETITIONS"];
 type IconName=keyof typeof Ionicons.glyphMap;
-const FILTER_ICONS:Record<NotificationListFilter,IconName>={
-  ALL:"grid-outline",UNREAD:"mail-unread-outline",BOOKINGS:"calendar-outline",
-  VENUES:"football-outline",TEAMS:"people-outline",COMPETITIONS:"trophy-outline",
-};
 const ICONS:Record<NotificationDto["type"],IconName>={
   BOOKING_CONFIRMED:"checkmark-circle-outline",BOOKING_CANCELLED:"close-circle-outline",
   BOOKING_REQUEST:"calendar-outline",TEAM_JOIN_REQUEST:"person-add-outline",TEAM_JOIN_DECISION:"people-outline",
@@ -33,8 +31,9 @@ const ICONS:Record<NotificationDto["type"],IconName>={
 function groupDay(value:string){
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return "";
-  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",
-    year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+  const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+  return part("year")+"-"+part("month")+"-"+part("day");
 }
 function dayKey(value:Date){
   return groupDay(value.toISOString());
@@ -75,14 +74,36 @@ function target(item:NotificationDto):()=>void{
   }
 }
 
+
+type InboxSection={key:string;label:string;data:NotificationDto[]};
+type Menu={kind:"inbox"}|{kind:"item";id:string};
+type Tone={background:string;color:string};
+function appearance(item:NotificationDto):Tone{
+  if(item.type==="BOOKING_CONFIRMED"||item.type==="SLOT_PROMOTION"||(item.type==="TEAM_JOIN_DECISION"&&item.data.accepted===true))
+    return {background:colors.successSoft,color:colors.success};
+  if(item.type==="BOOKING_CANCELLED"||(item.type==="TEAM_JOIN_DECISION"&&item.data.accepted===false))
+    return {background:colors.dangerSoft,color:colors.danger};
+  if(item.type==="COMPETITION_UPDATE")return {background:colors.warningSoft,color:colors.warning};
+  if(item.type==="VENUE_POST"||item.type==="TEAM_ANNOUNCEMENT"||item.type==="ADMIN_ANNOUNCEMENT")
+    return {background:colors.surfaceMuted,color:colors.textMuted};
+  return {background:colors.primarySoft,color:colors.primary};
+}
+function daysBetween(a:string,b:string){
+  return Math.round((Date.parse(a+"T00:00:00Z")-Date.parse(b+"T00:00:00Z"))/86400000);
+}
 export default function NotificationsScreen(){
   const {session}=useAuth();
+  // A changed session mounts a fresh inbox, never exposing the previous account.
+  return <NotificationInbox key={session?.accessToken??"signed-out"} token={session?.accessToken}/>;
+}
+function NotificationInbox({token}:{token:string|undefined}){
   const {t,isRTL,language}=useLocale();
-  const token=session?.accessToken;
+  const {width,fontScale}=useWindowDimensions();
+  const direction=isRTL?"row-reverse":"row";
   const [filter,setFilter]=useState<NotificationListFilter>("ALL");
   const [items,setItems]=useState<NotificationDto[]>([]);
   const [unreadCount,setUnreadCount]=useState(0);
-  const [total,setTotal]=useState(0);
+  const [,setTotal]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
@@ -91,143 +112,141 @@ export default function NotificationsScreen(){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [actionError,setActionError]=useState<string|null>(null);
-  const [retry,setRetry]=useState(0);
-  const [actionId,setActionId]=useState<string|null>(null);
+  const [menu,setMenu]=useState<Menu|null>(null);
   const [cursor,setCursor]=useState<string|null>(null);
-  const requestSequence=useRef(0);
-  const actionPending=useRef(false);
-  const refreshCount=useCallback(async(sequence:number)=>{
-    if(!token)return;
-    try{
-      const result=await notificationApi.list(token,{filter,limit:PAGE_SIZE});
-      if(sequence!==requestSequence.current)return;
-      setItems(result.notifications);setTotal(result.total);setHasMore(result.hasMore);
-      setCursor(result.nextCursor??null);setUnreadCount(result.unreadCount);
-      publishNotificationUnread(token,result.unreadCount);setError(null);
-    }catch{if(sequence===requestSequence.current)setActionError(t("notifications.loadError"));}
-  },[token,filter,t]);
-
-  useFocusEffect(useCallback(()=>{
-    let active=true;
-    if(!token){
-      setItems([]);setTotal(0);setUnreadCount(0);setHasMore(false);setLoading(false);
-      return()=>{active=false;};
-    }
+  const [clock,setClock]=useState(()=>Date.now());
+  const requestSequence=useRef(0),active=useRef(false),actionPending=useRef(false),pagePending=useRef(false),refreshPending=useRef(false);
+  const filterRef=useRef(filter);
+  function valid(sequence:number){return active.current&&sequence===requestSequence.current;}
+  const updateUnread=useCallback((count:number)=>{
+    setUnreadCount(count);if(token)publishNotificationUnread(token,count);
+  },[token]);
+  const load=useCallback(async(kind:"initial"|"refresh"|"resume"="initial")=>{
+    if(!active.current||actionPending.current||refreshPending.current)return;
     const sequence=++requestSequence.current;
-    setLoading(true);setError(null);setActionError(null);setLoadMoreError(false);setCursor(null);
-    void notificationApi.list(token,{filter,limit:PAGE_SIZE,offset:0}).then(result=>{
-      if(!active||sequence!==requestSequence.current)return;
-      setCursor(result.nextCursor??null);
-      setItems(result.notifications);setTotal(result.total);
-      setHasMore(result.hasMore);setUnreadCount(result.unreadCount);
-      publishNotificationUnread(token,result.unreadCount);
-    }).catch(()=>{
-      if(active&&sequence===requestSequence.current)setError(t("notifications.loadError"));
-    }).finally(()=>{if(active)setLoading(false);});
-    const appState=AppState.addEventListener("change",state=>{
-      if(state==="active"&&active){
-        const reloadId=++requestSequence.current;
-        void refreshCount(reloadId);
+    pagePending.current=false;setLoadingMore(false);refreshPending.current=true;
+    setLoadMoreError(false);setActionError(null);setClock(Date.now());
+    if(kind==="initial"){setLoading(true);setError(null);setItems([]);setTotal(0);setCursor(null);setHasMore(false);}
+    if(kind==="refresh")setRefreshing(true);
+    if(!token){setLoading(false);setRefreshing(false);refreshPending.current=false;return;}
+    try{
+      const result=await notificationApi.list(token,{filter:filterRef.current,limit:PAGE_SIZE,offset:0});
+      if(!valid(sequence))return;
+      setItems(result.notifications);setTotal(result.total);setHasMore(result.hasMore);
+      setCursor(result.nextCursor??null);updateUnread(result.unreadCount);setError(null);
+    }catch{
+      if(valid(sequence)){
+        if(kind==="initial")setError(t("notifications.loadError"));
+        else setActionError(t("notifications.loadError"));
       }
-    });
-    return()=>{active=false;++requestSequence.current;appState.remove();};
-  },[token,filter,retry,t,refreshCount]));
-
-  async function refresh(){
-    if(!token||refreshing)return;
-    setRefreshing(true);setLoadMoreError(false);setActionError(null);
-    const sequence=++requestSequence.current;
-    try{
-      const result=await notificationApi.list(token,{filter,limit:PAGE_SIZE,offset:0});
-      if(sequence!==requestSequence.current)return;
-      setItems(result.notifications);setTotal(result.total);setHasMore(result.hasMore);
-      setCursor(result.nextCursor??null);
-      setUnreadCount(result.unreadCount);publishNotificationUnread(token,result.unreadCount);
-      setError(null);
-    }catch{setError(t("notifications.loadError"));}
-    finally{setRefreshing(false);}
+    }finally{
+      if(valid(sequence)){refreshPending.current=false;setLoading(false);setRefreshing(false);}
+    }
+  },[token,t,updateUnread]);
+  useFocusEffect(useCallback(()=>{
+    active.current=true;refreshPending.current=false;pagePending.current=false;
+    void load("initial");
+    const appState=AppState.addEventListener("change",state=>{if(state==="active"&&active.current)void load("resume");});
+    const clockTimer=setInterval(()=>{if(active.current)setClock(Date.now());},60000);
+    return()=>{active.current=false;++requestSequence.current;appState.remove();clearInterval(clockTimer);};
+  },[load]));
+  function chooseFilter(next:NotificationListFilter){
+    if(next===filter||actionPending.current)return;
+    ++requestSequence.current;refreshPending.current=false;pagePending.current=false;
+    setRefreshing(false);setMenu(null);filterRef.current=next;setFilter(next);
+    void load("initial");
   }
   async function more(){
-    if(!token||!hasMore||loadingMore||loading||busy)return;
-    setLoadingMore(true);
+    if(!token||!active.current||!hasMore||loading||refreshing||busy||pagePending.current||refreshPending.current||actionPending.current)return;
+    pagePending.current=true;setLoadingMore(true);
     const sequence=requestSequence.current;
     try{
       const result=await notificationApi.list(token,{filter,limit:PAGE_SIZE,...(cursor?{cursor}:{offset:items.length})});
-      if(sequence!==requestSequence.current)return;
-      setItems(current=>{
-        const ids=new Set(current.map(x=>x.id));
-        return [...current,...result.notifications.filter(x=>!ids.has(x.id))];
-      });
+      if(!valid(sequence))return;
+      if(result.hasMore&&result.nextCursor===cursor&&cursor!==null)throw Error("NOTIFICATION_CURSOR_REPEATED");
+      setItems(current=>[...new Map([...current,...result.notifications].map(x=>[x.id,x])).values()]);
       setTotal(result.total);setHasMore(result.hasMore);setCursor(result.nextCursor??null);
-      setUnreadCount(result.unreadCount);publishNotificationUnread(token,result.unreadCount);
-      setLoadMoreError(false);
-    }catch{if(sequence===requestSequence.current)setLoadMoreError(true);}
-    finally{setLoadingMore(false);}
+      updateUnread(result.unreadCount);setLoadMoreError(false);
+    }catch{if(valid(sequence))setLoadMoreError(true);}
+    finally{if(valid(sequence)){pagePending.current=false;setLoadingMore(false);}}
   }
-  function updateUnread(count:number){
-    setUnreadCount(count);
-    if(token)publishNotificationUnread(token,count);
+  // Serialize all writes and invalidate any in-flight list before applying a mutation.
+  function beginAction(){
+    if(!token||!active.current||actionPending.current||refreshPending.current||loading)return null;
+    actionPending.current=true;setBusy(true);setMenu(null);setActionError(null);
+    pagePending.current=false;setLoadingMore(false);setLoadMoreError(false);
+    return ++requestSequence.current;
+  }
+  function endAction(sequence:number){
+    actionPending.current=false;setBusy(false);
+    if(active.current&&!valid(sequence)){refreshPending.current=false;void load("resume");}
   }
   async function markRead(item:NotificationDto){
-    if(!token||item.readAt||actionPending.current)return;
-    actionPending.current=true;setActionError(null);
+    if(!token||item.readAt)return true;
+    const sequence=beginAction();if(sequence===null)return false;
     try{
       const {notification}=await notificationApi.markRead(token,item.id);
-      if(filter==="UNREAD"){setItems(prev=>prev.filter(x=>x.id!==item.id));setTotal(n=>Math.max(0,n-1));}
+      if(!valid(sequence))return false;
+      if(filterRef.current==="UNREAD"){setItems(prev=>prev.filter(x=>x.id!==item.id));setTotal(n=>Math.max(0,n-1));}
       else setItems(prev=>prev.map(x=>x.id===item.id?notification:x));
-      // This mutation already succeeded; a failed badge refresh is not a read error.
       try{
         const latest=await notificationApi.unreadCount(token);
-        updateUnread(latest.unreadCount);
-      }catch{
-        updateUnread(Math.max(0,unreadCount-1));
-      }
-    }catch{setActionError(t("notifications.actionError"));}
-    finally{actionPending.current=false;}
+        if(valid(sequence))updateUnread(latest.unreadCount);
+      }catch{if(valid(sequence))updateUnread(Math.max(0,unreadCount-1));}
+      return valid(sequence);
+    }catch{if(valid(sequence))setActionError(t("notifications.actionError"));return false;}
+    finally{endAction(sequence);}
   }
   async function openItem(item:NotificationDto){
-    if(!item.readAt)await markRead(item);
-    target(item)();
+    if(actionPending.current||!active.current)return;
+    if(item.readAt||await markRead(item)){if(active.current)target(item)();}
   }
   async function markAll(){
-    if(!token||busy||unreadCount===0)return;
-    setBusy(true);setActionError(null);
+    if(!token||unreadCount===0)return;
+    const sequence=beginAction();if(sequence===null)return;
+    let succeeded=false;
     try{
       const result=await notificationApi.markAllRead(token);
+      if(!valid(sequence))return;
       updateUnread(result.unreadCount);
-      setCursor(null);++requestSequence.current;
-      if(filter==="UNREAD"){setItems([]);setTotal(0);setHasMore(false);}
+      if(filterRef.current==="UNREAD"){setItems([]);setTotal(0);setHasMore(false);setCursor(null);}
       else setItems(prev=>prev.map(x=>x.readAt?x:{...x,readAt:new Date().toISOString()}));
-    }catch{setActionError(t("notifications.actionError"));}
-    finally{setBusy(false);}
+      succeeded=true;
+    }catch{if(valid(sequence))setActionError(t("notifications.actionError"));}
+    finally{endAction(sequence);if(succeeded&&active.current)void load("resume");}
   }
   function remove(item:NotificationDto){
     if(!token||busy)return;
+    setMenu(null);
     Alert.alert(t("notifications.deleteOne"),t("notifications.confirmDeleteOne"),[
       {text:t("common.cancel"),style:"cancel"},
       {text:t("notifications.deleteOne"),style:"destructive",onPress:()=>void (async()=>{
-        setBusy(true);setActionId(null);
+        const sequence=beginAction();if(sequence===null)return;
         try{
           const result=await notificationApi.remove(token,item.id);
+          if(!valid(sequence))return;
           setItems(prev=>prev.filter(x=>x.id!==item.id));
-          setTotal(n=>Math.max(0,n-1));
-          updateUnread(result.unreadCount);
-        }catch{setActionError(t("notifications.actionError"));}
-        finally{setBusy(false);}
+          setTotal(n=>Math.max(0,n-1));updateUnread(result.unreadCount);
+          // Cursor remains valid after deletion (server uses createdAt/id, not row existence).
+        }catch{if(valid(sequence))setActionError(t("notifications.actionError"));}
+        finally{endAction(sequence);}
       })()},
     ]);
   }
   function clearRead(){
-    if(!token||busy||!items.some(x=>x.readAt)&&filter==="ALL"&&total===unreadCount)return;
+    if(!token||busy)return;
+    setMenu(null);
     Alert.alert(t("notifications.clearRead"),t("notifications.confirmClearRead"),[
       {text:t("common.cancel"),style:"cancel"},
       {text:t("notifications.clearRead"),style:"destructive",onPress:()=>void (async()=>{
-        setBusy(true);setActionId(null);
+        const sequence=beginAction();if(sequence===null)return;
+        let succeeded=false;
         try{
           const result=await notificationApi.clearRead(token);
-          updateUnread(result.unreadCount);setRetry(n=>n+1);
-        }catch{setActionError(t("notifications.actionError"));}
-        finally{setBusy(false);}
+          if(!valid(sequence))return;
+          updateUnread(result.unreadCount);setItems(prev=>prev.filter(x=>!x.readAt));succeeded=true;
+        }catch{if(valid(sequence))setActionError(t("notifications.actionError"));}
+        finally{endAction(sequence);if(succeeded&&active.current)void load("resume");}
       })()},
     ]);
   }
@@ -286,239 +305,199 @@ export default function NotificationsScreen(){
     return item.body||t(`notifications.body.${item.type}` as never);
   }
 
-  const shownGroups=useMemo(()=>{
-    const now=new Date();
-    const today=dayKey(now);
-    const yesterday=dayKey(new Date(now.getTime()-86400000));
-    const groups:Array<{label:string;items:NotificationDto[]}>=[];
 
+  const shownGroups=useMemo(()=>{
+    const today=dayKey(new Date(clock));
+    const groups:InboxSection[]=[];
     for(const item of items){
-      const day=groupDay(item.createdAt);
-      const label=day===today?t("notifications.today")
-        :day===yesterday?t("notifications.yesterday"):t("notifications.earlier");
+      const days=daysBetween(today,groupDay(item.createdAt));
+      // Rolling seven Kabul calendar days, excluding today and yesterday.
+      const key=!Number.isFinite(days)?"earlier":days<=0?"today":days===1?"yesterday":days<=6?"week":"earlier";
+      const label=t(key==="today"?"notifications.today":key==="yesterday"?"notifications.yesterday":
+        key==="week"?"notifications.inbox.thisWeek":"notifications.earlier");
       const last=groups[groups.length-1];
-      if(last?.label===label)last.items.push(item);
-      else groups.push({label,items:[item]});
+      if(last?.key===key)last.data.push(item);
+      else groups.push({key,label,data:[item]});
     }
     return groups;
-  },[items,t]);
-
-  return <Screen showHeader publicNav style={styles.page} refreshing={refreshing} onRefresh={()=>void refresh()}>
-    <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <View style={{flex:1,gap:4}}>
-        <AppText variant="title" weight="bold">{t("notifications.title")}</AppText>
-        <AppText variant="caption" muted>{t("notifications.subtitle")}</AppText>
-      </View>
-      <Pressable testID="notification-settings" accessibilityRole="button"
-        accessibilityLabel={t("notifications.preferences")}
-        onPress={()=>router.push("/notifications/preferences")}
-        style={({pressed})=>[styles.settings,pressed&&styles.pressed]}>
-        <Ionicons name="options-outline" color={colors.primary} size={22}/>
-      </Pressable>
-    </View>
-
-    <View style={styles.summary}>
-      <View style={[styles.summaryTop,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.summaryIcon}>
-          <Ionicons name="notifications-outline" size={25} color={colors.primary}/>
-        </View>
-        <View style={styles.summaryCount}>
-          <AppText weight="bold" variant="title" numberOfLines={1} style={styles.countNumber}>
-            {unreadCount}
-          </AppText>
-          <AppText weight="semibold" variant="caption" numberOfLines={2}>
-            {t("notifications.unread")}
-          </AppText>
-        </View>
-      </View>
-      <AppText variant="caption" muted style={styles.summaryDescription}>
-        {t("notifications.inboxSummary")}
-      </AppText>
-      <Pressable testID="notification-mark-all" accessibilityRole="button"
-        accessibilityLabel={t("notifications.markAllRead")}
-        accessibilityState={{disabled:unreadCount===0||busy}}
-        disabled={unreadCount===0||busy} onPress={()=>void markAll()}
-        style={({pressed})=>[styles.allReadButton,{flexDirection:isRTL?"row-reverse":"row"},
-          (unreadCount===0||busy)&&styles.allReadDisabled,
-          pressed&&unreadCount>0&&!busy&&styles.pressed]}>
-        <Ionicons name="checkmark-done-outline" size={19}
-          color={unreadCount===0||busy?colors.textMuted:colors.primary}/>
-        <AppText weight="semibold" variant="body" numberOfLines={2}
-          style={[styles.allReadText,(unreadCount===0||busy)&&styles.allReadTextDisabled]}>
-          {t("notifications.markAllRead")}
-        </AppText>
-      </Pressable>
-    </View>
-
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="notifications-filters"
-      style={styles.filterScroll}
-      contentContainerStyle={[styles.filters,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      {FILTERS.map(value=><Pressable key={value} testID={`notification-filter-${value}`}
-        accessibilityRole="tab" accessibilityLabel={t(`notifications.filter.${value}` as never)}
-        accessibilityState={{selected:filter===value}}
-        onPress={()=>{setActionId(null);setFilter(value);}}
-        style={({pressed})=>[styles.chip,filter===value&&styles.chipActive,pressed&&styles.pressed]}>
-        <Ionicons name={FILTER_ICONS[value]} size={17}
-          color={filter===value?"#FFFFFF":colors.textMuted}/>
-        <AppText weight="semibold" variant="caption" numberOfLines={1}
-          style={filter===value?styles.chipLabelActive:styles.chipLabel}>
-          {t(`notifications.filter.${value}` as never)}
-        </AppText>
-        {value==="UNREAD"&&unreadCount>0?<View style={styles.chipCount}>
-          <AppText variant="caption" weight="bold" style={styles.chipCountText} numberOfLines={1}>
-            {unreadCount>99?"99+":unreadCount}
-          </AppText>
-        </View>:null}
-      </Pressable>)}
-    </ScrollView>
-
-    {!loading&&total>0?<View style={[styles.toolbar,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <AppText variant="caption" muted>{t("notifications.showingCount",{count:total})}</AppText>
-      <Pressable testID="notification-clear-read" accessibilityRole="button"
-        accessibilityLabel={t("notifications.clearRead")}
-        onPress={clearRead}
-        style={({pressed})=>[styles.clearReadButton,{flexDirection:isRTL?"row-reverse":"row"},
-          pressed&&styles.pressed]}>
-        <Ionicons name="trash-outline" size={16} color={colors.primary}/>
-        <AppText weight="semibold" variant="caption" numberOfLines={2} style={styles.clearReadText}>
-          {t("notifications.clearRead")}
-        </AppText>
-      </Pressable>
-    </View>:null}
-
-    {loading?<DataLoadingState variant="list" minHeight={450}/>:null}
-    {actionError&&!loading?<Card style={styles.error} accessibilityRole="alert">
-      <Ionicons name="alert-circle-outline" size={22} color={colors.danger}/>
-      <AppText style={{color:colors.danger,flex:1}}>{actionError}</AppText>
-      <Button label={t("common.retry")} variant="secondary"
-        onPress={()=>{setActionError(null);setRetry(n=>n+1);}}/>
-    </Card>:null}
-    {error?<Card style={styles.error}>
-      <Ionicons name="cloud-offline-outline" size={24} color={colors.danger}/>
+  },[items,t,clock]);
+  const selected=menu?.kind==="item"?items.find(item=>item.id===menu.id):undefined;
+  const actionId=menu?.kind==="item"?menu.id:null;
+  const blocked=busy||loading||refreshing;
+  function menuOption(label:string,icon:IconName,onPress:()=>void,destructive=false,disabled=false,testID?:string){
+    return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{disabled}}
+      disabled={disabled} onPress={onPress} style={({pressed})=>[styles.menuOption,{flexDirection:direction},disabled&&styles.disabled,pressed&&styles.pressed]}>
+      <Ionicons name={icon} size={20} color={destructive?colors.danger:colors.primary}/>
+      <AppText variant="body" weight="medium" style={{flex:1,color:destructive?colors.danger:colors.text}}>{label}</AppText>
+    </Pressable>;
+  }
+  const empty=<View style={styles.listHeader}>
+    {loading?<InboxSkeleton/>:null}
+    {error?<Card style={styles.error}><Ionicons name="cloud-offline-outline" size={24} color={colors.danger}/>
       <AppText style={{color:colors.danger,flex:1}}>{error}</AppText>
-      <Button label={t("common.retry")} variant="secondary" onPress={()=>setRetry(n=>n+1)}/>
-    </Card>:null}
+      <Button label={t("common.retry")} variant="secondary" onPress={()=>void load("initial")}/></Card>:null}
     {!loading&&!error&&items.length===0?<Card style={styles.empty}>
-      <Ionicons name={filter==="UNREAD"?"checkmark-done-circle-outline":"notifications-off-outline"}
-        color={colors.primary} size={42}/>
-      <AppText weight="bold" variant="bodyLarge">
-        {t(filter==="UNREAD"?"notifications.emptyUnread":"notifications.emptyFiltered")}
-      </AppText>
-      <AppText muted style={{textAlign:"center"}}>
-        {t(filter==="UNREAD"?"notifications.emptyUnreadBody":"notifications.emptyHint")}
-      </AppText>
-      {filter!=="ALL"?<Button label={t("notifications.filter.ALL")} variant="secondary"
-        onPress={()=>setFilter("ALL")}/>:null}
+      <View style={[styles.emptyIcon,{backgroundColor:filter==="UNREAD"?colors.successSoft:colors.primarySoft}]}>
+        <Ionicons name={filter==="UNREAD"?"checkmark-done-circle-outline":"notifications-off-outline"}
+          color={filter==="UNREAD"?colors.success:colors.primary} size={32}/></View>
+      <AppText weight="bold" variant="bodyLarge" style={styles.center}>{t(filter==="UNREAD"?"notifications.emptyUnread":"notifications.emptyFiltered")}</AppText>
+      <AppText muted variant="caption" style={styles.center}>{t(filter==="UNREAD"?"notifications.emptyUnreadBody":"notifications.emptyHint")}</AppText>
+      {filter!=="ALL"?<Button label={t("notifications.filter.ALL")} variant="secondary" onPress={()=>chooseFilter("ALL")}/>:null}
     </Card>:null}
-
-    {!loading&&!error?shownGroups.map((group,index)=><View key={index} style={styles.group}>
-      <View style={[styles.groupTitle,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText weight="bold" variant="bodyLarge">{group.label}</AppText>
-        <View style={styles.groupLine}/>
+  </View>;
+  return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
+    <AppHeader/><PublicTopNavigation/>
+    <View style={[styles.top,{paddingHorizontal:pagePadding(width)}]}>
+      <View style={[styles.heading,{flexDirection:direction}]}>
+        <AppText variant="title" weight="bold" style={{flex:1,minWidth:0}}>{t("notifications.title")}</AppText>
+        <Pressable testID="notification-inbox-menu" accessibilityRole="button" accessibilityLabel={t("notifications.moreActions")}
+          accessibilityState={{expanded:menu?.kind==="inbox"}} onPress={()=>setMenu({kind:"inbox"})} style={styles.settings}>
+          <Ionicons name="ellipsis-horizontal" color={colors.textMuted} size={22}/>
+        </Pressable>
+        <Pressable testID="notification-settings" accessibilityRole="button" accessibilityLabel={t("notifications.preferences")}
+          onPress={()=>router.push("/notifications/preferences")} style={styles.settings}>
+          <Ionicons name="options-outline" color={colors.primary} size={22}/>
+        </Pressable>
       </View>
-      {group.items.map(item=><View key={item.id}
-        testID={`notification-${item.id}`} style={[styles.item,!item.readAt&&styles.unreadItem]}>
-        <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Pressable accessibilityRole="button" onPress={()=>void openItem(item)}
-            accessibilityLabel={`${title(item)}. ${body(item)}`}
-            accessibilityState={{busy:actionPending.current}}
-            style={[styles.itemPress,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <View style={[styles.typeIcon,{backgroundColor:!item.readAt?colors.primarySoft:colors.surfaceMuted}]}>
-              <Ionicons name={ICONS[item.type]} size={23} color={colors.primary}/>
-            </View>
-            <View style={{flex:1,gap:4,minWidth:0}}>
-              <View style={[styles.titleRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <AppText weight="bold" numberOfLines={2} style={{flex:1}}>{title(item)}</AppText>
-                {!item.readAt?<View style={styles.dot}/>:null}
+      <View style={[styles.summary,{flexDirection:fontScale>1.3||width<340?"column":direction}]}>
+        <View style={[styles.summaryCount,{flexDirection:direction}]}>
+          <View style={[styles.dot,unreadCount===0&&styles.readDot]}/>
+          <AppText variant="caption" weight="semibold" style={{flexShrink:1}}>{t("notifications.unreadCount",{count:unreadCount})}</AppText>
+        </View>
+        <Pressable testID="notification-mark-all" accessibilityRole="button" accessibilityLabel={t("notifications.markAllRead")}
+          accessibilityState={{disabled:unreadCount===0||blocked}} disabled={unreadCount===0||blocked}
+          onPress={()=>void markAll()} style={({pressed})=>[styles.allReadButton,{flexDirection:direction},(unreadCount===0||blocked)&&styles.disabled,pressed&&styles.pressed]}>
+          <Ionicons name="checkmark-done-outline" size={19} color={colors.primary}/>
+          <AppText variant="caption" weight="semibold" style={styles.accent}>{t("notifications.markAllRead")}</AppText>
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="notifications-filters"
+        accessibilityRole="tablist" style={styles.filterScroll} contentContainerStyle={[styles.filters,{flexDirection:direction}]}>
+        {FILTERS.map(value=><Pressable key={value} testID={`notification-filter-${value}`}
+          accessibilityRole="tab" accessibilityLabel={t(`notifications.filter.${value}` as never)}
+          accessibilityState={{selected:filter===value,disabled:busy}} disabled={busy}
+          onPress={()=>chooseFilter(value)} style={({pressed})=>[styles.tab,pressed&&styles.pressed]}>
+          <View style={[styles.tabLabel,{flexDirection:direction}]}>
+            <AppText variant="caption" weight={filter===value?"bold":"medium"}
+              style={{color:filter===value?colors.primary:colors.textMuted}}>{t(`notifications.filter.${value}` as never)}</AppText>
+            {value==="UNREAD"&&unreadCount>0?<AppText variant="caption" weight="bold" style={styles.accent}>{unreadCount>99?"99+":unreadCount}</AppText>:null}
+          </View>
+          <View style={[styles.indicator,filter===value&&styles.indicatorActive]}/>
+        </Pressable>)}
+      </ScrollView>
+    </View>
+    <SectionList key={filter} testID="notifications-inbox-list"
+      sections={loading||error?[]:shownGroups} keyExtractor={item=>item.id} extraData={{actionId,busy,clock}}
+      stickySectionHeadersEnabled={false} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
+      style={styles.list} contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(width)}]}
+      refreshing={refreshing} onRefresh={()=>void load("refresh")} onEndReached={()=>{if(!loadMoreError)void more();}} onEndReachedThreshold={0.4}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={actionError?<Card style={styles.error} accessibilityRole="alert">
+        <AppText style={{color:colors.danger,flex:1}}>{actionError}</AppText>
+        <Button label={t("common.retry")} variant="secondary" onPress={()=>void load("resume")}/>
+      </Card>:null}
+      ListEmptyComponent={empty}
+      renderSectionHeader={({section})=><View style={[styles.groupTitle,{flexDirection:direction}]}>
+        <AppText weight="bold" variant="body">{section.label}</AppText><View style={styles.groupLine}/>
+      </View>}
+      renderItem={({item,index,section})=>{
+        const tone=appearance(item),unread=!item.readAt,first=index===0,last=index===section.data.length-1;
+        return <View testID={`notification-${item.id}`} style={[styles.item,first&&styles.first,last&&styles.last,unread&&styles.unreadItem,{flexDirection:direction}]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${title(item)}. ${body(item)}. ${unread?t("notifications.unread"):""}`}
+            accessibilityState={{busy}} disabled={busy} onPress={()=>void openItem(item)}
+            style={({pressed})=>[styles.itemPress,{flexDirection:direction},pressed&&styles.pressed]}>
+            <View style={[styles.typeIcon,{backgroundColor:tone.background}]}><Ionicons name={ICONS[item.type]} size={22} color={tone.color}/></View>
+            <View style={styles.itemCopy}>
+              <View style={[styles.titleRow,{flexDirection:direction}]}>
+                <AppText weight={unread?"bold":"medium"} style={styles.itemTitle}>{title(item)}</AppText>
+                {unread?<View style={styles.dot}/>:null}
               </View>
-              <AppText muted={Boolean(item.readAt)} numberOfLines={3}>{body(item)}</AppText>
-              <AppText variant="caption" muted>
-                {formatPostTimeAgo(item.createdAt,language)}
-              </AppText>
+              <AppText style={styles.message} muted>{body(item)}</AppText>
+              <AppText variant="caption" muted>{formatPostTimeAgo(item.createdAt,language)}</AppText>
             </View>
           </Pressable>
           <Pressable testID={`notification-actions-${item.id}`} accessibilityRole="button"
-            accessibilityLabel={t("notifications.moreActions")}
-            accessibilityState={{expanded:actionId===item.id}}
-            onPress={()=>setActionId(id=>id===item.id?null:item.id)}
-            style={({pressed})=>[styles.moreIcon,actionId===item.id&&styles.moreIconActive,
-              pressed&&styles.pressed]}>
-            <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted}/>
+            accessibilityLabel={t("notifications.moreActions")} accessibilityState={{expanded:actionId===item.id}}
+            disabled={busy} onPress={()=>setMenu({kind:"item",id:item.id})} style={styles.moreIcon}>
+            <Ionicons name="ellipsis-vertical" color={colors.textMuted} size={20}/>
           </Pressable>
+        </View>;
+      }}
+      ListFooterComponent={!loading&&!error&&hasMore?<View style={styles.footer}>
+        {loadMoreError?<AppText variant="caption" muted>{t("notifications.loadError")}</AppText>:null}
+        <Button label={loadMoreError?t("common.retry"):t("notifications.loadMore")} variant="secondary"
+          loading={loadingMore} disabled={blocked||loadingMore} onPress={()=>void more()}/>
+      </View>:null}/>
+    <Modal transparent visible={menu!==null} animationType="fade" onRequestClose={()=>setMenu(null)}>
+      <View style={styles.modal}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setMenu(null)}/>
+        <View accessibilityViewIsModal style={styles.menu}>
+          <AppText variant="body" weight="bold" style={styles.menuTitle}>{menu?.kind==="inbox"?t("notifications.title"):selected?title(selected):t("notifications.moreActions")}</AppText>
+          {menu?.kind==="inbox"?<>
+            <AppText variant="caption" muted style={styles.menuHint}>{t("notifications.inbox.globalActions")}</AppText>
+            {menuOption(t("notifications.markAllRead"),"checkmark-done-outline",()=>void markAll(),false,blocked||unreadCount===0)}
+            {menuOption(t("notifications.clearRead"),"trash-outline",clearRead,true,blocked,"notification-clear-read")}
+          </>:selected?<>
+            {!selected.readAt?menuOption(t("notifications.markRead"),"checkmark-outline",()=>void markRead(selected),false,blocked):null}
+            {menuOption(t("notifications.deleteOne"),"trash-outline",()=>remove(selected),true,blocked)}
+          </>:null}
+          {menuOption(t("common.cancel"),"close-outline",()=>setMenu(null))}
         </View>
-        {actionId===item.id?<View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          {!item.readAt?<Button label={t("notifications.markRead")} variant="secondary"
-            onPress={()=>{setActionId(null);void markRead(item);}} style={{flex:1}}/>:null}
-          <Button label={t("notifications.deleteOne")} variant="danger"
-            onPress={()=>remove(item)} disabled={busy} style={{flex:1}}/>
-        </View>:null}
-      </View>)}
-    </View>):null}
-
-    {!loading&&!error&&loadMoreError&&hasMore?<Card style={styles.error}>
-      <Ionicons name="cloud-offline-outline" size={24} color={colors.danger}/>
-      <AppText style={{color:colors.danger,flex:1}}>{t("notifications.loadError")}</AppText>
-      <Button label={t("common.retry")}
-        variant="secondary" loading={loadingMore} onPress={()=>void more()}/>
-    </Card>:null}
-    {!loading&&!error&&hasMore&&!loadMoreError?<Button label={t("notifications.loadMore")}
-      loading={loadingMore} disabled={busy} variant="secondary" onPress={()=>void more()}/>:null}
-  </Screen>;
+      </View>
+    </Modal>
+  </SafeAreaView>;
 }
-
+function InboxSkeleton(){
+  const {isRTL}=useLocale();
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.skeleton}>
+    {[0,1,2,3].map(index=><View key={index} style={[styles.skeletonRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View style={[styles.typeIcon,{backgroundColor:colors.surfaceMuted}]}/>
+      <View style={styles.itemCopy}>
+        <View style={[styles.skeletonBar,{width:"62%",height:12}]}/>
+        <View style={[styles.skeletonBar,{width:"94%",height:9}]}/>
+        <View style={[styles.skeletonBar,{width:"75%",height:9}]}/>
+        <View style={[styles.skeletonBar,{width:"30%",height:8}]}/>
+      </View>
+    </View>)}
+  </View>;
+}
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.md,gap:spacing.md},
-  heading:{alignItems:"center",gap:spacing.sm},
-  settings:{width:48,height:48,borderWidth:1,borderColor:"#C5D7F6",borderRadius:radius.md,
-    backgroundColor:colors.surface,alignItems:"center",justifyContent:"center"},
-  summary:{backgroundColor:colors.surface,padding:spacing.md,alignItems:"stretch",
-    borderRadius:radius.lg,borderWidth:1,borderColor:colors.border,gap:spacing.sm},
-  summaryTop:{alignItems:"center",gap:spacing.sm},
-  summaryIcon:{width:48,height:48,backgroundColor:colors.primarySoft,borderRadius:24,
-    alignItems:"center",justifyContent:"center"},
-  summaryCount:{flex:1,minWidth:0,gap:0},
-  countNumber:{fontSize:26,lineHeight:31,color:colors.text},
-  summaryDescription:{lineHeight:20},
-  allReadButton:{width:"100%",minHeight:46,paddingHorizontal:spacing.md,paddingVertical:spacing.sm,
-    gap:spacing.sm,borderRadius:radius.md,borderWidth:1,borderColor:"#C5D7F6",
-    backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
-  allReadText:{color:colors.primary,textAlign:"center",flexShrink:1},
-  allReadDisabled:{backgroundColor:colors.surfaceMuted,borderColor:colors.border},
-  allReadTextDisabled:{color:colors.textMuted},
-  filterScroll:{height:52,minHeight:52,maxHeight:52,flexGrow:0,flexShrink:0,alignSelf:"stretch"},
-  filters:{gap:spacing.sm,paddingVertical:4,alignItems:"center"},
-  chip:{height:44,minHeight:44,maxHeight:44,minWidth:72,flexShrink:0,flexGrow:0,
-    alignItems:"center",justifyContent:"center",borderRadius:radius.pill,
-    borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,
-    paddingHorizontal:spacing.md,flexDirection:"row",gap:spacing.xs},
-  chipActive:{backgroundColor:colors.primary,borderColor:colors.primary},
-  chipLabel:{color:colors.text,flexShrink:0},
-  chipLabelActive:{color:"#FFFFFF",flexShrink:0},
-  chipCount:{minWidth:20,height:20,alignItems:"center",justifyContent:"center",
-    borderRadius:10,backgroundColor:"#FFFFFF",paddingHorizontal:3},
-  chipCountText:{color:colors.primary,fontSize:11},
-  toolbar:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm,minHeight:44},
-  clearReadButton:{minHeight:44,maxWidth:"65%",alignItems:"center",justifyContent:"center",gap:5,
-    paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,
-    borderRadius:radius.md,borderWidth:1,borderColor:"#C5D7F6",
-    backgroundColor:colors.surface},
-  clearReadText:{color:colors.primary,textAlign:"center",flexShrink:1},
+  skeleton:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:12,overflow:"hidden"},
+  skeletonRow:{minHeight:88,padding:12,gap:spacing.sm,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
+  skeletonBar:{borderRadius:4,backgroundColor:colors.surfaceMuted},
+  safe:{flex:1,backgroundColor:colors.background},
+  top:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingTop:spacing.sm,gap:spacing.sm,paddingBottom:spacing.xs},
+  list:{flex:1},page:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingBottom:layout.bottomPadding},
+  heading:{alignItems:"center",gap:spacing.xs},
+  settings:{width:44,height:44,borderWidth:1,borderColor:colors.border,borderRadius:radius.sm,backgroundColor:colors.surface,alignItems:"center",justifyContent:"center"},
+  summary:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radius.sm,paddingHorizontal:spacing.sm,gap:spacing.xs,alignItems:"center",justifyContent:"space-between"},
+  summaryCount:{flexShrink:1,minWidth:0,alignItems:"center",gap:spacing.sm,paddingVertical:spacing.xs},
+  allReadButton:{minHeight:44,alignItems:"center",justifyContent:"center",gap:spacing.xs,flexShrink:1,paddingHorizontal:spacing.xs},
+  accent:{color:colors.primary,flexShrink:1},
+  filterScroll:{flexGrow:0,flexShrink:0,alignSelf:"stretch",backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radius.sm},
+  filters:{alignItems:"stretch"},
+  tab:{minHeight:44,minWidth:56,flexShrink:0,paddingHorizontal:spacing.sm,justifyContent:"flex-end",gap:spacing.xs},
+  tabLabel:{flex:1,alignItems:"center",justifyContent:"center",gap:spacing.xs,paddingTop:spacing.xs},
+  indicator:{height:3,borderRadius:2,backgroundColor:"transparent"},indicatorActive:{backgroundColor:colors.primary},
+  groupTitle:{gap:spacing.sm,alignItems:"center",paddingTop:spacing.md,paddingBottom:spacing.sm},
+  groupLine:{flex:1,height:StyleSheet.hairlineWidth,backgroundColor:colors.border},
+  item:{backgroundColor:colors.surface,borderLeftWidth:1,borderRightWidth:1,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border,alignItems:"flex-start"},
+  first:{borderTopWidth:1,borderTopLeftRadius:12,borderTopRightRadius:12},
+  last:{borderBottomWidth:1,borderBottomLeftRadius:12,borderBottomRightRadius:12},
+  unreadItem:{backgroundColor:"#F0F5FF"},
+  itemPress:{flex:1,minWidth:0,padding:12,gap:spacing.sm,alignItems:"flex-start"},
+  typeIcon:{width:40,height:40,borderRadius:12,alignItems:"center",justifyContent:"center"},
+  itemCopy:{flex:1,minWidth:0,gap:spacing.xs},titleRow:{alignItems:"center",gap:spacing.xs},
+  itemTitle:{flex:1,fontSize:15,lineHeight:21},message:{fontSize:13,lineHeight:20},
+  dot:{width:7,height:7,borderRadius:4,backgroundColor:colors.primary},readDot:{backgroundColor:colors.textMuted},
+  moreIcon:{width:44,height:44,alignItems:"center",justifyContent:"center"},
+  listHeader:{gap:spacing.sm,paddingTop:spacing.sm},footer:{gap:spacing.sm,paddingTop:spacing.sm},
   error:{flexDirection:"row",alignItems:"center",gap:spacing.sm,flexWrap:"wrap"},
-  empty:{minHeight:230,justifyContent:"center",alignItems:"center",gap:spacing.md,padding:spacing.lg},
-  group:{gap:spacing.sm},
-  groupTitle:{gap:spacing.md,alignItems:"center"},
-  groupLine:{flex:1,height:1,backgroundColor:colors.border},
-  item:{backgroundColor:colors.surface,borderRadius:radius.md,
-    borderWidth:1,borderColor:colors.border,overflow:"hidden"},
-  unreadItem:{borderColor:colors.primary,backgroundColor:"#F2F7FF"},
-  row:{alignItems:"flex-start"},
-  itemPress:{flex:1,minWidth:0,padding:spacing.md,gap:spacing.md,alignItems:"flex-start"},
-  typeIcon:{width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center"},
-  titleRow:{alignItems:"center",gap:spacing.sm},
-  dot:{width:8,height:8,borderRadius:4,backgroundColor:colors.primary},
-  moreIcon:{width:44,height:44,marginTop:spacing.xs,marginRight:spacing.xs,
-    borderRadius:radius.md,alignItems:"center",justifyContent:"center"},
-  moreIconActive:{backgroundColor:colors.primarySoft},
-  actions:{paddingHorizontal:spacing.md,paddingBottom:spacing.md,gap:spacing.sm},
-  pressed:{opacity:.76},
+  empty:{padding:spacing.md,alignItems:"center",gap:spacing.sm},emptyIcon:{width:56,height:56,borderRadius:28,alignItems:"center",justifyContent:"center"},
+  center:{textAlign:"center"},disabled:{opacity:.5},pressed:{opacity:.75},
+  modal:{flex:1,backgroundColor:colors.overlay,alignItems:"center",justifyContent:"center",padding:spacing.md},
+  menu:{width:"100%",maxWidth:340,backgroundColor:colors.surface,borderRadius:radius.md,overflow:"hidden"},
+  menuTitle:{paddingHorizontal:spacing.md,paddingTop:spacing.md,paddingBottom:spacing.sm},
+  menuHint:{paddingHorizontal:spacing.md,paddingBottom:spacing.sm},
+  menuOption:{minHeight:48,alignItems:"center",gap:spacing.sm,padding:spacing.md,borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border},
 });

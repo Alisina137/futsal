@@ -3,7 +3,7 @@ import Constants from "expo-constants";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {NotificationPreferences} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
-import {useCallback,useState} from "react";
+import {useCallback,useRef,useState} from "react";
 import {Platform,Pressable,StyleSheet,Switch,View} from "react-native";
 import {notificationApi} from "../../../src/lib/api";
 import {publishPushPreferenceChange} from "../../../src/lib/push-events";
@@ -39,36 +39,43 @@ const iconMap:Record<PrefKey,keyof typeof Ionicons.glyphMap>={
 };
 export default function NotificationPreferencesScreen(){
   const {session}=useAuth();
+  return <PreferencesContent key={session?.accessToken??"signed-out"} token={session?.accessToken}/>;
+}
+function PreferencesContent({token}:{token:string|undefined}){
   const {t,isRTL}=useLocale();
-  const token=session?.accessToken;
   const [prefs,setPrefs]=useState<NotificationPreferences>(defaults);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null);
   const [busy,setBusy]=useState<PrefKey|null>(null);
   const [retry,setRetry]=useState(0);
+  const [loaded,setLoaded]=useState(false);
+  const activeRef=useRef(false),pendingRef=useRef(false),generation=useRef(0);
   useFocusEffect(useCallback(()=>{
-    let active=true;
-    if(!token){setLoading(false);return()=>{active=false;};}
+    let active=true;activeRef.current=true;++generation.current;setLoaded(false);
+    if(!token){setLoading(false);return()=>{active=false;activeRef.current=false;++generation.current;};}
     setLoading(true);setError(null);
     void notificationApi.preferences(token).then(result=>{
-      if(active)setPrefs(result.preferences);
+      if(active){setPrefs(result.preferences);setLoaded(true);}
     }).catch(()=>{
       if(active)setError(t("notifications.loadError"));
     }).finally(()=>{if(active)setLoading(false);});
-    return()=>{active=false;};
+    return()=>{active=false;activeRef.current=false;};
   },[token,t,retry]));
 
   async function toggle(key:PrefKey,value:boolean){
-    if(!token||busy)return;
+    if(!token||!loaded||!activeRef.current||pendingRef.current)return;
+    pendingRef.current=true;
+    const revision=generation.current;
     const previous=prefs;
     setPrefs({...prefs,[key]:value});setBusy(key);setError(null);
     try{
       const result=await notificationApi.updatePreferences(token,{[key]:value});
+      if(!activeRef.current||revision!==generation.current)return;
       setPrefs(result.preferences);
       if(key==="pushEnabled")publishPushPreferenceChange();
     }catch{
-      setPrefs(previous);setError(t("notifications.preferenceError"));
-    }finally{setBusy(null);}
+      if(activeRef.current&&revision===generation.current){setPrefs(previous);setError(t("notifications.preferenceError"));}
+    }finally{pendingRef.current=false;setBusy(null);if(activeRef.current&&revision!==generation.current)setRetry(n=>n+1);}
   }
   function row(key:PrefKey){
     return <View key={key} style={[styles.setting,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -80,8 +87,8 @@ export default function NotificationPreferencesScreen(){
         <AppText variant="caption" muted>{t(descriptions[key] as never)}</AppText>
       </View>
       <Switch accessibilityLabel={t(labels[key] as never)}
-        accessibilityState={{disabled:busy!==null}}
-        value={prefs[key]} disabled={busy!==null}
+        accessibilityState={{disabled:busy!==null||!loaded}}
+        value={prefs[key]} disabled={busy!==null||!loaded}
         onValueChange={next=>void toggle(key,next)}
         trackColor={{true:colors.primary,false:colors.border}}
         thumbColor="#FFFFFF"/>
@@ -102,17 +109,17 @@ export default function NotificationPreferencesScreen(){
       <Button label={t("common.retry")} variant="secondary"
         onPress={()=>setRetry(value=>value+1)}/>
     </Card>:null}
-    {!loading?<View style={styles.panel}>
+    {!loading&&loaded?<View style={styles.panel}>
       <View style={styles.sectionHeading}>
         <AppText variant="bodyLarge" weight="bold">{t("notifications.prefs.delivery")}</AppText>
-        <AppText variant="caption" muted>{t("notifications.prefs.deliveryBody")}</AppText>
+
       </View>
       {delivery.map(row)}
     </View>:null}
-    {!loading?<View style={styles.panel}>
+    {!loading&&loaded?<View style={styles.panel}>
       <View style={styles.sectionHeading}>
         <AppText variant="bodyLarge" weight="bold">{t("notifications.prefs.content")}</AppText>
-        <AppText variant="caption" muted>{t("notifications.prefs.contentBody")}</AppText>
+
       </View>
       {content.map(row)}
     </View>:null}
@@ -135,16 +142,16 @@ export default function NotificationPreferencesScreen(){
   </Screen>;
 }
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.md,gap:spacing.md},
+  page:{paddingTop:spacing.sm,gap:spacing.sm},
   header:{alignItems:"center",gap:spacing.sm},
   back:{width:44,height:44,borderRadius:22,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   panel:{backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,
-    borderRadius:radius.lg,overflow:"hidden"},
-  sectionHeading:{padding:spacing.md,gap:4,backgroundColor:colors.surfaceMuted},
-  setting:{padding:spacing.md,alignItems:"center",gap:spacing.sm,
+    borderRadius:12,overflow:"hidden"},
+  sectionHeading:{padding:spacing.sm,gap:4,backgroundColor:colors.surface},
+  setting:{padding:12,alignItems:"center",gap:spacing.sm,
     borderTopWidth:1,borderTopColor:colors.border},
-  icon:{width:36,height:36,borderRadius:18,backgroundColor:colors.primarySoft,
+  icon:{width:36,height:36,borderRadius:10,backgroundColor:colors.surfaceMuted,
     alignItems:"center",justifyContent:"center"},
   notice:{gap:spacing.sm},
   info:{gap:spacing.sm,alignItems:"flex-start"},

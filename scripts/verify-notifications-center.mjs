@@ -50,18 +50,23 @@ for(const key of ["notifications.unreadCount","notifications.markAllRead","notif
   "notifications.filter.BOOKINGS","notifications.today","notifications.prefs.delivery"]){
   assert(l10n.split(`"${key}"`).length-1===3,`Missing English/Dari/Pashto: ${key}`);
 }
-assert(screen.includes("style={styles.filterScroll}")&&screen.includes("height:52,minHeight:52,maxHeight:52")
-  &&screen.includes("flexGrow:0,flexShrink:0")&&screen.includes("alignItems:\"center\"")
-  &&screen.includes("height:44,minHeight:44,maxHeight:44")&&screen.includes("flexShrink:0,flexGrow:0"),
-  "The horizontal filter bar must have a fixed compact height, not stretch into tall vertical pills.");
-assert(screen.includes("FILTER_ICONS")&&screen.includes('numberOfLines={1}')
-  &&screen.includes('accessibilityState={{selected:filter===value}}'),
-  "Filter chips need readable single-line labels, category icons and accessible selection.");
-assert(screen.includes("styles.summaryTop")&&screen.includes("styles.summaryCount")
-  &&screen.includes('width:"100%",minHeight:46')&&screen.includes("styles.allReadDisabled"),
-  "Unread summary and Mark All Read button must have independent full-width layout.");
-assert(screen.includes("styles.clearReadButton")
-  &&screen.includes("styles.moreIconActive")
-  &&screen.includes("styles.settings"),
-  "Clear read, notification actions, and settings should have recognizable touch targets.");
-console.log("Notifications Center verified: categorized paginated inbox, accurate unread counts, scoped bulk actions, localized dates and messages, guarded navigation, dedicated preferences and fixed badge sync.");
+assert(screen.includes("style={styles.filterScroll}")&&screen.includes("flexGrow:0,flexShrink:0")&&
+  screen.includes("minHeight:44")&&screen.includes("styles.indicatorActive")&&screen.includes('accessibilityState={{selected:filter===value,disabled:busy}}'),
+  "Compact scrollable category tabs must remain accessible.");
+assert(screen.includes("styles.summaryCount")&&screen.includes("styles.allReadButton")&&screen.includes("notifications.unreadCount")&&
+  !screen.includes('t("notifications.subtitle")'),"Compact inbox header must use real unread count.");
+assert(screen.includes("<SectionList ")&&screen.includes("renderSectionHeader")&&screen.includes("onEndReached")&&
+  screen.includes("pagePending.current")&&screen.includes("requestSequence.current")&&screen.includes("filterRef.current")&&
+  screen.includes("NOTIFICATION_CURSOR_REPEATED"),"Virtualized cursor pagination and stale request protection required.");
+assert(screen.includes('testID="notification-inbox-menu"')&&screen.includes("<Modal transparent")&&
+  screen.includes("notifications.inbox.globalActions")&&screen.includes("styles.moreIcon")&&screen.includes("styles.settings"),
+  "Contextual actions, global scope notice and settings must remain available.");
+assert(screen.includes("key={session?.accessToken")&&screen.includes("actionPending.current")&&
+  screen.includes("styles.unreadItem")&&screen.includes("appearance(item)")&&screen.includes("notifications.inbox.thisWeek")&&screen.includes("<InboxSkeleton/>")&&screen.includes(".formatToParts(date)"),
+  "Session isolation, semantic appearance, week grouping and mutation serialization required.");
+assert(prefs.includes("!loaded||!activeRef.current")&&prefs.includes("pendingRef.current")&&
+  prefs.includes("disabled={busy!==null||!loaded}"),"Do not write unconfirmed defaults or overlap preference writes.");
+for(const key of ["notifications.inbox.thisWeek","notifications.inbox.globalActions"]){
+  assert(l10n.split('"'+key+'"').length-1===3,"Missing localized key "+key);
+}
+console.log("Notifications Center verified: compact grouped virtualized inbox, semantic icons, contextual actions, session-scoped reads/writes, cursor paging, localized dates, preferences and fixed badge sync.");
