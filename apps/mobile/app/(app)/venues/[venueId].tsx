@@ -221,7 +221,7 @@ export default function VenueDetailScreen(){
     </View>
     <View style={styles.subNavFrame}>
       {main==="media"?<View accessibilityRole="tablist" style={[styles.mediaTabs,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {venueSubtabs.media.map(item=>{
+        {(["posts","photos","videos"] as const).map(item=>{
           const active=sub.media===item;
           return <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:active}}
             testID={"venue-subtab-media-"+item} onPress={()=>setNavigation(current=>switchVenueSub(current,"media",item))}
