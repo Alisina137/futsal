@@ -141,7 +141,7 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
   }
   const retry=<Button variant="secondary" label={t("common.retry")}
     onPress={()=>setRefresh(value=>value+1)}/>;
-  if(isMatches)return <View style={{gap:spacing.md}} testID="venue-competition-matches">
+  if(isMatches)return <View style={{gap:spacing.sm}} testID="venue-competition-matches">
     <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm}}>
       {(["upcoming","results"] as const).map(value=>
         <Button key={value} label={tr("matchScope."+value)}
@@ -207,7 +207,7 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
       onPress={()=>void loadMoreMatches()}/>:null}
   </View>;
 
-  return <View style={{gap:spacing.md}} testID={"venue-competitions-"+sub}>
+  return <View style={{gap:spacing.sm}} testID={"venue-competitions-"+sub}>
     {sub==="registration"?<AppText variant="caption" muted>
       {tr("registrationDescription")}</AppText>:null}
     {compLoading?<DataLoadingState variant="list" minHeight={210}/>:null}
@@ -228,9 +228,9 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
         {/* Keep the square artwork on the physical top-left; labels sit beside it. */}
         <View style={{flexDirection:"row",alignItems:"flex-start",gap:spacing.sm}}>
           {image?<Image source={{uri:image}} resizeMode="cover"
-            style={{width:88,height:88,borderRadius:radius.md,
+            style={{width:72,height:72,borderRadius:radius.md,
               backgroundColor:colors.surfaceMuted}}/>
-            :<View style={{width:88,height:88,borderRadius:radius.md,
+            :<View style={{width:72,height:72,borderRadius:radius.md,
               backgroundColor:colors.primarySoft,justifyContent:"center",alignItems:"center"}}>
               <Ionicons name="trophy-outline" size={34} color={colors.primary}/>
             </View>}
