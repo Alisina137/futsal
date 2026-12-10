@@ -396,14 +396,14 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
           onChange={option=>{setView(option);setSelected(null);}}/>
         {view!=="MONTH"?<>
-          {venue.areas.length>1?<OptionSelect label={t("vd2.basePricing")} value={areaFilter}
-            options={[{value:"",label:t("booking.filter.any")},...venue.areas.map(area=>({value:area.id,label:area.name}))]}
+          {venue.areas.length>1?<OptionSelect label={tr("areaFilter")} value={areaFilter}
+            options={[{value:"",label:tr("allAreas")},...venue.areas.map(area=>({value:area.id,label:area.name}))]}
             onChange={value=>{setAreaFilter(value);setSelected(null);}}/>:null}
           <OptionSelect label={t("booking.filter.time")} value={period}
             options={ (["any","morning","afternoon","evening"] as const).map(value=>({value,label:t(("booking.filter."+value) as never)}))}
             onChange={value=>{setPeriod(value);setSelected(null);}}/>
-          <OptionSelect label={t("vd.sub.reserve.slots")} value={slotFilter}
-            options={[{value:"all",label:t("booking.filter.any")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
+          <OptionSelect label={tr("availabilityFilter")} value={slotFilter}
+            options={[{value:"all",label:tr("allSlots")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
             onChange={value=>{setSlotFilter(value);setSelected(null);}}/>
         </>:null}
       </Card>
@@ -460,7 +460,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
                   timezone={venue.timezone} today={today} limit={limit}
                   promotionId={promotionId} startsAt={startsAt} t={t} onTap={tap}/>
               </View>)}</View>
-            {slotDayState(days[date])==="unknown"?<Card><AppText muted>{t("vd25.availabilityUnknown")}</AppText></Card>:slotDayState(days[date])==="empty"?<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>:null}
+            {slotDayState(days[date])==="unknown"?<Card><AppText muted>{t("vd25.availabilityUnknown")}</AppText></Card>:slotDayState(days[date])==="empty"?<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>:(days[date]?.slots.length??0)>0&&!filteredDays[date]?.length?<Card><AppText muted>{tr("noFilterMatches")}</AppText></Card>:null}
           </View>)}
         </>:timeRows.length?<>
           <View testID="venue-week-grid" style={[styles.weekGridFrame,
@@ -516,7 +516,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
               </View>
             </ScrollView>
           </View>
-        </>:<Card><AppText muted>{visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
+        </>:<Card><AppText muted>{visibleDays.some(date=>(days[date]?.slots.length??0)>0)?tr("noFilterMatches"):visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
 
       </>}
     </>}
