@@ -14,6 +14,7 @@ import {addDays,formatCalendarDate,isSameDisplayMonth,moveView,rangeForView,
   type TimetableCalendarView} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
+import {OptionSelect} from "../ui/OptionSelect";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -141,6 +142,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const [favorite,setFavorite]=useState<string|null>(null);
   const [favoriteBusy,setFavoriteBusy]=useState(false);
   const [favoriteError,setFavoriteError]=useState(false);
+  const [legendExpanded,setLegendExpanded]=useState(false);
   const [weekHeaderHeight,setWeekHeaderHeight]=useState(80);
   const [weekRowHeights,setWeekRowHeights]=useState<Record<string,number>>({});
   // Match the actual height of every scrollable slot row (including large
@@ -373,20 +375,17 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           <Button style={styles.controlButton} variant="secondary" label={tr("next")}
             disabled={anchor>=limit} onPress={()=>navigate(1)}/>
         </View>
-        <View style={[styles.modes,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          {(["MONTH","WEEK","DAY"] as const).map(option=><Pressable key={option}
-            accessibilityRole="tab" accessibilityState={{selected:view===option}}
-            style={[styles.mode,view===option&&styles.modeSelected]} onPress={()=>{
-              setView(option);setSelected(null);
-            }}>
-            <AppText weight="semibold" style={{color:view===option?colors.primary:colors.text,
-              textAlign:"center"}}>{tr("view."+option)}</AppText>
-          </Pressable>)}
-        </View>
+        <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
+          value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
+          onChange={option=>{setView(option);setSelected(null);}}/>
       </Card>
       <Card style={{gap:spacing.sm}}>
-        <AppText weight="bold">{tr("legendTitle")}</AppText>
-        <AppText variant="caption" muted>{tr("legendExplanation")}</AppText>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:legendExpanded}} onPress={()=>setLegendExpanded(value=>!value)}
+          style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <AppText weight="bold" style={{flex:1}}>{tr("legendTitle")}</AppText>
+          <Ionicons name={legendExpanded?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/>
+        </Pressable>
+        {legendExpanded?<AppText variant="caption" muted>{tr("legendExplanation")}</AppText>:null}
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.swatch,{backgroundColor:"#DBEAFE",borderColor:"#60A5FA"}]}/>
