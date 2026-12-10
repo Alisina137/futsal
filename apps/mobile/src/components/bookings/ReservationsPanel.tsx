@@ -16,6 +16,7 @@ import {nextWeeklyOccurrence,googleCalendarUrl} from "../../lib/booking-follow-u
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
 import {AttendancePanel} from "./AttendancePanel";
+import {OptionSelect} from "../ui/OptionSelect";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -117,7 +118,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
         <Ionicons name="refresh" color={colors.primary} size={23}/>
       </Pressable>
     </View>
-    <View style={[styles.summary,rtlRow]}>
+    {!scopedVenueId?<View style={[styles.summary,rtlRow]}>
       {(["UPCOMING","PENDING","COMPLETED"] as const).map(group=>{
         const palette=statePalette[group];
         return <Pressable key={group} accessibilityRole="button"
@@ -133,8 +134,8 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
           <AppText variant="caption" muted style={styles.summaryLabel}>{tr(group)}</AppText>
         </Pressable>;
       })}
-    </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
+    </View>:null}
+    {scopedVenueId?<OptionSelect label={t("booking.myBookings")} value={filter} options={reservationGroups.map(group=>({value:group,label:tr(group)+" ("+counts[group]+")"}))} onChange={setFilter}/>:<ScrollView horizontal showsHorizontalScrollIndicator={false}
       testID="my-reservations-filter-nav"
       ref={filterNav.scrollRef}
       onLayout={filterNav.onViewport}
@@ -153,7 +154,7 @@ export function ReservationsPanel({items,loading,error,onRefresh,onCancel,scoped
           {tr(group)} ({counts[group]})
         </AppText>
       </Pressable>)}
-    </ScrollView>
+    </ScrollView>}
     {!canNetwork?<Card style={styles.noticeCard}>
       <Ionicons name="cloud-offline-outline" size={20} color={colors.warning}/>
       <AppText style={styles.noticeText} variant="caption">{tr("offline")}</AppText>

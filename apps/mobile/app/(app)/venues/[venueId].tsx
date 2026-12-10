@@ -220,10 +220,20 @@ export default function VenueDetailScreen(){
       </ScrollView>
     </View>
     <View style={styles.subNavFrame}>
-      <OptionSelect label={tr("tab."+main)} testID={"venue-subtab-select-"+main}
+      {main==="media"?<View accessibilityRole="tablist" style={[styles.mediaTabs,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {(["posts","photos","videos"] as const).map(item=>{
+          const active=sub.media===item;
+          return <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:active}}
+            testID={"venue-subtab-media-"+item} onPress={()=>setNavigation(current=>switchVenueSub(current,"media",item))}
+            style={[styles.mediaTab,active&&styles.mediaTabActive]}>
+            <Ionicons name={item==="posts"?"document-text-outline":item==="photos"?"images-outline":"videocam-outline"} size={18} color={active?colors.primary:colors.textMuted}/>
+            <AppText variant="caption" weight="semibold" style={{color:active?colors.primary:colors.textMuted,textAlign:"center"}}>{tr("sub.media."+item)}</AppText>
+          </Pressable>;
+        })}
+      </View>:<OptionSelect label={tr("tab."+main)} testID={"venue-subtab-select-"+main}
         value={sub[main]??venueSubtabs[main][0]!}
         options={venueSubtabs[main].map(item=>({value:item,label:tr("sub."+main+"."+item),testID:"venue-subtab-"+main+"-"+item}))}
-        onChange={item=>setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]))}/>
+        onChange={item=>setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]))}/>}
     </View>
 
     {/* Prevent native ScrollView from clamping toward the top when the user
@@ -266,6 +276,9 @@ const styles=StyleSheet.create({
     justifyContent:"center"},
   navActive:{borderBottomColor:colors.primary,backgroundColor:colors.primarySoft,
     borderTopLeftRadius:radius.md,borderTopRightRadius:radius.md},
+  mediaTabs:{gap:spacing.xs},
+  mediaTab:{flex:1,minWidth:0,minHeight:48,alignItems:"center",justifyContent:"center",gap:3,borderRadius:radius.md,padding:spacing.xs},
+  mediaTabActive:{backgroundColor:colors.primarySoft},
   subNavFrame:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
     borderRadius:radius.md,marginTop:spacing.xs,padding:spacing.sm},
 });

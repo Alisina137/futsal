@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,PromotionDto,PublicVenueDto,VenueAvailabilityResponse,VenuePostDto,VenuePostType} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Image,Linking,Modal,Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
+import {Image,Linking,Modal,PanResponder,Platform,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {ApiRequestError,bookingApi,marketingApi,resolveMediaImageUrl,venueApi} from "../../lib/api";
 import {readAvailabilityCache,writeAvailabilityCache} from "../../lib/availability-cache";
 import {formatPostTimeAgo} from "../../lib/date-time";
@@ -103,6 +103,9 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const {t,isRTL,language}=useLocale(),tr=(key:string)=>t(("vd."+key) as never);
   const tr5=(key:string)=>t(("vd5."+key) as never);
   const {session}=useAuth(),now=usePostTimeNow();
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width>=360&&fontScale<=1.2;
+  const [expandedPosts,setExpandedPosts]=useState<string[]>([]);
   const token=session?.accessToken;
   const [posts,setPosts]=useState<VenuePostDto[]>([]);
   const [loading,setLoading]=useState(true),[error,setError]=useState(false);
@@ -115,6 +118,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false);
   const requestId=useRef(0);
+  const moreLock=useRef(false);
+  const [zoom,setZoom]=useState(false);
   const isMedia=sub==="posts"||sub==="photos"||sub==="videos"||sub==="announcements";
   const kind=sub==="photos"?"photos":sub==="videos"?"videos":"posts";
   useEffect(()=>{if(sub==="posts")setFilter("all");},[sub,venue.id]);
@@ -122,8 +127,9 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     sub==="posts"&&filter!=="all"?filter.toUpperCase() as VenuePostType:undefined;
   const load=useCallback(async()=>{
     const id=++requestId.current;
+    moreLock.current=false;
     setLoading(true);setError(false);setMoreError(false);
-    setPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
+    setPosts([]);setExpandedPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
     setVideoError(false);setActionError(false);
     try{
       if(isMedia){
@@ -143,7 +149,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   },[venue.id,token,isMedia,kind,postType]);
   useEffect(()=>{void load();return()=>{requestId.current+=1;};},[load]);
   async function loadMore(){
-    if(!isMedia||!hasMore||loading||loadingMore)return;
+    if(!isMedia||!hasMore||loading||loadingMore||moreLock.current)return;
+    moreLock.current=true;
     const id=requestId.current;
     setLoadingMore(true);setMoreError(false);
     try{
@@ -156,7 +163,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         !current.some(old=>old.id===p.id))]);
       setPage(result.page);setHasMore(result.hasMore);
     }catch{if(id===requestId.current)setMoreError(true);}
-    finally{if(id===requestId.current)setLoadingMore(false);}
+    finally{if(id===requestId.current){moreLock.current=false;setLoadingMore(false);}}
   }
   const photos=useMemo(()=>posts.filter(p=>!!resolveMediaImageUrl(p.imageUrl)),[posts]);
   const videos=useMemo(()=>posts.flatMap(p=>{
@@ -167,6 +174,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     ?posts.filter(p=>p.postType==="ANNOUNCEMENT"):posts,[posts,sub]);
   const index=photos.findIndex(p=>p.id===photo);
   const selected=photos[index];
+  useEffect(()=>{setZoom(false);},[photo]);
+  const photoSwipe=useMemo(()=>PanResponder.create({onMoveShouldSetPanResponder:(_,gesture)=>!zoom&&Math.abs(gesture.dx)>24&&Math.abs(gesture.dx)>Math.abs(gesture.dy)*1.5,onPanResponderRelease:(_,gesture)=>{if(Math.abs(gesture.dx)<50)return;const next=index+((gesture.dx<0)!==isRTL?1:-1);if(photos[next])setPhoto(photos[next]!.id);}}),[index,photos,isRTL,zoom]);
   function openPhoto(post:VenuePostDto){setPhotoError(null);setPhoto(post.id);}
   async function openCta(post:VenuePostDto){
     setActionError(false);
@@ -203,10 +212,10 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         <AppText weight="bold" style={{color:"#FFFFFF",flex:1}}>
           {selected?(index+1)+" / "+photos.length:""}
         </AppText>
+        {selected?<Button label={tr5("share")} variant="secondary" onPress={()=>void sharePost(selected)}/>:null}
         <Button label={tr("close")} variant="secondary" onPress={()=>setPhoto(null)}/>
       </View>
-      {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}}
-        resizeMode="contain" style={styles.viewerImage} onError={()=>setPhotoError(selected.id)}/>):null}
+      {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<View style={styles.viewerImage} {...photoSwipe.panHandlers}><ScrollView style={{flex:1}} contentContainerStyle={{flexGrow:1,justifyContent:"center"}} maximumZoomScale={3} minimumZoomScale={1} scrollEnabled={zoom||Platform.OS==="ios"} centerContent><Pressable accessibilityRole="button" accessibilityLabel={tr("viewPhoto")} onPress={()=>setZoom(value=>!value)} style={{height:Math.max(280,width*0.95),width:"100%",overflow:"hidden"}}><Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}} resizeMode="contain" style={{width:"100%",height:"100%",transform:[{scale:zoom?2:1}]}} onError={()=>setPhotoError(selected.id)}/></Pressable></ScrollView></View>):null}
       {selected?.body?<AppText numberOfLines={3} style={{color:"#FFFFFF"}}>{selected.body}</AppText>:null}
       {selected?<AppText variant="caption" style={{color:"#FFFFFF"}}>
         {formatPostTimeAgo(selected.publishedAt,language,now)}
@@ -226,7 +235,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     <AppText weight="semibold" variant="caption">{t("vd25.photosLoaded",{count:photos.length})}</AppText>
     {photos.length===0?<Empty icon="images-outline" title={tr("noPhotos")}/>:<View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {photos.map(p=><Pressable key={p.id} testID={"venue-photo-"+p.id}
-        style={styles.photoItem} accessibilityRole="button"
+        style={[styles.photoItem,{width:compact?"32%":"48%"}]} accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")+" · "+p.body}
         onPress={()=>openPhoto(p)}>
         <Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}} style={styles.photo} resizeMode="cover"/>
@@ -237,17 +246,17 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   if(sub==="videos")return <View style={{gap:spacing.md}}>
     <AppText variant="caption" muted>{tr5("videosDescription")}</AppText>
     {videos.length===0?<Empty icon="videocam-outline" title={tr("noVideos")} detail={tr("videosHint")}/>:null}
-    {videos.map(p=><Card key={p.id} testID={"venue-video-"+p.id} style={{gap:spacing.sm}}>
-      <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="play-circle-outline" size={24} color={colors.primary}/>
-        <AppText weight="semibold" style={{flex:1}}>{tr("videoPost")}</AppText>
+    {videos.map(p=><Pressable key={p.id} testID={"venue-video-"+p.id} accessibilityRole="button" accessibilityLabel={tr("playVideo")} onPress={()=>void playVideo(p.videoUrl)}
+      style={[styles.videoRow,{flexDirection:compact?(isRTL?"row-reverse":"row"):"column"}]}>
+      <View style={[styles.videoThumb,{width:compact?"42%":"100%"}]}>
+        {resolveMediaImageUrl(p.imageUrl)?<Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}} style={StyleSheet.absoluteFill} resizeMode="cover"/>:null}
+        <View style={styles.videoPlay}><Ionicons name="play" size={24} color="#FFFFFF"/></View>
+      </View>
+      <View style={{flex:1,minWidth:0,gap:spacing.xs}}>
+        <AppText weight="semibold" numberOfLines={3}>{p.body}</AppText>
         <AppText variant="caption" muted>{formatPostTimeAgo(p.publishedAt,language,now)}</AppText>
       </View>
-      {resolveMediaImageUrl(p.imageUrl)?<Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}}
-        style={styles.postPhoto} resizeMode="cover"/>:null}
-      <AppText numberOfLines={5}>{p.body}</AppText>
-      <Button label={tr("playVideo")} variant="secondary" onPress={()=>void playVideo(p.videoUrl)}/>
-    </Card>)}
+    </Pressable>)}
     {videoError?<AppText style={{color:colors.danger}}>{tr5("videoOpenError")}</AppText>:null}
     {more}
   </View>;
@@ -264,7 +273,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     {filtered.length===0?<Empty icon="document-text-outline" title={tr("noPosts")}/>:null}
     {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={{gap:spacing.sm}}>
       <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.smallAvatar}><Ionicons name="football" size={17} color={colors.primary}/></View>
+        <View style={styles.smallAvatar}>{resolveMediaImageUrl(venue.pageProfileImageUrl)?<Image source={{uri:resolveMediaImageUrl(venue.pageProfileImageUrl)!}} style={styles.photo} resizeMode="cover"/>:<Ionicons name="football" size={17} color={colors.primary}/>}</View>
         <View style={{flex:1}}>
           <AppText weight="bold">{venue.name}</AppText>
           <AppText variant="caption" muted>{formatPostTimeAgo(post.publishedAt,language,now)}</AppText>
@@ -275,19 +284,17 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
           </AppText>
         </View>
       </View>
-      <AppText>{post.body}</AppText>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("feed.openPost")} onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}><AppText numberOfLines={expandedPosts.includes(post.id)?undefined:4}>{post.body}</AppText></Pressable>{post.body.length>180?<Pressable accessibilityRole="button" accessibilityState={{expanded:expandedPosts.includes(post.id)}} onPress={()=>setExpandedPosts(previous=>previous.includes(post.id)?previous.filter(id=>id!==post.id):[...previous,post.id])}><AppText variant="caption" style={{color:colors.primary}}>{expandedPosts.includes(post.id)?tr("close"):tr5("loadMore")}</AppText></Pressable>:null}
       {resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="cover"/>
       </Pressable>:null}
-      <View style={[styles.filters,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}>
+      <View style={[styles.postActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {post.ctaType!=="NONE"&&post.ctaTargetId?<Button variant="secondary"
           label={t("feed.openCta")} onPress={()=>void openCta(post)}/>:null}
-        {post.socialPostId?<Button variant="secondary" label={t("social.comment")} onPress={()=>
+        {post.socialPostId?<Button variant="secondary" label={t("social.comment")} icon={<Ionicons name="chatbubble-outline" size={17} color={colors.primary}/>} onPress={()=>
           router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})}/>:null}
-        <Button variant="ghost" label={tr5("share")} onPress={()=>void sharePost(post)}/>
-        <Button variant="ghost" label={t("feed.openPost")} onPress={()=>
-          router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}/>
+        <Button variant="ghost" label={tr5("share")} icon={<Ionicons name="share-social-outline" size={17} color={colors.primary}/>} onPress={()=>void sharePost(post)}/>
       </View>
     </Card>)}
     {actionError?<AppText style={{color:colors.danger}}>{tr5("actionError")}</AppText>:null}
@@ -298,7 +305,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
 }
 function ReserveStatusBanner({venue}:{venue:PublicVenueDto}){
   const {t}=useLocale(),tr=(key:string)=>t(("vd3."+key) as never);
-  return <Card style={{gap:spacing.xs,backgroundColor:colors.primarySoft}}>
+  return <Card style={{gap:2,padding:spacing.sm,backgroundColor:colors.primarySoft}}>
     <View style={{flexDirection:"row",gap:spacing.sm,alignItems:"center"}}>
       <Ionicons name={venue.onlineBookingEnabled
         ?venue.bookingMode==="APPROVAL"?"hourglass-outline":"checkmark-circle-outline"
@@ -506,15 +513,13 @@ export function VenueReserveContent({venue,sub,startsAt,promotionId,bookingDate}
           <AppText variant="caption" muted>{tr3("noUpcomingOffers")}</AppText>:null}
         {promotions.slice(0,promotionLimit).map(promo=><View key={promo.id}
           testID={"venue-offer-"+promo.id}
-          style={{gap:spacing.xs,borderTopWidth:1,borderColor:colors.border,
-            paddingTop:spacing.sm}}>
+          style={{gap:spacing.xs,borderWidth:1,borderColor:"#E9D5FF",backgroundColor:"#FAF5FF",borderRadius:radius.md,padding:spacing.sm}}>
           <AppText weight="bold">{promo.title}</AppText>
           <AppText variant="caption" muted>{new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
             timeZone:venue.timezone,weekday:"short",day:"numeric",month:"short",year:"numeric",
           }).format(new Date(promo.startsAt))+" · "+
             formatAppClock(promo.startsAt,venue.timezone)}</AppText>
-          <AppText weight="semibold">{promo.discountedPriceAfn+" AFN · "+
-            promo.discountPercent+"% "+tr("off")+" ("+promo.originalPriceAfn+" AFN)"}</AppText>
+          <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm,flexWrap:"wrap"}}><AppText variant="bodyLarge" weight="bold" style={{color:"#7E22CE"}}>{promo.discountedPriceAfn+" AFN"}</AppText><AppText variant="caption" muted style={{textDecorationLine:"line-through"}}>{promo.originalPriceAfn+" AFN"}</AppText><AppText weight="semibold" style={{color:"#7E22CE"}}>{promo.discountPercent+"% "+tr("off")}</AppText></View>
           {promo.note?<AppText variant="caption" muted>{promo.note}</AppText>:null}
           <Button label={tr3("viewOfferSlots")} variant="secondary"
             onPress={()=>choosePromotion(promo)}/>
@@ -761,9 +766,13 @@ const styles=StyleSheet.create({
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
-  smallAvatar:{width:36,height:36,borderRadius:18,backgroundColor:colors.primarySoft,
+  postActions:{flexWrap:"wrap",alignItems:"center",gap:spacing.xs,borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.xs},
+  videoRow:{gap:spacing.sm,paddingVertical:spacing.sm,borderBottomWidth:1,borderColor:colors.border,alignItems:"center"},
+  videoThumb:{aspectRatio:16/9,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden",alignItems:"center",justifyContent:"center"},
+  videoPlay:{width:44,height:44,borderRadius:22,backgroundColor:"#17283FCC",alignItems:"center",justifyContent:"center"},
+  smallAvatar:{width:36,height:36,borderRadius:18,overflow:"hidden",backgroundColor:colors.primarySoft,
     justifyContent:"center",alignItems:"center"},
-  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
+  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:4},
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
   postPhoto:{width:"100%",aspectRatio:16/9,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
