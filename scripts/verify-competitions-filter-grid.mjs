@@ -19,10 +19,10 @@ const selectors=part=>[...part.matchAll(/<DirectoryFilterSelect compact testID="
 assert.deepEqual(selectors(row1),["province","status"],"First row must have province and status side by side.");
 assert.deepEqual(selectors(row2),["format","fee"],"Second row must have format and fee side by side.");
 assert.equal(selectors(grid).length,4,"Exactly four primary filter dropdowns should remain.");
-assert.equal((grid.match(/<View style={styles.filterCell}>/g)??[]).length,4,
+assert.equal((grid.match(/<View style=\{compactFilters\?styles\.filterCell:undefined\}>/g)??[]).length,4,
   "Both rows need two equal-width independent filter cells.");
 for(const marker of [
-  'style={[styles.filterRow,{flexDirection:isRTL?"row-reverse":"row"}]}',
+  'style={[styles.filterRow,{flexDirection:compactFilters?(isRTL?"row-reverse":"row"):"column"}]}',
   'filterGrid:{gap:spacing.sm,width:"100%"}',
   'filterRow:{gap:spacing.sm,width:"100%",alignItems:"stretch"}',
   'filterCell:{flex:1,minWidth:0}',

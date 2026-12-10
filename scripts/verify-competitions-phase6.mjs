@@ -56,7 +56,7 @@ assert.ok(publicPage.includes("competition?.coverImageUrl??mediaPosts.find(post=
   publicPage.includes('testID="competition-brand-logo"')&&
   publicPage.includes("competition?.logoUrl")&&
   card.includes("competition.logoUrl??competition.coverImageUrl??null")&&
-  card.includes("const IMAGE_SIZE=144")&&
+  card.includes("const IMAGE_SIZE=64")&&
   card.includes('header:{flexDirection:"row"')&&
   ownerList.includes("item.logoUrl??item.coverImageUrl??null"),
   "Public hero should honor cover, square card must honor logo first, with honest fallback");

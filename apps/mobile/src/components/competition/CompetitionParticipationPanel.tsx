@@ -36,7 +36,7 @@ export function CompetitionParticipationPanel({
 }:Props){
   const {t,isRTL}=useLocale();
   if(participations.length===0)return null;
-  return <View testID="competition-my-participations" style={styles.wrapper}>
+  return <View testID="competition-my-participations" style={[styles.wrapper,compact&&styles.compactWrapper]}>
     {!compact?<View style={styles.summary}>
       <View style={[styles.summaryTitle,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.summaryIcon}>
@@ -62,14 +62,14 @@ export function CompetitionParticipationPanel({
       const showPayment=(item.status==="APPLIED"||item.status==="PENDING"||
         item.status==="ACCEPTED"||item.feeStatus!=="UNPAID");
       return <View key={item.teamId} testID={`competition-participation-${item.teamId}`}
-        style={styles.card}>
+        style={[styles.card,compact&&styles.compactCard]}>
         <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <View style={styles.logo}>
+          <View style={[styles.logo,compact&&styles.compactLogo]}>
             {logo?<Image source={{uri:logo}} style={styles.logoImage} resizeMode="cover"/>:
               <Ionicons name="shield-outline" size={24} color={colors.primary}/>}
           </View>
           <View style={styles.text}>
-            <AppText variant="bodyLarge" weight="bold" numberOfLines={2}>
+            <AppText variant={compact?"body":"bodyLarge"} weight="bold" numberOfLines={2}>
               {item.teamName.trim()||t("competition.phase3.yourTeam")}
             </AppText>
             <AppText variant="caption" muted>
@@ -89,7 +89,7 @@ export function CompetitionParticipationPanel({
             </AppText>
           </View>
         </View>
-        <View style={[styles.hint,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <View style={[styles.hint,compact&&styles.compactHint,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="information-circle-outline" size={19} color={colors.primary}/>
           <AppText variant="caption" style={{flex:1,color:colors.text}}
             testID={`competition-participation-hint-${item.teamId}`}>
@@ -145,6 +145,10 @@ export function CompetitionParticipationPanel({
 }
 const styles=StyleSheet.create({
   wrapper:{gap:spacing.md},
+  compactWrapper:{gap:spacing.xs},
+  compactCard:{padding:spacing.sm,gap:spacing.xs,borderRadius:12,elevation:0,shadowOpacity:0},
+  compactLogo:{width:36,height:36,borderRadius:10},
+  compactHint:{padding:spacing.xs,backgroundColor:colors.surfaceMuted},
   summary:{gap:spacing.sm,padding:spacing.md,borderRadius:radius.lg,
     backgroundColor:colors.primarySoft,borderWidth:1,borderColor:colors.border},
   summaryTitle:{alignItems:"center",gap:spacing.sm},

@@ -41,16 +41,16 @@ assert.ok(routes.includes('router.get("/competitions/discover/private",auth,')&&
 assert.ok(directory.includes('const [loadMoreError,setLoadMoreError]=useState(false)')&&
   directory.includes('if(append)setLoadMoreError(true)')&&
   directory.includes('testID="competitions-pagination-error"')&&
-  directory.includes('onPress={()=>void load(applied.current,currentPage+1,true)}')&&
+  directory.includes('onPress={loadNext}')&&
   directory.includes("requestId.current!==id")&&
   directory.includes('flexDirection:isRTL?"row-reverse":"row"')&&
   directory.includes('const twoColumns=width>=720'),
   "Slow/stale and failed page requests must preserve results, retry, handle RTL and tablet layout");
-assert.ok(card.includes("const IMAGE_SIZE=144")&&
+assert.ok(card.includes("const IMAGE_SIZE=64")&&
   card.includes("competition.logoUrl??competition.coverImageUrl??null")&&
   profile.includes('testID="competition-brand-logo"')&&
   profile.includes("competition?.coverImageUrl??mediaPosts.find(post=>post.imageUrl)"),
-  "Previous competition layout and branding must be preserved by release regression");
+  "Approved compact competition layout must preserve branding and release regression");
 assert.ok(fake.includes("activeMemberships")&&
   tests.includes("denies foreign organizer access")&&
   tests.includes("pending teams, payment references")&&

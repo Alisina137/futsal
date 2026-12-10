@@ -33,7 +33,7 @@ for(const [key,href,icon,page] of paths){
       "Notifications must keep the top bar mounted throughout loading and actions.");
   }else if(key==="teams"||key==="competitions"){
     const body=key==="teams"?teamExperience:competitionExperience;
-    const wrapsDirectory=key==="teams"?body.includes("<AppHeader/><PublicTopNavigation/>")&&body.indexOf("<PublicTopNavigation/>")<body.indexOf("<FlatList"):body.includes("<Screen showHeader publicNav");
+    const wrapsDirectory=body.includes("<AppHeader/><PublicTopNavigation/>")&&body.indexOf("<PublicTopNavigation/>")<body.indexOf("<FlatList");
     assert(code.includes('mode="directory"')&&wrapsDirectory,
       `Top navigation must wrap all states of ${key}'s directory.`);
   }else{

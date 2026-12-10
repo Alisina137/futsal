@@ -1,9 +1,10 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {colors,radius,spacing,layout,typography} from "@leaguekick/design-tokens";
 import type {CompetitionDiscoveryItem,CompetitionDiscoveryQuery,CompetitionDiscoveryResponse,CompetitionParticipationDto} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-native";
+import {FlatList,Pressable,ScrollView,StyleSheet,TextInput,View,useWindowDimensions} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
 import {competitionApi} from "../../lib/api";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -11,11 +12,11 @@ import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {DataLoadingState} from "../ui/DataLoadingState";
-import {Screen} from "../ui/Screen";
-import {TextField} from "../ui/TextField";
-import {CompetitionDirectoryCard} from "./CompetitionDirectoryCard";
+import {AppHeader} from "../ui/AppHeader";
+import {PublicTopNavigation} from "../ui/PublicTopNavigation";
+import {pagePadding} from "../../lib/responsive-layout";
+import {CompetitionDirectoryCard,CompetitionFollowedTile,CompetitionCardSkeleton} from "./CompetitionDirectoryCard";
 import {CompetitionParticipationPanel} from "../competition/CompetitionParticipationPanel";
-import {SocialFollowedTile} from "./SocialFollowedTile";
 import {DirectoryFilterSelect} from "./DirectoryFilterSelect";
 
 type Mode="directory"|"following"|"popular"|"ongoing"|"registration"|"live"|"mine";
@@ -47,8 +48,9 @@ const action=(item:CompetitionDiscoveryItem,t:(key:any)=>string,canRegister:bool
 export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const {session}=useAuth();
   const {t,isRTL}=useLocale();
-  const {width}=useWindowDimensions();
-  const twoColumns=width>=720;
+  const {width,fontScale}=useWindowDimensions();
+  const twoColumns=width>=720&&fontScale<=1.3&&mode!=="mine";
+  const compactFilters=width>=340&&fontScale<=1.3;
   const token=session?.accessToken;
   const canRegister=Boolean(session?.user.roles.includes("TEAM_MANAGER"));
   const modeScope=scopes[mode];
@@ -81,6 +83,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const [status,setStatus]=useState<CompetitionDiscoveryQuery["status"]| "">("");
   const [format,setFormat]=useState<CompetitionDiscoveryQuery["format"]| "">("");
   const [fee,setFee]=useState<CompetitionDiscoveryQuery["fee"]>("any");
+  const [sort,setSort]=useState<CompetitionDiscoveryQuery["sort"]>("recommended");
   const applied=useRef<CompetitionDiscoveryQuery>({...defaults});
   const requestId=useRef(0);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -97,26 +100,28 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const [followedError,setFollowedError]=useState(false);
   const mutationRef=useRef(false);
   const generation=useRef(0);
+  const pagingLock=useRef(false),focused=useRef(false);
 
   function clearTimer(){
     if(timer.current){clearTimeout(timer.current);timer.current=null;}
   }
   const load=useCallback(async(filters:CompetitionDiscoveryQuery,page=1,append=false)=>{
-    if(scopeRef.current!==scope)return;
+    if(scopeRef.current!==scope||!focused.current||(append&&pagingLock.current))return;
+    pagingLock.current=append;
     const id=++requestId.current;
     if(append){setLoadingMore(true);setLoadMoreError(false);}
     else{setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
     if(privateScope&&!token){
       if(requestId.current===id&&scopeRef.current===scope){
-        setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);setLoadedScope(scope);
+        pagingLock.current=false;setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);setLoadedScope(scope);
       }
       return;
     }
     try{
       const result=await competitionApi.discover({...filters,scope:modeScope,page},mainToken);
       if(requestId.current!==id||scopeRef.current!==scope)return;
-      setItems(previous=>append?[...previous.filter(x=>!result.competitions.some(y=>y.id===x.id)),
-        ...result.competitions]:result.competitions);
+      if(result.page!==page||result.limit!==filters.limit||new Set(result.competitions.map(x=>x.id)).size!==result.competitions.length)throw Error("COMPETITION_PAGE_MISMATCH");
+      setItems(previous=>append?[...new Map([...previous,...result.competitions].map(x=>[x.id,x])).values()]:result.competitions);
       setTotal(result.total);setCurrentPage(page);setHasMore(result.hasMore);
       setFacets(result.facets);setLoadedScope(scope);
     }catch{
@@ -126,7 +131,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         else setError(t("competition.loadError"));
       }
     }finally{
-      if(requestId.current===id&&scopeRef.current===scope){setLoading(false);setLoadingMore(false);}
+      if(requestId.current===id&&scopeRef.current===scope){pagingLock.current=false;setLoading(false);setLoadingMore(false);}
     }
   },[mainToken,modeScope,privateScope,token,t,scope]);
 
@@ -187,12 +192,13 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   }
 
   useFocusEffect(useCallback(()=>{
+    focused.current=true;pagingLock.current=false;
     generation.current++;mutationRef.current=false;setRegistrationBusy(false);setRegistrationIntent(null);setRegistrationMessage(null);
     setParticipationScope(null);setFollowedScope(null);
     void load(applied.current,1);
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
-    return()=>{generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
+    return()=>{focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
   },[load,loadFollowed,loadParticipations,mode,retry]));
 
   useEffect(()=>()=>{clearTimer();++requestId.current;++followedRequestId.current;},[]);
@@ -221,8 +227,8 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     setQuery(value);setSuggestionsOpen(true);setSuggestions([]);
     clearTimer();
     // Typing must invalidate an older response even before the debounce fires.
-    ++requestId.current;setLoading(false);setLoadingMore(false);setError(null);
-    timer.current=setTimeout(()=>{timer.current=null;submit(value);},2000);
+    ++requestId.current;pagingLock.current=false;setHasMore(false);setLoading(false);setLoadingMore(false);setError(null);
+    timer.current=setTimeout(()=>{timer.current=null;submit(value);},450);
   }
   function pickProvince(value:string){
     setProvince(value);
@@ -240,12 +246,15 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     const next=value as CompetitionDiscoveryQuery["fee"];setFee(next);
     apply({...applied.current,fee:next,q:query.trim()});
   }
+  function pickSort(value:string){
+    const next=value as CompetitionDiscoveryQuery["sort"];setSort(next);
+    apply({...applied.current,sort:next,q:query.trim()});
+  }
   function clearFilters(){
-    setQuery("");setProvince("");setStatus("");setFormat("");setFee("any");
+    setQuery("");setProvince("");setStatus("");setFormat("");setFee("any");setSort("recommended");
     apply({...defaults});
   }
-  const filtersActive=Boolean(applied.current.q||applied.current.province||
-    applied.current.status||applied.current.format||applied.current.fee!=="any");
+  const filtersActive=Boolean(query||province||status||format||fee!=="any"||sort!=="recommended");
 
   const title=mode==="popular"?t("competition.mostFollowed")
     :mode==="ongoing"?t("competition.ongoingFollowedVenues")
@@ -263,9 +272,13 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     {id:"mine",label:t("competition.phase1.myCompetitions"),icon:"trophy-outline" as const,
       to:"/competitions/my" as const},
   ];
+  function loadNext(){
+    if(!focused.current||loading||loadingMore||!hasMore||pagingLock.current||loadedScope!==scope||currentPage>=500||timer.current)return;
+    void load(applied.current,currentPage+1,true);
+  }
   function render(item:CompetitionDiscoveryItem,index:number){
     const next=action(item,t,canRegister);
-    return <View key={item.id} style={[styles.result,twoColumns&&styles.gridItem]}>
+    return <View style={[styles.result,twoColumns&&styles.gridItem]}>
       {mode==="popular"?<AppText variant="caption" weight="semibold" style={styles.accent}>
         #{index+1} · {t("social.followers",{count:item.followerCount})}
       </AppText>:null}
@@ -281,7 +294,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       />:null}
     </View>;
   }
-  return <Screen showHeader publicNav style={styles.page}>
+  const header=<View style={styles.headerContent}>
     {mode!=="directory"?<View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("competition.backToCompetitions")}
         onPress={()=>router.navigate("/competitions")} style={styles.back}>
@@ -298,7 +311,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           {shortcuts.map(item=><Pressable key={item.id}
             testID={`competitions-quick-${item.id}`}
             accessibilityRole="button" onPress={()=>router.push(item.to)}
-            style={({pressed})=>[styles.shortcut,pressed&&styles.pressed]}>
+            style={({pressed})=>[styles.shortcut,{flexDirection:isRTL?"row-reverse":"row",width:compactFilters?"48.5%":"100%"},pressed&&styles.pressed]}>
             <Ionicons name={item.icon} size={21} color={colors.primary}/>
             <AppText variant="caption" weight="semibold" numberOfLines={2}
               style={[styles.accent,{flex:1,textAlign:isRTL?"right":"left"}]}>{item.label}</AppText>
@@ -306,7 +319,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
           </Pressable>)}
         </View>
         <Pressable testID="competitions-ongoing-followed-button" accessibilityRole="button"
-          onPress={()=>router.push("/competitions/ongoing")} style={styles.followedVenues}>
+          onPress={()=>router.push("/competitions/ongoing")} style={[styles.followedVenues,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="location-outline" size={17} color={colors.primary}/>
           <AppText variant="caption" weight="semibold" style={styles.accent}>
             {t("competition.ongoingFollowedVenues")}
@@ -318,30 +331,23 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.titleCopy}>
             <AppText variant="bodyLarge" weight="bold">{t("competition.followedCompetitions")}</AppText>
-            <AppText variant="caption" muted>{t("competition.phase1.followedSubtitle")}</AppText>
           </View>
           {followedScope===scope&&followedTotal>0?<Pressable accessibilityRole="button"
             testID="competitions-followed-all" onPress={()=>router.push("/competitions/following")}
-            style={styles.headerAction}>
+            style={[styles.headerAction,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <AppText variant="caption" weight="semibold" style={styles.accent}>
               {t("competition.phase1.viewAll")}
             </AppText>
             <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
           </Pressable>:null}
         </View>
-        {followedLoading||followedScope!==scope?<DataLoadingState variant="list" minHeight={120}/>:
+        {followedLoading||followedScope!==scope?<DataLoadingState variant="list" minHeight={112}/>:
         followedError?<Card style={styles.message}><AppText muted>{t("competition.loadError")}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void loadFollowed()}/></Card>:
         followedTotal===0?<AppText muted variant="caption">{t("competition.followedEmpty")}</AppText>:
           <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="competitions-followed-carousel"
             contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            {followed.slice(0,10).map(item=>{
-              const next=action(item,t,canRegister);
-              return <SocialFollowedTile key={item.id} id={item.id} name={item.name}
-                imageUrl={item.coverImageUrl??null}
-                memberCountLabel={t(`competition.status.${item.status}` as never)}
-                kind="COMPETITION" detailsLabel={t("competition.viewCompetition")}
-                actionLabel={next.label} onDetails={()=>open(item.id)} onAction={next.to}/>;
-            })}
+            {followed.slice(0,10).map(item=><CompetitionFollowedTile key={item.id} competition={item}
+              detailsLabel={t("competition.viewCompetition")} onDetails={()=>open(item.id)}/>)}
             {followedTotal>MAX_FOLLOWED?<Pressable testID="competitions-followed-more"
               accessibilityRole="button" onPress={()=>router.push("/competitions/following")} style={styles.more}>
               <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={24} color={colors.primary}/>
@@ -353,13 +359,19 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       <View testID="competitions-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
       <View testID="competitions-search-panel" style={styles.filters}>
         <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{t("competition.phase1.find")}</AppText>
-          <AppText variant="caption" muted>{t("competition.phase2.searchSubtitle")}</AppText>
+          <AppText variant="bodyLarge" weight="bold">{t("competition.phase1.explore")}</AppText>
         </View>
-        <TextField testID="competition-name-search" label={t("competition.phase2.searchLabel")}
-          placeholder={t("competition.phase2.searchPlaceholder")} value={query} maxLength={120}
-          autoCorrect={false} returnKeyType="search" onFocus={()=>setSuggestionsOpen(true)}
-          onChangeText={typing} onSubmitEditing={()=>submit()}/>
+        <View style={[styles.searchBox,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <Ionicons name="search-outline" size={21} color={colors.textMuted}/>
+          <TextInput testID="competition-name-search" accessibilityLabel={t("competition.phase2.searchLabel")}
+            placeholder={t("competition.phase2.searchPlaceholder")} placeholderTextColor={colors.textMuted}
+            value={query} maxLength={120} autoCorrect={false} returnKeyType="search" onFocus={()=>setSuggestionsOpen(true)}
+            onChangeText={typing} onSubmitEditing={()=>submit()}
+            style={[styles.searchInput,{textAlign:isRTL?"right":"left",writingDirection:isRTL?"rtl":"ltr",
+              fontFamily:isRTL?"Vazirmatn_400Regular":undefined}]}/>
+          {query?<Pressable accessibilityRole="button" accessibilityLabel={t("competition.phase1.clearFilters")}
+            onPress={()=>{setQuery("");submit("");}} style={styles.refresh}><Ionicons name="close-circle-outline" size={20} color={colors.textMuted}/></Pressable>:null}
+        </View>
         {suggestionsOpen&&suggestions.length>0?<View style={styles.suggestions}>
           {suggestions.map(item=><Pressable key={item.id} accessibilityRole="button"
             onPress={()=>{setQuery(item.name);submit(item.name);}} style={styles.suggestion}>
@@ -371,14 +383,14 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             keep the first logical column on the reading side in RTL and LTR. */}
         <View testID="competitions-primary-filter-grid" style={styles.filterGrid}>
           <View testID="competitions-primary-filter-row-1"
-            style={[styles.filterRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <View style={styles.filterCell}>
+            style={[styles.filterRow,{flexDirection:compactFilters?(isRTL?"row-reverse":"row"):"column"}]}>
+            <View style={compactFilters?styles.filterCell:undefined}>
               <DirectoryFilterSelect compact testID="competition-province-select"
                 label={t("competition.phase2.province")} value={province}
                 allLabel={t("competition.phase2.allProvinces")}
                 options={facets.provinces.map(value=>({value,label:value}))} onSelect={pickProvince}/>
             </View>
-            <View style={styles.filterCell}>
+            <View style={compactFilters?styles.filterCell:undefined}>
               <DirectoryFilterSelect compact testID="competition-status-select"
                 label={t("competition.filterStatus")} value={status??""}
                 allLabel={t("competition.allStatuses")}
@@ -387,15 +399,15 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             </View>
           </View>
           <View testID="competitions-primary-filter-row-2"
-            style={[styles.filterRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <View style={styles.filterCell}>
+            style={[styles.filterRow,{flexDirection:compactFilters?(isRTL?"row-reverse":"row"):"column"}]}>
+            <View style={compactFilters?styles.filterCell:undefined}>
               <DirectoryFilterSelect compact testID="competition-format-select"
                 label={t("competition.format")} value={format??""}
                 allLabel={t("competition.phase2.allFormats")}
                 options={(["LEAGUE","KNOCKOUT","GROUP_KNOCKOUT"] as const)
                   .map(value=>({value,label:t(`competition.format.${value}` as never)}))} onSelect={pickFormat}/>
             </View>
-            <View style={styles.filterCell}>
+            <View style={compactFilters?styles.filterCell:undefined}>
               <DirectoryFilterSelect compact testID="competition-fee-select"
                 label={t("competition.registrationFee")} value={fee}
                 allLabel={t("competition.phase2.anyFee")}
@@ -404,15 +416,12 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             </View>
           </View>
         </View>
-        <View style={[styles.filterActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Button label={t("competition.search")} onPress={()=>submit()} loading={loading} style={{flex:1}}/>
-          {filtersActive?<Button label={t("competition.phase1.clearFilters")}
-            variant="secondary" onPress={clearFilters} disabled={loading}/>:null}
-        </View>
+        {filtersActive?<Pressable accessibilityRole="button" onPress={clearFilters} style={styles.clearFilters}>
+          <AppText variant="caption" weight="semibold" style={styles.accent}>{t("competition.phase1.clearFilters")}</AppText>
+        </Pressable>:null}
       </View>
     </>:null}
     {mode==="mine"?<View testID="competitions-my-filters" style={styles.filters}>
-      <AppText variant="caption" muted>{t("competition.phase3.myRegistrations")}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false}
         contentContainerStyle={[styles.sortRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {(["all","active","upcoming","history"] as const).map(phase=>
@@ -421,7 +430,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
             onPress={()=>{setMyPhase(phase);apply({...applied.current,phase});}}
             style={[styles.sortChip,myPhase===phase&&styles.sortActive]}>
             <AppText variant="caption" weight="semibold"
-              style={{color:myPhase===phase?"#FFFFFF":colors.primary}}>
+              style={{color:myPhase===phase?colors.primary:colors.textMuted}}>
               {t(`competition.phase3.${phase}` as never)}
             </AppText>
           </Pressable>)}
@@ -446,20 +455,22 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     <View testID="competitions-results-section" style={styles.resultsSection}>
       <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">
-            {mode==="directory"?t("competition.phase1.explore"):title}
-          </AppText>
+          
           {!loading&&!error&&loadedScope===scope?<AppText variant="caption" muted>
             {t("competition.phase1.resultsCount",{count:total})}
           </AppText>:null}
         </View>
+        {mode==="directory"?<View style={styles.sortCell}><DirectoryFilterSelect compact includeAll={false} testID="competition-sort-select"
+          label={t("competition.directory.sortBy")} value={sort} allLabel={t("competition.phase2.sort.recommended")}
+          options={["recommended","starting","popular","newest","closing","feeLow"].map(value=>({value,label:t(`competition.phase2.sort.${value}` as never)}))}
+          onSelect={pickSort}/></View>:null}
         <Pressable testID="competitions-refresh-results" accessibilityRole="button"
           accessibilityLabel={t("competition.phase1.refresh")} disabled={loading}
           onPress={()=>setRetry(n=>n+1)} style={styles.refresh}>
           <Ionicons name="refresh-outline" size={20} color={colors.primary}/>
         </Pressable>
       </View>
-      {loading?<DataLoadingState variant="list" minHeight={350}/>:null}
+      {loading?<CompetitionCardSkeleton/>:null}
       {error?<Card style={styles.message}>
         <Ionicons name="alert-circle-outline" size={28} color={colors.danger}/>
         <AppText style={{color:colors.danger,textAlign:"center"}}>{error}</AppText>
@@ -473,62 +484,65 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
         {mode==="directory"&&filtersActive?<Button
           label={t("competition.phase1.clearFilters")} variant="secondary" onPress={clearFilters}/>:null}
       </Card>:null}
-      {!loading&&!error&&loadedScope===scope?<View testID="competitions-results-grid"
-        style={[styles.grid,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {items.map(render)}
-      </View>:null}
-      {!loading&&!error&&loadedScope===scope&&hasMore?<View testID="competitions-show-more" style={{gap:spacing.sm}}>
-        {loadMoreError?<Card testID="competitions-pagination-error">
-          <AppText style={{color:colors.danger}} accessibilityLiveRegion="polite">
-            {t("competition.loadError")}
-          </AppText>
-        </Card>:null}
-        <Button variant="secondary" label={loadMoreError?t("common.retry"):t("competition.phase1.showMore")}
-          loading={loadingMore} disabled={loadingMore}
-          onPress={()=>void load(applied.current,currentPage+1,true)}/>
-      </View>:null}
     </View>
-  </Screen>;
+  </View>;
+  const footer=!loading&&!error&&loadedScope===scope&&hasMore&&currentPage<500?<View testID="competitions-show-more" style={styles.footer}>
+    {loadMoreError?<Card testID="competitions-pagination-error"><AppText style={{color:colors.danger}} accessibilityLiveRegion="polite">
+      {t("competition.loadError")}</AppText></Card>:null}
+    <Button variant="secondary" label={loadMoreError?t("common.retry"):t("competition.phase1.showMore")}
+      loading={loadingMore} disabled={loadingMore} onPress={loadNext}/>
+  </View>:null;
+  return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
+    <AppHeader/><PublicTopNavigation/>
+    <FlatList key={twoColumns?"two":"one"} testID="competitions-results-grid"
+      data={!loading&&!error&&loadedScope===scope?items:[]} keyExtractor={item=>item.id} numColumns={twoColumns?2:1}
+      renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
+      contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(width)}]}
+      columnWrapperStyle={twoColumns?{gap:spacing.sm,flexDirection:isRTL?"row-reverse":"row"}:undefined}
+      ItemSeparatorComponent={CompetitionListSeparator}
+      keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
+      initialNumToRender={6} maxToRenderPerBatch={6} windowSize={7}
+      refreshing={loading&&items.length>0} onRefresh={()=>setRetry(n=>n+1)}
+      onEndReached={()=>{if(!loadMoreError)loadNext();}} onEndReachedThreshold={0.4}/>
+  </SafeAreaView>;
 }
+function CompetitionListSeparator(){return <View style={{height:spacing.sm}}/>;}
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.sm,gap:spacing.md},
+  safe:{flex:1,backgroundColor:colors.background},
+  page:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingTop:spacing.sm,paddingBottom:layout.bottomPadding},
+  headerContent:{gap:spacing.sm,paddingBottom:spacing.sm},
   row:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
   heading:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
   titleCopy:{flex:1,minWidth:0,gap:3},
-  panel:{gap:spacing.sm,backgroundColor:colors.surface,borderRadius:radius.lg,
-    padding:spacing.md,borderWidth:1,borderColor:colors.border},
+  panel:{gap:spacing.sm},
   headerAction:{flexDirection:"row",alignItems:"center",minHeight:44,gap:spacing.xs},
   accent:{color:colors.primary,flexShrink:1},
   quickSection:{gap:spacing.sm},
   quickGrid:{flexWrap:"wrap",gap:spacing.sm},
-  shortcut:{width:"48.5%",minHeight:64,borderRadius:radius.md,
-    backgroundColor:colors.primarySoft,borderWidth:1,borderColor:colors.border,
-    padding:spacing.sm,flexDirection:"row",alignItems:"center",gap:spacing.xs},
-  followedVenues:{minHeight:44,flexDirection:"row",alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm},
+  shortcut:{width:"48.5%",minHeight:48,borderRadius:radius.sm,backgroundColor:colors.surface,
+    borderWidth:1,borderColor:colors.border,padding:spacing.sm,flexDirection:"row",alignItems:"center",gap:spacing.xs},
+  followedVenues:{minHeight:44,flexDirection:"row",alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.sm,
+    backgroundColor:colors.primarySoft,borderRadius:radius.sm},
   filters:{gap:spacing.sm},
   filterGrid:{gap:spacing.sm,width:"100%"},
   filterRow:{gap:spacing.sm,width:"100%",alignItems:"stretch"},
   filterCell:{flex:1,minWidth:0},
-  filterActions:{gap:spacing.sm,alignItems:"stretch"},
-  suggestions:{borderWidth:1,borderColor:colors.border,borderRadius:radius.md,overflow:"hidden"},
-  suggestion:{minHeight:48,justifyContent:"center",paddingHorizontal:spacing.md,
-    borderBottomWidth:1,borderBottomColor:colors.border},
-  sortRow:{gap:spacing.sm,paddingVertical:2},
-  sortChip:{borderWidth:1,borderColor:colors.primary,borderRadius:radius.pill,
-    paddingHorizontal:spacing.md,minHeight:42,alignItems:"center",justifyContent:"center",
-    backgroundColor:colors.surface},
-  sortActive:{backgroundColor:colors.primary},
-  advanced:{gap:spacing.sm},
-  resultsSection:{gap:spacing.md},
-  grid:{flexWrap:"wrap",alignItems:"stretch",gap:spacing.sm},
-  gridItem:{width:"48.5%"},
+  searchBox:{minHeight:50,borderRadius:radius.sm,borderWidth:1,borderColor:colors.controlBorder,backgroundColor:colors.surface,
+    alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.sm},
+  searchInput:{flex:1,minWidth:0,minHeight:48,color:colors.text,fontSize:typography.size.body,paddingVertical:spacing.xs},
+  clearFilters:{minHeight:44,alignItems:"center",justifyContent:"center"},
+  sortCell:{flex:1,minWidth:0,maxWidth:180},
+  suggestions:{borderWidth:1,borderColor:colors.border,borderRadius:radius.sm,overflow:"hidden",backgroundColor:colors.surface},
+  suggestion:{minHeight:48,justifyContent:"center",paddingHorizontal:spacing.md,borderBottomWidth:1,borderBottomColor:colors.border},
+  sortRow:{gap:spacing.xs,padding:spacing.xs,backgroundColor:colors.surfaceMuted,borderRadius:radius.sm},
+  sortChip:{borderRadius:radius.sm,paddingHorizontal:spacing.md,minHeight:44,alignItems:"center",justifyContent:"center"},
+  sortActive:{backgroundColor:colors.surface},
+  advanced:{gap:spacing.sm},resultsSection:{gap:spacing.sm},
+  gridItem:{flex:1,minWidth:0,maxWidth:"49%"},
   result:{width:"100%",gap:spacing.xs},
-  message:{alignItems:"center",justifyContent:"center",gap:spacing.md,paddingVertical:spacing.xxl},
-  refresh:{width:44,height:44,alignItems:"center",justifyContent:"center",
-    backgroundColor:colors.primarySoft,borderRadius:radius.md},
-  back:{width:44,height:44,alignItems:"center",justifyContent:"center",
-    backgroundColor:colors.primarySoft,borderRadius:22},
-  more:{width:148,minHeight:208,backgroundColor:colors.primarySoft,alignItems:"center",
-    justifyContent:"center",borderRadius:radius.md,gap:spacing.sm},
-  pressed:{opacity:.7},
+  message:{alignItems:"center",justifyContent:"center",gap:spacing.sm,padding:spacing.lg},
+  refresh:{width:44,height:44,alignItems:"center",justifyContent:"center",borderRadius:radius.sm},
+  back:{width:44,height:44,alignItems:"center",justifyContent:"center",backgroundColor:colors.primarySoft,borderRadius:22},
+  more:{width:112,minHeight:112,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",borderRadius:radius.sm,gap:spacing.xs},
+  footer:{paddingTop:spacing.sm,gap:spacing.xs},pressed:{opacity:.7},
 });
