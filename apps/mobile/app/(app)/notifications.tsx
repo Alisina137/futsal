@@ -11,7 +11,6 @@ import {publishNotificationUnread} from "../../src/lib/notification-events";
 import {AppText} from "../../src/components/ui/AppText";
 import {Button} from "../../src/components/ui/Button";
 import {Card} from "../../src/components/ui/Card";
-import {DataLoadingState} from "../../src/components/ui/DataLoadingState";
 import {AppHeader} from "../../src/components/ui/AppHeader";
 import {PublicTopNavigation} from "../../src/components/ui/PublicTopNavigation";
 import {pagePadding} from "../../src/lib/responsive-layout";
@@ -32,8 +31,9 @@ const ICONS:Record<NotificationDto["type"],IconName>={
 function groupDay(value:string){
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return "";
-  return new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",
-    year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kabul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+  const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+  return part("year")+"-"+part("month")+"-"+part("day");
 }
 function dayKey(value:Date){
   return groupDay(value.toISOString());
@@ -103,7 +103,7 @@ function NotificationInbox({token}:{token:string|undefined}){
   const [filter,setFilter]=useState<NotificationListFilter>("ALL");
   const [items,setItems]=useState<NotificationDto[]>([]);
   const [unreadCount,setUnreadCount]=useState(0);
-  const [total,setTotal]=useState(0);
+  const [,setTotal]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(false);
@@ -117,7 +117,6 @@ function NotificationInbox({token}:{token:string|undefined}){
   const [clock,setClock]=useState(()=>Date.now());
   const requestSequence=useRef(0),active=useRef(false),actionPending=useRef(false),pagePending=useRef(false),refreshPending=useRef(false);
   const filterRef=useRef(filter);
-  const listRef=useRef<SectionList<NotificationDto,InboxSection>>(null);
   function valid(sequence:number){return active.current&&sequence===requestSequence.current;}
   const updateUnread=useCallback((count:number)=>{
     setUnreadCount(count);if(token)publishNotificationUnread(token,count);
@@ -205,14 +204,16 @@ function NotificationInbox({token}:{token:string|undefined}){
   async function markAll(){
     if(!token||unreadCount===0)return;
     const sequence=beginAction();if(sequence===null)return;
+    let succeeded=false;
     try{
       const result=await notificationApi.markAllRead(token);
       if(!valid(sequence))return;
       updateUnread(result.unreadCount);
       if(filterRef.current==="UNREAD"){setItems([]);setTotal(0);setHasMore(false);setCursor(null);}
       else setItems(prev=>prev.map(x=>x.readAt?x:{...x,readAt:new Date().toISOString()}));
+      succeeded=true;
     }catch{if(valid(sequence))setActionError(t("notifications.actionError"));}
-    finally{endAction(sequence);}
+    finally{endAction(sequence);if(succeeded&&active.current)void load("resume");}
   }
   function remove(item:NotificationDto){
     if(!token||busy)return;
@@ -311,7 +312,7 @@ function NotificationInbox({token}:{token:string|undefined}){
     for(const item of items){
       const days=daysBetween(today,groupDay(item.createdAt));
       // Rolling seven Kabul calendar days, excluding today and yesterday.
-      const key=days<=0?"today":days===1?"yesterday":days<=6?"week":"earlier";
+      const key=!Number.isFinite(days)?"earlier":days<=0?"today":days===1?"yesterday":days<=6?"week":"earlier";
       const label=t(key==="today"?"notifications.today":key==="yesterday"?"notifications.yesterday":
         key==="week"?"notifications.inbox.thisWeek":"notifications.earlier");
       const last=groups[groups.length-1];
@@ -331,7 +332,7 @@ function NotificationInbox({token}:{token:string|undefined}){
     </Pressable>;
   }
   const empty=<View style={styles.listHeader}>
-    {loading?<DataLoadingState variant="list" minHeight={240}/>:null}
+    {loading?<InboxSkeleton/>:null}
     {error?<Card style={styles.error}><Ionicons name="cloud-offline-outline" size={24} color={colors.danger}/>
       <AppText style={{color:colors.danger,flex:1}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>void load("initial")}/></Card>:null}
@@ -385,7 +386,7 @@ function NotificationInbox({token}:{token:string|undefined}){
         </Pressable>)}
       </ScrollView>
     </View>
-    <SectionList ref={listRef} testID="notifications-inbox-list"
+    <SectionList key={filter} testID="notifications-inbox-list"
       sections={loading||error?[]:shownGroups} keyExtractor={item=>item.id} extraData={{actionId,busy,clock}}
       stickySectionHeadersEnabled={false} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       style={styles.list} contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(width)}]}
@@ -446,7 +447,24 @@ function NotificationInbox({token}:{token:string|undefined}){
     </Modal>
   </SafeAreaView>;
 }
+function InboxSkeleton(){
+  const {isRTL}=useLocale();
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.skeleton}>
+    {[0,1,2,3].map(index=><View key={index} style={[styles.skeletonRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View style={[styles.typeIcon,{backgroundColor:colors.surfaceMuted}]}/>
+      <View style={styles.itemCopy}>
+        <View style={[styles.skeletonBar,{width:"62%",height:12}]}/>
+        <View style={[styles.skeletonBar,{width:"94%",height:9}]}/>
+        <View style={[styles.skeletonBar,{width:"75%",height:9}]}/>
+        <View style={[styles.skeletonBar,{width:"30%",height:8}]}/>
+      </View>
+    </View>)}
+  </View>;
+}
 const styles=StyleSheet.create({
+  skeleton:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:12,overflow:"hidden"},
+  skeletonRow:{minHeight:88,padding:12,gap:spacing.sm,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
+  skeletonBar:{borderRadius:4,backgroundColor:colors.surfaceMuted},
   safe:{flex:1,backgroundColor:colors.background},
   top:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingTop:spacing.sm,gap:spacing.sm,paddingBottom:spacing.xs},
   list:{flex:1},page:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingBottom:layout.bottomPadding},

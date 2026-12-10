@@ -62,7 +62,7 @@ assert(screen.includes('testID="notification-inbox-menu"')&&screen.includes("<Mo
   screen.includes("notifications.inbox.globalActions")&&screen.includes("styles.moreIcon")&&screen.includes("styles.settings"),
   "Contextual actions, global scope notice and settings must remain available.");
 assert(screen.includes("key={session?.accessToken")&&screen.includes("actionPending.current")&&
-  screen.includes("styles.unreadItem")&&screen.includes("appearance(item)")&&screen.includes("notifications.inbox.thisWeek"),
+  screen.includes("styles.unreadItem")&&screen.includes("appearance(item)")&&screen.includes("notifications.inbox.thisWeek")&&screen.includes("<InboxSkeleton/>")&&screen.includes(".formatToParts(date)"),
   "Session isolation, semantic appearance, week grouping and mutation serialization required.");
 assert(prefs.includes("!loaded||!activeRef.current")&&prefs.includes("pendingRef.current")&&
   prefs.includes("disabled={busy!==null||!loaded}"),"Do not write unconfirmed defaults or overlap preference writes.");

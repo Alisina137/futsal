@@ -49,10 +49,10 @@ function PreferencesContent({token}:{token:string|undefined}){
   const [busy,setBusy]=useState<PrefKey|null>(null);
   const [retry,setRetry]=useState(0);
   const [loaded,setLoaded]=useState(false);
-  const activeRef=useRef(false),pendingRef=useRef(false);
+  const activeRef=useRef(false),pendingRef=useRef(false),generation=useRef(0);
   useFocusEffect(useCallback(()=>{
-    let active=true;activeRef.current=true;setLoaded(false);
-    if(!token){setLoading(false);return()=>{active=false;activeRef.current=false;};}
+    let active=true;activeRef.current=true;++generation.current;setLoaded(false);
+    if(!token){setLoading(false);return()=>{active=false;activeRef.current=false;++generation.current;};}
     setLoading(true);setError(null);
     void notificationApi.preferences(token).then(result=>{
       if(active){setPrefs(result.preferences);setLoaded(true);}
@@ -65,16 +65,17 @@ function PreferencesContent({token}:{token:string|undefined}){
   async function toggle(key:PrefKey,value:boolean){
     if(!token||!loaded||!activeRef.current||pendingRef.current)return;
     pendingRef.current=true;
+    const revision=generation.current;
     const previous=prefs;
     setPrefs({...prefs,[key]:value});setBusy(key);setError(null);
     try{
       const result=await notificationApi.updatePreferences(token,{[key]:value});
-      if(!activeRef.current)return;
+      if(!activeRef.current||revision!==generation.current)return;
       setPrefs(result.preferences);
       if(key==="pushEnabled")publishPushPreferenceChange();
     }catch{
-      if(activeRef.current){setPrefs(previous);setError(t("notifications.preferenceError"));}
-    }finally{pendingRef.current=false;setBusy(null);}
+      if(activeRef.current&&revision===generation.current){setPrefs(previous);setError(t("notifications.preferenceError"));}
+    }finally{pendingRef.current=false;setBusy(null);if(activeRef.current&&revision!==generation.current)setRetry(n=>n+1);}
   }
   function row(key:PrefKey){
     return <View key={key} style={[styles.setting,{flexDirection:isRTL?"row-reverse":"row"}]}>

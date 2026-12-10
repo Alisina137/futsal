@@ -29,7 +29,7 @@ for(const [key,href,icon,page] of paths){
     assert(code.includes("<Screen showHeader publicNav")&&(key==="venues"?code.includes('{initialLoading?<DataLoadingState')&&code.includes('const initialLoading=loading&&!showResults'):code.includes('{loading?<DataLoadingState')),
       `${key} must keep the top navigation mounted while content loads.`);
   }else if(key==="notifications"){
-    assert(code.includes("<AppHeader/><PublicTopNavigation/>")&&code.indexOf("<PublicTopNavigation/>")<code.indexOf("<SectionList ")&&code.includes('loading?<DataLoadingState'),
+    assert(code.includes("<AppHeader/><PublicTopNavigation/>")&&code.indexOf("<PublicTopNavigation/>")<code.indexOf("<SectionList ")&&code.includes('loading?<InboxSkeleton'),
       "Notifications must keep the top bar mounted throughout loading and actions.");
   }else if(key==="teams"||key==="competitions"){
     const body=key==="teams"?teamExperience:competitionExperience;
