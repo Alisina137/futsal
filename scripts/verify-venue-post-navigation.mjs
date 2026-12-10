@@ -37,7 +37,7 @@ assert.ok(nav>0&&wait>nav&&posts>wait,
 assert.ok(media.includes('if(loading&&sub!=="posts")')&&media.includes('if(error&&sub!=="posts")'),
   "Loading and errors must not short-circuit the Posts category bar.");
 includesAll(detail,[
-  'testID:"venue-subtab-"+main+"-"+item"',
+  'testID:"venue-subtab-"+main+"-"+item',
   'value={sub[main]??venueSubtabs[main][0]!}',
   'setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]))',
   'options={venueSubtabs[main].map',
