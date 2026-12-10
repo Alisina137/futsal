@@ -35,8 +35,8 @@ const statusColors:Record<VenueTimelineSlotDto["status"],{bg:string;border:strin
   NOTICE_REQUIRED:{bg:"#FEF3C7",border:"#FDE68A",ink:"#92400E"},
 };
 // Shared widths keep time/day headers aligned with the slot columns.
-const WEEK_TIME_COLUMN_WIDTH=94;
-const WEEK_DAY_COLUMN_WIDTH=124;
+const WEEK_TIME_COLUMN_WIDTH=58;
+const WEEK_DAY_COLUMN_WIDTH=70;
 function dayForTime(iso:string,timeZone:string){
   const p=new Intl.DateTimeFormat("en-GB",{timeZone,day:"2-digit",month:"2-digit",year:"numeric"})
     .formatToParts(new Date(iso));
@@ -62,6 +62,7 @@ function asTimeline(data:VenueAvailabilityResponse):VenueTimelineSlotDto[]{
   return data.timeline??data.slots.map(slot=>({...slot,status:"AVAILABLE" as const}));
 }
 type PublicSlotProps={
+  weekly?:boolean;
   item:VenueTimelineSlotDto;
   date:string;
   own:BookingDto|undefined;
@@ -76,7 +77,7 @@ type PublicSlotProps={
 // Keep slot component identity stable: an inline component definition inside
 // VenueSlotTimetable unmounted EVERY tile on setSelected, retriggering its
 // expensive Intl/layout effects and delaying the native slot dialog.
-const Slot=memo(function Slot({item,date,own,timezone,today,limit,promotionId,startsAt,t,onTap}:PublicSlotProps){
+const Slot=memo(function Slot({item,date,own,timezone,today,limit,promotionId,startsAt,t,onTap,weekly=false}:PublicSlotProps){
   const [processing,setProcessing]=useState(false);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   useEffect(()=>()=>{if(timer.current!==null)clearTimeout(timer.current);},[]);
@@ -103,13 +104,16 @@ const Slot=memo(function Slot({item,date,own,timezone,today,limit,promotionId,st
       (own?t("vd.grid.yourBooking"):t(("vd.grid.status."+item.status) as never))}
     disabled={disabled||processing} onPress={press}
     style={({pressed})=>[styles.slot,{backgroundColor:softenSlotColor(palette.bg),borderColor:palette.border},
-      disabled&&styles.disabledSlot,isTarget&&styles.target,pressed&&!disabled&&styles.pressed]}>
-    <SlotTileContent startsAt={item.startsAt} timeZone={timezone}
+      weekly&&styles.weeklySlot,disabled&&styles.disabledSlot,isTarget&&styles.target,pressed&&!disabled&&styles.pressed]}>
+    {weekly?<View style={styles.weeklyPriceRow}>
+      <AppText variant="caption" weight="semibold" forceLtr numberOfLines={1} style={{color:palette.ink,fontSize:12}}>{own?own.priceAfn:item.priceAfn??"—"}</AppText>
+      {own?<Ionicons name="person-circle" size={12} color={palette.ink}/>:item.status==="UNAVAILABLE"?<Ionicons name="lock-closed" size={11} color={palette.ink}/>:item.status==="PROMOTION"?<AppText variant="caption" style={{color:palette.ink,fontSize:10}}>%</AppText>:item.status==="NOTICE_REQUIRED"?<Ionicons name="hourglass-outline" size={11} color={palette.ink}/>:null}
+    </View>:<SlotTileContent startsAt={item.startsAt} timeZone={timezone}
       priceAfn={own?own.priceAfn:item.priceAfn} ink={palette.ink}
       marker={own?<Ionicons name="person-circle" size={15} color={palette.ink}/>:
         item.status==="UNAVAILABLE"?<Ionicons name="lock-closed" size={13} color={palette.ink}/>:
         item.status==="PROMOTION"?
-          <AppText variant="caption" weight="bold" style={{color:palette.ink}}>%</AppText>:null}/>
+          <AppText variant="caption" weight="bold" style={{color:palette.ink}}>%</AppText>:null}/>}
     {processing?<View pointerEvents="none" style={styles.slotProcessing}>
       <ActivityIndicator size="small" color={palette.ink}/>
     </View>:null}
@@ -149,7 +153,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const [slotFilter,setSlotFilter]=useState<"all"|"available"|"offers"|"mine">("all");
   const [filtersExpanded,setFiltersExpanded]=useState(false);
   const [legendExpanded,setLegendExpanded]=useState(false);
-  const [weekHeaderHeight,setWeekHeaderHeight]=useState(80);
+  const [weekHeaderHeight,setWeekHeaderHeight]=useState(48);
   const [weekRowHeights,setWeekRowHeights]=useState<Record<string,number>>({});
   // Match the actual height of every scrollable slot row (including large
   // accessibility text and rare multiple slots) in the pinned time column.
@@ -362,7 +366,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
       <AppText weight="bold">{t("vd.bookingPaused")}</AppText>
       <AppText muted>{t("vd.bookingPausedBody")}</AppText>
     </Card>:<>
-      <Card style={{gap:spacing.md}}>
+      <Card style={{gap:spacing.xs,padding:spacing.sm,borderRadius:10}}>
         <View style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Button variant="secondary" label={tr("today")} onPress={()=>{
             setAnchor(today);setSelected(null);
@@ -380,7 +384,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
         {view==="DAY"?<View style={{flexDirection:isRTL?"row-reverse":"row",gap:3}}>{Array.from({length:7},(_,i)=>addDays(anchor,i-3)).map(day=><Pressable key={day} accessibilityRole="button" accessibilityLabel={formatCalendarDate(day,language)} accessibilityState={{selected:day===anchor,disabled:day<today||day>limit}} disabled={day<today||day>limit} onPress={()=>{setAnchor(day);setSelected(null);}} style={{flex:1,minWidth:0,minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:6,backgroundColor:day===anchor?colors.primary:colors.surfaceMuted,opacity:day<today||day>limit?0.45:1}}><AppText variant="caption" style={{color:day===anchor?"#FFFFFF":colors.textMuted}}>{formatCalendarDate(day,language,{weekday:"short"})}</AppText><AppText weight="semibold" style={{color:day===anchor?"#FFFFFF":colors.text}}>{formatCalendarDate(day,language,{day:"numeric"})}</AppText></Pressable>)}</View>:null}
         <View style={{flexDirection:compact?(isRTL?"row-reverse":"row"):"column",gap:spacing.sm}}>
           <View style={{flex:1,minWidth:0}}>
-        <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
+        <OptionSelect label={tr("calendarView")} testID="venue-timetable-view-select"
           value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
           onChange={option=>{setView(option);setSelected(null);}}/>
           </View>
@@ -407,7 +411,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           </View>:null}
         </>:null}
       </Card>
-      <Card style={{gap:spacing.sm}}>
+      <Card style={{gap:spacing.xs,padding:spacing.sm,borderRadius:10}}>
         <Pressable accessibilityRole="button" accessibilityState={{expanded:legendExpanded}} onPress={()=>setLegendExpanded(value=>!value)}
           style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <AppText weight="bold" style={{flex:1}}>{tr("legendTitle")}</AppText>
@@ -470,8 +474,8 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
                 <Ionicons name="time-outline" size={19} color={colors.textMuted}/>
               </View>
               {timeRows.map(time=><View key={time}
-                style={[styles.timeCell,{height:weekRowHeights[time]??62}]}>
-                <AppText variant="caption" weight="semibold" forceLtr>
+                style={[styles.timeCell,{height:weekRowHeights[time]??44}]}>
+                <AppText variant="caption" weight="semibold" forceLtr numberOfLines={1} style={{fontSize:11}}>
                   {formatClock12From24Hour(time)}
                 </AppText>
               </View>)}
@@ -506,7 +510,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
                   {visibleDays.map(date=>{
                     const found=slotsAtTime.get(date+"|"+time)??[];
                     return <View key={date+"-"+time} style={styles.weekCell}>
-                      {found.map(item=><Slot key={item.areaId+"-"+item.startsAt} item={item} date={date}
+                      {found.map(item=><Slot weekly key={item.areaId+"-"+item.startsAt} item={item} date={date}
                         own={ownBooking(item)} timezone={venue.timezone} today={today} limit={limit}
                         promotionId={promotionId} startsAt={startsAt} t={t} onTap={tap}/>)}
                     </View>;
@@ -515,6 +519,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
               </View>
             </ScrollView>
           </View>
+          <AppText variant="caption" muted style={{textAlign:"center"}}>{tr("weeklyPriceHint")}</AppText>
         </>:<Card><AppText muted>{visibleDays.some(date=>(days[date]?.slots.length??0)>0)?tr("noFilterMatches"):visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
 
       </>}
@@ -626,18 +631,20 @@ const styles=StyleSheet.create({
   weekDaysScroll:{flex:1,minWidth:0},
   weekDaysContent:{flexGrow:0},
   gridRow:{alignItems:"stretch"},
-  timeHeading:{width:WEEK_TIME_COLUMN_WIDTH,minHeight:80,backgroundColor:colors.primarySoft,
+  timeHeading:{width:WEEK_TIME_COLUMN_WIDTH,minHeight:48,backgroundColor:colors.surfaceMuted,
     alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:colors.border},
-  dayHeading:{width:WEEK_DAY_COLUMN_WIDTH,minHeight:80,backgroundColor:colors.primarySoft,
+  dayHeading:{width:WEEK_DAY_COLUMN_WIDTH,minHeight:48,backgroundColor:colors.surfaceMuted,
     alignItems:"center",justifyContent:"center",gap:3,borderWidth:1,borderColor:colors.border},
   todayHeading:{backgroundColor:"#DBEAFE"},
-  timeCell:{width:WEEK_TIME_COLUMN_WIDTH,minHeight:62,justifyContent:"center",alignItems:"center",
+  timeCell:{width:WEEK_TIME_COLUMN_WIDTH,minHeight:44,justifyContent:"center",alignItems:"center",
     backgroundColor:"#EFF6FF",borderWidth:1,borderColor:colors.border,
     paddingHorizontal:spacing.xs},
-  weekCell:{width:WEEK_DAY_COLUMN_WIDTH,minHeight:62,padding:3,borderWidth:1,borderColor:colors.border,
+  weekCell:{width:WEEK_DAY_COLUMN_WIDTH,minHeight:44,padding:2,borderWidth:1,borderColor:colors.border,
     gap:2,justifyContent:"center",backgroundColor:colors.surface},
   slot:{minHeight:54,borderRadius:radius.md,borderWidth:1,justifyContent:"center",
     alignItems:"stretch",paddingHorizontal:2,position:"relative",overflow:"hidden"},
+  weeklySlot:{minHeight:40,borderRadius:5,paddingHorizontal:2},
+  weeklyPriceRow:{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:2,minHeight:40},
   target:{borderWidth:2,borderColor:colors.primary},
   slotProcessing:{position:"absolute",top:0,bottom:0,left:0,right:0,
     alignItems:"center",justifyContent:"center",backgroundColor:"rgba(255,255,255,0.82)",
