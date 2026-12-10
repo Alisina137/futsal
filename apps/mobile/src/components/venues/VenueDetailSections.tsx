@@ -685,7 +685,7 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
       {venue.openingHours.length?venue.openingHours
         .slice().sort((a,b)=>((a.dayOfWeek+6)%7)-((b.dayOfWeek+6)%7))
         .map(hour=><View key={hour.dayOfWeek}
-          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row"}]}>
+          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row",borderBottomWidth:1,borderColor:colors.border,paddingVertical:spacing.xs}]}>
           <AppText weight="semibold">{tx("day."+hour.dayOfWeek)}</AppText>
           <AppText forceLtr>{hour.isClosed||!hour.opensAt||!hour.closesAt
             ?tx("closed")
@@ -757,7 +757,7 @@ const styles=StyleSheet.create({
   postFilterItem:{minHeight:48,justifyContent:"center"},
   meta:{alignItems:"center",gap:spacing.sm},
   heading:{alignItems:"center",gap:spacing.sm},
-  headingIcon:{width:34,height:34,borderRadius:12,backgroundColor:colors.primarySoft,
+  headingIcon:{width:30,height:30,borderRadius:8,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
@@ -766,7 +766,7 @@ const styles=StyleSheet.create({
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
-  postPhoto:{width:"100%",height:230,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
+  postPhoto:{width:"100%",aspectRatio:16/9,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
   viewer:{flex:1,backgroundColor:"#061426",padding:spacing.md},
   viewerImage:{width:"100%",flex:1},
   offerGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.xs},
@@ -777,5 +777,5 @@ const styles=StyleSheet.create({
   slotIcon:{width:42,height:42,borderRadius:12,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   highlight:{borderColor:colors.primary,borderWidth:2},
-  map:{height:300,borderRadius:radius.md,overflow:"hidden"},
+  map:{height:240,borderRadius:radius.md,overflow:"hidden"},
 });
