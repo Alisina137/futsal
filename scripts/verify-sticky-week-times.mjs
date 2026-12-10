@@ -19,7 +19,7 @@ const check=(grid,prefix,frame,rail,scroll,clock,headerRow,slotRow)=>{
   const sidebar=grid.slice(railAt,scrollAt);
   assert.ok(sidebar.includes('timeRows.map(time=>')&&sidebar.includes(clock),
     prefix+" must display formatted AM/PM times for every row in the sticky rail.");
-  assert.ok(sidebar.includes('weekRowHeights[time]??62'),
+  assert.ok(sidebar.includes(prefix==='venue'?'weekRowHeights[time]??44':'weekRowHeights[time]??62'),
     prefix+" should synchronize sidebar with actual slot row heights.");
   const dates=grid.slice(scrollAt,at('</ScrollView>',scrollAt));
   assert.ok(dates.includes(headerRow)&&dates.includes(slotRow)&&
@@ -44,4 +44,5 @@ assert.ok(ownerGrid.includes('<CompactTimeColumn value={rawTime(event.startsAt!)
 for(const grid of [publicGrid,ownerGrid]){
   assert.ok(grid.includes('flexShrink:0'),"Time rail must not shrink or disappear on narrow phones.");
 }
+assert.ok(publicGrid.includes("WEEK_TIME_COLUMN_WIDTH=58")&&publicGrid.includes("WEEK_DAY_COLUMN_WIDTH=70")&&publicGrid.includes("<Slot weekly key=")&&publicGrid.includes("weeklyPriceRow"),"Public weekly view must use narrow columns and compact price-only slots.");
 console.log("Sticky week times verified: time rail remains visible; seven date columns scroll together; RTL/LTR layout, AM/PM, synchronized header/row heights, and owner/public slot logic are preserved.");
