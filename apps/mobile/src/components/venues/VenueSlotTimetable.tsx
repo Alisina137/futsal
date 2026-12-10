@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,PublicVenueDto,VenueAvailabilityResponse,VenueTimelineSlotDto,VenueSlotWatchDto} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {ActivityIndicator,Linking,Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {ActivityIndicator,Linking,Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-native";
 import {bookingApi,venueApi} from "../../lib/api";
 import {slotDayState} from "../../lib/venue-experience";
 import {isVenueBookingDay,venueDayKey} from "../../lib/venue-detail-dates";
@@ -119,6 +119,8 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   venue:PublicVenueDto;startsAt?:string|undefined;promotionId?:string|undefined;
   initialDate?:string|undefined;
 }){
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width>=360&&fontScale<=1.2;
   const {language,isRTL,t}=useLocale(),tr=(key:string)=>t(("vd.grid."+key) as never);
   const {session}=useAuth();
   const {isOnline,apiReachable,reconnectVersion}=useNetwork();
@@ -126,7 +128,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const today=venueDayKey(venue.timezone),limit=addDays(today,venue.maximumAdvanceBookingDays);
   const requested=initialDate&&isVenueBookingDay(initialDate,today,venue.maximumAdvanceBookingDays)?initialDate:today;
   const target=startsAt&&Number.isFinite(Date.parse(startsAt))?dayForTime(startsAt,venue.timezone):requested;
-  const [view,setView]=useState<TimetableCalendarView>(startsAt||initialDate?"DAY":"WEEK");
+  const [view,setView]=useState<TimetableCalendarView>("DAY");
   const [anchor,setAnchor]=useState(isVenueBookingDay(target,today,venue.maximumAdvanceBookingDays)?target:today);
   const [days,setDays]=useState<Record<string,DayResult>>({});
   const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
@@ -145,6 +147,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const [areaFilter,setAreaFilter]=useState("");
   const [period,setPeriod]=useState<"any"|"morning"|"afternoon"|"evening">("any");
   const [slotFilter,setSlotFilter]=useState<"all"|"available"|"offers"|"mine">("all");
+  const [filtersExpanded,setFiltersExpanded]=useState(false);
   const [legendExpanded,setLegendExpanded]=useState(false);
   const [weekHeaderHeight,setWeekHeaderHeight]=useState(80);
   const [weekRowHeights,setWeekRowHeights]=useState<Record<string,number>>({});
@@ -352,20 +355,6 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const selectedOwn=selected?ownBooking(selected.slot):undefined;
   const selectedWhatsapp=selected?venueWhatsAppUrl(venue,language,selected.slot,!!selectedOwn):null;
   return <View style={{gap:spacing.md}}>
-    <Card style={{gap:spacing.xs,padding:spacing.sm}}>
-      <AppText variant="bodyLarge" weight="bold">{tr("contactTitle")}</AppText>
-      <View style={[styles.contactRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {callLink?<Button style={styles.contactButton} variant="secondary"
-          label={tr("callVenue")} icon={<Ionicons name="call-outline" size={18} color={colors.primary}/>}
-          onPress={()=>void openContact(callLink)}/>:null}
-        <Button style={styles.contactButton} variant="secondary"
-          label={tr("whatsapp")} icon={<Ionicons name="logo-whatsapp" size={18} color={colors.primary}/>}
-          disabled={!whatsappLink} onPress={()=>{if(whatsappLink)void openContact(whatsappLink);}}/>
-      </View>
-      {!whatsappLink?<AppText variant="caption" muted>{tr("whatsappUnavailable")}</AppText>:null}
-      <AppText variant="caption" muted>{tr("contactDisclaimer")}</AppText>
-      {contactError?<AppText style={{color:colors.danger}}>{tr("contactFailed")}</AppText>:null}
-    </Card>
     {favorite&&session?<AppText variant="caption" muted>
       {t("booking.community.savedTime")}: {formatClock12From24Hour(favorite)}
     </AppText>:null}
@@ -381,30 +370,42 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           <Button variant="secondary" label={tr("refresh")} onPress={()=>{
             setSelected(null);setReload(v=>v+1);
           }}/>
-          <AppText variant="caption" muted style={{flex:1,textAlign:isRTL?"left":"right"}}>
-            {tr("customerView")}
-          </AppText>
+          <View style={{flex:1}}/>
         </View>
         <View style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Button style={styles.controlButton} variant="secondary" label={tr("previous")}
+          <Button style={styles.controlButton} variant="secondary" label={isRTL?"›":"‹"}
             disabled={anchor<=today} onPress={()=>navigate(-1)}/>
           <AppText weight="bold" style={styles.rangeLabel}>{formattedRange}</AppText>
-          <Button style={styles.controlButton} variant="secondary" label={tr("next")}
+          <Button style={styles.controlButton} variant="secondary" label={isRTL?"‹":"›"}
             disabled={anchor>=limit} onPress={()=>navigate(1)}/>
         </View>
+        <View style={{flexDirection:compact?(isRTL?"row-reverse":"row"):"column",gap:spacing.sm}}>
+          <View style={{flex:1,minWidth:0}}>
         <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
           value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
           onChange={option=>{setView(option);setSelected(null);}}/>
+          </View>
+          {view!=="MONTH"?<View style={{flex:1,minWidth:0}}>
+          <OptionSelect label={tr("availabilityFilter")} value={slotFilter}
+            options={[{value:"all",label:tr("allSlots")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
+            onChange={value=>{setSlotFilter(value);setSelected(null);}}/>
+          </View>:null}
+        </View>
         {view!=="MONTH"?<>
+          <Pressable accessibilityRole="button" accessibilityState={{expanded:filtersExpanded}} onPress={()=>setFiltersExpanded(value=>!value)} style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row",minHeight:44}]}>
+            <Ionicons name="options-outline" size={18} color={colors.primary}/>
+            <AppText weight="semibold" style={{flex:1,color:colors.primary}}>{t("booking.filter.more")}</AppText>
+            <Ionicons name={filtersExpanded?"chevron-up":"chevron-down"} size={18} color={colors.primary}/>
+          </Pressable>
+          {filtersExpanded?<View style={{gap:spacing.sm}}>
           {venue.areas.length>1?<OptionSelect label={tr("areaFilter")} value={areaFilter}
             options={[{value:"",label:tr("allAreas")},...venue.areas.map(area=>({value:area.id,label:area.name}))]}
             onChange={value=>{setAreaFilter(value);setSelected(null);}}/>:null}
           <OptionSelect label={t("booking.filter.time")} value={period}
             options={ (["any","morning","afternoon","evening"] as const).map(value=>({value,label:t(("booking.filter."+value) as never)}))}
             onChange={value=>{setPeriod(value);setSelected(null);}}/>
-          <OptionSelect label={tr("availabilityFilter")} value={slotFilter}
-            options={[{value:"all",label:tr("allSlots")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
-            onChange={value=>{setSlotFilter(value);setSelected(null);}}/>
+            <Button variant="ghost" label={t("booking.filter.resetAdvanced")} onPress={()=>{setAreaFilter("");setPeriod("any");setSlotFilter("all");setSelected(null);}}/>
+          </View>:null}
         </>:null}
       </Card>
       <Card style={{gap:spacing.sm}}>
@@ -452,10 +453,9 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
         {!busy&&visibleDays.some(date=>slotDayState(days[date])==="cached")?<Card><AppText variant="caption" style={{color:colors.warning}}>{t("booking.cachedAvailabilityBody")}</AppText></Card>:null}
         {busy?<DataLoadingState variant="calendar" minHeight={340}/>:view==="DAY"?<>
           {visibleDays.map(date=><View key={date} style={{gap:spacing.sm}}>
-            <AppText variant="bodyLarge" weight="bold">{formatCalendarDate(date,language,{
-              weekday:"long",month:"long",day:"numeric"})}</AppText>
+            
             <View style={styles.dayGrid}>{(filteredDays[date]??[]).map(item=>
-              <View key={item.areaId+"-"+item.startsAt} style={styles.dayCell}>
+              <View key={item.areaId+"-"+item.startsAt} style={[styles.dayCell,{width:compact?"31.8%":"48%"}]}>
                 <Slot item={item} date={date} own={ownBooking(item)}
                   timezone={venue.timezone} today={today} limit={limit}
                   promotionId={promotionId} startsAt={startsAt} t={t} onTap={tap}/>
@@ -520,6 +520,20 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
 
       </>}
     </>}
+    <Card style={{gap:spacing.xs,padding:spacing.sm}}>
+      <AppText variant="bodyLarge" weight="bold">{tr("contactTitle")}</AppText>
+      <View style={[styles.contactRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {callLink?<Button style={styles.contactButton} variant="secondary"
+          label={tr("callVenue")} icon={<Ionicons name="call-outline" size={18} color={colors.primary}/>}
+          onPress={()=>void openContact(callLink)}/>:null}
+        <Button style={styles.contactButton} variant="secondary"
+          label={tr("whatsapp")} icon={<Ionicons name="logo-whatsapp" size={18} color={colors.primary}/>}
+          disabled={!whatsappLink} onPress={()=>{if(whatsappLink)void openContact(whatsappLink);}}/>
+      </View>
+      {!whatsappLink?<AppText variant="caption" muted>{tr("whatsappUnavailable")}</AppText>:null}
+      <AppText variant="caption" muted>{tr("contactDisclaimer")}</AppText>
+      {contactError?<AppText style={{color:colors.danger}}>{tr("contactFailed")}</AppText>:null}
+    </Card>
     <Modal transparent visible={!!selected} animationType="fade"
       onRequestClose={()=>{if(!cancelBusy){setSelected(null);setCancelConfirm(false);}}}>
       <View style={styles.modalBackdrop}>
@@ -605,7 +619,7 @@ const styles=StyleSheet.create({
   modeSelected:{backgroundColor:colors.primarySoft},
   legend:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
   legendItem:{flexDirection:"row",alignItems:"center",gap:spacing.xs},
-  swatch:{width:22,height:22,borderRadius:5,borderWidth:1},
+  swatch:{width:12,height:12,borderRadius:5,borderWidth:1},
   weekGridFrame:{width:"100%",borderWidth:1,borderColor:colors.border,
     borderRadius:radius.md,overflow:"hidden",backgroundColor:colors.surface},
   weekTimeRail:{width:WEEK_TIME_COLUMN_WIDTH,flexShrink:0,
