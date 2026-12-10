@@ -33,7 +33,7 @@ for(const [main,children] of Object.entries(sectionsByMain)){
     const key='"vd.sub.'+main+'.'+child+'"';
     assert.equal(locale.split(key).length-1,3,
       "Every venue subtab must be translated in English, Dari and Pashto: "+key);
-    assert.ok(screen.includes('testID={"venue-subtab-"+main+"-"+item}'),
+    assert.ok(screen.includes('testID:"venue-subtab-"+main+"-"+item"'),
       "Subtab navigation must be identifiable and accessible.");
   }
 }
@@ -42,7 +42,7 @@ includes(screen,[
   'main==="updates"', 'main==="about"',
   'chooseMain("about","location")','chooseMain("updates","alerts")',
   'chooseMain("reserve","slots")',
-  "mainNav.focus(id,true)","subNav.focus(item,true)",
+  "mainNav.focus(id,true)","options={venueSubtabs[main].map",
   "const requestId=++venueLoadSequence.current",
   "if(result.venue.id!==targetId)throw",
 ],"Venue route and shortcut QA");
