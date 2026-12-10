@@ -52,7 +52,7 @@ contains(panel,[
   'scope:"registration"','phase:"upcoming"', 'status:"IN_PROGRESS"', 'phase:"history"',
   'testID={"venue-competition-"+item.id}',
   '<VenueMatchCard key={match.id}',
-  'width:88,height:88', 'flexDirection:"row"',
+  'width:72,height:72', 'flexDirection:"row"',
   'router.push({pathname:"/competitions/[competitionId]"',
   'formatLocalDateTime(item.startsAt,language,venue.timezone)',
   "const request=++epoch.current",
