@@ -7,8 +7,8 @@ import {resolveMediaImageUrl} from "../../lib/api";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 type Identity={team:TeamDiscoveryItem;detailsLabel:string;onDetails:()=>void};
-type Props=Identity&{location:string;memberLabel:string;followerLabel:string;rank?:number;
-  status:string|null;tone:"success"|"warning"|"muted";actionLabel?:string;disabled:boolean;busy:boolean;onAction:()=>void};
+type Props=Identity&{location:string;memberLabel:string;followerLabel:string;rank?:number|undefined;
+  status:string|null;tone:"success"|"warning"|"muted";actionLabel?:string|undefined;disabled:boolean;busy:boolean;onAction:()=>void};
 const TeamLogo=memo(function TeamLogo({url}:{url:string|null}){
   const image=resolveMediaImageUrl(url);
   return <View style={styles.logo}>{image?<Image source={{uri:image}} resizeMode="contain" style={styles.image}/>:
