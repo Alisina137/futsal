@@ -16,7 +16,7 @@ for(const fragment of [
   'setNavigation(initialVenueNavigation(bookingDeepLink,reviewBookingId))',
   'testID={"venue-main-tab-"+item.id}',
   'accessibilityState={{selected:active}}',
-  'testID:"venue-subtab-"+main+"-"+item"',
+  'testID:"venue-subtab-"+main+"-"+item',
   "mainNav.focus(id,true)","options={venueSubtabs[main].map",
   'flexDirection:isRTL?"row-reverse":"row"',
 ]){
