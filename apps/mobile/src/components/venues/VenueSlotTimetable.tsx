@@ -373,12 +373,13 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           <View style={{flex:1}}/>
         </View>
         <View style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Button style={styles.controlButton} variant="secondary" label={isRTL?"›":"‹"}
+          <Button style={styles.controlButton} variant="secondary" label={isRTL?"›":"‹"} accessibilityLabel={tr("previous")}
             disabled={anchor<=today} onPress={()=>navigate(-1)}/>
           <AppText weight="bold" style={styles.rangeLabel}>{formattedRange}</AppText>
-          <Button style={styles.controlButton} variant="secondary" label={isRTL?"‹":"›"}
+          <Button style={styles.controlButton} variant="secondary" label={isRTL?"‹":"›"} accessibilityLabel={tr("next")}
             disabled={anchor>=limit} onPress={()=>navigate(1)}/>
         </View>
+        {view==="DAY"?<View style={{flexDirection:isRTL?"row-reverse":"row",gap:3}}>{Array.from({length:7},(_,i)=>addDays(anchor,i-3)).map(day=><Pressable key={day} accessibilityRole="button" accessibilityLabel={formatCalendarDate(day,language)} accessibilityState={{selected:day===anchor,disabled:day<today||day>limit}} disabled={day<today||day>limit} onPress={()=>{setAnchor(day);setSelected(null);}} style={{flex:1,minWidth:0,minHeight:48,justifyContent:"center",alignItems:"center",borderRadius:6,backgroundColor:day===anchor?colors.primary:colors.surfaceMuted,opacity:day<today||day>limit?0.45:1}}><AppText variant="caption" style={{color:day===anchor?"#FFFFFF":colors.textMuted}}>{formatCalendarDate(day,language,{weekday:"short"})}</AppText><AppText weight="semibold" style={{color:day===anchor?"#FFFFFF":colors.text}}>{formatCalendarDate(day,language,{day:"numeric"})}</AppText></Pressable>)}</View>:null}
         <View style={{flexDirection:compact?(isRTL?"row-reverse":"row"):"column",gap:spacing.sm}}>
           <View style={{flex:1,minWidth:0}}>
         <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
@@ -415,12 +416,12 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           <Ionicons name={legendExpanded?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/>
         </Pressable>
         {legendExpanded?<AppText variant="caption" muted>{tr("legendExplanation")}</AppText>:null}
-        <View style={styles.legend}>
-          <View style={styles.legendItem}>
+        <View style={[styles.legend,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          {legendExpanded?<View style={styles.legendItem}>
             <View style={[styles.swatch,{backgroundColor:"#DBEAFE",borderColor:"#60A5FA"}]}/>
             <AppText variant="caption">{tr("yourBooking")}</AppText>
-          </View>
-          {(["AVAILABLE","UNAVAILABLE","PROMOTION","NOTICE_REQUIRED","PAST"] as const).map(status=>
+          </View>:null}
+          {(["AVAILABLE","UNAVAILABLE","PROMOTION","NOTICE_REQUIRED","PAST"] as const).filter(status=>legendExpanded||status==="AVAILABLE"||status==="UNAVAILABLE"||status==="PROMOTION").map(status=>
             <View key={status} style={styles.legendItem}>
               <View style={[styles.swatch,{backgroundColor:statusColors[status].bg,
                 borderColor:statusColors[status].border}]}/>
