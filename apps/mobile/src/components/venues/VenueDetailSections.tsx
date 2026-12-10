@@ -206,6 +206,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         <AppText weight="bold" style={{color:"#FFFFFF",flex:1}}>
           {selected?(index+1)+" / "+photos.length:""}
         </AppText>
+        {selected?<Button label={tr5("share")} variant="secondary" onPress={()=>void sharePost(selected)}/>:null}
         <Button label={tr("close")} variant="secondary" onPress={()=>setPhoto(null)}/>
       </View>
       {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}}
@@ -283,12 +284,12 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="cover"/>
       </Pressable>:null}
-      <View style={[styles.filters,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}>
+      <View style={[styles.postActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {post.ctaType!=="NONE"&&post.ctaTargetId?<Button variant="secondary"
           label={t("feed.openCta")} onPress={()=>void openCta(post)}/>:null}
-        {post.socialPostId?<Button variant="secondary" label={t("social.comment")} onPress={()=>
+        {post.socialPostId?<Button variant="secondary" label={t("social.comment")} icon={<Ionicons name="chatbubble-outline" size={17} color={colors.primary}/>} onPress={()=>
           router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})}/>:null}
-        <Button variant="ghost" label={tr5("share")} onPress={()=>void sharePost(post)}/>
+        <Button variant="ghost" label={tr5("share")} icon={<Ionicons name="share-social-outline" size={17} color={colors.primary}/>} onPress={()=>void sharePost(post)}/>
         <Button variant="ghost" label={t("feed.openPost")} onPress={()=>
           router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}/>
       </View>
@@ -762,6 +763,7 @@ const styles=StyleSheet.create({
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
+  postActions:{flexWrap:"wrap",alignItems:"center",gap:spacing.xs,borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.xs},
   videoRow:{gap:spacing.sm,paddingVertical:spacing.sm,borderBottomWidth:1,borderColor:colors.border,alignItems:"center"},
   videoThumb:{aspectRatio:16/9,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden",alignItems:"center",justifyContent:"center"},
   videoPlay:{width:44,height:44,borderRadius:22,backgroundColor:"#17283FCC",alignItems:"center",justifyContent:"center"},
