@@ -19,8 +19,8 @@ for(const path of paths)ensure(read(`apps/mobile/app/(app)/${path}.tsx`).include
   `Missing new or refactored discovery screen: ${path}`);
 ensure(team.includes("teamApi.discover")&&team.includes('scope:"following",limit:11')
   &&team.includes("teamApi.requestJoin")&&team.includes('joinRequestStatus==="PENDING"')
-  &&team.includes("myMembershipRole")&&team.includes("SocialDirectoryCard")
-  &&team.includes("SocialFollowedTile"),"Teams must keep their membership workflow, followed carousel and search cards.");
+  &&team.includes("myMembershipRole")&&team.includes("TeamDirectoryCard")
+  &&team.includes("TeamFollowedTile"),"Teams must keep their membership workflow, followed carousel and search cards.");
 ensure(team.includes("followed.slice(0,10)")&&team.includes("router.push(\"/teams/following\")")
   &&team.includes("router.push(\"/teams/popular\")")
   &&team.includes("router.push(\"/teams/my\")"),"Team discovery rail needs up to ten followed teams and two relevant shortcuts.");

@@ -36,15 +36,15 @@ assert.ok(!queryBlock.includes("getTeam(")&&!queryBlock.includes("getMembership(
   "Paginated discovery must not reintroduce N+1 team/member queries.");
 assert.ok(client.includes('discover:(token:string,input:')&&
   client.includes('"/api/v1/teams/discover?"'),"Mobile must use the new search API.");
-assert.ok(mobile.includes('setTimeout(()=>{')&&mobile.includes('},2000)')&&
+assert.ok(mobile.includes('setTimeout(()=>{')&&mobile.includes('},450)')&&
   mobile.includes('onChangeText={typing}')&&
   mobile.includes('onSubmitEditing={()=>submit()}'),
-  "Text search must apply after 2 seconds or immediate keyboard submit.");
-assert.ok(mobile.includes('<DirectoryFilterSelect inlineLabel testID="teams-province-select"')&&
-  mobile.includes("provinceSelected")&&mobile.includes('<TextField inlineLabel testID="teams-name-search"')&&
+  "Text search must apply after 450 ms or immediate keyboard submit.");
+assert.ok(mobile.includes('<DirectoryFilterSelect compact testID="teams-province-select"')&&
+  mobile.includes("provinceSelected")&&mobile.includes('<TextInput testID="teams-name-search"')&&
   !mobile.includes('testID="teams-city-select"')&&!mobile.includes('testID="teams-district-select"')&&
   !mobile.includes("citySelected")&&!mobile.includes("districtSelected"),
-  "Team directory uses only province filtering with inline labels.");
+  "Team directory uses only province filtering with compact dropdowns.");
 assert.ok(mobile.includes('searchBy:"name"')&&
   contract.includes('searchBy:z.literal("name").optional()')&&
   repository.includes('filters.searchBy==="name"?ilike(teams.name,pattern)')&&
@@ -52,10 +52,9 @@ assert.ok(mobile.includes('searchBy:"name"')&&
   client.includes('searchBy:input.searchBy')&&
   tests.includes('query({q,searchBy:"name"})'),
   "Name-only directory results and suggestions must use the server query without changing legacy search.");
-assert.ok(mobile.includes('sortSelected(value)')&&
-  mobile.includes('testID={`teams-sort-${value}`}')&&
-  mobile.includes('accessibilityState={{selected:sort===value}}'),
-  "Sort chips must be accessible and immediately fetch.");
+assert.ok(mobile.includes('sortSelected(value as TeamDiscoveryQuery["sort"])')&&
+  mobile.includes('testID="teams-sort-select"')&&mobile.includes('includeAll={false}'),
+  "Sort dropdown must be accessible and immediately fetch.");
 assert.ok(mobile.includes('testID="teams-load-more"')&&
   mobile.includes("load(applied.current,currentPage+1,true)")&&
   mobile.includes("setTotal(result.total)")&&
@@ -78,6 +77,6 @@ for(const key of ["province","allProvinces","district","allDistricts","sortBy",
   assert.equal(locale.split('"teams.phase2.'+key+'"').length,4,
     "Missing English/Dari/Pashto locale: "+key);
 }
-console.log("Teams Phase 2: server-side paginated search, sorting, geography, 2s debounce, stable async guards and localization verified.");
+console.log("Teams Phase 2: server-side paginated search, sorting, geography, 450ms debounce, stable async guards and localization verified.");
 
 assert.ok(mobile.includes('province||search||sort!=="recommended"')&&!mobile.includes("province||city||district"),"Clear filters visibility tracks only the remaining controls.");
