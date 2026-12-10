@@ -33,7 +33,7 @@ for(const [main,children] of Object.entries(sectionsByMain)){
     const key='"vd.sub.'+main+'.'+child+'"';
     assert.equal(locale.split(key).length-1,3,
       "Every venue subtab must be translated in English, Dari and Pashto: "+key);
-    assert.ok(screen.includes('testID:"venue-subtab-"+main+"-"+item"'),
+    assert.ok(screen.includes('testID:"venue-subtab-"+main+"-"+item'),
       "Subtab navigation must be identifiable and accessible.");
   }
 }
