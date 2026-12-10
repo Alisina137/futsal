@@ -142,6 +142,9 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const [favorite,setFavorite]=useState<string|null>(null);
   const [favoriteBusy,setFavoriteBusy]=useState(false);
   const [favoriteError,setFavoriteError]=useState(false);
+  const [areaFilter,setAreaFilter]=useState("");
+  const [period,setPeriod]=useState<"any"|"morning"|"afternoon"|"evening">("any");
+  const [slotFilter,setSlotFilter]=useState<"all"|"available"|"offers"|"mine">("all");
   const [legendExpanded,setLegendExpanded]=useState(false);
   const [weekHeaderHeight,setWeekHeaderHeight]=useState(80);
   const [weekRowHeights,setWeekRowHeights]=useState<Record<string,number>>({});
@@ -255,11 +258,25 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   // The previous un-memoized Week renderer formatted every time cell through
   // a new Intl.DateTimeFormat and filtered every day's full slot array in every
   // row. Selecting one tile caused this entire O(rows * slots) cost again.
+  const filteredDays=useMemo(()=>{
+    return Object.fromEntries(Object.entries(days).map(([date,result])=>[date,result.slots.filter(slot=>{
+      if(startsAt===slot.startsAt)return true;
+      if(areaFilter&&slot.areaId!==areaFilter)return false;
+      const hour=Number(clock(slot.startsAt,venue.timezone).slice(0,2));
+      if(period==="morning"&&hour>=12)return false;
+      if(period==="afternoon"&&(hour<12||hour>=18))return false;
+      if(period==="evening"&&hour<18)return false;
+      if(slotFilter==="mine")return !!ownBooking(slot);
+      if(slotFilter==="available")return slot.status==="AVAILABLE"||slot.status==="PROMOTION";
+      if(slotFilter==="offers")return slot.status==="PROMOTION";
+      return true;
+    })]));
+  },[days,areaFilter,period,slotFilter,venue.timezone,ownBooking,startsAt]);
   const {timeRows,slotsAtTime}=useMemo(()=>{
     const keys=new Set<string>();
     const lookup=new Map<string,VenueTimelineSlotDto[]>();
     for(const date of visibleDays){
-      for(const slot of days[date]?.slots??[]){
+      for(const slot of filteredDays[date]??[]){
         const time=clock(slot.startsAt,venue.timezone);
         keys.add(time);
         const key=date+"|"+time;
@@ -268,7 +285,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
       }
     }
     return {timeRows:[...keys].sort(),slotsAtTime:lookup};
-  },[days,visibleDays,venue.timezone]);
+  },[filteredDays,visibleDays,venue.timezone]);
   const monthDays=useMemo(()=>{
     if(view!=="MONTH")return [];
     const dates:string[]=[];
@@ -378,6 +395,17 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
         <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
           value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
           onChange={option=>{setView(option);setSelected(null);}}/>
+        {view!=="MONTH"?<>
+          {venue.areas.length>1?<OptionSelect label={t("vd2.basePricing")} value={areaFilter}
+            options={[{value:"",label:t("booking.filter.any")},...venue.areas.map(area=>({value:area.id,label:area.name}))]}
+            onChange={value=>{setAreaFilter(value);setSelected(null);}}/>:null}
+          <OptionSelect label={t("booking.filter.time")} value={period}
+            options={ (["any","morning","afternoon","evening"] as const).map(value=>({value,label:t(("booking.filter."+value) as never)}))}
+            onChange={value=>{setPeriod(value);setSelected(null);}}/>
+          <OptionSelect label={t("vd.sub.reserve.slots")} value={slotFilter}
+            options={[{value:"all",label:t("booking.filter.any")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
+            onChange={value=>{setSlotFilter(value);setSelected(null);}}/>
+        </>:null}
       </Card>
       <Card style={{gap:spacing.sm}}>
         <Pressable accessibilityRole="button" accessibilityState={{expanded:legendExpanded}} onPress={()=>setLegendExpanded(value=>!value)}
@@ -426,7 +454,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           {visibleDays.map(date=><View key={date} style={{gap:spacing.sm}}>
             <AppText variant="bodyLarge" weight="bold">{formatCalendarDate(date,language,{
               weekday:"long",month:"long",day:"numeric"})}</AppText>
-            <View style={styles.dayGrid}>{(days[date]?.slots??[]).map(item=>
+            <View style={styles.dayGrid}>{(filteredDays[date]??[]).map(item=>
               <View key={item.areaId+"-"+item.startsAt} style={styles.dayCell}>
                 <Slot item={item} date={date} own={ownBooking(item)}
                   timezone={venue.timezone} today={today} limit={limit}
