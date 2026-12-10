@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,PromotionDto,PublicVenueDto,VenueAvailabilityResponse,VenuePostDto,VenuePostType} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Image,Linking,Modal,Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
+import {Image,Linking,Modal,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {ApiRequestError,bookingApi,marketingApi,resolveMediaImageUrl,venueApi} from "../../lib/api";
 import {readAvailabilityCache,writeAvailabilityCache} from "../../lib/availability-cache";
 import {formatPostTimeAgo} from "../../lib/date-time";
@@ -103,6 +103,9 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const {t,isRTL,language}=useLocale(),tr=(key:string)=>t(("vd."+key) as never);
   const tr5=(key:string)=>t(("vd5."+key) as never);
   const {session}=useAuth(),now=usePostTimeNow();
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width>=360&&fontScale<=1.2;
+  const [expandedPosts,setExpandedPosts]=useState<string[]>([]);
   const token=session?.accessToken;
   const [posts,setPosts]=useState<VenuePostDto[]>([]);
   const [loading,setLoading]=useState(true),[error,setError]=useState(false);
@@ -123,7 +126,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const load=useCallback(async()=>{
     const id=++requestId.current;
     setLoading(true);setError(false);setMoreError(false);
-    setPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
+    setPosts([]);setExpandedPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
     setVideoError(false);setActionError(false);
     try{
       if(isMedia){
@@ -226,7 +229,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     <AppText weight="semibold" variant="caption">{t("vd25.photosLoaded",{count:photos.length})}</AppText>
     {photos.length===0?<Empty icon="images-outline" title={tr("noPhotos")}/>:<View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {photos.map(p=><Pressable key={p.id} testID={"venue-photo-"+p.id}
-        style={styles.photoItem} accessibilityRole="button"
+        style={[styles.photoItem,{width:compact?"32%":"48%"}]} accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")+" · "+p.body}
         onPress={()=>openPhoto(p)}>
         <Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}} style={styles.photo} resizeMode="cover"/>
@@ -237,17 +240,17 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   if(sub==="videos")return <View style={{gap:spacing.md}}>
     <AppText variant="caption" muted>{tr5("videosDescription")}</AppText>
     {videos.length===0?<Empty icon="videocam-outline" title={tr("noVideos")} detail={tr("videosHint")}/>:null}
-    {videos.map(p=><Card key={p.id} testID={"venue-video-"+p.id} style={{gap:spacing.sm}}>
-      <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="play-circle-outline" size={24} color={colors.primary}/>
-        <AppText weight="semibold" style={{flex:1}}>{tr("videoPost")}</AppText>
+    {videos.map(p=><Pressable key={p.id} testID={"venue-video-"+p.id} accessibilityRole="button" accessibilityLabel={tr("playVideo")} onPress={()=>void playVideo(p.videoUrl)}
+      style={[styles.videoRow,{flexDirection:compact?(isRTL?"row-reverse":"row"):"column"}]}>
+      <View style={[styles.videoThumb,{width:compact?"42%":"100%"}]}>
+        {resolveMediaImageUrl(p.imageUrl)?<Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}} style={StyleSheet.absoluteFill} resizeMode="cover"/>:null}
+        <View style={styles.videoPlay}><Ionicons name="play" size={24} color="#FFFFFF"/></View>
+      </View>
+      <View style={{flex:1,minWidth:0,gap:spacing.xs}}>
+        <AppText weight="semibold" numberOfLines={3}>{p.body}</AppText>
         <AppText variant="caption" muted>{formatPostTimeAgo(p.publishedAt,language,now)}</AppText>
       </View>
-      {resolveMediaImageUrl(p.imageUrl)?<Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}}
-        style={styles.postPhoto} resizeMode="cover"/>:null}
-      <AppText numberOfLines={5}>{p.body}</AppText>
-      <Button label={tr("playVideo")} variant="secondary" onPress={()=>void playVideo(p.videoUrl)}/>
-    </Card>)}
+    </Pressable>)}
     {videoError?<AppText style={{color:colors.danger}}>{tr5("videoOpenError")}</AppText>:null}
     {more}
   </View>;
@@ -264,7 +267,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     {filtered.length===0?<Empty icon="document-text-outline" title={tr("noPosts")}/>:null}
     {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={{gap:spacing.sm}}>
       <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.smallAvatar}><Ionicons name="football" size={17} color={colors.primary}/></View>
+        <View style={styles.smallAvatar}>{resolveMediaImageUrl(venue.pageProfileImageUrl)?<Image source={{uri:resolveMediaImageUrl(venue.pageProfileImageUrl)!}} style={styles.photo} resizeMode="cover"/>:<Ionicons name="football" size={17} color={colors.primary}/>}</View>
         <View style={{flex:1}}>
           <AppText weight="bold">{venue.name}</AppText>
           <AppText variant="caption" muted>{formatPostTimeAgo(post.publishedAt,language,now)}</AppText>
@@ -275,7 +278,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
           </AppText>
         </View>
       </View>
-      <AppText>{post.body}</AppText>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("feed.openPost")} onPress={()=>setExpandedPosts(previous=>previous.includes(post.id)?previous.filter(id=>id!==post.id):[...previous,post.id])}><AppText numberOfLines={expandedPosts.includes(post.id)?undefined:4}>{post.body}</AppText>{post.body.length>180?<AppText variant="caption" style={{color:colors.primary}}>{expandedPosts.includes(post.id)?tr("close"):t("feed.openPost")}</AppText>:null}</Pressable>
       {resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="cover"/>
@@ -298,7 +301,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
 }
 function ReserveStatusBanner({venue}:{venue:PublicVenueDto}){
   const {t}=useLocale(),tr=(key:string)=>t(("vd3."+key) as never);
-  return <Card style={{gap:spacing.xs,backgroundColor:colors.primarySoft}}>
+  return <Card style={{gap:2,padding:spacing.sm,backgroundColor:colors.primarySoft}}>
     <View style={{flexDirection:"row",gap:spacing.sm,alignItems:"center"}}>
       <Ionicons name={venue.onlineBookingEnabled
         ?venue.bookingMode==="APPROVAL"?"hourglass-outline":"checkmark-circle-outline"
@@ -506,15 +509,13 @@ export function VenueReserveContent({venue,sub,startsAt,promotionId,bookingDate}
           <AppText variant="caption" muted>{tr3("noUpcomingOffers")}</AppText>:null}
         {promotions.slice(0,promotionLimit).map(promo=><View key={promo.id}
           testID={"venue-offer-"+promo.id}
-          style={{gap:spacing.xs,borderTopWidth:1,borderColor:colors.border,
-            paddingTop:spacing.sm}}>
+          style={{gap:spacing.xs,borderWidth:1,borderColor:"#E9D5FF",backgroundColor:"#FAF5FF",borderRadius:radius.md,padding:spacing.sm}}>
           <AppText weight="bold">{promo.title}</AppText>
           <AppText variant="caption" muted>{new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
             timeZone:venue.timezone,weekday:"short",day:"numeric",month:"short",year:"numeric",
           }).format(new Date(promo.startsAt))+" · "+
             formatAppClock(promo.startsAt,venue.timezone)}</AppText>
-          <AppText weight="semibold">{promo.discountedPriceAfn+" AFN · "+
-            promo.discountPercent+"% "+tr("off")+" ("+promo.originalPriceAfn+" AFN)"}</AppText>
+          <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm,flexWrap:"wrap"}}><AppText variant="bodyLarge" weight="bold" style={{color:"#7E22CE"}}>{promo.discountedPriceAfn+" AFN"}</AppText><AppText variant="caption" muted style={{textDecorationLine:"line-through"}}>{promo.originalPriceAfn+" AFN"}</AppText><AppText weight="semibold" style={{color:"#7E22CE"}}>{promo.discountPercent+"% "+tr("off")}</AppText></View>
           {promo.note?<AppText variant="caption" muted>{promo.note}</AppText>:null}
           <Button label={tr3("viewOfferSlots")} variant="secondary"
             onPress={()=>choosePromotion(promo)}/>
@@ -761,9 +762,12 @@ const styles=StyleSheet.create({
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
-  smallAvatar:{width:36,height:36,borderRadius:18,backgroundColor:colors.primarySoft,
+  videoRow:{gap:spacing.sm,paddingVertical:spacing.sm,borderBottomWidth:1,borderColor:colors.border,alignItems:"center"},
+  videoThumb:{aspectRatio:16/9,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden",alignItems:"center",justifyContent:"center"},
+  videoPlay:{width:44,height:44,borderRadius:22,backgroundColor:"#17283FCC",alignItems:"center",justifyContent:"center"},
+  smallAvatar:{width:36,height:36,borderRadius:18,overflow:"hidden",backgroundColor:colors.primarySoft,
     justifyContent:"center",alignItems:"center"},
-  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
+  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:4},
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
   postPhoto:{width:"100%",aspectRatio:16/9,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
