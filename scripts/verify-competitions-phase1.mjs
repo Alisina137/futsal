@@ -31,16 +31,16 @@ assert.ok(screen.includes('testID="competitions-refresh-results"')&&
  screen.includes("competition.phase1.clearFilters")&&screen.includes("competition.phase1.showMore")&&
  screen.includes("load(applied.current,currentPage+1,true)"),"Refresh, reset and more controls missing");
 assert.ok(screen.includes("twoColumns=width>=720")&&
- screen.includes('flexWrap:"wrap"')&&screen.includes('styles.gridItem'),
+ screen.includes("numColumns={twoColumns?2:1}")&&screen.includes('styles.gridItem'),
  "One-column phone and two-column tablet/desktop layouts required");
 assert.ok(card.includes('testID="competition-card-header"')&&card.includes('testID="competition-card-info"')&&
  card.indexOf('testID="competition-card-header"')<card.indexOf('testID="competition-card-info"')&&
- card.includes('header:{flexDirection:"row"')&&card.includes('const IMAGE_SIZE=144')&&
+ card.includes('header:{flexDirection:"row"')&&card.includes('const IMAGE_SIZE=64')&&
  card.includes('width:IMAGE_SIZE,height:IMAGE_SIZE,aspectRatio:1'),
- "Competition image must remain square in top-left header at approximately half card height");
+ "Competition image must use the approved compact square header");
 assert.ok(card.includes("competition.name")&&card.includes("competition.venueName")&&
  card.includes("competition.acceptedTeams")&&card.includes("competition.registrationFeeAfn")&&
- card.includes("competition.registrationClosesAt"),
+ card.includes("competition.registrationClosesAt")&&card.includes("competition-directory-capacity")&&card.includes("CompetitionFollowedTile"),
  "Name and venue share image header; remaining real competition metadata sits below");
 assert.ok(card.includes("resolveMediaImageUrl(competition.logoUrl??competition.coverImageUrl??null)")&&
  repo.includes('eq(socialPosts.status,"PUBLISHED")')&&repo.includes("images.get(row.competition.id)??null")&&

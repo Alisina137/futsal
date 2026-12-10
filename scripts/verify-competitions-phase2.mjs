@@ -43,16 +43,16 @@ for(const marker of ['testID="competition-province-select"',
  'testID="competitions-primary-filter-row-2"']){
  assert.ok(mobile.includes(marker),"Mobile filter missing: "+marker);
 }
-assert.ok(mobile.includes("setTimeout(()=>{timer.current=null;submit(value);},2000)")&&
+assert.ok(mobile.includes("setTimeout(()=>{timer.current=null;submit(value);},450)")&&
  mobile.includes("},300)")&&mobile.includes("++requestId.current")&&
  mobile.includes("if(requestId.current!==id||scopeRef.current!==scope)return"),
- "Two-second search, 300ms suggestion debounce, and stale response guard required");
+ "450ms search, 300ms suggestion debounce, and stale response guard required");
 assert.ok(mobile.includes("setProvince(value);")&&
  mobile.includes('province:value,city:""')&&
  !mobile.includes('testID="competition-city-select"')&&
  !mobile.includes("function pickCity(")&&
  mobile.includes("load(applied.current,currentPage+1,true)")&&
- mobile.includes("setHasMore(result.hasMore)"),
+ mobile.includes("setHasMore(result.hasMore)")&&mobile.includes('testID="competition-sort-select"')&&mobile.includes("onSelect={pickSort}"),
  "Province-only location selector, immediate filters and server Show More required");
 assert.ok(api.includes('path.startsWith("/api/v1/competitions/discover")'),
  "Live competition discovery must bypass offline GET cache");
@@ -67,4 +67,4 @@ for(const key of ["competition.phase2.province","competition.phase2.city",
  "competition.phase2.sort.feeLow","competition.phase2.invalidFilters"]){
  assert.equal(locales.split('"'+key+'"').length-1,3,"Missing EN/Dari/Pashto localization: "+key);
 }
-console.log("Competitions Phase 2 verified: server query/filters/sorts, published-only privacy, paginated results, scoped discovery, 2s search and three locales.");
+console.log("Competitions Phase 2 verified: server query/filters/sorts, published-only privacy, paginated results, scoped discovery, 450ms search and three locales.");

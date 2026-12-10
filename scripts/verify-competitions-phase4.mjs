@@ -62,9 +62,9 @@ assert.ok(about.includes('testID="competition-about-at-a-glance"')&&
  about.includes('params:{competitionId,tab:"TEAMS"}')&&
  about.includes('params:{competitionId,tab:"MATCHES"}'),
  "About summary must complement—not remove—complete organizer, awards and rules information");
-assert.ok(listing.includes("const IMAGE_SIZE=144")&&
+assert.ok(listing.includes("const IMAGE_SIZE=64")&&
  listing.includes('header:{flexDirection:"row"')&&listing.includes('testID="competition-card-info"'),
- "Phase 4 must not change user's top-left square card layout");
+ "Compact directory image must preserve genuine branding and header structure");
 for(const key of ["competition.phase4.matchDetails","competition.phase4.fullAbout",
  "competition.phase4.viewFixtures","competition.phase4.updates","competition.phase4.photos",
  "competition.phase4.openPhoto","competition.phase4.noPhotos",

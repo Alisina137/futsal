@@ -3,8 +3,7 @@ const read=p=>readFileSync(new URL(`../${p}`,import.meta.url),"utf8");
 const ensure=(ok,message)=>{if(!ok)throw new Error(message);};
 const team=read("apps/mobile/src/components/social/TeamDirectoryExperience.tsx");
 const competition=read("apps/mobile/src/components/social/CompetitionDirectoryExperience.tsx");
-const card=read("apps/mobile/src/components/social/SocialDirectoryCard.tsx");
-const tile=read("apps/mobile/src/components/social/SocialFollowedTile.tsx");
+const card=read("apps/mobile/src/components/social/CompetitionDirectoryCard.tsx");
 const picker=read("apps/mobile/src/components/social/DirectoryFilterSelect.tsx");
 const service=read("apps/api/src/modules/marketing/marketing.service.ts");
 const repo=read("apps/api/src/modules/marketing/marketing.repository.ts");
@@ -38,10 +37,10 @@ ensure(competition.includes('scope:"following" as const')&&
   competitionRepo.includes('eq(socialFollows.entityType,"VENUE")'),
   "Ongoing competitions at followed venues must be scoped server-side and followed rail bounded.");
 ensure(competition.includes('testID="competition-name-search"')&&
-  competition.includes("setTimeout(()=>{timer.current=null;submit(value);},2000)")&&
+  competition.includes("setTimeout(()=>{timer.current=null;submit(value);},450)")&&
   competitionRepo.includes("ilike(competitions.name,literal)")&&
   competitionRepo.includes("ilike(venues.name,literal)"),
-  "Competition name, venue and location search must run after two seconds via the server.");
+  "Competition name, venue and location search must run after 450ms via the server.");
 ensure(competition.includes('to:"/competitions/popular"')
   &&competition.includes("router.push(\"/competitions/ongoing\")")
   &&competition.includes("followed.slice(0,10)")&&competition.includes("router.push(\"/competitions/following\")"),
@@ -49,8 +48,8 @@ ensure(competition.includes('to:"/competitions/popular"')
 ensure(competition.includes('status==="REGISTRATION_OPEN"')
   &&competition.includes('focusRegistration:"1"')
   &&competition.includes("competition.standings"),"Competition buttons must respect registration vs in-progress states.");
-ensure(card.includes('width:"25%"')&&card.includes('width:"75%"')&&card.includes("aspectRatio:1")
-  &&tile.includes("minHeight:44")&&picker.includes("Modal"),"Reuse square venue-style cards, touch-friendly compact tiles and select-style filters.");
+ensure(card.includes("const IMAGE_SIZE=64")&&card.includes("aspectRatio:1")&&card.includes("CompetitionFollowedTile")
+  &&card.includes("minHeight:44")&&picker.includes("Modal"),"Reuse square venue-style cards, touch-friendly compact tiles and select-style filters.");
 ensure(routes.includes('router.get("/social/discovery/:entityType",requireAuth(tokens)')
   &&service.includes("async socialDirectoryDiscovery(")
   &&repo.includes("async listSocialDirectoryCounts(")
