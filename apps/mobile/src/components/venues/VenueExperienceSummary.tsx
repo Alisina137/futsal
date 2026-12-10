@@ -64,4 +64,4 @@ export function VenueExperienceSummary({venue,onSlots,onHours,onPolicies,onFacil
     <AppText variant="caption" muted>{t("vd25.scheduleNote")}</AppText>
   </View>;
 }
-const styles=StyleSheet.create({root:{width:"100%",gap:spacing.xs},status:{alignItems:"center",gap:spacing.xs,backgroundColor:colors.primarySoft,padding:spacing.sm,borderRadius:radius.md},retry:{width:44,height:44,alignItems:"center",justifyContent:"center"},grid:{gap:spacing.xs},fact:{flex:1,minWidth:0,minHeight:48,padding:spacing.sm,gap:2,borderRadius:radius.sm,backgroundColor:colors.surfaceMuted}});
+const styles=StyleSheet.create({root:{width:"100%",gap:spacing.xs},status:{alignItems:"center",gap:spacing.xs,backgroundColor:colors.primarySoft,padding:spacing.sm,borderRadius:radius.md},retry:{width:44,height:44,alignItems:"center",justifyContent:"center"},grid:{gap:spacing.sm,borderBottomWidth:1,borderColor:colors.border,paddingVertical:spacing.xs},fact:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:spacing.xs,justifyContent:"center",gap:2}});
