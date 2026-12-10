@@ -271,7 +271,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
       error?<Empty icon="cloud-offline-outline" title={tr("postsError")} action={()=>void load()}/>:
       <>
     {filtered.length===0?<Empty icon="document-text-outline" title={tr("noPosts")}/>:null}
-    {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={{gap:spacing.sm}}>
+    {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={styles.feedCard}>
       <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.smallAvatar}>{resolveMediaImageUrl(venue.pageProfileImageUrl)?<Image source={{uri:resolveMediaImageUrl(venue.pageProfileImageUrl)!}} style={styles.photo} resizeMode="cover"/>:<Ionicons name="football" size={17} color={colors.primary}/>}</View>
         <View style={{flex:1}}>
@@ -287,14 +287,12 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
       <Pressable accessibilityRole="button" accessibilityLabel={t("feed.openPost")} onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}><AppText numberOfLines={expandedPosts.includes(post.id)?undefined:4}>{post.body}</AppText></Pressable>{post.body.length>180?<Pressable accessibilityRole="button" accessibilityState={{expanded:expandedPosts.includes(post.id)}} onPress={()=>setExpandedPosts(previous=>previous.includes(post.id)?previous.filter(id=>id!==post.id):[...previous,post.id])}><AppText variant="caption" style={{color:colors.primary}}>{expandedPosts.includes(post.id)?tr("close"):tr5("loadMore")}</AppText></Pressable>:null}
       {resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
-        <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="cover"/>
+        <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="contain"/>
       </Pressable>:null}
       <View style={[styles.postActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {post.ctaType!=="NONE"&&post.ctaTargetId?<Button variant="secondary"
-          label={t("feed.openCta")} onPress={()=>void openCta(post)}/>:null}
-        {post.socialPostId?<Button variant="secondary" label={t("social.comment")} icon={<Ionicons name="chatbubble-outline" size={17} color={colors.primary}/>} onPress={()=>
-          router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})}/>:null}
-        <Button variant="ghost" label={tr5("share")} icon={<Ionicons name="share-social-outline" size={17} color={colors.primary}/>} onPress={()=>void sharePost(post)}/>
+        {post.ctaType!=="NONE"&&post.ctaTargetId?<Pressable accessibilityRole="button" accessibilityLabel={t("feed.openCta")} onPress={()=>void openCta(post)} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="arrow-forward-circle-outline" size={18} color={colors.primary}/><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("feed.openCta")}</AppText></Pressable>:null}
+        {post.socialPostId?<Pressable accessibilityRole="button" accessibilityLabel={t("social.comment")} onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="chatbubble-outline" size={18} color={colors.textMuted}/><AppText variant="caption" weight="medium" muted>{t("social.comment")}</AppText></Pressable>:null}
+        <Pressable accessibilityRole="button" accessibilityLabel={tr5("share")} onPress={()=>void sharePost(post)} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="share-social-outline" size={18} color={colors.textMuted}/><AppText variant="caption" weight="medium" muted>{tr5("share")}</AppText></Pressable>
       </View>
     </Card>)}
     {actionError?<AppText style={{color:colors.danger}}>{tr5("actionError")}</AppText>:null}
@@ -305,7 +303,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
 }
 function ReserveStatusBanner({venue}:{venue:PublicVenueDto}){
   const {t}=useLocale(),tr=(key:string)=>t(("vd3."+key) as never);
-  return <Card style={{gap:2,padding:spacing.sm,backgroundColor:colors.primarySoft}}>
+  return <Card style={{gap:2,padding:spacing.sm,backgroundColor:colors.surface,borderRadius:10}}>
     <View style={{flexDirection:"row",gap:spacing.sm,alignItems:"center"}}>
       <Ionicons name={venue.onlineBookingEnabled
         ?venue.bookingMode==="APPROVAL"?"hourglass-outline":"checkmark-circle-outline"
@@ -766,7 +764,9 @@ const styles=StyleSheet.create({
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
-  postActions:{flexWrap:"wrap",alignItems:"center",gap:spacing.xs,borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.xs},
+  feedCard:{padding:10,gap:8,borderRadius:10},
+  postActions:{alignItems:"stretch",borderTopWidth:1,borderColor:colors.border},
+  postAction:{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",gap:4},
   videoRow:{gap:spacing.sm,paddingVertical:spacing.sm,borderBottomWidth:1,borderColor:colors.border,alignItems:"center"},
   videoThumb:{aspectRatio:16/9,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden",alignItems:"center",justifyContent:"center"},
   videoPlay:{width:44,height:44,borderRadius:22,backgroundColor:"#17283FCC",alignItems:"center",justifyContent:"center"},
@@ -775,7 +775,7 @@ const styles=StyleSheet.create({
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:4},
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
-  postPhoto:{width:"100%",aspectRatio:16/9,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
+  postPhoto:{width:"100%",aspectRatio:4/3,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
   viewer:{flex:1,backgroundColor:"#061426",padding:spacing.md},
   viewerImage:{width:"100%",flex:1},
   offerGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.xs},
