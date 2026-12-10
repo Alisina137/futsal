@@ -12,16 +12,15 @@ const venue=read("apps/mobile/app/(app)/venues/[venueId].tsx");
 const venueNavigation=read("apps/mobile/src/lib/venue-detail-navigation.ts");
 assert.ok(venueNavigation.includes('main:bookingDeepLink?"reserve":reviewBookingId?"about":"media"'),
   "Initial venue must default to Media while Reserve/Reviews deep links take priority.");
-for(const word of ["useVisibleTab<VenueMainTab>(main)","useVisibleTab<string>(sub[main]",
-  "mainNav.scrollRef","subNav.scrollRef","mainNav.cellLayout(item.id,event)",
-  "subNav.cellLayout(item,event)","switchVenueMain(current,id,target)",
+for(const word of ["useVisibleTab<VenueMainTab>(main)","<OptionSelect",
+  "mainNav.scrollRef","options={venueSubtabs[main].map","mainNav.cellLayout(item.id,event)",
+  "value={sub[main]??venueSubtabs[main][0]!}","switchVenueMain(current,id,target)",
   "initialVenueNavigation(bookingDeepLink,reviewBookingId)"]){
   assert.ok(venue.includes(word),"Venue navigation invariant missing: "+word);
 }
 // Sub-navigation bars fill the available width instead of clustering at an
 // RTL/LTR edge; 112px minimum tabs keep long localized labels scrollable.
 for(const [name,component,frame,row,item,selected] of [
-  ["venue",venue,"subNavFrame","subNav","subItem","subActive"],
   ["team",read("apps/mobile/src/components/social/TeamDetailExperience.tsx"),
     "subFrame","subRow","sub","subSelected"],
 ]){
