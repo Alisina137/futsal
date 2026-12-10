@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,PromotionDto,PublicVenueDto,VenueAvailabilityResponse,VenuePostDto,VenuePostType} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Image,Linking,Modal,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
+import {Image,Linking,Modal,PanResponder,Platform,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {ApiRequestError,bookingApi,marketingApi,resolveMediaImageUrl,venueApi} from "../../lib/api";
 import {readAvailabilityCache,writeAvailabilityCache} from "../../lib/availability-cache";
 import {formatPostTimeAgo} from "../../lib/date-time";
@@ -118,6 +118,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false);
   const requestId=useRef(0);
+  const moreLock=useRef(false);
+  const [zoom,setZoom]=useState(false);
   const isMedia=sub==="posts"||sub==="photos"||sub==="videos"||sub==="announcements";
   const kind=sub==="photos"?"photos":sub==="videos"?"videos":"posts";
   useEffect(()=>{if(sub==="posts")setFilter("all");},[sub,venue.id]);
@@ -125,6 +127,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     sub==="posts"&&filter!=="all"?filter.toUpperCase() as VenuePostType:undefined;
   const load=useCallback(async()=>{
     const id=++requestId.current;
+    moreLock.current=false;
     setLoading(true);setError(false);setMoreError(false);
     setPosts([]);setExpandedPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
     setVideoError(false);setActionError(false);
@@ -146,7 +149,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   },[venue.id,token,isMedia,kind,postType]);
   useEffect(()=>{void load();return()=>{requestId.current+=1;};},[load]);
   async function loadMore(){
-    if(!isMedia||!hasMore||loading||loadingMore)return;
+    if(!isMedia||!hasMore||loading||loadingMore||moreLock.current)return;
+    moreLock.current=true;
     const id=requestId.current;
     setLoadingMore(true);setMoreError(false);
     try{
@@ -159,7 +163,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         !current.some(old=>old.id===p.id))]);
       setPage(result.page);setHasMore(result.hasMore);
     }catch{if(id===requestId.current)setMoreError(true);}
-    finally{if(id===requestId.current)setLoadingMore(false);}
+    finally{if(id===requestId.current){moreLock.current=false;setLoadingMore(false);}}
   }
   const photos=useMemo(()=>posts.filter(p=>!!resolveMediaImageUrl(p.imageUrl)),[posts]);
   const videos=useMemo(()=>posts.flatMap(p=>{
@@ -170,6 +174,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     ?posts.filter(p=>p.postType==="ANNOUNCEMENT"):posts,[posts,sub]);
   const index=photos.findIndex(p=>p.id===photo);
   const selected=photos[index];
+  useEffect(()=>{setZoom(false);},[photo]);
+  const photoSwipe=useMemo(()=>PanResponder.create({onMoveShouldSetPanResponder:(_,gesture)=>!zoom&&Math.abs(gesture.dx)>24&&Math.abs(gesture.dx)>Math.abs(gesture.dy)*1.5,onPanResponderRelease:(_,gesture)=>{if(Math.abs(gesture.dx)<50)return;const next=index+((gesture.dx<0)!==isRTL?1:-1);if(photos[next])setPhoto(photos[next]!.id);}}),[index,photos,isRTL,zoom]);
   function openPhoto(post:VenuePostDto){setPhotoError(null);setPhoto(post.id);}
   async function openCta(post:VenuePostDto){
     setActionError(false);
@@ -209,8 +215,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         {selected?<Button label={tr5("share")} variant="secondary" onPress={()=>void sharePost(selected)}/>:null}
         <Button label={tr("close")} variant="secondary" onPress={()=>setPhoto(null)}/>
       </View>
-      {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}}
-        resizeMode="contain" style={styles.viewerImage} onError={()=>setPhotoError(selected.id)}/>):null}
+      {selected?(photoError===selected.id?<View style={[styles.viewerImage,{justifyContent:"center",alignItems:"center"}]}><AppText style={{color:"#FFFFFF"}}>{t("vd25.photoUnavailable")}</AppText><Button variant="secondary" label={t("common.retry")} onPress={()=>setPhotoError(null)}/></View>:<View style={styles.viewerImage} {...photoSwipe.panHandlers}><ScrollView style={{flex:1}} contentContainerStyle={{flexGrow:1,justifyContent:"center"}} maximumZoomScale={3} minimumZoomScale={1} scrollEnabled={zoom||Platform.OS==="ios"} centerContent><Pressable accessibilityRole="button" accessibilityLabel={tr("viewPhoto")} onPress={()=>setZoom(value=>!value)} style={{height:Math.max(280,width*0.95),width:"100%",overflow:"hidden"}}><Image key={selected.id} source={{uri:resolveMediaImageUrl(selected.imageUrl)!}} resizeMode="contain" style={{width:"100%",height:"100%",transform:[{scale:zoom?2:1}]}} onError={()=>setPhotoError(selected.id)}/></Pressable></ScrollView></View>):null}
       {selected?.body?<AppText numberOfLines={3} style={{color:"#FFFFFF"}}>{selected.body}</AppText>:null}
       {selected?<AppText variant="caption" style={{color:"#FFFFFF"}}>
         {formatPostTimeAgo(selected.publishedAt,language,now)}
@@ -279,7 +284,7 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
           </AppText>
         </View>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("feed.openPost")} onPress={()=>setExpandedPosts(previous=>previous.includes(post.id)?previous.filter(id=>id!==post.id):[...previous,post.id])}><AppText numberOfLines={expandedPosts.includes(post.id)?undefined:4}>{post.body}</AppText>{post.body.length>180?<AppText variant="caption" style={{color:colors.primary}}>{expandedPosts.includes(post.id)?tr("close"):t("feed.openPost")}</AppText>:null}</Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("feed.openPost")} onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}><AppText numberOfLines={expandedPosts.includes(post.id)?undefined:4}>{post.body}</AppText></Pressable>{post.body.length>180?<Pressable accessibilityRole="button" accessibilityState={{expanded:expandedPosts.includes(post.id)}} onPress={()=>setExpandedPosts(previous=>previous.includes(post.id)?previous.filter(id=>id!==post.id):[...previous,post.id])}><AppText variant="caption" style={{color:colors.primary}}>{expandedPosts.includes(post.id)?tr("close"):tr5("loadMore")}</AppText></Pressable>:null}
       {resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button"
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="cover"/>
@@ -290,8 +295,6 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         {post.socialPostId?<Button variant="secondary" label={t("social.comment")} icon={<Ionicons name="chatbubble-outline" size={17} color={colors.primary}/>} onPress={()=>
           router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})}/>:null}
         <Button variant="ghost" label={tr5("share")} icon={<Ionicons name="share-social-outline" size={17} color={colors.primary}/>} onPress={()=>void sharePost(post)}/>
-        <Button variant="ghost" label={t("feed.openPost")} onPress={()=>
-          router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}/>
       </View>
     </Card>)}
     {actionError?<AppText style={{color:colors.danger}}>{tr5("actionError")}</AppText>:null}
