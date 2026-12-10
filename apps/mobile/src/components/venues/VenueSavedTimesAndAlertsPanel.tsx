@@ -71,7 +71,7 @@ export function VenueSavedTimesAndAlertsPanel({venue}:{venue:PublicVenueDto}){
   }
   return <View testID="venue-reserve-saved-alerts" style={{gap:spacing.md}}>
     <VenueSavedTimePanel venue={venue}/>
-    <Card style={{gap:spacing.md}}>
+    <Card style={{gap:spacing.sm}}>
       <View style={[{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}]}>
         <Ionicons name="notifications-outline" size={23} color={colors.primary}/>
         <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{tr("watchedSlots")}</AppText>
@@ -84,10 +84,10 @@ export function VenueSavedTimesAndAlertsPanel({venue}:{venue:PublicVenueDto}){
           style={{gap:spacing.sm,borderTopWidth:1,borderColor:colors.border,
             paddingTop:spacing.sm}}>
           <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}>
-            <Ionicons name="time-outline" size={19} color={colors.primary}/>
+            <View style={{padding:spacing.sm,borderRadius:8,backgroundColor:colors.primarySoft}}><Ionicons name="calendar-outline" size={20} color={colors.primary}/></View>
             <View style={{flex:1,gap:3}}>
-              <AppText weight="semibold">{displayDate(watch.startsAt)}</AppText>
-              <AppText weight="medium" forceLtr>{formatAppClock(watch.startsAt,venue.timezone)}</AppText>
+              <AppText weight="bold" forceLtr>{formatAppClock(watch.startsAt,venue.timezone)}</AppText>
+              <AppText variant="caption" muted>{displayDate(watch.startsAt)}</AppText>
             </View>
             <Button variant="secondary" label={tr("stopWatching")}
               disabled={!isOnline||busyId!==null} loading={busyId===watch.id}
