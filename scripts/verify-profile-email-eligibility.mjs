@@ -4,7 +4,7 @@ const read=path=>fs.readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const screen=read("apps/mobile/app/(app)/(tabs)/settings.tsx");
 const subscriptions=read("apps/mobile/app/(app)/role-subscriptions/[role].tsx");
 const directory=read("apps/mobile/src/components/social/TeamDirectoryExperience.tsx");
-const card=read("apps/mobile/src/components/social/SocialDirectoryCard.tsx");
+const card=read("apps/mobile/src/components/social/TeamDirectoryCard.tsx");
 const team=read("apps/api/src/modules/team/team.service.ts");
 const teamRepo=read("apps/api/src/modules/team/team.repository.ts");
 const identity=read("apps/api/src/modules/team/team.types.ts");
@@ -42,7 +42,9 @@ assert.ok(identity.includes("emailVerified: boolean")&&teamRepo.includes("emailV
   team.includes("TEAM_JOIN_BASIC_ACCOUNT_REQUIRED"),
   "Server-side join request must enforce current verified-email and zero-role state");
 assert.ok(directory.includes("canRequestTeamJoin")&&
-  directory.includes('!canRequestTeamJoin&&!team.myMembershipRole&&!team.joinRequestStatus?"":a.label')&&
+  directory.includes('const joinable=canRequestTeamJoin&&team.allowJoinRequests&&!team.myMembershipRole&&!pending')&&
+  directory.includes('actionLabel={manager?t("teams.manage"):pending||joinable?a.label:undefined}')&&
+  directory.includes('||!canRequestTeamJoin)return')&&
   card.includes("{actionLabel?<Pressable"),
   "Noneligible users must not be offered a Send Request action in the team directory");
 assert.ok(tests.includes("lets only email-verified role-free users")&&

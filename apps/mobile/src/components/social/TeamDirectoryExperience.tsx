@@ -3,7 +3,9 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDiscoveryItem,TeamDiscoveryQuery,TeamDiscoveryResponse} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-native";
+import {FlatList,Pressable,ScrollView,StyleSheet,TextInput,View,useWindowDimensions} from "react-native";
+import {SafeAreaView} from "react-native-safe-area-context";
+import {layout,typography} from "@leaguekick/design-tokens";
 import {teamApi} from "../../lib/api";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -13,10 +15,10 @@ import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {DataLoadingState} from "../ui/DataLoadingState";
-import {Screen} from "../ui/Screen";
-import {TextField} from "../ui/TextField";
-import {SocialDirectoryCard} from "./SocialDirectoryCard";
-import {SocialFollowedTile} from "./SocialFollowedTile";
+import {AppHeader} from "../ui/AppHeader";
+import {PublicTopNavigation} from "../ui/PublicTopNavigation";
+import {pagePadding} from "../../lib/responsive-layout";
+import {TeamDirectoryCard,TeamFollowedTile,TeamCardSkeleton} from "./TeamDirectoryCard";
 import {DirectoryFilterSelect} from "./DirectoryFilterSelect";
 
 type Mode="directory"|"popular"|"following"|"mine";
@@ -34,8 +36,9 @@ function DirectoryContent({mode}:{mode:Mode}){
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();const c=phase36Copy[language];
   const {isOnline,hasResolved,reconnectVersion,apiReconnectVersion}=useNetwork();
-  const {width:windowWidth}=useWindowDimensions();
-  const twoColumns=windowWidth>=720;
+  const {width:windowWidth,fontScale}=useWindowDimensions();
+  const twoColumns=windowWidth>=720&&fontScale<=1.3;
+  const compactFilters=windowWidth>=340&&fontScale<=1.3;
   const token=session?.accessToken;
   const canRequestTeamJoin=session?.user.emailVerified===true&&session.user.roles.length===0;
   const [teams,setTeams]=useState<TeamDiscoveryItem[]>([]);
@@ -59,7 +62,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   const applied=useRef<TeamDiscoveryQuery>({...defaults});
   const requestId=useRef(0);
   const resultsAbort=useRef<AbortController|null>(null),followAbort=useRef<AbortController|null>(null);
-  const writeLock=useRef(false),active=useRef(false);
+  const writeLock=useRef(false),active=useRef(false),pagingLock=useRef(false);
   const [railState,setRailState]=useState<"loading"|"ready"|"error">("loading");
   const [pageError,setPageError]=useState(false),[actionError,setActionError]=useState<string|null>(null);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -70,9 +73,11 @@ function DirectoryContent({mode}:{mode:Mode}){
   }
 
   const load=useCallback(async(filters:TeamDiscoveryQuery,page=1,append=false)=>{
+    if(append&&pagingLock.current)return;
+    pagingLock.current=append;
     resultsAbort.current?.abort();
     const id=++requestId.current;
-    if(!token||!isOnline||!hasResolved){setLoading(false);setLoadingMore(false);setTeams([]);setTotal(0);setHasMore(false);return;}
+    if(!token||!isOnline||!hasResolved){pagingLock.current=false;setLoading(false);setLoadingMore(false);setTeams([]);setTotal(0);setHasMore(false);return;}
     const controller=new AbortController();resultsAbort.current=controller;
     setPageError(false);
     if(append)setLoadingMore(true);
@@ -87,7 +92,7 @@ function DirectoryContent({mode}:{mode:Mode}){
     }catch{
       if(requestId.current===id&&!controller.signal.aborted){if(append)setPageError(true);else setError(t("teams.directoryLoadError"));}
     }finally{
-      if(requestId.current===id){setLoading(false);setLoadingMore(false);}
+      if(requestId.current===id){pagingLock.current=false;setLoading(false);setLoadingMore(false);}
     }
   },[token,modeScope,t,isOnline,hasResolved]);
 
@@ -117,7 +122,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   },[]);
 
   // Suggestions are also server filtered; their 300 ms debounce is separate
-  // from the 2-second results debounce and stale suggestions are ignored.
+  // from the 450 ms results debounce and stale suggestions are ignored.
   useEffect(()=>{
     if(mode!=="directory"||!token||!isOnline||!hasResolved||!suggestionsOpen||!query.trim()){
       setSuggestions([]);return;
@@ -148,7 +153,7 @@ function DirectoryContent({mode}:{mode:Mode}){
     ++requestId.current;resultsAbort.current?.abort();setLoading(true);setLoadingMore(false);setHasMore(false);setPageError(false);setError(null);
     timer.current=setTimeout(()=>{
       timer.current=null;submit(text);
-    },2000);
+    },450);
   }
   function provinceSelected(value:string){
     setProvince(value);
@@ -202,226 +207,169 @@ function DirectoryContent({mode}:{mode:Mode}){
   }
   function render(team:TeamDiscoveryItem,index:number){
     const a=action(team);
-    return <View key={team.id} style={[styles.item,twoColumns&&styles.itemGrid]}>
-      {mode==="popular"?<AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-        #{index+1} · {t("social.followers",{count:team.followerCount})}
-      </AppText>:null}
-      <SocialDirectoryCard id={team.id} name={team.name} kind="TEAM" imageUrl={team.logoUrl}
-        detail={[team.city,team.district,team.province].filter(Boolean).join(" · ")}
-        badge={t("teams.members",{count:team.rosterCount})}
-        statusLabel={a.status??""} statusTone={a.tone}
-        detailsLabel={t("teams.viewTeam")}
-        actionLabel={!canRequestTeamJoin&&!team.myMembershipRole&&!team.joinRequestStatus?"":a.label}
-        actionDisabled={a.disabled||!token||!isOnline||!hasResolved||joiningId!==null} busy={joiningId===team.id}
-        onDetails={()=>open(team.id)} onAction={()=>void (team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id))}/>
+    const manager=team.myMembershipRole==="MANAGER"&&team.managerUserId===session?.user.id&&session?.user.roles.includes("TEAM_MANAGER")===true;
+    const pending=team.joinRequestStatus==="PENDING"&&!team.myMembershipRole;
+    const joinable=canRequestTeamJoin&&team.allowJoinRequests&&!team.myMembershipRole&&!pending;
+    const status=team.myMembershipRole||pending?a.status:!team.allowJoinRequests?t("teams.invitationOnly"):null;
+    return <View style={[styles.item,twoColumns&&styles.itemGrid]}>
+      <TeamDirectoryCard team={team} location={team.province||team.city} rank={mode==="popular"?index+1:undefined}
+        detailsLabel={t("teams.viewTeam")} memberLabel={t("teams.members",{count:team.rosterCount})}
+        followerLabel={t("social.followers",{count:team.followerCount})} status={status} tone={a.tone}
+        actionLabel={manager?t("teams.manage"):pending||joinable?a.label:undefined}
+        disabled={!token||!isOnline||!hasResolved||(!manager&&joiningId!==null)} busy={joiningId===team.id}
+        onDetails={()=>open(team.id)} onAction={()=>{if(manager)router.push({pathname:"/teams/[teamId]/manage",params:{teamId:team.id}});
+          else if(pending||joinable)void (team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id));}}/>
     </View>;
   }
-  const title=mode==="popular"?t("teams.mostFollowed"):mode==="mine"?t("teams.myTeams")
-    :mode==="following"?t("teams.followedTeams"):t("teams.title");
-  return <Screen showHeader publicNav style={styles.page}>
-    {mode!=="directory"?<View style={[styles.row,{alignItems:"center",flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("teams.backToTeams")}
-        onPress={()=>router.navigate("/teams")} style={styles.back}>
+  function loadNext(){
+    if(!active.current||!isOnline||!hasResolved||loading||loadingMore||!hasMore||pagingLock.current||currentPage>=500)return;
+    void load(applied.current,currentPage+1,true);
+  }
+  const title=mode==="popular"?t("teams.mostFollowed"):mode==="mine"?t("teams.myTeams"):
+    mode==="following"?t("teams.followedTeams"):t("teams.title");
+  const direction=isRTL?"row-reverse":"row";
+  const divider=<View accessible={false} style={styles.divider}/>;
+  const header=<View style={styles.header}>
+    {mode!=="directory"?<View style={[styles.heading,{flexDirection:direction}]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("teams.backToTeams")} onPress={()=>router.navigate("/teams")} style={styles.iconButton}>
         <Ionicons name={isRTL?"arrow-forward":"arrow-back"} size={21} color={colors.primary}/>
       </Pressable>
       <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{title}</AppText>
-    </View>:null}
-    {mode==="directory"?<>
-      <View testID="teams-quick-access" style={styles.quickSection}>
-        <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.quickAccess")}</AppText>
-        </View>
-        <View style={[styles.quickRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Pressable testID="teams-most-followed-button" accessibilityRole="button"
-            onPress={()=>router.push("/teams/popular")} style={styles.shortcut}>
-            <Ionicons name="trending-up-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.mostFollowed")}
-            </AppText>
+    </View>:<>
+      <View testID="teams-quick-access" style={styles.section}>
+        <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.quickAccess")}</AppText>
+        <View style={[styles.quickRow,{flexDirection:direction}]}>
+          <Pressable testID="teams-my-teams-button" accessibilityRole="button" onPress={()=>router.push("/teams/my")} style={styles.shortcut}>
+            <Ionicons name="people-circle-outline" size={21} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" style={styles.center}>{t("teams.myTeams")}</AppText>
           </Pressable>
-          <Pressable testID="teams-my-teams-button" accessibilityRole="button"
-            onPress={()=>router.push("/teams/my")} style={styles.shortcut}>
-            <Ionicons name="people-circle-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.myTeams")}
-            </AppText>
+          <Pressable testID="teams-invitations-shortcut" accessibilityRole="button" onPress={()=>router.push("/teams/invitations")} style={styles.shortcut}>
+            <Ionicons name="mail-unread-outline" size={21} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" style={styles.center}>{t("teams.invitationsTitle")}</AppText>
           </Pressable>
-          <Pressable testID="teams-invitations-shortcut" accessibilityRole="button"
-            onPress={()=>router.push("/teams/invitations")} style={styles.shortcut}>
-            <Ionicons name="mail-unread-outline" size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2} style={styles.accent}>
-              {t("teams.invitationsTitle")}
-            </AppText>
+          <Pressable testID="teams-most-followed-button" accessibilityRole="button" onPress={()=>router.push("/teams/popular")} style={styles.shortcut}>
+            <Ionicons name="trending-up-outline" size={21} color={colors.primary}/>
+            <AppText variant="caption" weight="semibold" style={styles.center}>{t("teams.mostFollowed")}</AppText>
           </Pressable>
         </View>
       </View>
-      <View testID="teams-divider-followed-strip" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
-      <View testID="teams-followed-strip" style={styles.panel}>
-        <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <View style={styles.titleCopy}>
-            <AppText variant="bodyLarge" weight="bold">{t("teams.followedTeams")}</AppText>
-            <AppText variant="caption" muted>{t("teams.phase1.followedSubtitle")}</AppText>
-          </View>
-          {followedTotal>0?<Pressable accessibilityRole="button"
-            accessibilityLabel={t("teams.phase1.viewFollowing")} testID="teams-followed-all"
-            onPress={()=>router.push("/teams/following")} style={styles.headerAction}>
-            <AppText variant="caption" weight="semibold" style={styles.accent}>
-              {t("teams.phase1.viewFollowing")}
-            </AppText>
-            <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
+      <View testID="teams-divider-followed-strip">{divider}</View>
+      <View testID="teams-followed-strip" style={styles.section}>
+        <View style={[styles.heading,{flexDirection:direction}]}>
+          <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("teams.followedTeams")}</AppText>
+          {followedTotal>0?<Pressable testID="teams-followed-all" accessibilityRole="button" onPress={()=>router.push("/teams/following")} style={[styles.headerAction,{flexDirection:direction}]}>
+            <AppText variant="caption" weight="semibold" style={styles.accent}>{t("teams.phase1.viewFollowing")}</AppText>
+            <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={17} color={colors.primary}/>
           </Pressable>:null}
         </View>
-        {!isOnline||!hasResolved?<AppText muted>{c.offline}</AppText>:railState==="loading"?<DataLoadingState variant="list" minHeight={120}/>:railState==="error"?<View style={{gap:spacing.sm}}><AppText muted>{c.railError}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void loadFollowed()}/></View>:followed.length===0?
-          <AppText variant="caption" muted>{t("teams.followedEmpty")}</AppText>:
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            testID="teams-followed-carousel"
-            contentContainerStyle={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            {followed.slice(0,10).map(team=>{
-              const a=action(team);
-              return <SocialFollowedTile key={team.id} id={team.id} name={team.name}
-                imageUrl={team.logoUrl} kind="TEAM" detailsLabel={t("teams.viewTeam")}
-                memberCountLabel={t("teams.members",{count:team.rosterCount})}
-                actionLabel={a.label} actionDisabled={a.disabled||!isOnline||!hasResolved||joiningId!==null}
-                busy={joiningId===team.id} onDetails={()=>open(team.id)} onAction={()=>void (team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id))}/>;
-            })}
-            {followedTotal>10?<Pressable testID="teams-followed-more" accessibilityRole="button"
-              onPress={()=>router.push("/teams/following")} style={styles.more}>
-              <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={24} color={colors.primary}/>
-              <AppText variant="caption" weight="semibold">{t("booking.followedShowMore")}</AppText>
+        {!isOnline||!hasResolved?<AppText muted variant="caption">{c.offline}</AppText>:
+          railState==="loading"?<DataLoadingState variant="list" minHeight={96}/>:
+          railState==="error"?<View style={styles.section}><AppText muted>{c.railError}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void loadFollowed()}/></View>:
+          followed.length===0?<AppText variant="caption" muted>{t("teams.followedEmpty")}</AppText>:
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} testID="teams-followed-carousel" contentContainerStyle={[styles.quickRow,{flexDirection:direction}]}>
+            {followed.slice(0,10).map(team=><TeamFollowedTile key={team.id} team={team} detailsLabel={t("teams.viewTeam")} onDetails={()=>open(team.id)}/>)}
+            {followedTotal>10?<Pressable testID="teams-followed-more" accessibilityRole="button" onPress={()=>router.push("/teams/following")} style={styles.more}>
+              <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={22} color={colors.primary}/>
+              <AppText variant="caption" weight="semibold" style={styles.center}>{t("booking.followedShowMore")}</AppText>
               <AppText variant="caption" muted>+{followedTotal-10}</AppText>
             </Pressable>:null}
           </ScrollView>}
       </View>
-      <View testID="teams-divider-search-panel" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>
-      <View testID="teams-search-panel" style={styles.filters}>
-        <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.findTeams")}</AppText>
-          <AppText variant="caption" muted>{t("teams.phase1.searchSubtitle")}</AppText>
+      <View testID="teams-divider-search-panel">{divider}</View>
+      <View testID="teams-search-panel" style={styles.section}>
+        <AppText variant="bodyLarge" weight="bold">{t("teams.phase1.exploreTeams")}</AppText>
+        <View style={[styles.searchBox,{flexDirection:direction}]}>
+          <Ionicons name="search-outline" size={21} color={colors.textMuted}/>
+          <TextInput testID="teams-name-search" accessibilityLabel={t("teams.searchName")} placeholder={t("teams.searchPlaceholder")}
+            placeholderTextColor={colors.textMuted} value={query} maxLength={120} returnKeyType="search"
+            onFocus={()=>setSuggestionsOpen(true)} onChangeText={typing} onSubmitEditing={()=>submit()}
+            style={[styles.searchInput,{textAlign:isRTL?"right":"left",writingDirection:isRTL?"rtl":"ltr",
+              fontFamily:isRTL?"Vazirmatn_400Regular":undefined}]}/>
+          {query?<Pressable accessibilityRole="button" accessibilityLabel={t("teams.phase1.clearFilters")} onPress={()=>{setQuery("");submit("");}} style={styles.iconButton}>
+            <Ionicons name="close-circle-outline" size={20} color={colors.textMuted}/>
+          </Pressable>:null}
         </View>
-        <DirectoryFilterSelect inlineLabel testID="teams-province-select" label={t("teams.phase2.province")}
-          value={province} allLabel={t("teams.phase2.allProvinces")}
-          options={facets.provinces.map(name=>({value:name,label:name}))}
-          onSelect={provinceSelected}/>
-        <TextField inlineLabel testID="teams-name-search" label={t("teams.searchName")}
-          placeholder={t("teams.searchPlaceholder")} value={query} maxLength={120}
-          returnKeyType="search" onFocus={()=>setSuggestionsOpen(true)}
-          onChangeText={typing}
-          onSubmitEditing={()=>submit()}/>
         {isOnline&&hasResolved&&suggestionsOpen&&suggestions.length>0?<View style={styles.suggestions}>
-          {suggestions.map(item=><Pressable key={item.id} accessibilityRole="button"
-            onPress={()=>{setQuery(item.name);submit(item.name);}} style={styles.suggestion}>
-            <AppText numberOfLines={1}>{item.name}</AppText>
-            <AppText muted variant="caption" numberOfLines={1}>{item.city}</AppText>
+          {suggestions.map(item=><Pressable key={item.id} accessibilityRole="button" onPress={()=>{setQuery(item.name);submit(item.name);}} style={styles.suggestion}>
+            <AppText numberOfLines={1}>{item.name}</AppText><AppText muted variant="caption" numberOfLines={1}>{item.province||item.city}</AppText>
           </Pressable>)}
         </View>:null}
-        <Button label={t("teams.search")} onPress={()=>submit()} loading={loading}/>
-        <View style={{gap:spacing.xs}}>
-          <AppText weight="semibold">{t("teams.phase2.sortBy")}</AppText>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.sortRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            {(["recommended","mostFollowed","mostMembers","newest","alphabetical"] as const)
-              .map(value=><Pressable key={value} testID={`teams-sort-${value}`}
-                accessibilityRole="tab" accessibilityState={{selected:sort===value}}
-                onPress={()=>sortSelected(value)}
-                style={[styles.sortChip,sort===value&&styles.sortSelected]}>
-                <AppText variant="caption" weight="semibold"
-                  style={{color:sort===value?"#FFFFFF":colors.primary}}>
-                  {t(`teams.phase2.sort.${value}` as never)}
-                </AppText>
-              </Pressable>)}
-          </ScrollView>
+        <View style={[styles.quickRow,{flexDirection:compactFilters?direction:"column"}]}>
+          <View style={compactFilters?styles.filterCell:undefined}>
+            <DirectoryFilterSelect compact testID="teams-province-select" label={t("teams.phase2.province")} value={province}
+              allLabel={t("teams.phase2.allProvinces")} options={facets.provinces.map(name=>({value:name,label:name}))} onSelect={provinceSelected}/>
+          </View>
+          <View style={compactFilters?styles.filterCell:undefined}>
+            <DirectoryFilterSelect compact includeAll={false} testID="teams-sort-select" label={t("teams.phase2.sortBy")} value={sort}
+              allLabel={t("teams.phase2.sort.recommended")}
+              options={["recommended","mostFollowed","mostMembers","newest","alphabetical"].map(value=>({value,label:t(`teams.phase2.sort.${value}` as never)}))}
+              onSelect={value=>sortSelected(value as TeamDiscoveryQuery["sort"])}/>
+          </View>
         </View>
+        {province||search||sort!=="recommended"?<Pressable accessibilityRole="button" onPress={clearFilters} style={styles.headerAction}>
+          <AppText variant="caption" weight="semibold" style={styles.accent}>{t("teams.phase1.clearFilters")}</AppText>
+        </Pressable>:null}
+        {session?.user.roles.includes("TEAM_MANAGER")?<Button label={t("teams.create")} variant="secondary" onPress={()=>router.push("/teams/create")}/>:null}
       </View>
-      {session?.user.roles.includes("TEAM_MANAGER")?<View style={styles.managerShortcut}>
-        <AppText variant="caption" muted style={{flex:1}}>{t("teams.phase1.managerHint")}</AppText>
-        <Button label={t("teams.create")} variant="secondary"
-          onPress={()=>router.push("/teams/create")}/>
-      </View>:null}
-    </>:null}
-    {mode==="directory"?<View testID="teams-divider-results" accessible={false} style={{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,opacity:0.65}}/>:null}
-    <View testID="teams-results-section" style={styles.resultsSection}>
+      <View testID="teams-divider-results">{divider}</View>
+    </>}
+    <View testID="teams-results-section" style={styles.section}>
       {!isOnline||!hasResolved?<Card><AppText muted>{hasResolved?c.offline:c.checking}</AppText></Card>:null}
       {actionError?<Card><AppText style={{color:colors.danger}}>{actionError}</AppText></Card>:null}
-      <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.titleCopy}>
-          <AppText variant="bodyLarge" weight="bold">{mode==="directory"?
-            t("teams.phase1.exploreTeams"):title}</AppText>
-          {isOnline&&hasResolved&&!loading&&!error?<AppText variant="caption" muted>
-            {t("teams.phase1.resultsCount",{count:total})}
-          </AppText>:<AppText variant="caption" muted>{t("teams.phase1.browseSubtitle")}</AppText>}
+      <View style={[styles.heading,{flexDirection:direction}]}>
+        <View style={{flex:1}}>
+          {isOnline&&hasResolved&&!loading&&!error?<AppText variant="caption" muted>{t("teams.phase1.resultsCount",{count:total})}</AppText>:null}
         </View>
-        <Pressable testID="teams-refresh-results" accessibilityRole="button"
-          accessibilityLabel={t("teams.phase1.refresh")} disabled={loading}
-          onPress={()=>setRetry(v=>v+1)}
-          style={({pressed})=>[styles.refresh,pressed&&styles.pressed]}>
-          <Ionicons name="refresh-outline" size={20} color={colors.primary}/>
-        </Pressable>
+        <Pressable testID="teams-refresh-results" accessibilityRole="button" accessibilityLabel={t("teams.phase1.refresh")} disabled={loading}
+          onPress={()=>setRetry(v=>v+1)} style={styles.iconButton}><Ionicons name="refresh-outline" size={20} color={colors.primary}/></Pressable>
       </View>
-      {loading?<DataLoadingState variant="list" minHeight={330}/>:null}
-      {error?<Card style={styles.message}>
-        <Ionicons name="alert-circle-outline" size={25} color={colors.danger}/>
-        <AppText style={{color:colors.danger,textAlign:"center"}}>{error}</AppText>
-        <Button label={t("common.retry")} onPress={()=>setRetry(n=>n+1)}
-          variant="secondary"/>
-      </Card>:null}
+      {loading?<TeamCardSkeleton/>:null}
+      {error?<Card style={styles.message}><AppText style={{color:colors.danger}}>{error}</AppText>
+        <Button label={t("common.retry")} onPress={()=>setRetry(n=>n+1)} variant="secondary"/></Card>:null}
       {isOnline&&hasResolved&&!loading&&!error&&teams.length===0?<Card style={styles.message}>
-        <Ionicons name="people-outline" size={30} color={colors.primary}/>
-        <AppText weight="medium" style={{textAlign:"center"}}>{t("teams.noMatches")}</AppText>
-        {mode==="directory"&&(province||search||sort!=="recommended")?<Button
-          label={t("teams.phase1.clearFilters")} variant="secondary"
-          onPress={clearFilters}/>:null}
+        <Ionicons name="people-outline" size={30} color={colors.primary}/><AppText weight="medium">{t("teams.noMatches")}</AppText>
+        {mode==="directory"&&(province||search||sort!=="recommended")?<Button label={t("teams.phase1.clearFilters")} variant="secondary" onPress={clearFilters}/>:null}
       </Card>:null}
-      {isOnline&&hasResolved&&!loading&&!error?<View testID="teams-results-grid" style={[styles.resultsGrid,{
-        flexDirection:isRTL?"row-reverse":"row",
-      }]}>{teams.map(render)}</View>:null}
-      {isOnline&&hasResolved&&!loading&&!error&&hasMore?<View testID="teams-load-more">
-        {pageError?<AppText muted>{c.pageError}</AppText>:null}
-        <Button label={pageError?t("common.retry"):t("teams.phase2.showMore")} variant="secondary"
-          disabled={loadingMore} loading={loadingMore}
-          onPress={()=>void load(applied.current,currentPage+1,true)}/>
-      </View>:null}
     </View>
-  </Screen>;
+  </View>;
+  const footer=isOnline&&hasResolved&&!loading&&!error&&hasMore&&currentPage<500?<View testID="teams-load-more" style={styles.footer}>
+    {pageError?<AppText muted>{c.pageError}</AppText>:null}
+    <Button label={pageError?t("common.retry"):t("teams.phase2.showMore")} variant="secondary" disabled={loadingMore} loading={loadingMore} onPress={loadNext}/>
+  </View>:null;
+  return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
+    <AppHeader/><PublicTopNavigation/>
+    <FlatList key={twoColumns?"two":"one"} testID="teams-results-grid"
+      data={isOnline&&hasResolved&&!loading&&!error?teams:[]} keyExtractor={team=>team.id} numColumns={twoColumns?2:1}
+      renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
+      contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(windowWidth)}]}
+      columnWrapperStyle={twoColumns?{gap:spacing.sm,flexDirection:direction}:undefined}
+      ItemSeparatorComponent={TeamListSeparator} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
+      refreshing={loading&&teams.length>0} onRefresh={()=>setRetry(v=>v+1)}
+      onEndReached={()=>{if(!pageError)loadNext();}} onEndReachedThreshold={0.4}/>
+  </SafeAreaView>;
 }
+function TeamListSeparator(){return <View style={{height:spacing.sm}}/>;}
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.sm,gap:spacing.md},
-  row:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
-  panel:{gap:spacing.sm,backgroundColor:colors.surface,borderRadius:radius.lg,padding:spacing.md,
-    borderWidth:1,borderColor:colors.border},
-  sectionHeading:{alignItems:"center",gap:spacing.sm,justifyContent:"space-between"},
-  titleCopy:{flex:1,minWidth:0,gap:2},
-  headerAction:{flexDirection:"row",gap:spacing.xs,alignItems:"center",
-    minHeight:44,paddingHorizontal:spacing.sm},
-  quickSection:{gap:spacing.sm},
+  safe:{flex:1,backgroundColor:colors.background},
+  page:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",paddingTop:spacing.sm,paddingBottom:layout.bottomPadding},
+  header:{gap:spacing.sm,paddingBottom:spacing.sm},section:{gap:spacing.sm},
+  heading:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
+  divider:{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,marginVertical:spacing.xs},
   quickRow:{gap:spacing.sm,alignItems:"stretch"},
-  resultsSection:{gap:spacing.md},
-  resultsGrid:{flexWrap:"wrap",gap:spacing.sm,alignItems:"stretch"},
-  sortRow:{gap:spacing.sm,paddingVertical:2},
-  sortChip:{borderWidth:1,borderColor:colors.primary,borderRadius:radius.pill,
-    paddingHorizontal:spacing.md,minHeight:42,alignItems:"center",justifyContent:"center",
-    backgroundColor:colors.surface},
-  sortSelected:{backgroundColor:colors.primary},
-  refresh:{height:44,width:44,alignItems:"center",justifyContent:"center",
-    borderWidth:1,borderColor:colors.border,borderRadius:radius.md,
-    backgroundColor:colors.surface},
-  message:{gap:spacing.md,alignItems:"center",padding:spacing.lg},
-  managerShortcut:{flexDirection:"row",alignItems:"center",gap:spacing.sm,
-    borderRadius:radius.md,borderColor:colors.border,borderWidth:1,
-    padding:spacing.sm,backgroundColor:colors.surface},
-  shortcut:{flex:1,minWidth:0,minHeight:66,borderRadius:radius.md,
-    paddingHorizontal:4,paddingVertical:spacing.sm,gap:4,
-    backgroundColor:colors.primarySoft,borderColor:colors.primary,borderWidth:1,
-    flexDirection:"column",alignItems:"center",justifyContent:"center"},
-  accent:{color:colors.primary,textAlign:"center",flexShrink:1},
-  more:{width:148,minHeight:208,backgroundColor:colors.primarySoft,alignItems:"center",
-    justifyContent:"center",borderRadius:radius.md,gap:spacing.sm},
-  filters:{gap:spacing.sm,backgroundColor:colors.surface,borderWidth:1,
-    borderColor:colors.border,borderRadius:radius.lg,padding:spacing.md},
-  suggestions:{borderWidth:1,borderColor:colors.border,borderRadius:radius.md,overflow:"hidden"},
-  suggestion:{minHeight:52,justifyContent:"center",paddingHorizontal:spacing.md,
-    borderBottomWidth:1,borderBottomColor:colors.border,gap:3},
-  item:{gap:spacing.sm,width:"100%"},
-  itemGrid:{width:"48.5%"},
-  pressed:{opacity:.75},
-  back:{width:44,height:44,alignItems:"center",justifyContent:"center",backgroundColor:colors.primarySoft,borderRadius:22},
+  shortcut:{flex:1,minWidth:0,minHeight:62,borderRadius:radius.sm,padding:spacing.xs,gap:4,
+    backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,alignItems:"center",justifyContent:"center"},
+  center:{textAlign:"center"},accent:{color:colors.primary,textAlign:"center"},
+  headerAction:{minHeight:44,gap:spacing.xs,alignItems:"center",justifyContent:"center"},
+  more:{width:88,minHeight:100,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",borderRadius:radius.sm,gap:spacing.xs},
+  filterCell:{flex:1,minWidth:0},
+  searchBox:{minHeight:50,borderRadius:radius.sm,borderWidth:1,borderColor:colors.controlBorder,backgroundColor:colors.surface,
+    alignItems:"center",paddingHorizontal:spacing.sm,gap:spacing.sm},
+  searchInput:{flex:1,minWidth:0,minHeight:48,color:colors.text,fontSize:typography.size.body,paddingVertical:spacing.xs},
+  iconButton:{width:44,height:44,alignItems:"center",justifyContent:"center"},
+  suggestions:{borderWidth:1,borderColor:colors.border,borderRadius:radius.sm,overflow:"hidden",backgroundColor:colors.surface},
+  suggestion:{minHeight:52,justifyContent:"center",paddingHorizontal:spacing.md,borderBottomWidth:1,borderBottomColor:colors.border,gap:3},
+  message:{gap:spacing.sm,alignItems:"center",padding:spacing.lg},
+  item:{width:"100%"},itemGrid:{flex:1,minWidth:0,maxWidth:"49%"},
+  footer:{paddingTop:spacing.sm,gap:spacing.xs},
 });

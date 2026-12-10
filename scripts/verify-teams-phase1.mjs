@@ -2,8 +2,7 @@ import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 const read=(p)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const directory=read("apps/mobile/src/components/social/TeamDirectoryExperience.tsx");
-const card=read("apps/mobile/src/components/social/SocialDirectoryCard.tsx");
-const tile=read("apps/mobile/src/components/social/SocialFollowedTile.tsx");
+const card=read("apps/mobile/src/components/social/TeamDirectoryCard.tsx");
 const contract=read("packages/contracts/src/index.ts");
 const repo=read("apps/api/src/modules/team/team.repository.ts");
 const fake=read("apps/api/test/fake-team-repository.ts");
@@ -30,21 +29,16 @@ assert.ok(directory.includes('testID="teams-search-panel"')&&
   !directory.includes('testID="teams-city-select"')&&
   !directory.includes('testID="teams-district-select"')&&
   directory.includes('testID="teams-name-search"')&&
-  directory.includes('t("teams.search")')&&
+  directory.includes('returnKeyType="search"')&&
   directory.includes('onSubmitEditing={()=>submit()}'),
   "Team search must retain province selection and search submission without city/district controls.");
 assert.ok(directory.includes("useWindowDimensions()")&&
   directory.includes('windowWidth>=720')&&
   directory.includes('twoColumns&&styles.itemGrid')&&
   directory.includes('testID="teams-results-grid"')&&
-  directory.includes('resultsGrid:{flexWrap:"wrap"')&&
-  directory.includes('itemGrid:{width:"48.5%"'),
+  directory.includes("numColumns={twoColumns?2:1}")&&directory.includes("columnWrapperStyle={twoColumns?"),
   "Directory results must use responsive one/two column wrapping.");
-assert.ok(card.includes('statusLabel?:string')&&
-  card.includes('statusTone?:"success"|"warning"|"muted"')&&
-  card.includes('badge?<View style=')&&
-  tile.includes('memberCountLabel?:string'),
-  "Cards must display membership/status chips and followed tiles must show roster counts.");
+assert.ok(card.includes('status:string|null')&&card.includes('tone:"success"|"warning"|"muted"')&&card.includes("followerLabel")&&card.includes("memberLabel")&&card.includes("TeamFollowedTile")&&card.includes('resizeMode="contain"')&&card.includes("minHeight:100"),"Teams cards show truthful counts/status and compact followed identity.");
 assert.ok(contract.includes('allowJoinRequests:z.boolean()')&&
   repo.includes("allowJoinRequests:await this.allowsJoinRequests(row.id)")&&
   fake.includes("allowJoinRequests:await this.allowsJoinRequests(team.id)"),
@@ -58,7 +52,7 @@ assert.ok(directory.includes('joinRequestStatus==="PENDING"')&&
 assert.ok(directory.includes('testID="teams-refresh-results"')&&
   directory.includes('testID="teams-results-section"')&&
   directory.includes("setRetry(v=>v+1)")&&
-  directory.includes("DataLoadingState")&&
+  directory.includes("TeamCardSkeleton")&&
   directory.includes('t("teams.phase1.clearFilters")'),
   "Loading, errors, empty results, refresh and filter reset must be accessible.");
 assert.ok(directory.includes('session?.user.roles.includes("TEAM_MANAGER")')&&
