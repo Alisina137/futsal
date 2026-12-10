@@ -15,19 +15,10 @@ includesAll(media,[
   '"all","general","announcement","promotion","competition","result"',
   'useState<VenuePostFilter>("all")',
   'if(sub==="posts")setFilter("all");',
-  'const postFilterNav=useVisibleTab<VenuePostFilter>(filter)',
   'testID="venue-posts-filter-nav"',
-  'ref={postFilterNav.scrollRef}',
-  'onLayout={postFilterNav.onViewport}',
-  'onContentSizeChange={postFilterNav.onContentSize}',
-  'onLayout={event=>postFilterNav.cellLayout(key,event)}',
-  'postFilterNav.focus(key,true)',
-  'accessibilityRole="tab"',
-  'accessibilityState={{selected:filter===key}}',
-  'style={[styles.pill,styles.postFilterItem,filter===key&&styles.pillActive]}',
-  'postFilterRow:{gap:spacing.sm',
-  'postFilterItem:{minHeight:48',
-  'sub==="posts"?<ScrollView',
+  'value={filter} options={venuePostFilters.map',
+  'onChange={setFilter}',
+  'sub==="posts"?<OptionSelect',
   '{loading?<DataLoadingState variant="list" minHeight={240}/>:',
   'error?<Empty icon="cloud-offline-outline"',
   'kind,postType,sort:"newest",page:1,limit:12',
@@ -46,10 +37,10 @@ assert.ok(nav>0&&wait>nav&&posts>wait,
 assert.ok(media.includes('if(loading&&sub!=="posts")')&&media.includes('if(error&&sub!=="posts")'),
   "Loading and errors must not short-circuit the Posts category bar.");
 includesAll(detail,[
-  'testID={"venue-subtab-"+main+"-"+item}',
-  'accessibilityState={{selected:sub[main]===item}}',
+  'testID:"venue-subtab-"+main+"-"+item',
+  'value={sub[main]??venueSubtabs[main][0]!}',
   'setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]))',
-  'subNav.focus(item,true)',
+  'options={venueSubtabs[main].map',
   'minHeight:viewportHeight',
 ],"Parent venue Media / Posts-Photos-Videos navigation");
 includesAll(tabs,['scrollRef.current?.scrollTo','cell.x+cell.width/2','[active,focus]'],
@@ -60,4 +51,4 @@ for(const key of ["all","general","announcement","promotion","competition","resu
 }
 assert.ok(pkg.scripts["verify:venue-post-navigation"]?.includes("verify-venue-post-navigation.mjs"));
 assert.ok(pkg.scripts.verify.includes("pnpm verify:venue-post-navigation"));
-console.log("Public venue Posts navigation verified: All posts default, selected/centered category tabs, persistent loading/error navigation, always newest-first pages and no redundant sort controls.");
+console.log("Public venue Posts navigation verified: All posts default, controlled category select, persistent loading/error navigation, always newest-first pages and no redundant sort controls.");

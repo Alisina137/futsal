@@ -14,6 +14,7 @@ import {addDays,formatCalendarDate,isSameDisplayMonth,moveView,rangeForView,
   type TimetableCalendarView} from "../../lib/timetable-calendar";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
+import {OptionSelect} from "../ui/OptionSelect";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -141,6 +142,10 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   const [favorite,setFavorite]=useState<string|null>(null);
   const [favoriteBusy,setFavoriteBusy]=useState(false);
   const [favoriteError,setFavoriteError]=useState(false);
+  const [areaFilter,setAreaFilter]=useState("");
+  const [period,setPeriod]=useState<"any"|"morning"|"afternoon"|"evening">("any");
+  const [slotFilter,setSlotFilter]=useState<"all"|"available"|"offers"|"mine">("all");
+  const [legendExpanded,setLegendExpanded]=useState(false);
   const [weekHeaderHeight,setWeekHeaderHeight]=useState(80);
   const [weekRowHeights,setWeekRowHeights]=useState<Record<string,number>>({});
   // Match the actual height of every scrollable slot row (including large
@@ -253,11 +258,25 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
   // The previous un-memoized Week renderer formatted every time cell through
   // a new Intl.DateTimeFormat and filtered every day's full slot array in every
   // row. Selecting one tile caused this entire O(rows * slots) cost again.
+  const filteredDays=useMemo(()=>{
+    return Object.fromEntries(Object.entries(days).map(([date,result])=>[date,result.slots.filter(slot=>{
+      if(startsAt===slot.startsAt)return true;
+      if(areaFilter&&slot.areaId!==areaFilter)return false;
+      const hour=Number(clock(slot.startsAt,venue.timezone).slice(0,2));
+      if(period==="morning"&&hour>=12)return false;
+      if(period==="afternoon"&&(hour<12||hour>=18))return false;
+      if(period==="evening"&&hour<18)return false;
+      if(slotFilter==="mine")return !!ownBooking(slot);
+      if(slotFilter==="available")return slot.status==="AVAILABLE"||slot.status==="PROMOTION";
+      if(slotFilter==="offers")return slot.status==="PROMOTION";
+      return true;
+    })]));
+  },[days,areaFilter,period,slotFilter,venue.timezone,ownBooking,startsAt]);
   const {timeRows,slotsAtTime}=useMemo(()=>{
     const keys=new Set<string>();
     const lookup=new Map<string,VenueTimelineSlotDto[]>();
     for(const date of visibleDays){
-      for(const slot of days[date]?.slots??[]){
+      for(const slot of filteredDays[date]??[]){
         const time=clock(slot.startsAt,venue.timezone);
         keys.add(time);
         const key=date+"|"+time;
@@ -266,7 +285,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
       }
     }
     return {timeRows:[...keys].sort(),slotsAtTime:lookup};
-  },[days,visibleDays,venue.timezone]);
+  },[filteredDays,visibleDays,venue.timezone]);
   const monthDays=useMemo(()=>{
     if(view!=="MONTH")return [];
     const dates:string[]=[];
@@ -373,20 +392,28 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           <Button style={styles.controlButton} variant="secondary" label={tr("next")}
             disabled={anchor>=limit} onPress={()=>navigate(1)}/>
         </View>
-        <View style={[styles.modes,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          {(["MONTH","WEEK","DAY"] as const).map(option=><Pressable key={option}
-            accessibilityRole="tab" accessibilityState={{selected:view===option}}
-            style={[styles.mode,view===option&&styles.modeSelected]} onPress={()=>{
-              setView(option);setSelected(null);
-            }}>
-            <AppText weight="semibold" style={{color:view===option?colors.primary:colors.text,
-              textAlign:"center"}}>{tr("view."+option)}</AppText>
-          </Pressable>)}
-        </View>
+        <OptionSelect label={tr("customerView")} testID="venue-timetable-view-select"
+          value={view} options={ (["MONTH","WEEK","DAY"] as const).map(option=>({value:option,label:tr("view."+option)}))}
+          onChange={option=>{setView(option);setSelected(null);}}/>
+        {view!=="MONTH"?<>
+          {venue.areas.length>1?<OptionSelect label={tr("areaFilter")} value={areaFilter}
+            options={[{value:"",label:tr("allAreas")},...venue.areas.map(area=>({value:area.id,label:area.name}))]}
+            onChange={value=>{setAreaFilter(value);setSelected(null);}}/>:null}
+          <OptionSelect label={t("booking.filter.time")} value={period}
+            options={ (["any","morning","afternoon","evening"] as const).map(value=>({value,label:t(("booking.filter."+value) as never)}))}
+            onChange={value=>{setPeriod(value);setSelected(null);}}/>
+          <OptionSelect label={tr("availabilityFilter")} value={slotFilter}
+            options={[{value:"all",label:tr("allSlots")},{value:"available",label:t("booking.filter.quickAvailable")},{value:"offers",label:t("vd.sub.reserve.offers")},{value:"mine",label:tr("yourBooking")}]} 
+            onChange={value=>{setSlotFilter(value);setSelected(null);}}/>
+        </>:null}
       </Card>
       <Card style={{gap:spacing.sm}}>
-        <AppText weight="bold">{tr("legendTitle")}</AppText>
-        <AppText variant="caption" muted>{tr("legendExplanation")}</AppText>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded:legendExpanded}} onPress={()=>setLegendExpanded(value=>!value)}
+          style={[styles.controlRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <AppText weight="bold" style={{flex:1}}>{tr("legendTitle")}</AppText>
+          <Ionicons name={legendExpanded?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/>
+        </Pressable>
+        {legendExpanded?<AppText variant="caption" muted>{tr("legendExplanation")}</AppText>:null}
         <View style={styles.legend}>
           <View style={styles.legendItem}>
             <View style={[styles.swatch,{backgroundColor:"#DBEAFE",borderColor:"#60A5FA"}]}/>
@@ -427,13 +454,13 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
           {visibleDays.map(date=><View key={date} style={{gap:spacing.sm}}>
             <AppText variant="bodyLarge" weight="bold">{formatCalendarDate(date,language,{
               weekday:"long",month:"long",day:"numeric"})}</AppText>
-            <View style={styles.dayGrid}>{(days[date]?.slots??[]).map(item=>
+            <View style={styles.dayGrid}>{(filteredDays[date]??[]).map(item=>
               <View key={item.areaId+"-"+item.startsAt} style={styles.dayCell}>
                 <Slot item={item} date={date} own={ownBooking(item)}
                   timezone={venue.timezone} today={today} limit={limit}
                   promotionId={promotionId} startsAt={startsAt} t={t} onTap={tap}/>
               </View>)}</View>
-            {slotDayState(days[date])==="unknown"?<Card><AppText muted>{t("vd25.availabilityUnknown")}</AppText></Card>:slotDayState(days[date])==="empty"?<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>:null}
+            {slotDayState(days[date])==="unknown"?<Card><AppText muted>{t("vd25.availabilityUnknown")}</AppText></Card>:slotDayState(days[date])==="empty"?<Card><AppText muted>{tr("noScheduledSlots")}</AppText></Card>:(days[date]?.slots.length??0)>0&&!filteredDays[date]?.length?<Card><AppText muted>{tr("noFilterMatches")}</AppText></Card>:null}
           </View>)}
         </>:timeRows.length?<>
           <View testID="venue-week-grid" style={[styles.weekGridFrame,
@@ -489,7 +516,7 @@ export function VenueSlotTimetable({venue,startsAt,promotionId,initialDate}:{
               </View>
             </ScrollView>
           </View>
-        </>:<Card><AppText muted>{visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
+        </>:<Card><AppText muted>{visibleDays.some(date=>(days[date]?.slots.length??0)>0)?tr("noFilterMatches"):visibleDays.every(date=>slotDayState(days[date])==="empty")?tr("noScheduledSlots"):t("vd25.availabilityUnknown")}</AppText></Card>}
 
       </>}
     </>}

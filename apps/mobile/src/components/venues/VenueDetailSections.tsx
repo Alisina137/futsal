@@ -9,7 +9,6 @@ import {readAvailabilityCache,writeAvailabilityCache} from "../../lib/availabili
 import {formatPostTimeAgo} from "../../lib/date-time";
 import {isCurrentVenueAvailability,isVenueBookingDay,isValidVenueDay,venueDayKey} from "../../lib/venue-detail-dates";
 import {usePostTimeNow} from "../../hooks/usePostTimeNow";
-import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useNetwork} from "../../providers/NetworkProvider";
@@ -27,6 +26,7 @@ import {formatAppClock,formatClock12From24Hour} from "../../lib/clock-display";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {venueDirectionsUrl} from "../../lib/venue-experience";
 import {callVenueUrl,venueWhatsAppUrl} from "../../lib/venue-contact";
+import {OptionSelect} from "../ui/OptionSelect";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
@@ -107,7 +107,6 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const [posts,setPosts]=useState<VenuePostDto[]>([]);
   const [loading,setLoading]=useState(true),[error,setError]=useState(false);
   const [filter,setFilter]=useState<VenuePostFilter>("all");
-  const postFilterNav=useVisibleTab<VenuePostFilter>(filter);
   const [photo,setPhoto]=useState<string|null>(null);
   const [photoError,setPhotoError]=useState<string|null>(null);
   const insets=useSafeAreaInsets();
@@ -256,33 +255,14 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   if(sub==="announcements"&&filtered.length===0)
     return <Empty icon="megaphone-outline" title={tr("noAnnouncements")}/>;
   return <View style={{gap:spacing.md}} testID="venue-media-posts">
-    {sub==="posts"?<ScrollView
-      testID="venue-posts-filter-nav"
-      ref={postFilterNav.scrollRef}
-      onLayout={postFilterNav.onViewport}
-      onContentSizeChange={postFilterNav.onContentSize}
-      horizontal showsHorizontalScrollIndicator={false}
-      style={{flexGrow:0}}
-      contentContainerStyle={[styles.postFilterRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      {venuePostFilters.map(key=><Pressable key={key}
-        testID={"venue-posts-filter-"+key}
-        accessibilityRole="tab"
-        accessibilityLabel={tr5("filter."+key)}
-        accessibilityState={{selected:filter===key}}
-        onLayout={event=>postFilterNav.cellLayout(key,event)}
-        onPress={()=>{setFilter(key);postFilterNav.focus(key,true);}}
-        style={[styles.pill,styles.postFilterItem,filter===key&&styles.pillActive]}>
-        <AppText weight="semibold" variant="caption"
-          style={{textAlign:"center",color:filter===key?"#FFFFFF":colors.primary}}>
-          {tr5("filter."+key)}
-        </AppText>
-      </Pressable>)}
-    </ScrollView>:null}
+    {sub==="posts"?<OptionSelect label={tr("sub.media.posts")} testID="venue-posts-filter-nav"
+      value={filter} options={venuePostFilters.map(key=>({value:key,label:tr5("filter."+key),testID:"venue-posts-filter-"+key}))}
+      onChange={setFilter}/>:null}
     {loading?<DataLoadingState variant="list" minHeight={240}/>:
       error?<Empty icon="cloud-offline-outline" title={tr("postsError")} action={()=>void load()}/>:
       <>
     {filtered.length===0?<Empty icon="document-text-outline" title={tr("noPosts")}/>:null}
-    {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={{gap:spacing.md}}>
+    {filtered.map(post=><Card key={post.id} testID={"venue-post-"+post.id} style={{gap:spacing.sm}}>
       <View style={[styles.meta,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.smallAvatar}><Ionicons name="football" size={17} color={colors.primary}/></View>
         <View style={{flex:1}}>
@@ -705,7 +685,7 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
       {venue.openingHours.length?venue.openingHours
         .slice().sort((a,b)=>((a.dayOfWeek+6)%7)-((b.dayOfWeek+6)%7))
         .map(hour=><View key={hour.dayOfWeek}
-          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row"}]}>
+          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row",borderBottomWidth:1,borderColor:colors.border,paddingVertical:spacing.xs}]}>
           <AppText weight="semibold">{tx("day."+hour.dayOfWeek)}</AppText>
           <AppText forceLtr>{hour.isClosed||!hour.opensAt||!hour.closesAt
             ?tx("closed")
@@ -777,7 +757,7 @@ const styles=StyleSheet.create({
   postFilterItem:{minHeight:48,justifyContent:"center"},
   meta:{alignItems:"center",gap:spacing.sm},
   heading:{alignItems:"center",gap:spacing.sm},
-  headingIcon:{width:34,height:34,borderRadius:12,backgroundColor:colors.primarySoft,
+  headingIcon:{width:30,height:30,borderRadius:8,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   badge:{alignSelf:"flex-start",paddingHorizontal:spacing.sm,paddingVertical:4,
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
@@ -786,7 +766,7 @@ const styles=StyleSheet.create({
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
   photoItem:{width:"48%",aspectRatio:1,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
-  postPhoto:{width:"100%",height:230,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
+  postPhoto:{width:"100%",aspectRatio:16/9,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
   viewer:{flex:1,backgroundColor:"#061426",padding:spacing.md},
   viewerImage:{width:"100%",flex:1},
   offerGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.xs},
@@ -797,5 +777,5 @@ const styles=StyleSheet.create({
   slotIcon:{width:42,height:42,borderRadius:12,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   highlight:{borderColor:colors.primary,borderWidth:2},
-  map:{height:300,borderRadius:radius.md,overflow:"hidden"},
+  map:{height:240,borderRadius:radius.md,overflow:"hidden"},
 });

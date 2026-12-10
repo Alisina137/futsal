@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {FollowStateDto,PublicVenueDto} from "@leaguekick/contracts";
 import {useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Image,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
+import {Image,Linking,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {marketingApi,resolveMediaImageUrl,venueApi} from "../../../src/lib/api";
 import {AppText} from "../../../src/components/ui/AppText";
 import {VenueExperienceSummary} from "../../../src/components/venues/VenueExperienceSummary";
@@ -14,6 +14,8 @@ import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
+import {callVenueUrl} from "../../../src/lib/venue-contact";
+import {OptionSelect} from "../../../src/components/ui/OptionSelect";
 import {useVisibleTab} from "../../../src/hooks/useVisibleTab";
 import {VenueAboutContent,VenueCompetitionsContent,VenueMediaContent,
   VenueReserveContent,VenueUpdatesContent,venueNavItems,venueSubtabs,
@@ -45,7 +47,6 @@ export default function VenueDetailScreen(){
   const initialVenue=useRef(targetId);
   const venueLoadSequence=useRef(0),followActionSequence=useRef(0);
   const mainNav=useVisibleTab<VenueMainTab>(main);
-  const subNav=useVisibleTab<string>(sub[main]??venueSubtabs[main][0]!);
   const loadVenue=useCallback(async()=>{
     const requestId=++venueLoadSequence.current;
     setLoading(true);setError(null);setVenue(null);
@@ -138,6 +139,7 @@ export default function VenueDetailScreen(){
     <Button variant="secondary" label={t("common.retry")} onPress={()=>void loadVenue()}/>
   </Card></Screen>;
 
+  const callUrl=callVenueUrl(venue.publicPhone);
   return <Screen showHeader>
     <View style={styles.header}>
       <View style={styles.cover}>
@@ -149,7 +151,7 @@ export default function VenueDetailScreen(){
           </View>}
       </View>
       <View style={styles.identity}>
-        <AppText variant="title" weight="bold" style={{textAlign:"center"}}>{venue.name}</AppText>
+        <AppText variant="title" weight="bold" style={{textAlign:isRTL?"right":"left",width:"100%"}}>{venue.name}</AppText>
         <VenueHeroReviewBadge venueId={venue.id}
           onOpenReviews={()=>chooseMain("about","reviews")}/>
         {venue.verificationStatus==="VERIFIED"?<View style={[styles.verification,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-checkmark" color="#15803D" size={16}/><AppText variant="caption" weight="medium" style={{color:"#15803D"}}>{t("vd2.verified")}</AppText></View>:null}
@@ -163,15 +165,18 @@ export default function VenueDetailScreen(){
         <VenueExperienceSummary key={venue.id} venue={venue} onSlots={()=>reserve()} onHours={()=>chooseMain("about","hours")} onPolicies={()=>chooseMain("about","policies")} onFacilities={()=>chooseMain("about","facilities")}/>
         <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Button style={styles.primaryAction} label={followState?.following?t("social.unfollow"):t("social.follow")}
-            variant={followState?.following?"secondary":"primary"} loading={followBusy}
+            variant="secondary" loading={followBusy}
             disabled={!session||!followState} onPress={()=>void toggleFollow()}/>
-          <Button style={styles.primaryAction} label={t(venue.onlineBookingEnabled?"booking.reserveOnline":"vd25.contactVenue")}
-            variant="secondary" onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}/>
+          <Button style={styles.reserveAction} label={t(venue.onlineBookingEnabled?"booking.reserveOnline":"vd25.contactVenue")}
+            variant="primary" onPress={()=>venue.onlineBookingEnabled?reserve():chooseMain("about","location")}/>
         </View>
         {followError?<AppText variant="caption" style={{color:colors.danger,textAlign:"center"}}>
           {followError}
         </AppText>:null}
         <View style={[styles.secondaryActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          {callUrl?<Pressable style={styles.iconButton} accessibilityRole="button" accessibilityLabel={tr("callVenue")} onPress={()=>void Linking.openURL(callUrl).catch(()=>chooseMain("about","location"))}>
+            <Ionicons name="call-outline" color={colors.primary} size={21}/><AppText variant="caption" weight="medium">{tr("callVenue")}</AppText>
+          </Pressable>:null}
           <Pressable style={styles.iconButton} accessibilityRole="button"
             accessibilityLabel={tr("notifications")} onPress={()=>chooseMain("updates","alerts")}>
             <Ionicons name="notifications-outline" color={colors.primary} size={21}/>
@@ -205,7 +210,7 @@ export default function VenueDetailScreen(){
             accessibilityState={{selected:active}}
             onPress={()=>chooseMain(item.id)}
             style={[styles.navItem,active&&styles.navActive]}>
-            <Ionicons name={item.icon} size={22} color={active?colors.primary:colors.textMuted}/>
+            <Ionicons name={item.icon} size={19} color={active?colors.primary:colors.textMuted}/>
             <AppText variant="caption" weight="semibold" numberOfLines={1}
               style={{color:active?colors.primary:colors.textMuted}}>
               {tr("tab."+item.id)}
@@ -215,27 +220,10 @@ export default function VenueDetailScreen(){
       </ScrollView>
     </View>
     <View style={styles.subNavFrame}>
-      <ScrollView ref={subNav.scrollRef} onLayout={subNav.onViewport}
-        onContentSizeChange={subNav.onContentSize}
-        horizontal showsHorizontalScrollIndicator={false}
-        style={{flexGrow:0}} contentContainerStyle={[styles.subNav,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {venueSubtabs[main].map(item=><Pressable key={item} accessibilityRole="tab"
-          testID={"venue-subtab-"+main+"-"+item}
-          accessibilityLabel={tr("sub."+main+"."+item)}
-          onLayout={event=>subNav.cellLayout(item,event)}
-          accessibilityState={{selected:sub[main]===item}}
-          style={({pressed})=>[styles.subItem,sub[main]===item&&styles.subActive,
-            pressed&&styles.subPressed]}
-          onPress={()=>{
-            setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]));
-            subNav.focus(item,true);
-          }}>
-          <AppText variant="body" weight="semibold" numberOfLines={2}
-            style={{color:sub[main]===item?colors.surface:colors.text,textAlign:"center"}}>
-            {tr("sub."+main+"."+item)}
-          </AppText>
-        </Pressable>)}
-      </ScrollView>
+      <OptionSelect label={tr("tab."+main)} testID={"venue-subtab-select-"+main}
+        value={sub[main]??venueSubtabs[main][0]!}
+        options={venueSubtabs[main].map(item=>({value:item,label:tr("sub."+main+"."+item),testID:"venue-subtab-"+main+"-"+item}))}
+        onChange={item=>setNavigation(current=>switchVenueSub(current,main,item as VenueDetailSubtabState[typeof main]))}/>
     </View>
 
     {/* Prevent native ScrollView from clamping toward the top when the user
@@ -258,34 +246,26 @@ export default function VenueDetailScreen(){
 const styles=StyleSheet.create({
   header:{backgroundColor:colors.surface,borderRadius:radius.lg,borderWidth:1,
     borderColor:colors.border,overflow:"hidden"},
-  cover:{height:184,backgroundColor:"#173B7B"},
+  cover:{height:160,backgroundColor:"#173B7B"},
   coverFallback:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:"#1E3A8A"},
-  identity:{alignItems:"center",paddingHorizontal:spacing.md,paddingTop:spacing.sm,
+  identity:{alignItems:"stretch",paddingHorizontal:spacing.md,paddingTop:spacing.sm,
     paddingBottom:spacing.sm,gap:spacing.sm},
   verification:{alignItems:"center",gap:4},
-  location:{alignItems:"center",justifyContent:"center",gap:4,flexWrap:"wrap"},
+  location:{alignItems:"center",justifyContent:"flex-start",gap:4,flexWrap:"wrap"},
   actions:{width:"100%",gap:spacing.sm},
   primaryAction:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},
-  secondaryActions:{gap:spacing.sm,width:"100%",justifyContent:"space-around",marginTop:spacing.xs},
-  iconButton:{gap:spacing.xs,alignItems:"center",justifyContent:"center",minHeight:54,
-    minWidth:74,paddingHorizontal:spacing.sm},
+  reserveAction:{flex:2,minWidth:0,paddingHorizontal:spacing.xs},
+  secondaryActions:{gap:spacing.xs,flexWrap:"wrap",width:"100%",justifyContent:"space-around",marginTop:spacing.xs},
+  iconButton:{gap:spacing.xs,alignItems:"center",justifyContent:"center",minHeight:44,
+    minWidth:64,paddingHorizontal:spacing.sm},
   navContainer:{borderBottomWidth:1,borderTopWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface},
   navRow:{gap:spacing.xs,alignItems:"center",paddingHorizontal:spacing.xs},
-  navItem:{minHeight:75,minWidth:96,paddingHorizontal:spacing.sm,paddingTop:spacing.sm,
+  navItem:{minHeight:56,minWidth:74,paddingHorizontal:spacing.sm,paddingTop:spacing.sm,
     borderBottomWidth:3,borderBottomColor:"transparent",gap:5,alignItems:"center",
     justifyContent:"center"},
   navActive:{borderBottomColor:colors.primary,backgroundColor:colors.primarySoft,
     borderTopLeftRadius:radius.md,borderTopRightRadius:radius.md},
-  // Horizontal ScrollView content must grow to fill its viewport: otherwise
-  // all subtabs collapse at one edge when their labels are short (especially RTL).
   subNavFrame:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
-    borderRadius:radius.md,marginTop:spacing.xs,overflow:"hidden"},
-  subNav:{flexGrow:1,gap:spacing.xs,padding:spacing.xs,alignItems:"stretch"},
-  subItem:{flex:1,minWidth:112,minHeight:48,paddingVertical:spacing.sm,
-    paddingHorizontal:spacing.sm,justifyContent:"center",alignItems:"center",
-    borderRadius:radius.sm,borderWidth:1,borderColor:colors.border,
-    backgroundColor:colors.surfaceMuted},
-  subActive:{borderColor:colors.primary,backgroundColor:colors.primary},
-  subPressed:{opacity:0.8},
+    borderRadius:radius.md,marginTop:spacing.xs,padding:spacing.sm},
 });

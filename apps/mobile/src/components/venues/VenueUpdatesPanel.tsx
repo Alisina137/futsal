@@ -110,7 +110,7 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
     finally{if(request===epoch.current)setBusyId(null);}
   }
 
-  if(sub==="schedule")return <View style={{gap:spacing.md}} testID="venue-schedule-changes">
+  if(sub==="schedule")return <View style={{gap:spacing.sm}} testID="venue-schedule-changes">
     <Card style={{gap:spacing.xs}}>
       <AppText variant="bodyLarge" weight="bold">{tr("scheduleTitle")}</AppText>
       <AppText variant="caption" muted>{tr("scheduleDescription")}</AppText>
@@ -141,7 +141,7 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
     <Button label={tr("checkAvailability")} variant="secondary" onPress={onReserve}/>
   </View>;
 
-  return <View style={{gap:spacing.md}} testID="venue-specific-alerts">
+  return <View style={{gap:spacing.sm}} testID="venue-specific-alerts">
     {!venue.onlineBookingEnabled?<Card style={{gap:spacing.sm}}>
       <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}>
         <Ionicons name="warning-outline" size={22} color={colors.warning}/>
