@@ -9,7 +9,7 @@ import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 
 type Identity={competition:CompetitionListItemDto;detailsLabel:string;onDetails:()=>void};
-type Props=Identity&{actionLabel:string;onAction:()=>void};
+type Props=Identity&{actionLabel:string;onAction:()=>void;location?:string};
 function statusAppearance(status:CompetitionListItemDto["status"]){
   if(status==="REGISTRATION_OPEN")return {background:colors.successSoft,text:colors.success};
   if(status==="IN_PROGRESS")return {background:colors.dangerSoft,text:colors.danger};
@@ -35,7 +35,7 @@ export const CompetitionFollowedTile=memo(function CompetitionFollowedTile({comp
       {t(`competition.status.${competition.status}` as never)}</AppText>
   </Pressable>;
 });
-export const CompetitionDirectoryCard=memo(function CompetitionDirectoryCard({competition,detailsLabel,actionLabel,onDetails,onAction}:Props){
+export const CompetitionDirectoryCard=memo(function CompetitionDirectoryCard({competition,detailsLabel,actionLabel,onDetails,onAction,location}:Props){
   const {t,isRTL,language}=useLocale();const direction=isRTL?"row-reverse":"row";
   const kickoff=competition.status==="REGISTRATION_OPEN"?competition.registrationClosesAt:competition.startsAt;
   const schedule=kickoff?formatLocalDateTimeParts(kickoff,language):null;
@@ -49,7 +49,7 @@ export const CompetitionDirectoryCard=memo(function CompetitionDirectoryCard({co
         <View style={styles.copy}>
           <AppText weight="bold" numberOfLines={2}>{competition.name}</AppText>
           <View style={[styles.meta,{flexDirection:direction}]}><Ionicons name="location-outline" size={15} color={colors.textMuted}/>
-            <AppText variant="caption" muted numberOfLines={2} style={{flexShrink:1}}>{competition.venueName}</AppText></View>
+            <AppText variant="caption" muted numberOfLines={2} style={{flexShrink:1}}>{competition.venueName}{location?" · "+location:""}</AppText></View>
           <View style={[styles.chips,{flexDirection:direction}]}>
             <View style={[styles.status,{backgroundColor:tone.background}]}><AppText variant="caption" weight="semibold" style={{color:tone.text}}>
               {t(`competition.status.${competition.status}` as never)}</AppText></View>

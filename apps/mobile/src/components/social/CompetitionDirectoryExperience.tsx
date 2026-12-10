@@ -101,6 +101,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const mutationRef=useRef(false);
   const generation=useRef(0);
   const pagingLock=useRef(false),focused=useRef(false);
+  const listRef=useRef<FlatList<CompetitionDiscoveryItem>>(null);
 
   function clearTimer(){
     if(timer.current){clearTimeout(timer.current);timer.current=null;}
@@ -164,6 +165,8 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       }
     }
   },[token,scope]);
+
+  useEffect(()=>{if(registrationIntent)listRef.current?.scrollToOffset({offset:0,animated:true});},[registrationIntent]);
 
   async function confirmRegistrationIntent(){
     if(!registrationIntent||!token||registrationBusy||mutationRef.current||participationError||participationScope!==scope||loadedScope!==scope)return;
@@ -267,10 +270,10 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       to:"/competitions/registration" as const},
     {id:"live",label:t("competition.phase1.ongoing"),icon:"play-circle-outline" as const,
       to:"/competitions/live" as const},
-    {id:"popular",label:t("competition.mostFollowed"),icon:"trending-up-outline" as const,
-      to:"/competitions/popular" as const},
     {id:"mine",label:t("competition.phase1.myCompetitions"),icon:"trophy-outline" as const,
       to:"/competitions/my" as const},
+    {id:"popular",label:t("competition.mostFollowed"),icon:"trending-up-outline" as const,
+      to:"/competitions/popular" as const},
   ];
   function loadNext(){
     if(!focused.current||loading||loadingMore||!hasMore||pagingLock.current||loadedScope!==scope||currentPage>=500||timer.current)return;
@@ -282,7 +285,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       {mode==="popular"?<AppText variant="caption" weight="semibold" style={styles.accent}>
         #{index+1} · {t("social.followers",{count:item.followerCount})}
       </AppText>:null}
-      <CompetitionDirectoryCard competition={item}
+      <CompetitionDirectoryCard competition={item} location={item.city||item.province}
         detailsLabel={t("competition.viewCompetition")}
         actionLabel={next.label} onDetails={()=>open(item.id)} onAction={next.to}/>
       {mode==="mine"?<CompetitionParticipationPanel compact
@@ -494,7 +497,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   </View>:null;
   return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
     <AppHeader/><PublicTopNavigation/>
-    <FlatList key={twoColumns?"two":"one"} testID="competitions-results-grid"
+    <FlatList ref={listRef} key={twoColumns?"two":"one"} testID="competitions-results-grid"
       data={!loading&&!error&&loadedScope===scope?items:[]} keyExtractor={item=>item.id} numColumns={twoColumns?2:1}
       renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
       contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(width)}]}
