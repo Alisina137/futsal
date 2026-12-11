@@ -56,3 +56,10 @@ export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
   }
   deny();
 }
+
+/** Origin is a browser transport signal, NOT device attestation. Reject older
+ * browser bundles that omit scope and prevent a real browser sending MOBILE
+ * requests. Non-browser legacy clients remain compatible during OTA rollout. */
+export function requireBrowserScope(platform:ClientPlatform|undefined,origin:string|undefined){
+ if(origin!==undefined&&platform!=="WEB")throw errors.forbidden("WEB_SCOPE_REQUIRED","Sign in using the updated management website.");
+}

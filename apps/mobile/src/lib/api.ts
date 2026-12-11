@@ -1,3 +1,4 @@
+import { isWebSessionAllowed } from "./web-platform-access";
 import { Platform } from "react-native";
 import { platformAuthPayload, isNativeSessionAllowed } from "./mobile-platform-access";
 import type {
@@ -447,6 +448,7 @@ export const systemApi = {
 
 export type PrivacyStatus={blockers:string[];sessions:Array<{id:string;deviceLabel:string|null;lastSeenAt:string;expiresAt:string}>;deletionRequest:{id:string;status:string;createdAt:string}|null};
 export const privacyApi={
+  publicDeletion:(identifier:string,password:string)=>networkRequest<{id:string;status:string}>("/api/v1/trust/public/account-deletion",{method:"POST",cache:"no-store",body:JSON.stringify({identifier,password,confirm:true})}),
   status:(token:string)=>networkRequest<PrivacyStatus>("/api/v1/trust/privacy",{},token),
   export:(token:string,password:string)=>networkRequest<Record<string,unknown>>("/api/v1/trust/privacy/export",{method:"POST",body:JSON.stringify({password})},token),
   deletion:(token:string,password:string)=>networkRequest<{id:string;status:string}>("/api/v1/trust/privacy/deletion",{method:"POST",body:JSON.stringify({password,confirm:true})},token),
@@ -456,10 +458,10 @@ export const privacyApi={
 async function platformAuthResponse<T extends {clientPlatform?:unknown}>(path:string,input:T){
   const native=Platform.OS!=="web";
   const result=await request<AuthResponse>(path,{method:"POST",body:JSON.stringify(platformAuthPayload(input,native))});
-  if(native&&!isNativeSessionAllowed(result)){
-    // Never adopt a legacy, web, or ineligible response on the installed app.
+  if(!(native?isNativeSessionAllowed(result):isWebSessionAllowed(result))){
+    // Never adopt a legacy, wrong-scope, or ineligible response.
     void request<void>("/api/v1/auth/logout",{method:"POST",body:JSON.stringify({refreshToken:result.refreshToken})},result.accessToken).catch(()=>undefined);
-    throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on the mobile app.",401);
+    throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on this platform.",401);
   }
   return result;
 }

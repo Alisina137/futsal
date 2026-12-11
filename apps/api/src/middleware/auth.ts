@@ -1,4 +1,4 @@
-import { enforceScopedRoute } from "../modules/auth/platform-session.js";
+import { enforceScopedRoute, requireBrowserScope } from "../modules/auth/platform-session.js";
 import type { UserRole } from "@leaguekick/contracts";
 import type { NextFunction, Request, Response } from "express";
 import { errors } from "../lib/errors.js";
@@ -16,6 +16,7 @@ export function requireAuth(tokens: TokenService) {
         request.auth = await tokens.verifyAccessToken(header.slice(7));
         verified.set(request,{tokens,header});
       }
+      requireBrowserScope(request.auth!.clientPlatform,request.get("origin"));
       enforceScopedRoute(request.auth!,request.originalUrl);
       next();
     } catch (error) {

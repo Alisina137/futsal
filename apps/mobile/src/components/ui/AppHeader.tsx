@@ -16,7 +16,7 @@ type IconName = keyof typeof Ionicons.glyphMap;
 
 
 export function AppHeader(){
-  const {session}=useAuth();
+  const {session,signOut}=useAuth();
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
   const {height:windowHeight,fontScale}=useWindowDimensions();
@@ -58,8 +58,18 @@ export function AppHeader(){
     {key:"profile",label:t("profile.title"),icon:"person-circle-outline",href:"/settings"},
   ];
 
+  const managementItems:Array<{key:string;label:string;icon:IconName;href:string}>=Platform.OS==="web"?[
+    {key:"management",label:t("phase76.management"),icon:"grid-outline",href:"/dashboard"},
+    ...(user?.roles.includes("PLATFORM_ADMIN")?[{key:"admin",label:t("phase7.admin.title"),icon:"shield-checkmark-outline" as IconName,href:"/admin"}]:[]),
+    ...(user?.roles.includes("VENUE_OWNER")?[{key:"owner",label:t("rf1.dashboardRole.VENUE_OWNER"),icon:"business-outline" as IconName,href:"/owner/overview"}]:[]),
+    {key:"account",label:t("profile.title"),icon:"person-circle-outline",href:"/profile/account"},
+    {key:"deletion",label:t("phase76.deletion"),icon:"shield-outline",href:"/account-deletion"},
+    {key:"signout",label:t("common.signOut"),icon:"log-out-outline",href:"signout"},
+  ]:items;
+
   function navigate(href:string){
     setMenuOpen(false);
+    if(href==="signout"){void signOut();return;}
     if(pathname!==href)router.navigate(href as never);
   }
 
@@ -91,7 +101,7 @@ export function AppHeader(){
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("profile.openProfile")}
-        onPress={()=>router.navigate("/settings")}
+        onPress={()=>{if(Platform.OS==="web")router.navigate("/profile/account");else router.navigate("/settings");}}
         style={({pressed})=>[styles.profileButton,pressed&&styles.buttonPressed]}
       >
         {user?.profileImageUrl
@@ -144,7 +154,7 @@ export function AppHeader(){
             keyboardShouldPersistTaps="handled" contentContainerStyle={styles.menuList}
             showsVerticalScrollIndicator={false}
           >
-            {items.map((item)=>{
+            {managementItems.map((item)=>{
               const active=pathname===item.href||pathname.startsWith(item.href+"/");
               return <Pressable
                 key={item.key}

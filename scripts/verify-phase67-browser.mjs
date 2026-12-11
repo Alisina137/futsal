@@ -44,7 +44,7 @@ async function scenario(language,width,height){
  page.on("pageerror",error=>errors.push(error.message));
  await page.addInitScript(({language,account,future})=>{
   localStorage.setItem("leaguekick.language.v1",language);
-  sessionStorage.setItem("leaguekick.auth.session.v1",JSON.stringify({user:account,accessToken:"ci-no-real-access-token",refreshToken:"ci-no-real-refresh-token",accessTokenExpiresAt:future,refreshTokenExpiresAt:future}));
+  sessionStorage.setItem("leaguekick.auth.session.v1",JSON.stringify({user:account,clientPlatform:"WEB",accessToken:"ci-no-real-access-token",refreshToken:"ci-no-real-refresh-token",accessTokenExpiresAt:future,refreshTokenExpiresAt:future}));
  },{language,account:user(language),future});
  await context.route("**/*",async route=>{
   const url=new URL(route.request().url()),method=route.request().method();

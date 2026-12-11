@@ -1,7 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
-import { router } from "expo-router";
+import { Redirect, router } from "expo-router";
+import { Platform } from "react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Keyboard, Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { ApiRequestError } from "../../src/lib/api";
@@ -20,6 +21,9 @@ const SIGNUP_SUCCESS_DURATION_MS=3_000;
 const SIGNUP_SUCCESS_FADE_OUT_MS=350;
 
 export default function RegisterScreen(){
+  return Platform.OS==="web"?<Redirect href="/login"/>:<NativeRegisterScreen/>;
+}
+function NativeRegisterScreen(){
   const {t,language,isRTL}=useLocale();
   const {register}=useAuth();
 

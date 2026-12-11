@@ -1,3 +1,4 @@
+import { isWebSessionAllowed } from "./web-platform-access";
 import { authResponseSchema, type AuthResponse } from "@leaguekick/contracts";
 import { isNativeSessionAllowed } from "./mobile-platform-access";
 import * as SecureStore from "expo-secure-store";
@@ -8,19 +9,21 @@ type BrowserStorage={getItem:(key:string)=>string|null;setItem:(key:string,value
 function stores(){
  return globalThis as unknown as {localStorage?:BrowserStorage;sessionStorage?:BrowserStorage};
 }
-function isAdmin(session:AuthResponse){return session.user.roles.includes("PLATFORM_ADMIN")||process.env.EXPO_PUBLIC_ADMIN_MODE==="true";}
 export async function readStoredSession():Promise<AuthResponse|null>{
  try{
   if(Platform.OS==="web"){
     const s=stores();
     const temporary=s.sessionStorage?.getItem(SESSION_KEY);
-    if(temporary){s.localStorage?.removeItem(SESSION_KEY);return JSON.parse(temporary) as AuthResponse;}
-    const raw=s.localStorage?.getItem(SESSION_KEY);
+    const legacy=s.localStorage?.getItem(SESSION_KEY);
+    s.localStorage?.removeItem(SESSION_KEY);
+    const raw=temporary??legacy;
     if(!raw)return null;
-    const session=JSON.parse(raw) as AuthResponse;
-    // Never restore an old administrator token from persistent browser storage.
-    if(isAdmin(session)){s.localStorage?.removeItem(SESSION_KEY);return null;}
-    return session;
+    const parsed=authResponseSchema.safeParse(JSON.parse(raw));
+    if(!parsed.success){s.sessionStorage?.removeItem(SESSION_KEY);return null;}
+    // Legacy sessions are returned only for cleanup by the provider.
+    // Even a scoped token found in persistent storage must be reauthenticated.
+    if(!temporary){s.sessionStorage?.removeItem(SESSION_KEY);const {clientPlatform:_scope,...legacySession}=parsed.data;return legacySession;}
+    return parsed.data;
   }
   const value=await SecureStore.getItemAsync(SESSION_KEY);
   if(!value)return null;
@@ -32,6 +35,7 @@ export async function readStoredSession():Promise<AuthResponse|null>{
  }catch{
   // Corrupt native storage is never treated as an authenticated session.
   if(Platform.OS!=="web")await SecureStore.deleteItemAsync(SESSION_KEY).catch(()=>undefined);
+  else {try{const s=stores();s.sessionStorage?.removeItem(SESSION_KEY);s.localStorage?.removeItem(SESSION_KEY);}catch{/* storage unavailable */}}
   return null;
  }
 }
@@ -39,8 +43,9 @@ export async function writeStoredSession(session:AuthResponse):Promise<void>{
  const value=JSON.stringify(session);
  if(Platform.OS==="web"){
    const s=stores();
-   if(isAdmin(session)){s.localStorage?.removeItem(SESSION_KEY);(s.sessionStorage??null)?.setItem(SESSION_KEY,value);}
-   else{s.sessionStorage?.removeItem(SESSION_KEY);s.localStorage?.setItem(SESSION_KEY,value);}
+   if(!isWebSessionAllowed(session))throw new Error("Refusing to persist an invalid browser session.");
+   s.localStorage?.removeItem(SESSION_KEY);
+   s.sessionStorage?.setItem(SESSION_KEY,value);
    return;
  }
  if(!isNativeSessionAllowed(session))throw new Error("Refusing to persist an unscoped native session.");

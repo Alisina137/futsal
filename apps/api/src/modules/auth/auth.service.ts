@@ -451,6 +451,15 @@ export class AuthService {
     await this.repository.revokeSessionByRefreshHash(this.tokens.hashRefreshToken(refreshToken));
   }
 
+  /** Verify credentials for one deletion request without creating a session. */
+  async verifyPublicDeletionCredentials(identifier:string,password:string){
+    const user=await this.repository.findUserByIdentifier(identifier);
+    if(!user||!(await argon2.verify(user.passwordHash,password)))throw errors.unauthorized("INVALID_CREDENTIALS","The identifier or password is incorrect.");
+    this.ensureActive(user);
+    if(!user.emailNormalized||!user.emailVerifiedAt)throw errors.forbidden("EMAIL_VERIFICATION_REQUIRED","Verify your email before requesting deletion.");
+    return user.id;
+  }
+
   async verifyPrivacyIdentity(userId: string, password: string, requireEmail = false) {
     const user = await this.repository.getUserById(userId);
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");

@@ -9,12 +9,12 @@ import {classifySessionFailure} from "../../mobile/src/lib/session-recovery.ts";
 const roles:UserRole[]=["PLAYER","TEAM_MANAGER","REFEREE","VENUE_STAFF","COMPETITION_ADMIN","VENUE_OWNER","PLATFORM_ADMIN"];
 const session=(assigned:UserRole[],clientPlatform?:"MOBILE"|"WEB")=>({user:{roles:assigned},...(clientPlatform?{clientPlatform}:{})}) as Pick<AuthResponse,"user"|"clientPlatform">;
 describe("Phase 75 mobile platform adoption",()=>{
- it("uses native scope on login/register/refresh and preserves browser transition",()=>{
+ it("uses runtime scope on login/register/refresh",()=>{
    const payload={identifier:"demo",password:"password",clientPlatform:"WEB"};
    expect(platformAuthPayload(payload,true)).toEqual({identifier:"demo",password:"password",clientPlatform:"MOBILE"});
-   expect(platformAuthPayload(payload,false)).toEqual({identifier:"demo",password:"password"});
+   expect(platformAuthPayload(payload,false)).toEqual({identifier:"demo",password:"password",clientPlatform:"WEB"});
    expect(platformAuthPayload({refreshToken:"token",clientPlatform:undefined},true)).toEqual({refreshToken:"token",clientPlatform:"MOBILE"});
-   expect(platformAuthPayload({username:"demo",clientPlatform:undefined},false)).toEqual({username:"demo"});
+   expect(platformAuthPayload({username:"demo",clientPlatform:undefined},false)).toEqual({username:"demo",clientPlatform:"WEB"});
  });
  it("rejects legacy, web, admin-only and inconsistent native session DTOs",()=>{
    expect(isNativeSessionAllowed(session([]))).toBe(false);

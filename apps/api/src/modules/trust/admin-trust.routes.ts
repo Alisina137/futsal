@@ -22,6 +22,17 @@ const privacyPassword=z.object({password:z.string().min(1).max(256)}).strict();
 const privacyDeletion=privacyPassword.extend({confirm:z.literal(true)}).strict();
 export function createUserTrustRouter(service:AdminTrustService,tokens:TokenService,auth:AuthService){
   const r=Router();
+  // The public exception is narrowly credential-verified and returns no tokens.
+  const publicDeletionLimiter=rateLimit({windowMs:10*60_000,limit:5,standardHeaders:"draft-8",legacyHeaders:false});
+  const publicDeletionSchema=z.object({identifier:z.string().trim().min(3).max(320),password:z.string().min(1).max(256),confirm:z.literal(true)}).strict();
+  r.post("/public/account-deletion",publicDeletionLimiter,async(req,res,next)=>{
+    try{
+      res.set("Cache-Control","no-store");
+      const {identifier,password}=publicDeletionSchema.parse(req.body);
+      const actor=await auth.verifyPublicDeletionCredentials(identifier,password);
+      res.status(202).json(await service.requestPrivacyDeletion(actor));
+    }catch(e){next(e);}
+  });
   r.use(requireAuth(tokens));
   r.use("/privacy",(_req,res,next)=>{res.set("Cache-Control","no-store");next();});
   // Account-scoped password-attempt limit is independent of ordinary support actions.

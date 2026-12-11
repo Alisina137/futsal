@@ -1,3 +1,4 @@
+import {webLoginDestination} from "../../src/lib/web-platform-access";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
@@ -19,6 +20,7 @@ export default function LoginScreen(){
   const {signIn}=useAuth();
   const params=useLocalSearchParams<{reset?:string;next?:string}>();
   const destination=loginDestination(params.next,process.env.EXPO_PUBLIC_ADMIN_MODE==="true",Platform.OS!=="web");
+  const web=Platform.OS==="web";
   const adminPortal=destination==="/admin";
   const identifierRef=useRef<TextInput>(null);
   const passwordRef=useRef<TextInput>(null);
@@ -52,8 +54,9 @@ export default function LoginScreen(){
     setBusy(true);
     clearErrors();
     try{
-      await signIn({identifier:identifier.trim(),password});
-      router.replace(destination);
+      const session=await signIn({identifier:identifier.trim(),password});
+      if(web)router.replace(webLoginDestination(params.next,session.user.roles));
+      else router.replace(destination);
     }catch(cause){
       if(cause instanceof ApiRequestError&&(
         cause.code==="INVALID_CREDENTIALS"||
@@ -64,9 +67,9 @@ export default function LoginScreen(){
         setFormError(t("auth.invalidCredentials"));
         requestAnimationFrame(()=>identifierRef.current?.focus());
       }else if(cause instanceof ApiRequestError&&cause.code==="PLATFORM_ROLE_DENIED"){
-        setFormError(t("auth.mobilePlatformDenied"));
+        setFormError(t(web?"phase76.webDenied":"auth.mobilePlatformDenied"));
       }else if(cause instanceof ApiRequestError&&cause.code==="SESSION_PLATFORM_MISMATCH"){
-        setFormError(t("auth.mobileSessionInvalid"));
+        setFormError(t(web?"phase76.webSessionInvalid":"auth.mobileSessionInvalid"));
       }else{
         setFormError(t("auth.genericError"));
       }
@@ -79,7 +82,7 @@ export default function LoginScreen(){
     <AuthHero/>
 
     <Card style={styles.formCard}>
-      {adminPortal?<View style={[styles.adminPortalBanner,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      {web&&!adminPortal?<View style={{gap:spacing.xs}}><AppText accessibilityRole="header" variant="title" weight="bold">{t("phase76.management")}</AppText><AppText muted>{t("phase76.webSubtitle")}</AppText></View>:adminPortal?<View style={[styles.adminPortalBanner,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.adminPortalIcon}><Ionicons name="shield-checkmark-outline" size={24} color={colors.primary}/></View>
         <View style={{flex:1,gap:2}}>
           <AppText accessibilityRole="header" variant="title" weight="bold">{t("phase7.admin.title")}</AppText>
@@ -151,7 +154,7 @@ export default function LoginScreen(){
       </View>
     </Card>
 
-    {!adminPortal?<View style={[styles.switchRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+    {web?<Button variant="secondary" label={t("phase76.deletion")} onPress={()=>router.push("/account-deletion")}/>:!adminPortal?<View style={[styles.switchRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <AppText muted>{t("auth.noAccount")}</AppText>
       <Pressable accessibilityRole="button" onPress={()=>router.replace("/register")}>
         <AppText weight="bold" style={{color:colors.primary}}>{t("auth.createAccount")}</AppText>

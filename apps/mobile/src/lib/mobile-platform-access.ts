@@ -1,11 +1,10 @@
 import type { AuthResponse, UserRole } from "@leaguekick/contracts";
 import { resolvePlatformAccess } from "@leaguekick/contracts/platform-access";
 
-/** Only the installed native client opts into Phase 74 MOBILE scope.
- * Caller-supplied scope is discarded. Browser adoption is Phase 76. */
+/** All current clients request the scope for their runtime. Caller input cannot override it. */
 export function platformAuthPayload<T extends {clientPlatform?:unknown}>(input:T,native:boolean){
   const {clientPlatform:_ignored,...body}=input;
-  return native?{...body,clientPlatform:"MOBILE" as const}:body;
+  return {...body,clientPlatform:native?"MOBILE" as const:"WEB" as const};
 }
 export function isNativeSessionAllowed(session:Pick<AuthResponse,"user"|"clientPlatform">):boolean{
   if(session.clientPlatform!=="MOBILE")return false;

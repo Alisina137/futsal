@@ -16,6 +16,9 @@ import {PlayerDashboard} from "../../src/components/player/PlayerDashboard";
 import {RefereeDashboard} from "../../src/components/referee/RefereeDashboard";
 
 export default function DashboardScreen(){
+  return Platform.OS==="web"?<WebManagementDashboard/>:<NativeDashboardScreen/>;
+}
+function NativeDashboardScreen(){
   const {session}=useAuth(),{t}=useLocale();
   const roles=session?.user.roles??[];
   const [preferred,setPreferred]=useState<DashboardRole|null>(null);
@@ -63,4 +66,21 @@ function AssignedRoleDashboard({role}:{role:"COMPETITION_ADMIN"|"VENUE_STAFF"}){
       <Button label={t("support.title")} variant="secondary" onPress={()=>router.push("/support")}/>
     </Card>
   </Screen>;
+}
+
+function WebManagementDashboard(){
+ const {session,signOut}=useAuth();const {t}=useLocale();
+ const roles=session?.user.roles??[];
+ return <Screen testID="phase76-management" showHeader>
+  <Card style={{gap:spacing.md}}>
+   <AppText variant="title" weight="bold">{t("phase76.management")}</AppText>
+   <AppText muted>{t("phase76.webSubtitle")}</AppText>
+   {roles.includes("PLATFORM_ADMIN")?<Button testID="phase76-platform-admin" label={t("phase7.admin.title")} onPress={()=>router.push("/admin")}/>:null}
+   {roles.includes("VENUE_OWNER")?<Button testID="phase76-venue-owner" label={t("rf1.dashboardRole.VENUE_OWNER")} onPress={()=>router.push("/owner/overview")}/>:null}
+   {roles.includes("COMPETITION_ADMIN")?<Card testID="phase76-competition-admin"><AppText weight="bold">{t("rf1.dashboardRole.COMPETITION_ADMIN")}</AppText><AppText muted>{t("phase76.competitionPending")}</AppText></Card>:null}
+   <Button label={t("profile.accountEditTitle")} variant="secondary" onPress={()=>router.push("/profile/account")}/>
+   <Button label={t("phase76.deletion")} variant="secondary" onPress={()=>router.push("/account-deletion")}/>
+   <Button label={t("common.signOut")} variant="secondary" onPress={()=>void signOut()}/>
+  </Card>
+ </Screen>;
 }

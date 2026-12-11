@@ -1,3 +1,4 @@
+import { isWebSessionAllowed } from "../lib/web-platform-access";
 import type { AccountProfileUpdateRequest, AuthResponse, LoginRequest, RegisterRequest } from "@leaguekick/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
@@ -61,10 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [persist]);
 
   const adopt = useCallback(async (next: AuthResponse) => {
-    if(Platform.OS!=="web"&&!isNativeSessionAllowed(next)){
+    if(!(Platform.OS==="web"?isWebSessionAllowed(next):isNativeSessionAllowed(next))){
       await clearSession();
       void authApi.logout(next.refreshToken,next.accessToken).catch(()=>undefined);
-      throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on the mobile app.",401);
+      throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on this platform.",401);
     }
     currentSession.current = next;
     setApiCacheUserScope(next.user.id,next.accessToken);
@@ -119,9 +120,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("anonymous");
         return;
       }
-      if(Platform.OS!=="web"&&!isNativeSessionAllowed(stored)){
-        // Existing Android installations sign in once to obtain an immutable
-        // MOBILE session. Do not relabel, reuse or display a legacy/admin token.
+      if(!(Platform.OS==="web"?isWebSessionAllowed(stored):isNativeSessionAllowed(stored))){
+        // Existing clients sign in once for their immutable platform session.
+        // Do not relabel, reuse or display a legacy or wrong-platform token.
         await clearSession().catch(()=>undefined);
         void authApi.logout(stored.refreshToken,stored.accessToken).catch(()=>undefined);
         return;

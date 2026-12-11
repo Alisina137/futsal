@@ -1,1 +1,3 @@
-import { Redirect } from "expo-router"; export default function AppIndex(){return <Redirect href="/home"/>;}
+import { Redirect } from "expo-router";
+import { Platform } from "react-native";
+export default function AppIndex(){return <Redirect href={Platform.OS==="web"?"/dashboard":"/home"}/>;}

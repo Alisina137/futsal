@@ -1,3 +1,4 @@
+import {isWebSessionAllowed,webProtectedDestination} from "../../src/lib/web-platform-access";
 import {isNativeSessionAllowed,mobileProtectedDestination} from "../../src/lib/mobile-platform-access";
 import { Redirect, Stack, usePathname } from "expo-router";
 import {colors,spacing} from "@leaguekick/design-tokens";
@@ -22,6 +23,10 @@ export default function ProtectedLayout() {
   if(Platform.OS!=="web"){
     if(!session||!isNativeSessionAllowed(session))return <Redirect href="/login"/>;
     const destination=mobileProtectedDestination(pathname,session.user.roles);
+    if(destination)return <Redirect href={destination}/>;
+  }else{
+    if(!session||!isWebSessionAllowed(session))return <Redirect href="/login"/>;
+    const destination=webProtectedDestination(pathname,session.user.roles);
     if(destination)return <Redirect href={destination}/>;
   }
   return <Stack screenOptions={{ headerShown: false, animation: "none" }}>

@@ -1,6 +1,8 @@
 import {router} from "expo-router";
-import {Linking} from "react-native";
-import {useState} from "react";
+import {Linking,Platform,View} from "react-native";
+import {useRef,useState} from "react";
+import {privacyApi,ApiRequestError} from "../src/lib/api";
+import {TextField} from "../src/components/ui/TextField";
 import {AppText} from "../src/components/ui/AppText";
 import {Button} from "../src/components/ui/Button";
 import {Card} from "../src/components/ui/Card";
@@ -13,7 +15,17 @@ const copy={
  "ps-AF":{title:"فوټسال — د حساب حذف",intro:"د فوټسال حساب او اړوندو شخصي معلوماتو د حذف غوښتنه له دې براوزر یا اندروید اپلیکیشن څخه پیل کړئ.",steps:"حساب ته ننوځئ، د محرمیت او معلوماتو برخه خلاصه کړئ، د اړتیا پر مهال برېښنالیک تایید کړئ، هلته اوسنی پټنوم ولیکئ او د حساب حذف غوښتنه وټاکئ. د غوښتنې حالت په ملاتړ کې وګورئ.",review:"ملاتړ تایید شوې غوښتنه څېړي. فعال ریزرفونه، مالکیت، ګډون یا اداري مسوولیتونه ښايي حل ته اړتیا ولري. غوښتنه سمدستي حذف نه دی. ځینې اسناد ښايي د مشروع مکلفیتونو لپاره وساتل شي؛ د حدودو او حالت په اړه له ملاتړ پوښتنه وکړئ.",signin:"د دوام لپاره ننوتل",privacy:"محرمیت او معلومات خلاص کړئ",support:"ملاتړ خلاص کړئ",contact:"له ننوتلو پرته له ملاتړ سره اړیکه",noContact:"که ننوتل ممکن نه وي، پټنوم بېرته ترلاسه کړئ. له عامه خپرولو مخکې د ملاتړ عامه برېښنالیک باید تنظیم شي.",forgot:"پټنوم بېرته ترلاسه کړئ",failed:"د برېښنالیک اپلیکیشن خلاص نه شو."}
 } as const;
 export default function AccountDeletion(){
- const {language}=useLocale(),{status,session}=useAuth(),c=copy[language];
+ const {language,t}=useLocale(),{status,session}=useAuth(),c=copy[language];
+ const [identifier,setIdentifier]=useState("");const [password,setPassword]=useState("");
+ const [busy,setBusy]=useState(false);const [confirmed,setConfirmed]=useState(false);
+ const [result,setResult]=useState("");const [failure,setFailure]=useState("");const lock=useRef(false);
+ async function submitDeletion(){
+   if(lock.current||!confirmed||!identifier.trim()||!password)return;
+   lock.current=true;setBusy(true);setFailure("");setResult("");const secret=password;setPassword("");setConfirmed(false);
+   try{const request=await privacyApi.publicDeletion(identifier.trim(),secret);setResult(request.id+" · "+request.status);}
+   catch(e){setFailure(t(e instanceof ApiRequestError&&e.code==="EMAIL_VERIFICATION_REQUIRED"?"phase76.deletionVerify":e instanceof ApiRequestError&&e.code==="PRIVACY_DELETION_BLOCKED"?"phase76.deletionBlocked":"phase76.deletionError"));}
+   finally{lock.current=false;setBusy(false);}
+ }
  const [error,setError]=useState(false);
  const email=(process.env.EXPO_PUBLIC_SUPPORT_EMAIL??"").trim();
  const validEmail=/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(email);
@@ -22,10 +34,19 @@ export default function AccountDeletion(){
   <Card>
    <AppText accessibilityRole="header" variant="title" weight="bold">{c.title}</AppText>
    <AppText>{c.intro}</AppText>
-   <AppText>{c.steps}</AppText>
+   <AppText>{Platform.OS==="web"?t("phase76.deletionSteps"):c.steps}</AppText>
    <AppText muted>{c.review}</AppText>
-   <Button testID="phase71-deletion-continue" label={signedIn?c.privacy:c.signin} disabled={status==="hydrating"} onPress={()=>signedIn?router.push("/profile/privacy"):router.push({pathname:"/login",params:{next:"/account-deletion"}})}/>
-   {signedIn?<Button label={c.support} variant="secondary" onPress={()=>router.push("/support")}/>:<Button label={c.forgot} variant="secondary" onPress={()=>router.push("/forgot-password")}/>}
+   {Platform.OS==="web"?<View style={{gap:12}}>
+    <TextField label={t("auth.identifier")} value={identifier} onChangeText={setIdentifier} autoCapitalize="none" autoComplete="username" editable={!busy}/>
+    <TextField label={t("auth.password")} value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" editable={!busy}/>
+    <Button variant={confirmed?"primary":"secondary"} label={t("phase76.deletionConfirm")} onPress={()=>setConfirmed(v=>!v)} selected={confirmed} disabled={busy}/>
+    <Button testID="phase76-deletion-submit" label={t("phase76.deletion")} disabled={!confirmed||!identifier.trim()||!password||busy} loading={busy} onPress={()=>void submitDeletion()}/>
+    {result?<View testID="phase76-deletion-result"><AppText accessibilityLiveRegion="polite">{t("phase76.deletionSubmitted")}</AppText><AppText forceLtr selectable>{result}</AppText></View>:null}
+    {failure?<AppText accessibilityRole="alert">{failure}</AppText>:null}
+    <Button variant="secondary" label={c.forgot} onPress={()=>router.push("/forgot-password")}/>
+    <Button variant="secondary" label={t("auth.login")} onPress={()=>router.push(signedIn?"/dashboard":"/login")}/>
+   </View>:<><Button testID="phase71-deletion-continue" label={signedIn?c.privacy:c.signin} disabled={status==="hydrating"} onPress={()=>signedIn?router.push("/profile/privacy"):router.push({pathname:"/login",params:{next:"/account-deletion"}})}/>
+   {signedIn?<Button label={c.support} variant="secondary" onPress={()=>router.push("/support")}/>:<Button label={c.forgot} variant="secondary" onPress={()=>router.push("/forgot-password")}/>}</>}
    {validEmail?<Button label={c.contact} variant="secondary" onPress={()=>{setError(false);void Linking.openURL("mailto:"+email+"?subject="+encodeURIComponent("Futsal account deletion request")).catch(()=>setError(true));}}/>:<AppText muted variant="caption">{c.noContact}</AppText>}
    {error?<AppText accessibilityRole="alert">{c.failed}</AppText>:null}
   </Card>

@@ -47,10 +47,17 @@ try{
  const unverified=await request(app).post(path+"/deletion").set(ah).send({password,confirm:true});
  assert.equal(unverified.status,403);
  await pool.query("update users set email_normalized=$2,email_verified_at=now() where id=$1",[a.user.id,"qapriv"+stamp+"@futsal.test"]);
+ const pub="/api/v1/trust/public/account-deletion";
+ const before=await pool.query("select count(*)::int n from sessions where user_id=$1",[a.user.id]);
+ const bad=await request(app).post(pub).send({identifier:a.user.username,password:"wrong",confirm:true});assert.equal(bad.status,401);
+ const publicResult=await request(app).post(pub).send({identifier:a.user.username,password,confirm:true});assert.equal(publicResult.status,202,JSON.stringify(publicResult.body));
+ assert.ok(publicResult.body.id&&!publicResult.body.accessToken&&!publicResult.body.refreshToken);
+ assert.equal(publicResult.headers["cache-control"],"no-store");
+ const after=await pool.query("select count(*)::int n from sessions where user_id=$1",[a.user.id]);assert.equal(after.rows[0].n,before.rows[0].n);
  const requests=await Promise.all(Array.from({length:2},()=>request(app).post(path+"/deletion").set(ah).send({password,confirm:true})));
  assert.ok(requests.every(r=>r.status===202),JSON.stringify(requests.map(r=>r.body)));
  assert.equal(requests[0]!.body.id,requests[1]!.body.id);
- const id=requests[0]!.body.id;
+ const id=requests[0]!.body.id;assert.equal(id,publicResult.body.id);
  const stored=await pool.query("select count(*)::int n from support_tickets where requester_user_id=$1",[a.user.id]);
  assert.equal(stored.rows[0].n,1);
  // A verified deletion cannot be falsely marked fulfilled by a generic ticket update.

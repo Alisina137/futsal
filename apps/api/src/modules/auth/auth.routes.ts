@@ -1,3 +1,4 @@
+import { requireBrowserScope } from "./platform-session.js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
@@ -28,6 +29,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/register", async (request, response, next) => {
     try {
       const input = registerRequestSchema.parse(request.body);
+      requireBrowserScope(input.clientPlatform,request.get("origin"));
       response.status(201).json(await auth.register(input, request.get("user-agent") ?? undefined));
     } catch (error) { next(error); }
   });
@@ -49,6 +51,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/login", async (request, response, next) => {
     try {
       const input = loginRequestSchema.parse(request.body);
+      requireBrowserScope(input.clientPlatform,request.get("origin"));
       response.json(await auth.login(input, request.get("user-agent") ?? undefined));
     } catch (error) { next(error); }
   });
@@ -92,6 +95,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/refresh", async (request, response, next) => {
     try {
       const input = refreshRequestSchema.parse(request.body);
+      requireBrowserScope(input.clientPlatform,request.get("origin"));
       response.json(await auth.refresh(input.refreshToken,input.clientPlatform));
     } catch (error) { next(error); }
   });
