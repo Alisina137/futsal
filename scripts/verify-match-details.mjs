@@ -12,7 +12,7 @@ const contracts=read("packages/contracts/src/index.ts");
 const l10n=read("packages/localization/src/index.ts");
 const fixtureSchedule=read("apps/mobile/src/lib/competition-match-schedule.ts");
 assert(list.includes('"competition-matches-list"')
-  &&list.includes("groupMatchesByRound(matches)")
+  &&list.includes("chronologicalCompetitionSections(matches)")&&list.includes("initialCompetitionMatchFocus(matches)")
   &&list.includes("formatFixtureSchedule(match.startsAt,language)")
   &&list.includes('testID={`match-round-${group.stage}-${group.roundNumber}`}')
   &&list.includes("teams.get(match.homeTeamId")
@@ -20,7 +20,7 @@ assert(list.includes('"competition-matches-list"')
   &&fixtureSchedule.includes("AFGHANISTAN_TIME_ZONE")
   &&fixtureSchedule.includes("weekday:\"long\"")
   &&fixtureSchedule.includes('Math.abs(instant.getTime()-now.getTime())<WEEK_MS'),
-  "Round-grouped match list needs real team crests and concise weekday/date + Kabul time.");
+  "Chronological round-section match list needs real team crests and concise weekday/date + Kabul time.");
 assert(!list.includes("dateGroup(match.startsAt)")
   &&!list.includes('match.groupName??t("competition.round"'),
   "Don't show redundant match-round labels inside cards; heading owns round.");
