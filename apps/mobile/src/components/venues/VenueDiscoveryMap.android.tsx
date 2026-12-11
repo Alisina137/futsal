@@ -43,7 +43,7 @@ export function NearbyVenuesMap(props:Props){
  return <View testID="nearby-venues-map" style={{gap:6}}>
    <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="checkmark-circle" size={18} color={colors.success}/><AppText variant="caption" weight="semibold" style={{flex:1}}>{regionName(region,language)} · {t("offlineMaps.localReady")}</AppText><Pressable accessibilityRole="button" onPress={()=>router.push("/venues/offline-maps")} style={styles.action}><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("offlineMaps.title")}</AppText></Pressable></View>
    <View style={styles.frame}>
-    <NativeMap key={region.id} style={{flex:1}} mapStyle={style} onDidFinishLoadingStyle={onReady} onDidFailLoadingMap={onFailed} logoEnabled={false}>
+    <NativeMap key={region.id} style={{flex:1}} mapStyle={style} onDidFinishLoadingStyle={onReady} onDidFailLoadingMap={onFailed}>
       <Camera ref={camera} initialViewState={{center:[position.longitude,position.latitude],zoom:13}}/>
       {showOrigin?<Marker id="origin" lngLat={[position.longitude,position.latitude]}><View style={styles.origin}/></Marker>:null}
       {groups.map(group=>{const v=group[0]!;return <Marker key={v.id} id={v.id} lngLat={[v.longitude,v.latitude]} anchor="bottom" onPress={()=>{if(group.length===1){setSelectedGroup([]);onSelect(v.id);}else setSelectedGroup(group);}}><View style={styles.pin}><Ionicons name="football-outline" color={colors.primary} size={17}/><AppText numberOfLines={2} variant="caption" weight="semibold" style={{maxWidth:100}}>{group.length>1?String(group.length):v.name}</AppText></View></Marker>;})}
