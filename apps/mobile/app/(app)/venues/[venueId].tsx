@@ -247,7 +247,7 @@ export default function VenueDetailScreen(){
       {main==="competitions"?<VenueCompetitionsContent venue={venue}
         sub={sub.competitions as VenueCompetitionSub}/>:null}
       {main==="updates"?<VenueUpdatesContent venue={venue}
-        sub={sub.updates as VenueUpdatesSub} onReserve={()=>reserve()}/>:null}
+        sub={sub.updates as VenueUpdatesSub} onReserve={reserve}/>:null}
       {main==="about"?<VenueAboutContent venue={venue} sub={sub.about as VenueAboutSub}
         reviewBookingId={reviewBookingId}/>:null}
     </View>

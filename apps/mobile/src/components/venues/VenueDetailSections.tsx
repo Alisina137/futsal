@@ -115,6 +115,13 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const insets=useSafeAreaInsets();
   const [videoError,setVideoError]=useState(false);
   const [actionError,setActionError]=useState(false);
+  const [reactions,setReactions]=useState<Record<string,{likedByMe:boolean;likeCount:number}>>({});
+  const [reactionError,setReactionError]=useState<string|null>(null);
+  const reactionLocks=useRef(new Set<string>());
+  const [reactionBusy,setReactionBusy]=useState<string[]>([]);
+  const [promotionIssue,setPromotionIssue]=useState<{postId:string;unavailable:boolean}|null>(null);
+  const [promotionBusy,setPromotionBusy]=useState<string|null>(null);
+  const promotionLock=useRef(false);
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false);
   const requestId=useRef(0);
@@ -128,6 +135,8 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   const load=useCallback(async()=>{
     const id=++requestId.current;
     moreLock.current=false;
+    reactionLocks.current.clear();setReactions({});setReactionBusy([]);setReactionError(null);
+    promotionLock.current=false;setPromotionBusy(null);setPromotionIssue(null);
     setLoading(true);setError(false);setMoreError(false);
     setPosts([]);setExpandedPosts([]);setPage(1);setHasMore(false);setLoadingMore(false);setPhoto(null);
     setVideoError(false);setActionError(false);
@@ -172,6 +181,41 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
   }),[posts]);
   const filtered=useMemo(()=>sub==="announcements"
     ?posts.filter(p=>p.postType==="ANNOUNCEMENT"):posts,[posts,sub]);
+  // The media DTO contains a linked social post ID, not reaction counts.
+  // Read authoritative reaction state using the existing authenticated post endpoint.
+  const reactionIds=useMemo(()=>sub==="posts"||sub==="announcements"?filtered.flatMap(post=>post.socialPostId?[post.socialPostId]:[]):[],[filtered,sub]);
+  useEffect(()=>{
+    if(!token)return;
+    let active=true;
+    const request=requestId.current;
+    const ids=reactionIds.filter(id=>!reactions[id]&&!reactionLocks.current.has(id));
+    void (async()=>{
+      for(let i=0;i<ids.length;i+=3){
+        if(!active||request!==requestId.current)return;
+        await Promise.all(ids.slice(i,i+3).map(async id=>{
+          try{
+            const {post}=await marketingApi.socialComments(token,id);
+            if(active&&request===requestId.current&&post.id===id&&!reactionLocks.current.has(id))
+              setReactions(old=>old[id]?old:{...old,[id]:{likedByMe:post.likedByMe,likeCount:post.likeCount}});
+          }catch{/* A failed read does not fabricate an unliked state. The action retries the read. */}
+        }));
+      }
+    })();
+    return()=>{active=false;};
+  },[token,reactionIds]);
+  async function toggleReaction(post:VenuePostDto){
+    const id=post.socialPostId;
+    if(!token||!id||reactionLocks.current.has(id))return;
+    const request=requestId.current;
+    reactionLocks.current.add(id);setReactionBusy(old=>[...old,id]);setReactionError(null);
+    try{
+      const current=reactions[id]??(await marketingApi.socialComments(token,id)).post;
+      if(request!==requestId.current)return;
+      const result=await (current.likedByMe?marketingApi.unlikeSocialPost(token,id):marketingApi.likeSocialPost(token,id));
+      if(request===requestId.current&&result.post.id===id)setReactions(old=>({...old,[id]:{likedByMe:result.post.likedByMe,likeCount:result.post.likeCount}}));
+    }catch{if(request===requestId.current)setReactionError(id);}
+    finally{if(request===requestId.current){reactionLocks.current.delete(id);setReactionBusy(old=>old.filter(value=>value!==id));}}
+  }
   const index=photos.findIndex(p=>p.id===photo);
   const selected=photos[index];
   useEffect(()=>{setZoom(false);},[photo]);
@@ -182,12 +226,18 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
     if(post.ctaType==="COMPETITION"&&post.ctaTargetId){
       router.push({pathname:"/competitions/[competitionId]",params:{competitionId:post.ctaTargetId}});
     }else if(post.ctaType==="PROMOTION"&&post.ctaTargetId){
+      if(promotionLock.current)return;
+      const request=requestId.current;
+      promotionLock.current=true;setPromotionBusy(post.id);setPromotionIssue(null);
       try{
         const result=await marketingApi.promotion(post.ctaTargetId);
-        if(result.promotion.venueId===venue.id)
+        if(request!==requestId.current)return;
+        if(result.promotion.venueId===venue.id&&Date.parse(result.promotion.startsAt)>Date.now()){
           onReserve(result.promotion.startsAt,result.promotion.id);
-        else setActionError(true);
-      }catch{setActionError(true);}
+        }else setPromotionIssue({postId:post.id,unavailable:true});
+      }catch(e){
+        if(request===requestId.current)setPromotionIssue({postId:post.id,unavailable:e instanceof ApiRequestError&&e.code==="PROMOTION_NOT_ACTIVE"});
+      }finally{if(request===requestId.current){promotionLock.current=false;setPromotionBusy(null);}}
     }else if(post.ctaType==="VENUE")onReserve();
   }
   async function playVideo(url:string){
@@ -289,11 +339,20 @@ export function VenueMediaContent({venue,sub,onReserve}:VenueContentProps){
         accessibilityLabel={tr("viewPhoto")} onPress={()=>openPhoto(post)}>
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={styles.postPhoto} resizeMode="contain"/>
       </Pressable>:null}
+      {post.ctaType!=="NONE"&&post.ctaTargetId?<Button variant="secondary" label={post.ctaType==="PROMOTION"?t("vd3.viewOfferSlots"):t("feed.openCta")} loading={promotionBusy===post.id} disabled={promotionBusy!==null} onPress={()=>void openCta(post)}/>:null}
+      {promotionIssue?.postId===post.id?<View style={{gap:4}}>
+        <AppText variant="caption" style={{color:colors.danger}} accessibilityLiveRegion="polite">{promotionIssue.unavailable?t("feed.promotionUnavailable"):tr5("actionError")}</AppText>
+        {promotionIssue.unavailable?<Button variant="ghost" label={tr("sub.reserve.slots")} onPress={()=>onReserve()}/>:null}
+      </View>:null}
       <View style={[styles.postActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {post.ctaType!=="NONE"&&post.ctaTargetId?<Pressable accessibilityRole="button" accessibilityLabel={t("feed.openCta")} onPress={()=>void openCta(post)} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="arrow-forward-circle-outline" size={18} color={colors.primary}/><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("feed.openCta")}</AppText></Pressable>:null}
+        {post.socialPostId?<Pressable testID={"venue-post-like-"+post.id} accessibilityRole="button" accessibilityLabel={t("social.like")} accessibilityState={{selected:reactions[post.socialPostId]?.likedByMe??false,disabled:!token||reactionBusy.includes(post.socialPostId)}} disabled={!token||reactionBusy.includes(post.socialPostId)} onPress={()=>void toggleReaction(post)} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row",opacity:token?1:0.5}]}>
+          <Ionicons name={reactions[post.socialPostId]?.likedByMe?"heart":"heart-outline"} size={18} color={reactions[post.socialPostId]?.likedByMe?colors.danger:colors.textMuted}/>
+          <AppText variant="caption" weight="medium" muted>{t("social.like")}{reactions[post.socialPostId]?" "+reactions[post.socialPostId]!.likeCount:""}</AppText>
+        </Pressable>:null}
         {post.socialPostId?<Pressable accessibilityRole="button" accessibilityLabel={t("social.comment")} onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:post.socialPostId!}})} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="chatbubble-outline" size={18} color={colors.textMuted}/><AppText variant="caption" weight="medium" muted>{t("social.comment")}</AppText></Pressable>:null}
         <Pressable accessibilityRole="button" accessibilityLabel={tr5("share")} onPress={()=>void sharePost(post)} style={[styles.postAction,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="share-social-outline" size={18} color={colors.textMuted}/><AppText variant="caption" weight="medium" muted>{tr5("share")}</AppText></Pressable>
       </View>
+      {reactionError&&reactionError===post.socialPostId?<AppText variant="caption" style={{color:colors.danger}} accessibilityLiveRegion="polite">{t("social.likeError")}</AppText>:null}
     </Card>)}
     {actionError?<AppText style={{color:colors.danger}}>{tr5("actionError")}</AppText>:null}
     {isMedia?more:null}
@@ -601,10 +660,10 @@ export function VenueCompetitionsContent({venue,sub}:{venue:PublicVenueDto;sub:V
 }
 
 export function VenueUpdatesContent({venue,sub,onReserve}:{
-  venue:PublicVenueDto;sub:VenueUpdatesSub;onReserve:()=>void;
+  venue:PublicVenueDto;sub:VenueUpdatesSub;onReserve:(startsAt?:string,promotionId?:string)=>void;
 }){
   if(sub==="announcements")return <VenueMediaContent venue={venue}
-    sub="announcements" onReserve={()=>onReserve()}/>;
+    sub="announcements" onReserve={onReserve}/>;
   return <VenueUpdatesPanel venue={venue} sub={sub} onReserve={onReserve}/>;
 }
 
