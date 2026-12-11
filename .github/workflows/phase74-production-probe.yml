@@ -1,4 +1,4 @@
-name: Phase 74 production HTTP probe
+name: Phase 75 production HTTP probe
 on:
   push:
     branches: [phase-74-neon-gated-candidate]
@@ -8,14 +8,21 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
-      - name: Verify deployed revision and readiness
+      - name: Verify Phase 75 deployed revision and readiness
         shell: bash
         run: |
           set -euo pipefail
           base=https://futsal-api-u8qu.onrender.com
-          curl --fail --silent --show-error --retry 2 --max-time 60 "$base/health" > health.json
+          expected=458bca408833
+          for i in $(seq 1 24); do
+            if curl --fail --silent --show-error --max-time 15 "$base/health" > health.json && python3 -c 'import json,sys; d=json.load(open("health.json")); assert d["status"]=="ok" and d["version"]==sys.argv[1], d' "$expected"; then
+              break
+            fi
+            test "$i" -lt 24 || exit 1
+            sleep 5
+          done
           curl --fail --silent --show-error --retry 2 --max-time 60 "$base/ready" > ready.json
           curl --fail --silent --show-error --retry 2 --max-time 60 "$base/release/phase-69" > release.json
           python3 - <<'PY'
@@ -23,7 +30,7 @@ jobs:
           for path, status in [('health.json','ok'),('ready.json','ready'),('release.json','ready')]:
               data=json.load(open(path))
               assert data['status']==status, (path,data)
-              assert data['version']=='226e08429c7c', (path,data)
+              assert data['version']=='458bca408833', (path,data)
               print(path, data)
           PY
           curl --fail --silent --show-error --retry 2 --max-time 60 https://futsal-web-efbt.onrender.com/ > /dev/null
