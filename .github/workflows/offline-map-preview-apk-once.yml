@@ -1,0 +1,72 @@
+name: Offline map Android preview APK release
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/offline-map-preview-apk-once.yml
+permissions:
+  contents: read
+concurrency:
+  group: futsal-preview-android-apk
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify exact approved native candidate
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD^)" = "06990b6b5120706cf0a99bdd620606275c4552c8"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/offline-map-preview-apk-once.yml"
+          test -n "$EXPO_TOKEN"
+          node scripts/verify-eas-update-config.mjs
+          node scripts/verify-offline-maps.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @leaguekick/mobile typecheck
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build signed Android preview APK and verify finished result
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          eas build --platform android --profile preview --non-interactive --wait --json > "$RUNNER_TEMP/offline-map-build.json"
+          jq -e 'length == 1 and .[0].status == "FINISHED"' "$RUNNER_TEMP/offline-map-build.json"
+          id=$(jq -er '.[0].id' "$RUNNER_TEMP/offline-map-build.json")
+          eas build:view "$id" --json > "$RUNNER_TEMP/offline-map-build-view.json"
+          jq -e '.status == "FINISHED" and .platform == "ANDROID" and .runtimeVersion == "1.1.0"' "$RUNNER_TEMP/offline-map-build-view.json"
+          url=$(jq -er '.artifacts.buildUrl // .artifacts.applicationArchiveUrl' "$RUNNER_TEMP/offline-map-build-view.json")
+          curl --fail --location --retry 3 "$url" -o "$RUNNER_TEMP/offline-map.apk"
+          unzip -p "$RUNNER_TEMP/offline-map.apk" assets/kabul.pmtiles > "$RUNNER_TEMP/bundled-kabul.pmtiles"
+          cmp assets/maps/kabul.pmtiles "$RUNNER_TEMP/bundled-kabul.pmtiles"
+          echo "APK archive contains the exact verified bundled map."
+          echo "EAS build ID: $id"
+          echo "EAS build page: https://expo.dev/accounts/alisina137/projects/leaguekick/builds/$id"
+          if [ -n "${ANDROID_HOME:-}" ]; then
+            apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+            aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+            test -n "$apksigner" && "$apksigner" verify "$RUNNER_TEMP/offline-map.apk"
+            test -n "$aapt" && "$aapt" dump badging "$RUNNER_TEMP/offline-map.apk" | grep -E '^package:|uses-permission:.*ACCESS_(FINE|COARSE)_LOCATION'
+          fi
+          jq '{id,status,platform,runtimeVersion,appVersion,appBuildVersion,gitCommitHash,artifacts}' "$RUNNER_TEMP/offline-map-build-view.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-map-preview-build-evidence
+          path: ${{ runner.temp }}/offline-map-build-view.json
+          if-no-files-found: ignore
