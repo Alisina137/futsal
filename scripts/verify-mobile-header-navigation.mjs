@@ -23,8 +23,10 @@ assert(header.includes('...(hasDashboard?['), "Shared Dashboard item must remain
 assert(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;'),
   "Normal users must not see a role Dashboard in the hamburger.");
 assert((header.match(/key:"dashboard"/g)??[]).length===1 &&
-  (header.split('href:"/dashboard"').length-1)===1,
-  "The hamburger must contain exactly one Dashboard destination.");
+  (header.slice(header.indexOf("const items:"),header.indexOf("const managementItems:")).split('href:"/dashboard"').length-1)===1,
+  "The native hamburger must contain exactly one Dashboard destination.");
+const management=header.slice(header.indexOf("const managementItems:"),header.indexOf("function navigate"));
+assert(management.includes('href:"/dashboard"')&&!management.includes('href:"/bookings"')&&!management.includes('href:"/home"'),"Web management navigation must not expose mobile community routes.");
 assert(!header.includes('key:"playerDashboard"')&&!header.includes('href:"/dashboard/player"'),
   "Player Dashboard must not be an additional hamburger option.");
 assert(header.includes('const isPlatformAdmin=')&&header.includes('items:Array<{key:string;label:string;icon:IconName;href:string}>=isPlatformAdmin?['), "Platform Admin must have a separate admin navigation.");
