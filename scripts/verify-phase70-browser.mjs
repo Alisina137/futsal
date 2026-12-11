@@ -95,7 +95,7 @@ async function scenario(role,language,width){
           await page.getByTestId("phase77-nav-"+key).click();
           await page.waitForURL(u=>u.pathname===path,{timeout:35000});
           await visible(header);
-          assert.equal(await page.getByTestId("phase77-nav-"+key).getAttribute("aria-selected"),"true");
+          await page.waitForFunction(id=>{const item=document.querySelector('[data-testid="'+id+'"]');return item&&getComputedStyle(item).backgroundColor==="rgb(232, 240, 255)";},"phase77-nav-"+key,{timeout:10000});
         };
         await page.screenshot({path:resolve(out,slug+"-owner-desktop.png")});
         await nav("bookings","/owner/bookings");
