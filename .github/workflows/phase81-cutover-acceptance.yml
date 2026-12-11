@@ -1,0 +1,28 @@
+name: Phase 81 strict cutover acceptance
+on:
+  push:
+    branches: [main]
+    paths: ["scripts/verify-phase81-cutover-live.mjs"]
+permissions:
+  contents: read
+concurrency:
+  group: futsal-phase81-cutover
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Verify exact live deployment and database readiness
+        run: |
+          for attempt in $(seq 1 12); do
+            if node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"; then exit 0; fi
+            if [ "$attempt" -lt 12 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: Verify live strict platform enforcement without customer data
+        run: node scripts/verify-phase81-cutover-live.mjs
