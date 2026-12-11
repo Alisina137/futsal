@@ -34,7 +34,8 @@ assert.ok(signup.includes("if(registered||submissionRef.current)return;")&&
   signup.includes("disabled={busy||registered}")&&
   signup.includes('Pressable accessibilityRole="button" disabled={registered}'),
   "Duplicate submissions and manual redirects must be prevented during the popup.");
-assert.ok(auth.includes("const register = useCallback(async (input: RegisterRequest) => authApi.register(input), []);"),
+const registerHandler=auth.slice(auth.indexOf("const register = useCallback"),auth.indexOf("const updateProfile = useCallback"));
+assert.ok(registerHandler.includes("await authApi.register(input)")&&!registerHandler.includes("adopt(")&&registerHandler.includes('Platform.OS!=="web"')&&registerHandler.includes("authApi.logout(next.refreshToken,next.accessToken)"),
   "Signup must remain register-only; users sign in separately.");
 for(const suffix of ["signupSuccessTitle","signupSuccessMessage","signupSuccessRedirect"])
   assert.equal(locales.split('"auth.'+suffix+'"').length-1,3,

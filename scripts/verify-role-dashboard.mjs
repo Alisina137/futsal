@@ -30,7 +30,7 @@ for (const role of ["PLAYER","VENUE_OWNER","TEAM_MANAGER","REFEREE"]) {
 }
 assert(header.includes("isPlatformAdmin")&&header.includes('href:"/admin"'),
   "Platform Admin must have its own navigation.");
-assert(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[]).length>0;') &&
+assert(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;') &&
   (header.match(/key:"dashboard"/g)??[]).length===1 &&
   !header.includes('key:"playerDashboard"') &&
   !header.includes('href:"/dashboard/player"'),
@@ -118,7 +118,7 @@ assert(home.includes("marketingApi.socialFeed"), "Home must remain the shared so
 assert(!home.includes("OwnerDashboard"), "Venue Owner dashboard must no longer replace Home.");
 assert(!header.includes('href:"/schedule"'), "Role-specific Schedule must not be in the shared hamburger.");
 assert(header.includes('...(hasDashboard?[')&&
-  header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[]).length>0;'),
+  header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;'),
   "Dashboard navigation must be visible only to actual role holders.");
 
 assert((localization.match(/"dashboard\.title"/g) ?? []).length === 3, "Dashboard title must exist in all three languages.");
