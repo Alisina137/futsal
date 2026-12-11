@@ -1,3 +1,4 @@
+import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
 import type { AdminRoleSubscriptionDto, PaidRole, RoleSubscriptionOfferDto, UserRole } from "@leaguekick/contracts";
 import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
@@ -25,14 +26,15 @@ export class DrizzleAuthRepository implements AuthRepository {
     const [row]=await this.db.select({
       status:users.status,revokedAt:users.sessionsRevokedAt,
       sessionActive:sql<boolean>`exists(select 1 from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid and s.revoked_at is null and s.expires_at>${at})`,
+      clientPlatform:sql<ClientPlatform|null>`(select s.client_platform from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid)`,
       grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
       referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${userId}::uuid)`,
       player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${userId}::uuid and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
     }).from(users).where(eq(users.id,userId)).limit(1);
-    if(!row)return {status:null,revokedAt:null,sessionActive:false,roles:[] as UserRole[]};
+    if(!row)return {status:null,revokedAt:null,sessionActive:false,clientPlatform:null,roles:[] as UserRole[]};
     const granted=[...row.grants];
     if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
-    return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,roles:rolesWithActiveTeamPlayer(granted,row.player)};
+    return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:rolesWithActiveTeamPlayer(granted,row.player)};
   }
 
   private async rolesFor(userId:string):Promise<UserRole[]>{
@@ -597,7 +599,7 @@ export class DrizzleAuthRepository implements AuthRepository {
     return user;
   }
 
-  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date }): Promise<SessionRecord> {
+  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date; clientPlatform?: ClientPlatform }): Promise<SessionRecord> {
     return this.db.transaction(async tx=>{
       const [actor]=await tx.select({status:users.status,passwordHash:users.passwordHash,revoked:users.sessionsRevokedAt})
         .from(users).where(eq(users.id,input.userId)).for("update").limit(1);
@@ -609,16 +611,17 @@ export class DrizzleAuthRepository implements AuthRepository {
         userId: input.userId,
         refreshTokenHash: input.refreshTokenHash,
         expiresAt: input.expiresAt,
+        clientPlatform: input.clientPlatform ?? null,
         ...(input.deviceLabel ? { deviceLabel: input.deviceLabel } : {}),
       }).returning();
       if (!row) throw new Error("Failed to create session.");
-      return { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, expiresAt: row.expiresAt, revokedAt: row.revokedAt };
+      return { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, clientPlatform:row.clientPlatform, expiresAt: row.expiresAt, revokedAt: row.revokedAt };
     });
   }
 
   async findSessionByRefreshHash(refreshTokenHash: string): Promise<SessionRecord | null> {
     const [row] = await this.db.select().from(sessions).where(eq(sessions.refreshTokenHash, refreshTokenHash)).limit(1);
-    return row ? { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, expiresAt: row.expiresAt, revokedAt: row.revokedAt } : null;
+    return row ? { id: row.id, userId: row.userId, refreshTokenHash: row.refreshTokenHash, clientPlatform:row.clientPlatform, expiresAt: row.expiresAt, revokedAt: row.revokedAt } : null;
   }
 
   async rotateSession(sessionId: string, currentHash: string, refreshTokenHash: string, expiresAt: Date): Promise<boolean> {
