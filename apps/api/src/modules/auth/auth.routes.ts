@@ -63,7 +63,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/email-verification/confirm", requireAuth(tokens), emailLimiter, async (request,response,next)=>{
     try {
       const input=emailVerificationConfirmSchema.parse(request.body);
-      response.json(await auth.confirmEmailVerification(request.auth!.userId,input));
+      response.json(await auth.confirmEmailVerification(request.auth!.userId,input,request.auth!.clientPlatform));
     } catch(error){next(error);}
   });
 
@@ -92,7 +92,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
   router.post("/refresh", async (request, response, next) => {
     try {
       const input = refreshRequestSchema.parse(request.body);
-      response.json(await auth.refresh(input.refreshToken));
+      response.json(await auth.refresh(input.refreshToken,input.clientPlatform));
     } catch (error) { next(error); }
   });
 
