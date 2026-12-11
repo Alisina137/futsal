@@ -230,6 +230,16 @@ export default function VenueDetailScreen(){
             <AppText variant="caption" weight="semibold" style={{color:active?colors.primary:colors.textMuted,textAlign:"center"}}>{tr("sub.media."+item)}</AppText>
           </Pressable>;
         })}
+      </View>:main==="updates"?<View accessibilityRole="tablist" style={[styles.mediaTabs,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {(["announcements","schedule","alerts"] as const).map(item=>{
+          const active=sub.updates===item;
+          return <Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:active}}
+            testID={"venue-subtab-updates-"+item} onPress={()=>setNavigation(current=>switchVenueSub(current,"updates",item))}
+            style={[styles.mediaTab,active&&styles.mediaTabActive]}>
+            <Ionicons name={item==="announcements"?"megaphone-outline":item==="schedule"?"calendar-outline":"notifications-outline"} size={18} color={active?colors.primary:colors.textMuted}/>
+            <AppText variant="caption" weight="semibold" style={{color:active?colors.primary:colors.textMuted,textAlign:"center"}}>{tr("sub.updates."+item)}</AppText>
+          </Pressable>;
+        })}
       </View>:<OptionSelect label={tr("tab."+main)} testID={"venue-subtab-select-"+main}
         value={sub[main]??venueSubtabs[main][0]!}
         options={venueSubtabs[main].map(item=>({value:item,label:tr("sub."+main+"."+item),testID:"venue-subtab-"+main+"-"+item}))}

@@ -667,11 +667,16 @@ export function VenueUpdatesContent({venue,sub,onReserve}:{
   return <VenueUpdatesPanel venue={venue} sub={sub} onReserve={onReserve}/>;
 }
 
+const amenityIcons:Record<string,keyof typeof Ionicons.glyphMap>={LIGHTING:"bulb-outline",PARKING:"car-outline",CHANGING_ROOM:"shirt-outline",SHOWERS:"water-outline",TOILETS:"accessibility-outline",SEATING:"people-outline",DRINKING_WATER:"water-outline",EQUIPMENT_RENTAL:"football-outline"};
 export function VenueAboutContent({venue,sub,reviewBookingId}:{
   venue:PublicVenueDto;sub:VenueAboutSub;reviewBookingId?:string|undefined;
 }){
   const {t,isRTL,language}=useLocale(),tr=(key:string)=>t(("vd."+key) as never);
   const tx=(key:string)=>t(("vd2."+key) as never);
+  const [openPolicies,setOpenPolicies]=useState<string[]>(["booking"]);
+  const {width,fontScale}=useWindowDimensions();
+  const compactAbout=width>=360&&fontScale<=1.2;
+  const togglePolicy=(key:string)=>setOpenPolicies(old=>old.includes(key)?old.filter(item=>item!==key):[...old,key]);
   const [mapFailed,setMapFailed]=useState(false);
   const [linkFailed,setLinkFailed]=useState(false);
   const [reviewFacts,setReviewFacts]=useState<{averageRating:number;reviewCount:number}|null>(null);
@@ -711,7 +716,7 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
       </View>:null}
       <AppText>{venue.pageBio||tr("noBio")}</AppText>
       <MetaRow icon="location-outline" value={[venue.city,venue.province].filter(Boolean).join(", ")}/>
-      <MetaRow icon="football-outline" value={tr("oneCourt")}/>
+      <MetaRow icon="football-outline" value={tx("courtCount").replace("{count}",String(venue.areas.length))}/>
       <MetaRow icon={venue.onlineBookingEnabled?"checkmark-circle-outline":"pause-circle-outline"}
         value={venue.onlineBookingEnabled?tx("onlineOpen"):tr("bookingPaused")}/>
     </Card>
@@ -726,28 +731,23 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
   if(sub==="facilities")return <>
     <Card style={{gap:spacing.sm}}>
       <SectionHeading name={tr("courtAndFacilities")} icon="football-outline"/>
-      {venue.areas.map(a=><View key={a.id} style={{gap:spacing.xs}}>
-        <AppText weight="bold">{a.name}</AppText>
-        <MetaRow icon="time-outline" value={a.defaultSessionDurationMinutes+" "+tr("minutes")}/>
-        <MetaRow icon="pricetag-outline" value={a.basePriceAfn+" AFN · "+tr("baseRate")}/>
-      </View>)}
-      <AppText variant="caption" muted>{tr("oneCourt")}</AppText>
+      {venue.areas.map(a=><View key={a.id} style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm,paddingVertical:spacing.sm,borderBottomWidth:1,borderColor:colors.border}}><View style={styles.headingIcon}><Ionicons name="football-outline" size={20} color={colors.primary}/></View><View style={{flex:1}}><AppText weight="bold">{a.name}</AppText><AppText variant="caption" muted>{a.defaultSessionDurationMinutes+" "+tr("minutes")}</AppText></View><View><AppText weight="semibold" forceLtr>{a.basePriceAfn+" AFN"}</AppText><AppText variant="caption" muted>{tr("baseRate")}</AppText></View></View>)}
+      <AppText variant="caption" muted>{tx("courtCount").replace("{count}",String(venue.areas.length))}</AppText>
     </Card>
     <Card style={{gap:spacing.sm}}>
       <SectionHeading name={tx("amenities")} icon="checkmark-done-outline"/>
-      {venue.amenities.length?venue.amenities.map(item=>
-        <MetaRow key={item} icon="checkmark-circle-outline" value={tx("amenity."+item)}/>
-      ):<AppText muted>{tr("facilitiesNotListed")}</AppText>}
+      {venue.amenities.length?<View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>{venue.amenities.map(item=><View key={item} style={{width:compactAbout?"48%":"100%",backgroundColor:colors.surfaceMuted,borderRadius:8,padding:spacing.sm}}><MetaRow icon={amenityIcons[item]??"checkmark-circle-outline"} value={tx("amenity."+item)}/></View>)}</View>:<AppText muted>{tr("facilitiesNotListed")}</AppText>}
       <AppText variant="caption" muted>{tx("ownerDeclared")}</AppText>
     </Card>
   </>;
+  const todayWeekday=new Date(venueDayKey(venue.timezone)+"T12:00:00Z").getUTCDay();
   if(sub==="hours")return <>
     <Card style={{gap:spacing.sm}}>
       <SectionHeading name={tx("regularHours")} icon="time-outline"/>
       {venue.openingHours.length?venue.openingHours
         .slice().sort((a,b)=>((a.dayOfWeek+6)%7)-((b.dayOfWeek+6)%7))
         .map(hour=><View key={hour.dayOfWeek}
-          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row",borderBottomWidth:1,borderColor:colors.border,paddingVertical:spacing.xs}]}>
+          style={[styles.meta,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row",borderBottomWidth:1,borderColor:colors.border,paddingVertical:spacing.xs,backgroundColor:hour.dayOfWeek===todayWeekday?colors.primarySoft:colors.surface,borderRadius:4}]}>
           <AppText weight="semibold">{tx("day."+hour.dayOfWeek)}</AppText>
           <AppText forceLtr>{hour.isClosed||!hour.opensAt||!hour.closesAt
             ?tx("closed")
@@ -767,7 +767,8 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
   </>;
   if(sub==="policies")return <>
     <Card style={{gap:spacing.sm}}>
-      <SectionHeading name={tr("bookingRules")} icon="calendar-outline"/>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:openPolicies.includes("booking")}} onPress={()=>togglePolicy("booking")} style={{minHeight:44,flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}><Ionicons name="calendar-outline" size={20} color={colors.primary}/><AppText weight="semibold" style={{flex:1}}>{tr("bookingRules")}</AppText><Ionicons name={openPolicies.includes("booking")?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/></Pressable>
+      {openPolicies.includes("booking")?<View style={{gap:spacing.sm}}>
       <MetaRow icon="checkmark-circle-outline"
         value={t(("publicProfile.bookingMode."+venue.bookingMode) as never)}/>
       <MetaRow icon="time-outline" value={t("venueSettings.minimumNoticeValue",{
@@ -776,15 +777,20 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
         days:venue.maximumAdvanceBookingDays})}/>
       {!venue.onlineBookingEnabled?<AppText style={{color:colors.warning}}>
         {tr("bookingPausedBody")}</AppText>:null}
+      </View>:null}
     </Card>
     <Card style={{gap:spacing.sm}}>
-      <SectionHeading name={t("venueSettings.cancellationPolicy")} icon="document-text-outline"/>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:openPolicies.includes("cancel")}} onPress={()=>togglePolicy("cancel")} style={{minHeight:44,flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}><Ionicons name="document-text-outline" size={20} color={colors.primary}/><AppText weight="semibold" style={{flex:1}}>{t("venueSettings.cancellationPolicy")}</AppText><Ionicons name={openPolicies.includes("cancel")?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/></Pressable>
+      {openPolicies.includes("cancel")?<View style={{gap:spacing.sm}}>
       <AppText>{venue.cancellationPolicy||t("vd25.noPolicyListed")}</AppText>
       <AppText variant="caption" muted>{tx("policySnapshot")}</AppText>
+      </View>:null}
     </Card>
     <Card style={{gap:spacing.sm}}>
-      <SectionHeading name={tx("houseRules")} icon="shield-checkmark-outline"/>
+      <Pressable accessibilityRole="button" accessibilityState={{expanded:openPolicies.includes("house")}} onPress={()=>togglePolicy("house")} style={{minHeight:44,flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}><Ionicons name="shield-checkmark-outline" size={20} color={colors.primary}/><AppText weight="semibold" style={{flex:1}}>{tx("houseRules")}</AppText><Ionicons name={openPolicies.includes("house")?"chevron-up":"chevron-down"} size={18} color={colors.textMuted}/></Pressable>
+      {openPolicies.includes("house")?<View style={{gap:spacing.sm}}>
       <AppText>{venue.houseRules||tx("noHouseRules")}</AppText>
+      </View>:null}
     </Card>
   </>;
   return <Card style={{gap:spacing.sm}}>
@@ -794,14 +800,14 @@ export function VenueAboutContent({venue,sub,reviewBookingId}:{
         <NearbyVenuesMap position={position} venues={mapVenue} onSelect={maps}
           onReady={()=>{}} onFailed={()=>setMapFailed(true)}/>
       </View>:<AppText muted>{tr("mapUnavailable")}</AppText>}
-      <Button variant="secondary" label={t("booking.mapDirections")} onPress={maps}/>
+      <Button label={t("booking.mapDirections")} onPress={maps}/>
     </>:<AppText muted>{tr("locationNotSet")}</AppText>}
     <MetaRow icon="location-outline" value={[venue.address,venue.city,venue.province].filter(Boolean).join(", ")}/>
     {!callUrl&&!whatsappUrl?<AppText variant="caption" muted>{t("vd25.noPublicContact")}</AppText>:null}
-    {callUrl?<Button variant="secondary" label={tr("callVenue")}
+    <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm}}>{callUrl?<Button style={{flex:1}} variant="secondary" label={tr("callVenue")}
       onPress={()=>void openLink(callUrl)}/>:null}
-    {whatsappUrl?<Button variant="secondary" label={tx("whatsapp")}
-      onPress={()=>void openLink(whatsappUrl)}/>:null}
+    {whatsappUrl?<Button style={{flex:1}} variant="secondary" label={tx("whatsapp")}
+      onPress={()=>void openLink(whatsappUrl)}/>:null}</View>
     {whatsappUrl?<AppText variant="caption" muted>{t("vd.grid.contactDisclaimer")}</AppText>:null}
     {linkFailed?<AppText style={{color:colors.danger}}>{tx("contactFailed")}</AppText>:null}
   </Card>;
