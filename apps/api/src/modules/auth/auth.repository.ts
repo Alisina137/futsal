@@ -34,7 +34,7 @@ export class DrizzleAuthRepository implements AuthRepository {
     }).from(users).where(eq(users.id,userId)).limit(1);
     if(!row)return {status:null,revokedAt:null,sessionActive:false,clientPlatform:null,roles:[] as UserRole[]};
     const granted=[...row.grants];
-    if(row.assignedCompetition&&!granted.includes("COMPETITION_ADMIN"))granted.push("COMPETITION_ADMIN");
+    if(row.assignedCompetition&&!row.referee&&!granted.includes("REFEREE")&&!granted.includes("PLATFORM_ADMIN")&&!granted.includes("COMPETITION_ADMIN"))granted.push("COMPETITION_ADMIN");
     if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
     return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:rolesWithActiveTeamPlayer(granted,row.player)};
   }

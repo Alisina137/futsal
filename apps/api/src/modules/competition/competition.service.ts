@@ -102,11 +102,11 @@ export class CompetitionService {
     // Corrections and roster statistics remain on the established owner workflow.
     // Do not accept an empty stats payload that would erase previously recorded statistics.
     if(input.correctionReason||input.confirmImpact||input.playerStats.length)throw errors.forbidden("COMPETITION_ACTION_DENIED","Use the owner workflow for result corrections and player statistics.");
-    return this.assigned(actorId,id,async service=>{
-      const match=await service.repository.getMatch(matchId);
+    return this.assigned(actorId,id,async service=>service.competitionWrite(actorId,id,matchId,async locked=>{
+      const match=await locked.repository.getMatch(matchId);
       if(!match||match.competitionId!==id||!["SCHEDULED","IN_PROGRESS"].includes(match.status))throw errors.forbidden("COMPETITION_ACTION_DENIED","Only a scheduled or in-progress assigned match can receive an initial result.");
-      return service.enterResult(actorId,id,matchId,input);
-    });
+      return locked.enterResultLocked(actorId,id,matchId,input);
+    }));
   }
   async listAdmins(ownerId:string,id:string){
     if(!this.repository.listCompetitionAdmins)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");

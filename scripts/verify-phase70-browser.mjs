@@ -122,6 +122,17 @@ async function scenario(role,language,width){
       await visible(page.getByTestId("phase76-platform-admin"));
     }else{
       await visible(page.getByTestId("phase76-competition-admin"));
+      await page.getByTestId("phase76-competition-admin").click();
+      await page.waitForURL(/\/competition-admin$/,{timeout:35000});
+      await visible(page.getByTestId("phase78-open-"+fixture.competitionId));
+      assert.equal(await page.getByTestId("phase78-open-"+fixture.unassignedCompetitionId).count(),0);
+      await page.getByTestId("phase78-open-"+fixture.competitionId).click();
+      await visible(page.getByTestId("phase78-tab-fixtures"));
+      await page.getByTestId("phase78-tab-fixtures").click();
+      await visible(page.getByText("3 : 1",{exact:true}));
+      await navigate("/competition-admin/"+fixture.unassignedCompetitionId);
+      await visible(page.getByRole("alert"));
+      assert.equal(await page.getByTestId("phase78-tab-fixtures").count(),0);
       await navigate("/owner/overview");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-competition-admin"));
     }
@@ -144,6 +155,7 @@ try{
  for(const role of ["owner","manager","player","referee","admin","staff","competition"])await scenario(role,"en",390);
  await scenario("admin","fa-AF",1280);
  for(const lang of ["en","fa-AF","ps-AF"])await scenario("owner",lang,1280);
+ for(const lang of ["en","fa-AF","ps-AF"])await scenario("competition",lang,1280);
 }finally{
  await writeFile(resolve(out,"browser-results.json"),JSON.stringify({scope:"real disposable API and PostgreSQL; Chromium only",cases:evidence},null,2));
  await browser.close();await new Promise(r=>server.close(r));
