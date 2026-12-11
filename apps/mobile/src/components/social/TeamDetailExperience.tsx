@@ -1557,7 +1557,7 @@ const styles=StyleSheet.create({
   jerseyBadge:{borderRadius:radius.md,padding:spacing.xs,backgroundColor:colors.surfaceMuted},
   playerAvatar:{width:38,height:38,borderRadius:19},
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  photoCell:{width:"31.8%",aspectRatio:1,borderRadius:radius.sm,overflow:"hidden"},
+  photoCell:{width:"31%",aspectRatio:1,borderRadius:radius.sm,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
   postCard:{gap:8,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
   postCrest:{width:36,height:36,borderRadius:18,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},

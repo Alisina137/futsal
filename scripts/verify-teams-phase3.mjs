@@ -33,7 +33,7 @@ const checks=[
     publicTeam.includes('bigScreen&&styles.rosterItemWide')&&
     publicTeam.includes('player.shirtNumber')&&
     publicTeam.includes('team.privacy==="PUBLIC"||member'),"responsive roster without private-player information disclosure"],
-  [publicTeam.includes("rows.map(m=><TeamMatchCard")&&
+  [publicTeam.includes("rows.slice(0,matchVisible[phase]).map(m=><TeamMatchCard")&&
     publicTeam.includes('statusLabel={statusLabel(m)}')&&
     fixtureCard.includes("venueMatchResultEmphasis(match.status,match.homeScore,match.awayScore)")&&
     fixtureCard.includes("formatLocalDateTimeParts(match.startsAt,language,timeZone)")&&
