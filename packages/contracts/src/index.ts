@@ -13,6 +13,7 @@ export const userRoleSchema = z.enum([
   "PLATFORM_ADMIN",
 ]);
 export type UserRole = z.infer<typeof userRoleSchema>;
+export const clientPlatformSchema = z.enum(["MOBILE", "WEB"]);
 
 export const usernameSchema = z
   .string()
@@ -39,6 +40,7 @@ export const newPasswordSchema = passwordSchema
   );
 
 export const registerRequestSchema = z.object({
+  clientPlatform: clientPlatformSchema.optional(),
   username: usernameSchema,
   phone: phoneInputSchema.optional().or(z.literal("")),
   password: newPasswordSchema,
@@ -88,6 +90,7 @@ export const accountProfileUpdateRequestSchema = z.object({
 export type AccountProfileUpdateRequest = z.infer<typeof accountProfileUpdateRequestSchema>;
 
 export const loginRequestSchema = z.object({
+  clientPlatform: clientPlatformSchema.optional(),
   identifier: z.string().trim().min(3).max(320),
   password: passwordSchema,
 });
@@ -154,7 +157,7 @@ export const emailVerificationConfirmSchema = z.object({
 export type EmailVerificationConfirm = z.infer<typeof emailVerificationConfirmSchema>;
 export type EmailVerificationRequestResponse = { requestId: string; expiresAt: string; debugCode?: string };
 
-export const refreshRequestSchema = z.object({ refreshToken: z.string().min(32) });
+export const refreshRequestSchema = z.object({ refreshToken: z.string().min(32), clientPlatform: clientPlatformSchema.optional() });
 export const logoutRequestSchema = refreshRequestSchema;
 
 export const userDtoSchema = z.object({
@@ -177,6 +180,7 @@ export const userDtoSchema = z.object({
 export type UserDto = z.infer<typeof userDtoSchema>;
 
 export const authResponseSchema = z.object({
+  clientPlatform: clientPlatformSchema.optional(),
   accessToken: z.string(),
   refreshToken: z.string(),
   accessTokenExpiresAt: z.string(),
