@@ -1,0 +1,30 @@
+name: Phase 74 production HTTP probe
+on:
+  push:
+    branches: [phase-74-neon-gated-candidate]
+    paths: ['.github/workflows/phase74-production-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify deployed revision and readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://futsal-api-u8qu.onrender.com
+          curl --fail --silent --show-error --retry 2 --max-time 60 "$base/health" > health.json
+          curl --fail --silent --show-error --retry 2 --max-time 60 "$base/ready" > ready.json
+          curl --fail --silent --show-error --retry 2 --max-time 60 "$base/release/phase-69" > release.json
+          python3 - <<'PY'
+          import json
+          for path, status in [('health.json','ok'),('ready.json','ready'),('release.json','ready')]:
+              data=json.load(open(path))
+              assert data['status']==status, (path,data)
+              assert data['version']=='226e08429c7c', (path,data)
+              print(path, data)
+          PY
+          curl --fail --silent --show-error --retry 2 --max-time 60 https://futsal-web-efbt.onrender.com/ > /dev/null
+          echo "Frontend HTTP verified"
