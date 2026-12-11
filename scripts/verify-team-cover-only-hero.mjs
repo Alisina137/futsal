@@ -17,22 +17,24 @@ for(const token of [
   'testID="team-header-share"',
   'style={styles.identity}',
   'style={styles.teamName}>{team.name}</AppText>',
-  'profile?.description',
+  'testID="team-header-crest"',
+  'crest?<Image source={{uri:crest}}',
   'team.rosterCount',
   'displayTeamFollowerCount(followState?.followerCount)',
   'testID="team-header-actions"',
-  'testID="team-header-shortcuts"',
+  'value={highlights?String(highlights.stats.played):"—"}',
 ]){
   assert.ok(hero.includes(token),"Team cover-only hero lost existing content: "+token);
 }
-assert.ok(!hero.includes("team.logoUrl")&&!hero.includes("styles.teamLogo"),
-  "Hero must not show team logo image or overlapping avatar initials.");
+assert.ok(screen.includes("resolveMediaImageUrl(team?.logoUrl)")&&hero.includes("styles.crest"),
+  "The approved redesign must show the actual crest beside identity.");
+assert.ok(!hero.includes("team-header-shortcuts"),"Do not duplicate main tabs with shortcuts.");
 assert.ok(!hero.includes("team.name.slice(0,2).toUpperCase()"),
   "Hero must not show generated initials profile circle.");
 assert.ok(!screen.includes("teamLogo:{height:84")&&!screen.includes("marginTop:-40"),
   "Remove unused overlapping profile-circle styles from team detail.");
 assert.ok(screen.includes(
-  'identity:{alignItems:"center",gap:spacing.sm,padding:spacing.md,paddingTop:spacing.md}'),
+  'identity:{alignItems:"center",gap:10,padding:12,paddingTop:12}'),
   "Resting team title should have natural spacing below the cover.");
 assert.ok(screen.includes("styles.avatarEmpty")&&screen.includes("styles.playerAvatar"),
   "Squad player avatars should not be removed by the team hero change.");
@@ -41,4 +43,4 @@ assert.ok(client.includes("coverImageUrl:string|null")&&
   "Manager cover upload and public background persistence remain unchanged.");
 assert.ok(pkg.scripts["verify:team-cover-only-hero"]?.includes("verify-team-cover-only-hero.mjs"));
 assert.ok(pkg.scripts.verify.includes("pnpm verify:team-cover-only-hero"));
-console.log("Team Detail hero verified: cover image only, no team logo avatar/initials circle, natural title spacing, existing actions, player portraits and manager cover settings retained.");
+console.log("Team Detail hero verified: compact cover, separate crest, natural title spacing, existing actions, player portraits and manager cover settings retained.");
