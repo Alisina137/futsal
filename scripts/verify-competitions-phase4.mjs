@@ -24,7 +24,7 @@ assert.ok(profile.includes('setActiveTab(focusRegistration==="1"?"TEAMS":request
  "Seven-tab deep links, RTL and selected tab focus must stay intact");
 assert.ok(profile.includes('formatCompetitionDateTime(nextDate,language)')&&
  profile.includes("competition.registrationFeeAfn")&&
- profile.includes('competition.status==="IN_PROGRESS"')&&
+ profile.includes('(home?.live.length??0)>0&&styles.heroLive')&&profile.includes('t(`competition.status.${competition.status}` as never)')&&
  profile.includes('competition.status==="REGISTRATION_OPEN"')&&
  profile.includes('setIntent(')&&profile.includes('CompetitionParticipationPanel'),
  "Header must use real status, date, fee and retain safe manager actions");
