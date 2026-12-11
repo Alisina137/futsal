@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {writeFile} from "node:fs/promises";
 import {registerRequestSchema} from "@leaguekick/contracts";
 import {createDatabase} from "@leaguekick/database";
+import {verifyCrossPlatformJourneys} from "./phase80-cross-platform-db.js";
 const url=new URL(process.env.DATABASE_URL??"");
 if(process.env.CI!=="true"||url.hostname!=="127.0.0.1"||url.pathname!=="/futsal_ci"||process.env.NODE_ENV!=="test")throw Error("Phase 70 requires disposable CI DB");
 const {pool}=createDatabase(url.href);
@@ -124,9 +125,9 @@ try{
   const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role),...(platform==="WEB"?{origin:"https://phase70.invalid"}:{})},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:platform})});
   return await assertStatus(r,200,"scoped assigned login "+platform) as {accessToken:string;refreshToken:string;user:{roles:string[]}};
  };
- const delegate=await loginDelegate("delegate","WEB"),compMobile=await loginDelegate("competition","MOBILE");
+ const delegate=await loginDelegate("delegate","WEB"),compMobile=await loginDelegate("competition","MOBILE"),delegateMobile=await loginDelegate("delegate","MOBILE");
  assert.deepEqual(delegate.user.roles,["COMPETITION_ADMIN"]);
- for(const [actor,origin] of [[delegate,true],[compMobile,false]] as const){
+ for(const [actor,origin] of [[delegate,true],[compMobile,false],[delegateMobile,false]] as const){
   const listing=await assertStatus(await call(actor.accessToken,"/api/v1/competition-admin/competitions","GET",undefined,origin),200,"assigned list");
   assert.deepEqual(listing.competitions.map((c:{id:string})=>c.id),[comp]);
   const detail=await assertStatus(await call(actor.accessToken,assignedPath(comp),"GET",undefined,origin),200,"assigned detail");
@@ -139,7 +140,10 @@ try{
   await assertStatus(await call(actor.accessToken,"/api/v1/owner/competitions/"+comp,"GET",undefined,origin),403,"owner route denied");
   await assertStatus(await call(actor.accessToken,assignedPath(comp)+"/state","POST",{action:"CANCEL"},origin),403,"destructive lifecycle denied");
  }
- for(const tid of [team,team2])await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/registrations/"+tid,"PATCH",{status:"ACCEPTED"}),200,"approve registration");
+ await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp)+"/registrations/"+team,"PATCH",{status:"ACCEPTED"},false),200,"mobile approves registration");
+ const afterMobile=await assertStatus(await call(delegate.accessToken,assignedPath(comp)),200,"web sees mobile registration");
+ assert.equal(afterMobile.competition.teams.find((r:{teamId:string})=>r.teamId===team).status,"ACCEPTED");
+ await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/registrations/"+team2,"PATCH",{status:"ACCEPTED"}),200,"web approves second registration");
  await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/state","POST",{action:"CLOSE_REGISTRATION"}),200,"close registration");
  const generated=await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/state","POST",{action:"GENERATE_FIXTURES"}),200,"generate fixtures");
  const matchId=generated.competition.matches[0].id;
@@ -149,14 +153,23 @@ try{
  const persisted=await one("select referee_user_id,area_id from competition_matches where id=$1",[matchId]);assert.equal(persisted.referee_user_id,actors.referee.id);assert.equal(persisted.area_id,area);
  // The isolated fixture represents a played match; no production test writes.
  await q("update competition_matches set starts_at=now()-interval '2 hours',ends_at=now()-interval '1 hour' where id=$1",[matchId]);
- await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/matches/"+matchId+"/result","PUT",{homeScore:3,awayScore:1}),200,"record result");
+ const mobileSchedule=await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp),"GET",undefined,false),200,"mobile sees web schedule");
+ assert.equal(mobileSchedule.competition.matches.find((m:{id:string})=>m.id===matchId).refereeUserId,actors.referee.id);
+ await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp)+"/matches/"+matchId+"/result","PUT",{homeScore:3,awayScore:1},false),200,"mobile records result");
+ const webResult=await assertStatus(await call(delegate.accessToken,assignedPath(comp)),200,"web sees mobile result");
+ assert.equal(webResult.competition.matches.find((m:{id:string})=>m.id===matchId).homeScore,3);
  const result=await one("select result_entered_by_user_id,home_score,away_score from competition_matches where id=$1",[matchId]);assert.equal(result.result_entered_by_user_id,actors.delegate.id);assert.equal(result.home_score,3);assert.equal(result.away_score,1);
  await assertStatus(await call(delegate.accessToken,assignedPath(comp)+"/matches/"+matchId+"/result","PUT",{homeScore:5,awayScore:1}),403,"no correction");
  await assertStatus(await call(own.accessToken,ownerPath(comp)+"/"+actors.delegate.id,"DELETE"),200,"owner revokes assignment");
- await assertStatus(await call(delegate.accessToken,assignedPath(comp)),403,"revoked access denied with old token");
+ await assertStatus(await call(delegate.accessToken,assignedPath(comp)),403,"revoked web access denied with old token");
+ await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp),"GET",undefined,false),403,"revoked mobile access denied with old token");
+ await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp)+"/state","POST",{action:"COMPLETE"},false),403,"revoked mobile write denied");
+ const remaining=await assertStatus(await call(compMobile.accessToken,assignedPath(comp),"GET",undefined,false),200,"other assigned admin remains authorized");
+ assert.equal(remaining.competition.id,comp);
  assert.equal((await one("select count(*)::int n from competition_admin_assignments where user_id=$1",[actors.delegate.id])).n,0);
  assert.equal((await one("select count(*)::int n from audit_logs where target_id=$1 and action in ('COMPETITION_ADMIN_ASSIGNED','COMPETITION_ADMIN_REVOKED')",[comp])).n,3);
  console.log("Phase 78: grant, actual scoped web/mobile role, registration, fixtures, referee schedule, result actor, same/cross-venue denial and revoke passed.");
+ await verifyCrossPlatformJourneys(pool,{actors,password,venue,area,team,bookingId,competitionId:comp});
  for(const actor of [own,other])await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({refreshToken:actor.refreshToken})});
  console.log("Phase 77: two owner accounts, tenant-scoped directory/attendance, foreign cancellation denied.");
  await writeFile(process.env.PHASE70_FIXTURE_FILE!,JSON.stringify({actors,venue,area,team,password,bookingId,competitionId:comp,unassignedCompetitionId:sameVenueComp,foreignCompetitionId:foreignComp}),{mode:0o600});

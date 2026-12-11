@@ -77,6 +77,26 @@ export async function verifyScopedAuthOnDisposableDatabase(db:ReturnType<typeof 
  await pool.query("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[owner.id]);
  await assert.rejects(tokens.verifyAccessToken(web.accessToken),{code:"ADMIN_ACCESS_REVOKED"});
  assert.deepEqual((await tokens.verifyAccessToken(mobile.accessToken)).roles,["VENUE_OWNER"]);
+
+ // Mixed owner/competition roles: revocation must not discard legitimate owner privileges.
+ await pool.query("insert into user_roles(user_id,role) values($1,'COMPETITION_ADMIN')",[owner.id]);
+ const mixedMobile=await auth.login({identifier:owner.identifier,password,clientPlatform:"MOBILE"});
+ const mixedWeb=await auth.login({identifier:owner.identifier,password,clientPlatform:"WEB"});
+ assert.deepEqual(mixedMobile.user.roles,["VENUE_OWNER","COMPETITION_ADMIN"]);
+ assert.deepEqual(mixedWeb.user.roles,["VENUE_OWNER","COMPETITION_ADMIN"]);
+ await pool.query("delete from user_roles where user_id=$1 and role='COMPETITION_ADMIN'",[owner.id]);
+ for(const s of [mixedMobile,mixedWeb]){
+  assert.deepEqual((await tokens.verifyAccessToken(s.accessToken)).roles,["VENUE_OWNER"]);
+  const next=await auth.refresh(s.refreshToken,s.clientPlatform);
+  assert.deepEqual(next.user.roles,["VENUE_OWNER"]);await auth.logout(next.refreshToken,next.accessToken);
+ }
+ const referee=fixtures.get("REFEREE")!;
+ await pool.query("insert into user_roles(user_id,role) values($1,'COMPETITION_ADMIN')",[referee.id]);
+ await assert.rejects(auth.login({identifier:referee.identifier,password,clientPlatform:"WEB"}),{code:"PLATFORM_ROLE_DENIED"});
+ const refMobile=await auth.login({identifier:referee.identifier,password,clientPlatform:"MOBILE"});
+ assert.deepEqual(refMobile.user.roles,["REFEREE"]);await auth.logout(refMobile.refreshToken,refMobile.accessToken);
+ await pool.query("delete from user_roles where user_id=$1 and role='COMPETITION_ADMIN'",[referee.id]);
+ console.log("Phase 80: persisted mixed-role downgrade and referee exclusivity passed.");
  // Legacy sessions remain legacy; no unauthenticated refresh can change their platform.
  const legacy=await auth.login({identifier:owner.identifier,password});
  assert.equal(legacy.clientPlatform,undefined);
