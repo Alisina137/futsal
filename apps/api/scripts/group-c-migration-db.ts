@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { verifyScopedAuthOnDisposableDatabase } from "./phase74-scoped-auth-db.js";
 import {createDatabase} from "@leaguekick/database";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
@@ -7,7 +8,7 @@ const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed.hostname))
  throw Error("Migration tests refuse non-disposable CI databases.");
-const {pool}=createDatabase(url);
+const {db,pool}=createDatabase(url);
 const target={host:parsed.hostname,database:"futsal_ci",role:"qa"};
 try{
  assert.equal(resolveGroupCTarget("postgresql://neondb_owner:placeholder@ep-purple-grass-b5hgddxi.c-7.us-east-2.aws.neon.tech/neondb"),groupCNeonTarget);
@@ -71,6 +72,7 @@ try{
  assert.equal(await applySessionScopeMigration(pool,url,target),"applied");
  await verifySessionScopeRelease(pool,url,target);await verifyPushBindingRelease(pool,url,target);
  assert.equal(await applySessionScopeMigration(pool,url,target),"already_applied");
+ await verifyScopedAuthOnDisposableDatabase(db,pool,url);
  console.log("Phase 74 session scope migration verified: exact target, additive upgrade and idempotency.");
  console.log("Phase 65 push binding migration verified: fixed target, additive upgrade, idempotency and previous release compatibility.");
  console.log("Phase 31 reputation migration verified: exact additive upgrade and previous release compatibility.");
