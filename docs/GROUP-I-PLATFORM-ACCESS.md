@@ -1,0 +1,48 @@
+# Group I — Role-based platform access and web dashboards
+
+## Phase 72 audit (2026-12-11)
+Baseline: 4e74b85cd50e4c8d11e35183d07caa8b78ae2ff6. SDW v9.1 supersedes earlier workflow: direct main by default, verified Render releases when affected, existing Neon, compatible EAS preview OTA, no unauthorized native changes or charges. Phase 72 is documentation/audit only; no runtime restrictions are activated.
+
+### Approved platform matrix
+| Account/role | Android mobile | Web management |
+|---|---|---|
+| Normal user (empty roles) | Yes | No |
+| PLAYER | Yes | No |
+| TEAM_MANAGER | Yes | No |
+| REFEREE | Yes | No |
+| VENUE_STAFF | Yes | No |
+| COMPETITION_ADMIN | Yes | Yes |
+| VENUE_OWNER | Yes | Yes |
+| PLATFORM_ADMIN | No | Yes |
+
+Filter multi-role permissions to the current session; preserve existing referee exclusivity and account/tenant/assignment/entitlement checks. Never grant Normal User fallback to a platform-admin-only account on mobile. Public privacy/support/deletion pages remain reachable; design a narrowly scoped deletion flow for mobile-only users without granting web management access. Do not change account entitlements or paid subscriptions merely to restrict a client.
+
+### Observed source inventory and gaps
+- packages/contracts/src/index.ts: seven explicit roles, normal accounts have no special role; typed login/refresh and user response contracts need compatible platform context.
+- apps/api/src/modules/auth/auth.routes.ts: register/login use user-agent only as device label; refresh takes refresh token. AuthService creates/rotates sessions and signs all effective roles. No client authorization currently.
+- token.service.ts: HS256 issuer/audience, 15-minute JWT, sid, live account/role/revocation snapshot, 30-day opaque refresh token. Preserve these controls. No platform claim or stored platform in current access snapshot.
+- packages/database/src/schema.ts: sessions contains user ID, refresh hash, expiry, revocation, device label and timestamps, not platform. Likely additive migration for session scope in Phase 74; confirm migration chain/Neon target and rehearse compatibility before applying.
+- middleware/auth.ts: verifies token once per request, requireRole checks roles; server routes and service-level current-role lookups need scope audit so unfiltered database roles cannot bypass scoped claims. Never equate CORS, headers, user-agent, or public app flags with authenticated client identity. Strong official-client enforcement may require attestation or a server-mediated browser session; evaluate feasibility and separate native approval in Phase 74. Scoped sessions alone cannot prove physical client type against arbitrary HTTP clients.
+- AuthProvider.tsx: adopts login/register/refresh and restores stored session; compares /me roles against stored roles and refreshes on change. Scope /me and all account response paths consistently; avoid refresh loops or unfiltered role adoption after profile edits.
+- auth-storage.ts: native SecureStore; browser localStorage for ordinary users and sessionStorage for admin. Review browser credential exposure; clear legacy credentials safely at cutover.
+- app/index.tsx, login-destination.ts, (app)/_layout.tsx: EXPO_PUBLIC_ADMIN_MODE controls redirects, not security; protected stack currently gates authentication only. /dashboard selects admin first, referee exclusively, then owner/manager/player; no dedicated competition admin or staff dispatcher. dashboard-role.ts persists only player/referee/manager/owner preference. Owner layout checks VENUE_OWNER but remains mobile navigation. Admin screen already has dedicated sidebar and role check. Preserve safe redirect/deep links, avoid unauthorized route mounts.
+- Competition management exists in owner/competitions/[competitionId]/manage.tsx; audit assignment-scoped routes and separate Competition Admin entry before exposing desktop management. Do not assume ownership and assigned administration are interchangeable.
+- Existing Phase 70 synthetic browser acceptance exercises all six prior role accounts on web; change those tests to approved platform matrix during enforcement, extend fixtures for VENUE_STAFF and COMPETITION_ADMIN, multi-role and two independent venues/competitions. Do not remove negative tests to make CI pass.
+- Phase 71 public account-deletion and store/privacy gates remain separate from management access.
+
+### Deployment baseline (provider metadata)
+Render static site futsal-web srv-dca5b4ek1f9s738r1t00: https://futsal-web-efbt.onrender.com, main, live dep-dcdp6agae00c73fgpnjg, baseline revision above. Builds Expo web into apps/mobile/dist-web. API futsal-api srv-dca5b1tg1s2s73ak5g80: https://futsal-api-u8qu.onrender.com, main, live dep-dcdp6agae00c73fgpn9g, same revision. Both currently auto-deploy on commit; API health-check path empty in provider metadata. Evaluate verified-CI deployment triggers and readiness path before runtime change, without duplicate deployments. Netlify legacy URL documented; actual status/config not verified; include legacy frontend access/cutover in Phase 76, prevent old web bundle from bypassing backend policy. No provider settings changed by audit.
+Neon existing database retained; actual branch/schema/migration state not independently verified in this audit; no migration needed for documentation. EAS project @alisina137/leaguekick, ID dd58e582-f44c-499d-b0a4-6ddeef88ba6c, Android com.leaguekick.app, documented runtime 1.0.0 and preview channel/environment; actual installed update ID and physical device acceptance unverified. No OTA required for docs.
+
+### Roadmap and acceptance
+73: shared pure typed access matrix, route/role selection rules and tests for all 8 user types and multi-role accounts. No premature enforcement.
+74: scoped authentication/session persistence, refresh and live authorization, safe legacy migration/cutover; test cross-client token replay, role revocation, stale sessions, spoofed platform headers, direct API access, account/profile response paths, tenant isolation. Coordinate enforcement with compatible client rollout in 75–76; do not lock out existing clients during transition.
+75: native login, registration, navigation, deep links, role selection and denied admin; preserve allowed mobile journeys, referee exclusivity, runtime.
+76: browser management shell, role-aware entry routes, blocked mobile-only roles, direct route guards, public deletion exception, legacy web review, Render verified deploy.
+77: owner desktop dashboard and booking/finance/staff/media actions within existing authorization.
+78: assignment-scoped competition admin desktop dashboard and fixtures/registration/results/referees. No venue ownership escalation.
+79: platform admin web-only enforcement and admin dashboard audit, preserve suspension/revocation.
+80: cross-client real persisted journeys, EN/Dari/Pashto RTL, permissions and security/compatibility; isolated fixtures for every role and two tenants.
+81: complete exact-candidate release checks, verified Render/Neon/EAS evidence and physical device acceptance as applicable.
+
+Phase 72 evidence: source inspection and provider deployment metadata; no authenticated live role journey or handset test performed. Audit findings are planned work, not claims of exploitation or completed security enforcement. No customer data, secrets, runtime, migrations or provider configuration modified.
