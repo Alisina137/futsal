@@ -1238,7 +1238,7 @@ export const adminApi = {
     try{
       requireAdminWebRuntime();
       const response=await fetch(baseUrl+"/api/v1/admin/billing/export?"+params.toString(),{signal:controller.signal,headers:{Authorization:"Bearer "+token,Accept:"text/csv"},cache:"no-store"});
-      if(!response.ok){const data=await response.json().catch(()=>null) as ApiErrorBody|null;throw new ApiRequestError(data?.error?.code??"BILLING_EXPORT_FAILED",data?.error?.message??"Billing export failed.",response.status);}
+      if(!response.ok){const data=await response.json().catch(()=>null) as ApiErrorBody|null;const error=new ApiRequestError(data?.error?.code??"BILLING_EXPORT_FAILED",data?.error?.message??"Billing export failed.",response.status);notifyAccountError(error,token);throw error;}
       return response.text();
     }finally{clearTimeout(timeout);}
   },
@@ -1362,9 +1362,10 @@ export const adminApi = {
       });
       if(!response.ok){
         const payload=await response.json().catch(()=>null) as ApiErrorBody|null;
-        throw new ApiRequestError(payload?.error?.code??"AUDIT_EXPORT_FAILED",
+        const error=new ApiRequestError(payload?.error?.code??"AUDIT_EXPORT_FAILED",
           payload?.error?.message??"Audit export failed.",response.status,
           payload?.error?.requestId??response.headers.get("X-Request-Id"));
+        notifyAccountError(error,accessToken);throw error;
       }
       return response.text();
     }catch(e){
