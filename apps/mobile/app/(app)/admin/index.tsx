@@ -1,3 +1,4 @@
+import {isPlatformAdminWorkspaceAllowed} from "../../../src/lib/web-platform-access";
 import {Redirect} from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -45,6 +46,8 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 export default function AdminScreen(){
   const {session}=useAuth();
   if(Platform.OS!=="web")return <Redirect href="/home"/>;
+  if(!session)return <Redirect href="/login"/>;
+  if(!isPlatformAdminWorkspaceAllowed(Platform.OS,session))return <Redirect href="/dashboard"/>;
   return <SafeAreaView style={{flex:1,backgroundColor:colors.background}} edges={["top","left","right","bottom"]}><AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/></SafeAreaView>;
 }
 
@@ -54,7 +57,7 @@ function AdminWorkspace() {
   const { width,fontScale } = useWindowDimensions();
   const desktop = width >= 980*Math.max(1,fontScale);
   const token = session?.accessToken;
-  const isAdmin = session?.user.roles.includes("PLATFORM_ADMIN") ?? false;
+  const isAdmin = isPlatformAdminWorkspaceAllowed(Platform.OS,session);
   // Opening the admin navigation always focuses its first section.
   const [section,setSection]=useState<SectionKey>("dashboard");
 
@@ -99,11 +102,12 @@ function AdminWorkspace() {
   const [manualRefresh,setManualRefresh]=useState(0);
   const scrollRef=useRef<ScrollView>(null);
   const actionLock=useRef(false);
+  const currentToken=useRef(token);currentToken.current=token;
   const mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   const [loadIssues, setLoadIssues] = useState<string[]>([]);
   const [pending,setPending]=useState<{
-    task:()=>Promise<unknown>;success:string;refresh:boolean;target:string;reason:string;
+    task:()=>Promise<unknown>;success:string;refresh:boolean;target:string;reason:string;token:string;
   }|null>(null);
   const [confirmError,setConfirmError]=useState<string|null>(null);
 
@@ -182,7 +186,7 @@ function AdminWorkspace() {
   }
 
   async function action(task:()=>Promise<unknown>,success:string,refresh=true,target?:string){
-    if(actionLock.current||busy||pending)return;
+    if(!isAdmin||!token||actionLock.current||busy||pending)return;
     if(!refresh){
       // Read-only payment-history inspection does not need a confirmation.
       actionLock.current=true;setBusy(true);setMessage(null);
@@ -191,11 +195,12 @@ function AdminWorkspace() {
       return;
     }
     setConfirmError(null);
-    setPending({task,success,refresh,target:target??sectionTitle+" · "+success,reason});
+    setPending({task,success,refresh,target:target??sectionTitle+" · "+success,reason,token});
   }
 
   async function confirmPending(){
     if(!pending||busy||actionLock.current)return;
+    if(!isAdmin||!token||pending.token!==currentToken.current){setPending(null);setConfirmError(null);return;}
     actionLock.current=true;setBusy(true);setConfirmError(null);
     try{
       await pending.task();
@@ -239,7 +244,7 @@ function AdminWorkspace() {
     />
 
     <View style={styles.workspace}>
-      <View style={[styles.topbar, { flexDirection:desktop?(isRTL?"row-reverse":"row"):"column", alignItems:desktop?"center":"stretch" }]}>
+      <View testID="phase79-admin-web-workspace" style={[styles.topbar, { flexDirection:desktop?(isRTL?"row-reverse":"row"):"column", alignItems:desktop?"center":"stretch" }]}>
         <View style={styles.topbarCopy}>
           <View style={[styles.adminBreadcrumb,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <AppText variant="caption" muted>Futsal Admin</AppText>

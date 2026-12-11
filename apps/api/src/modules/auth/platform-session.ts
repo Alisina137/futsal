@@ -11,6 +11,13 @@ export function scopedRoles(roles: UserRole[], platform?: ClientPlatform):UserRo
   return [...result.roles];
 }
 
+/** Phase 79: unscoped administrator sessions are no longer accepted.
+ * Mixed-role accounts may still sign in on MOBILE with their non-admin roles. */
+export function requireExplicitAdminPlatform(roles:readonly UserRole[],platform?:ClientPlatform){
+  if(platform===undefined&&roles.includes("PLATFORM_ADMIN"))
+    throw errors.forbidden("PLATFORM_ROLE_DENIED","Platform administrators must sign in using the updated website or an eligible scoped non-admin mobile role.");
+}
+
 /** Signed JWT scope must agree with the authoritative session row, even on legacy tokens. */
 export function validateSessionPlatform(platform:ClientPlatform|undefined,snapshot:AccessSnapshot|null){
   if(platform!==undefined&&(!snapshot||snapshot.clientPlatform!==platform))
@@ -37,6 +44,7 @@ export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
     if(!claims.clientPlatform||!claims.roles.includes("COMPETITION_ADMIN"))deny();
     return;
   }
+  if(claims.roles.includes("PLATFORM_ADMIN")&&claims.clientPlatform!=="WEB")deny();
   if(claims.clientPlatform===undefined)return;
   if(claims.clientPlatform==="MOBILE"){
     if(path==="/api/v1/admin"||path.startsWith("/api/v1/admin/"))deny();

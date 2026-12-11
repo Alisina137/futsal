@@ -33,7 +33,8 @@ function NativeDashboardScreen(){
     return()=>{active=false;};
   },[userId]);
   if(!ready)return <Screen showHeader><DataLoadingState variant="dashboard"/></Screen>;
-  if(roles.includes("PLATFORM_ADMIN"))return <Redirect href="/admin"/>;
+  // Native sessions must never select platform administration, including stale preferences.
+  if(roles.includes("PLATFORM_ADMIN"))return <Redirect href="/home"/>;
   // Referee access is exclusive: a previously saved PLAYER preference must
   // never re-enable the Player dashboard after a venue appoints a referee.
   if(roles.includes("REFEREE"))return <RefereeDashboard/>;

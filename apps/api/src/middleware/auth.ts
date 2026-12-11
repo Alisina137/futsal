@@ -31,6 +31,10 @@ export function requireRole(role: UserRole) {
       next(errors.forbidden("ROLE_REQUIRED", `The ${role} role is required.`));
       return;
     }
+    if(role==="PLATFORM_ADMIN"&&request.auth.clientPlatform!=="WEB"){
+      next(errors.forbidden("PLATFORM_ROUTE_DENIED","Platform administration requires a web-scoped session."));
+      return;
+    }
     next();
   };
 }

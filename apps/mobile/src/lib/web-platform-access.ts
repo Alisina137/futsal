@@ -8,6 +8,10 @@ export function isWebSessionAllowed(session:Pick<AuthResponse,"user"|"clientPlat
  const roles=session.user.roles, decision=resolvePlatformAccess("WEB",roles);
  return decision.allowed&&roles.length===decision.roles.length&&new Set(roles).size===roles.length&&roles.every(r=>decision.roles.includes(r));
 }
+/** Runtime and validated session both must agree; a locally cached role alone is insufficient. */
+export function isPlatformAdminWorkspaceAllowed(runtime:string,session:Pick<AuthResponse,"user"|"clientPlatform">|null|undefined){
+ return runtime==="web"&&Boolean(session&&session.user.status==="ACTIVE"&&session.user.roles.includes("PLATFORM_ADMIN")&&isWebSessionAllowed(session));
+}
 export type WebDestination="/dashboard"|"/admin"|"/owner/overview"|"/account-deletion"|"/login";
 export function webLoginDestination(next:unknown,roles:readonly UserRole[]):WebDestination{
  const d=resolvePlatformAccess("WEB",roles);

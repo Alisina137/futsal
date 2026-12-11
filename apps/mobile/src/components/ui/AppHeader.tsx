@@ -25,7 +25,7 @@ export function AppHeader(){
   const [menuOpen,setMenuOpen]=useState(false);
   useEffect(()=>setMenuOpen(false),[pathname,session?.user.id]);
   const user=session?.user;
-  const isPlatformAdmin=user?.roles.includes("PLATFORM_ADMIN")??false;
+  const isPlatformAdmin=Platform.OS==="web"&&(user?.roles.includes("PLATFORM_ADMIN")??false);
   // Do not offer a role dashboard to basic users without an assigned role.
   const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;
 
@@ -60,7 +60,7 @@ export function AppHeader(){
 
   const managementItems:Array<{key:string;label:string;icon:IconName;href:string}>=Platform.OS==="web"?[
     {key:"management",label:t("phase76.management"),icon:"grid-outline",href:"/dashboard"},
-    ...(user?.roles.includes("PLATFORM_ADMIN")?[{key:"admin",label:t("phase7.admin.title"),icon:"shield-checkmark-outline" as IconName,href:"/admin"}]:[]),
+    ...(isPlatformAdmin?[{key:"admin",label:t("phase7.admin.title"),icon:"shield-checkmark-outline" as IconName,href:"/admin"}]:[]),
     ...(user?.roles.includes("VENUE_OWNER")?[{key:"owner",label:t("rf1.dashboardRole.VENUE_OWNER"),icon:"business-outline" as IconName,href:"/owner/overview"}]:[]),
     ...(user?.roles.includes("COMPETITION_ADMIN")?[{key:"competitionAdmin",label:t("phase78.workspace"),icon:"trophy-outline" as IconName,href:"/competition-admin"}]:[]),
     {key:"account",label:t("profile.title"),icon:"person-circle-outline",href:"/profile/account"},

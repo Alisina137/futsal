@@ -1,6 +1,6 @@
 import { clientPlatformSchema } from "@leaguekick/contracts";
 import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
-import { scopedRoles, validateSessionPlatform } from "./platform-session.js";
+import { scopedRoles, validateSessionPlatform,requireExplicitAdminPlatform } from "./platform-session.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { UserRole } from "@leaguekick/contracts";
 import { userRoleSchema } from "@leaguekick/contracts";
@@ -28,6 +28,7 @@ export class TokenService {
   }
 
   async createAccessToken(userId: string, roles: UserRole[],sessionId?:string,authenticatedAt=Date.now(),clientPlatform?:ClientPlatform) {
+    requireExplicitAdminPlatform(roles,clientPlatform);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
     const token = await new SignJWT({ roles:scopedRoles(roles,clientPlatform), authTimeMs: authenticatedAt,...(clientPlatform?{clientPlatform}:{}),...(sessionId?{sid:sessionId}:{}) })
       .setProtectedHeader({ alg: "HS256" })
@@ -95,6 +96,9 @@ export class TokenService {
       roles=roles.filter(role=>liveRoles.includes(role));
     }
 
+    // A legacy token issued before a role grant must also fail closed for a now-admin account.
+    requireExplicitAdminPlatform(snapshot?.roles??roles,clientPlatform);
+    requireExplicitAdminPlatform(roles,clientPlatform);
     if(clientPlatform){
       const eligible=scopedRoles(snapshot!.roles,clientPlatform);
       roles=roles.filter(role=>eligible.includes(role));

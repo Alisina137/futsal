@@ -186,7 +186,11 @@ function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
 }
 
+function requireAdminWebRuntime(){
+  if(Platform.OS!=="web")throw new ApiRequestError("PLATFORM_ROUTE_DENIED","Platform administration is available on the website only.",403);
+}
 async function networkRequest<T>(path: string, init: RequestInit = {}, accessToken?: string): Promise<T> {
+  if(/^\/api\/v1\/admin(?:\/|\?|$)/i.test(path)){requireAdminWebRuntime();init={...init,cache:"no-store"};}
   // Wait for actual database readiness before the first request to a sleeping
   // Render service. Coalesce callers; this never retries an already-sent write.
   ensureApiConfig();
@@ -1232,6 +1236,7 @@ export const adminApi = {
     const params=apiQueryParams(filters);
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
     try{
+      requireAdminWebRuntime();
       const response=await fetch(baseUrl+"/api/v1/admin/billing/export?"+params.toString(),{signal:controller.signal,headers:{Authorization:"Bearer "+token,Accept:"text/csv"},cache:"no-store"});
       if(!response.ok){const data=await response.json().catch(()=>null) as ApiErrorBody|null;throw new ApiRequestError(data?.error?.code??"BILLING_EXPORT_FAILED",data?.error?.message??"Billing export failed.",response.status);}
       return response.text();
@@ -1350,6 +1355,7 @@ export const adminApi = {
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),REQUEST_TIMEOUT_MS);
     try{
+      requireAdminWebRuntime();
       const response=await fetch(baseUrl+"/api/v1/admin/audit/export?"+params.toString(),{
         signal:controller.signal,headers:{Authorization:"Bearer "+accessToken,Accept:"text/csv"},
         cache:"no-store",

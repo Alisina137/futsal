@@ -1,5 +1,5 @@
 import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
-import { scopedRoles, validateRefreshPlatform } from "./platform-session.js";
+import { scopedRoles, validateRefreshPlatform,requireExplicitAdminPlatform } from "./platform-session.js";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import argon2 from "argon2";
 import type {
@@ -92,6 +92,7 @@ export class AuthService {
   }
 
   private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date(),clientPlatform?:ClientPlatform): Promise<AuthResponse> {
+    requireExplicitAdminPlatform(user.roles,clientPlatform);
     scopedRoles(user.roles,clientPlatform);
     const refresh = this.tokens.createRefreshToken();
     const session = await this.repository.createSession({
@@ -431,6 +432,7 @@ export class AuthService {
     this.ensureActive(user);
 
     const clientPlatform=validateRefreshPlatform(session.clientPlatform,requestedPlatform);
+    requireExplicitAdminPlatform(user.roles,clientPlatform);
     const access = await this.tokens.createAccessToken(user.id, user.roles,session.id,Date.now(),clientPlatform);
     const nextRefresh = this.tokens.createRefreshToken();
     if(!await this.repository.rotateSession(session.id, currentHash, nextRefresh.hash, nextRefresh.expiresAt))
