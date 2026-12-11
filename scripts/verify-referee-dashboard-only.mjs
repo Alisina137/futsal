@@ -9,6 +9,8 @@ const playerRoute=read("apps/mobile/app/(app)/dashboard/player.tsx");
 const refereeRoute=read("apps/mobile/app/(app)/dashboard/referee.tsx");
 
 assert.deepEqual(availableDashboardRoles(["REFEREE"]),["REFEREE"]);
+assert.deepEqual(availableDashboardRoles(["REFEREE","COMPETITION_ADMIN","VENUE_STAFF"],true),["REFEREE"]);
+assert.deepEqual(availableDashboardRoles([],true),[]);
 assert.deepEqual(availableDashboardRoles(["REFEREE","PLAYER"]),["REFEREE"]);
 assert.deepEqual(availableDashboardRoles(["PLAYER","REFEREE","VENUE_OWNER","TEAM_MANAGER"]),["REFEREE"]);
 assert.deepEqual(availableDashboardRoles([]),[]);
@@ -21,7 +23,7 @@ assert.deepEqual(availableDashboardRoles(["PLAYER","TEAM_MANAGER"]),
   ["PLAYER","TEAM_MANAGER"]);
 assert.deepEqual(availableDashboardRoles(["PLATFORM_ADMIN"]),[]);
 
-assert.ok(profile.includes("const dashboardChoices=availableDashboardRoles(user?.roles??[]);")&&
+assert.ok(profile.includes('const dashboardChoices=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE");')&&
   profile.includes("dashboardChoices.length>0?<>")&&
   profile.includes("dashboardChoices.map(choice=>"),
   "Profile must hide the entire Dashboard Role section from base normal users.");
