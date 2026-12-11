@@ -6,11 +6,11 @@ import type {
 } from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useEffect,useRef,useState} from "react";
-import {Image,Pressable,ScrollView,View} from "react-native";
+import {Image,Pressable,View,useWindowDimensions} from "react-native";
 import {competitionApi,resolveMediaImageUrl} from "../../lib/api";
 import {formatLocalDateTime} from "../../lib/date-time";
 import {emptyVenueMatchFilters,emptyVenueMatchFacets,type VenueMatchFilters} from "../../lib/venue-match-filters";
-import {VenueMatchSelect} from "./VenueMatchSelect";
+import {OptionSelect} from "../ui/OptionSelect";
 import {VenueMatchCard} from "./VenueMatchCard";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -53,6 +53,9 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
   const [compLoadingMore,setCompLoadingMore]=useState(false);
   const [compError,setCompError]=useState(false);
   const [compMoreError,setCompMoreError]=useState(false);
+  const {width,fontScale}=useWindowDimensions();
+  const twoColumns=width>=360&&fontScale<=1.2;
+  const [filtersOpen,setFiltersOpen]=useState(false);
   const [matchScope,setMatchScope]=useState<MatchScope>("upcoming");
   const [matchFilters,setMatchFilters]=useState<VenueMatchFilters>(emptyVenueMatchFilters);
   const [matchFacets,setMatchFacets]=useState(emptyVenueMatchFacets);
@@ -150,40 +153,40 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
           onPress={()=>selectMatchScope(value)}/>)}
     </View>
     <AppText variant="caption" muted>{tr("matchesDescription")}</AppText>
-    {/* One scrollable five-column row, never five vertically stacked filters. */}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}
-      testID="venue-match-filter-rail" style={{flexGrow:0}}
-      contentContainerStyle={{gap:spacing.sm,flexDirection:isRTL?"row-reverse":"row"}}>
-      <VenueMatchSelect label={tr("matchesFilter.competition")}
-        testID="venue-match-filter-competition" icon="trophy-outline"
-        value={matchFilters.competitionId} allLabel={tr("matchesFilter.all")}
-        options={matchFacets.competitions.map(item=>({value:item.id,label:item.name}))}
-        onSelect={next=>changeMatchFilter("competitionId",next)}/>
-      <VenueMatchSelect label={tr("matchesFilter.team")}
-        testID="venue-match-filter-team" icon="shirt-outline"
-        value={matchFilters.teamId} allLabel={tr("matchesFilter.all")}
-        options={matchFacets.teams.map(item=>({value:item.id,label:item.name}))}
-        onSelect={next=>changeMatchFilter("teamId",next)}/>
-      <VenueMatchSelect label={tr("matchesFilter.year")}
-        testID="venue-match-filter-year" icon="calendar-outline"
-        value={matchFilters.year} allLabel={tr("matchesFilter.all")}
-        options={matchFacets.years.map(year=>({value:String(year),label:String(year)}))}
-        onSelect={next=>changeMatchFilter("year",next)}/>
-      <VenueMatchSelect label={tr("matchesFilter.month")}
-        testID="venue-match-filter-month" icon="calendar-number-outline"
-        value={matchFilters.month} allLabel={tr("matchesFilter.all")}
-        options={matchFacets.months.map(month=>({value:String(month),
+    <Pressable accessibilityRole="button" accessibilityState={{expanded:filtersOpen}} onPress={()=>setFiltersOpen(v=>!v)} style={{minHeight:44,flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}>
+      <Ionicons name="options-outline" size={20} color={colors.primary}/><AppText weight="semibold" style={{flex:1,color:colors.primary}}>{t("booking.filter.more")}</AppText><Ionicons name={filtersOpen?"chevron-up":"chevron-down"} size={18} color={colors.primary}/>
+    </Pressable>
+    {filtersOpen?<View testID="venue-match-filter-rail" style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
+      <OptionSelect containerStyle={{width:twoColumns?"48%":"100%"}} label={tr("matchesFilter.competition")}
+        testID="venue-match-filter-competition"
+        value={matchFilters.competitionId}
+        options={[{value:"",label:tr("matchesFilter.all")},...matchFacets.competitions.map(item=>({value:item.id,label:item.name}))]}
+        onChange={next=>changeMatchFilter("competitionId",next)}/>
+      <OptionSelect containerStyle={{width:twoColumns?"48%":"100%"}} label={tr("matchesFilter.team")}
+        testID="venue-match-filter-team"
+        value={matchFilters.teamId}
+        options={[{value:"",label:tr("matchesFilter.all")},...matchFacets.teams.map(item=>({value:item.id,label:item.name}))]}
+        onChange={next=>changeMatchFilter("teamId",next)}/>
+      <OptionSelect containerStyle={{width:twoColumns?"48%":"100%"}} label={tr("matchesFilter.year")}
+        testID="venue-match-filter-year"
+        value={matchFilters.year}
+        options={[{value:"",label:tr("matchesFilter.all")},...matchFacets.years.map(year=>({value:String(year),label:String(year)}))]}
+        onChange={next=>changeMatchFilter("year",next)}/>
+      <OptionSelect containerStyle={{width:twoColumns?"48%":"100%"}} label={tr("matchesFilter.month")}
+        testID="venue-match-filter-month"
+        value={matchFilters.month}
+        options={[{value:"",label:tr("matchesFilter.all")},...matchFacets.months.map(month=>({value:String(month),
           label:new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
             month:"long",timeZone:"UTC",calendar:"gregory",
-          }).format(new Date(Date.UTC(2024,month-1,1)))}))}
-        onSelect={next=>changeMatchFilter("month",next)}/>
-      <VenueMatchSelect label={tr("matchesFilter.week")}
-        testID="venue-match-filter-week" icon="calendar-clear-outline"
-        value={matchFilters.week} allLabel={tr("matchesFilter.all")}
-        options={matchFacets.weeks.map(week=>({value:String(week),
-          label:t("vd4.matchesFilter.weekNumber",{number:week})}))}
-        onSelect={next=>changeMatchFilter("week",next)}/>
-    </ScrollView>
+          }).format(new Date(Date.UTC(2024,month-1,1)))}))]}
+        onChange={next=>changeMatchFilter("month",next)}/>
+      <OptionSelect containerStyle={{width:twoColumns?"48%":"100%"}} label={tr("matchesFilter.week")}
+        testID="venue-match-filter-week"
+        value={matchFilters.week}
+        options={[{value:"",label:tr("matchesFilter.all")},...matchFacets.weeks.map(week=>({value:String(week),
+          label:t("vd4.matchesFilter.weekNumber",{number:week})}))]}
+        onChange={next=>changeMatchFilter("week",next)}/>
+    </View>:null}
     <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}>
       <AppText variant="caption" muted style={{flex:1}}>
         {t("vd4.matchesFilter.count",{shown:matches.length,total:matchTotal})}
@@ -236,32 +239,26 @@ export function VenueCompetitionsPanel({venue,sub}:{venue:PublicVenueDto;sub:Ven
             </View>}
           <View style={{flex:1,gap:spacing.xs}}>
             <AppText variant="bodyLarge" weight="bold" numberOfLines={2}>{item.name}</AppText>
-            <AppText variant="caption" muted numberOfLines={2}>{item.venueName}</AppText>
+            <AppText variant="caption" muted>{t(("competition.format."+item.format) as never)}</AppText><AppText variant="caption" weight="medium" style={{color:openRegistration?"#15803D":colors.primary}}>{tr("status."+item.status)}</AppText>
           </View>
         </View>
-        <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.xs,alignItems:"center"}}>
-          <Ionicons name="flag-outline" size={17} color={colors.primary}/>
-          <AppText variant="caption" weight="medium" style={{flex:1}}>
-            {tr("status."+item.status)}
-          </AppText>
+        <View style={{gap:spacing.xs}}>
+          <View style={{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}}><AppText variant="caption" muted>{tr("teams")}</AppText><AppText weight="semibold">{item.acceptedTeams} / {item.maxTeams}</AppText></View>
+          <View style={{height:6,borderRadius:3,backgroundColor:colors.surfaceMuted,overflow:"hidden"}}><View style={{height:6,backgroundColor:colors.primary,width:`${Math.min(100,item.maxTeams?100*item.acceptedTeams/item.maxTeams:0)}%`}}/></View>
         </View>
-        {item.startsAt?<AppText variant="caption" muted>
-          {tr("starts")+": "+formatLocalDateTime(item.startsAt,language,venue.timezone)}
-        </AppText>:null}
-        {item.registrationClosesAt&&sub==="registration"?<AppText variant="caption" muted>
-          {tr("registrationDeadline")+": "+
-            formatLocalDateTime(item.registrationClosesAt,language,venue.timezone)}
-        </AppText>:null}
-        <AppText variant="caption" muted>
-          {item.acceptedTeams+" / "+item.maxTeams+" "+tr("teams")+" · "+
-            item.registrationFeeAfn+" AFN"}
-        </AppText>
-        <Button variant="secondary" label={buttonLabel}
+        <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm,flexWrap:"wrap"}}>
+          {item.startsAt?<View style={{flex:1,minWidth:110}}><AppText variant="caption" muted>{tr("starts")}</AppText><AppText weight="medium">{formatLocalDateTime(item.startsAt,language,venue.timezone)}</AppText></View>:null}
+          {item.registrationClosesAt&&sub==="registration"?<View style={{flex:1,minWidth:110}}><AppText variant="caption" muted>{tr("registrationDeadline")}</AppText><AppText weight="medium">{formatLocalDateTime(item.registrationClosesAt,language,venue.timezone)}</AppText></View>:null}
+        </View>
+        <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm,borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.xs}}>
+          {sub==="registration"?<AppText weight="bold" style={{flex:1}}>{item.registrationFeeAfn} AFN</AppText>:<View style={{flex:1}}/>}
+        <Button variant={sub==="registration"&&openRegistration&&canRegister?"primary":"secondary"} label={buttonLabel}
           onPress={()=>sub==="registration"&&openRegistration&&canRegister
             ?viewCompetition(item.id,"TEAMS",true)
             :sub==="live"?viewCompetition(item.id,"STANDINGS")
             :sub==="completed"?viewCompetition(item.id,"MATCHES")
             :viewCompetition(item.id)}/>
+        </View>
       </Card>;
     })}
     {compMoreError?<AppText variant="caption" style={{color:colors.danger}}>
