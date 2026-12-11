@@ -1,3 +1,9 @@
+## Group I — Phase 73 centralized platform access policy (2026-12-11)
+- Shared opt-in `@leaguekick/contracts/platform-access` defines approved matrix, fail-closed decisions, allowed role filtering and abstract workspace selection; preserves referee exclusivity and mobile community for eligible non-referee accounts. No runtime activation.
+- Contract tests exercise all 128 grant subsets across both platforms, role coverage, invalid inputs, duplicate grants and workspace isolation. Full existing CI remains applicable; consult exact revision workflow results for verification.
+- No schema, route, live authentication or mobile runtime changes. EAS publication not required because no current consumer imports the opt-in module. Next planned phase: 74 scoped authentication/backend security, after required verification.
+- See [Group I roadmap](GROUP-I-PLATFORM-ACCESS.md).
+
 ## Group I — Phase 72 platform access audit (2026-12-11)
 - Approved SDW v9.1; direct main by default, existing Render web/API + Neon + EAS preview. See [Group I audit and roadmap](GROUP-I-PLATFORM-ACCESS.md).
 - Approved web roles: VENUE_OWNER, COMPETITION_ADMIN, PLATFORM_ADMIN. Mobile: normal, PLAYER, TEAM_MANAGER, REFEREE, VENUE_STAFF, VENUE_OWNER, COMPETITION_ADMIN; no platform admin privileges. No runtime enforcement introduced in Phase 72.
