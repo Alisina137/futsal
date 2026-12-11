@@ -9,6 +9,7 @@ import {formatPostTimeAgo} from "../../lib/date-time";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
+import {DataLoadingState} from "../ui/DataLoadingState";
 
 type MediaView="UPDATES"|"PHOTOS";
 type Sort="newest"|"oldest";
@@ -92,6 +93,7 @@ export function CompetitionMediaPanel({competition,view}:{
     }catch{if(token===generation.current)setShareError(true);}
     finally{if(token===generation.current)shareBusy.current=false;}
   }
+  const crest=resolveMediaImageUrl(competition.logoUrl);
   const empty=kind==="PHOTOS"?t("competition.phase4.noPhotos"):t("competition.publicMediaEmpty");
   return <View testID="competition-phase7-media" style={styles.stack}>
     <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -124,8 +126,7 @@ export function CompetitionMediaPanel({competition,view}:{
     {shareError?<Card><AppText style={{color:colors.danger}}>
       {t("competition.detail.phase7.shareFailed")}
     </AppText></Card>:null}
-    {loading?<Card style={styles.empty}><Ionicons name="hourglass-outline" size={24}
-      color={colors.primary}/><AppText muted>{t("competition.detail.phase7.loading")}</AppText></Card>:null}
+    {loading?<DataLoadingState variant="list" minHeight={220}/>:null}
     {!loading&&visibleItems.length===0&&!error?<Card style={styles.empty}>
       <Ionicons name={kind==="PHOTOS"?"images-outline":"newspaper-outline"}
         color={colors.primary} size={26}/>
@@ -134,16 +135,12 @@ export function CompetitionMediaPanel({competition,view}:{
     {!loading&&kind==="UPDATES"?visibleItems.map(post=><Card key={post.id}
       testID={`competition-media-post-${post.id}`} style={styles.post}>
       <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="trophy-outline" color={colors.primary} size={23}/>
+        <View style={styles.crest}>{crest?<Image source={{uri:crest}} resizeMode="contain" style={{width:30,height:30}}/>:<Ionicons name="trophy-outline" color={colors.primary} size={21}/>}</View>
         <View style={{flex:1,gap:2}}>
           <AppText weight="semibold" numberOfLines={2}>{competition.name}</AppText>
           <AppText variant="caption" muted>{formatPostTimeAgo(post.publishedAt,language)}</AppText>
         </View>
-        <Pressable accessibilityRole="button"
-          accessibilityLabel={t("competition.detail.phase7.sharePost")}
-          onPress={()=>void sharePost(post)} style={styles.refresh}>
-          <Ionicons name="share-social-outline" size={18} color={colors.primary}/>
-        </Pressable>
+
       </View>
       {post.body.trim()?<AppText>{post.body}</AppText>:null}
       {resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button"
@@ -152,6 +149,7 @@ export function CompetitionMediaPanel({competition,view}:{
         <Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}}
           resizeMode="cover" style={styles.feedImage}/>
       </Pressable>:null}
+      <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Pressable accessibilityRole="button" accessibilityLabel={t("competition.detail.phase7.sharePost")} onPress={()=>void sharePost(post)} style={styles.postAction}><Ionicons name="share-social-outline" size={18} color={colors.primary}/><AppText variant="caption">{t("competition.detail.share")}</AppText></Pressable>{resolveMediaImageUrl(post.imageUrl)?<Pressable accessibilityRole="button" onPress={()=>setPhotoId(post.id)} style={styles.postAction}><Ionicons name="expand-outline" size={18} color={colors.primary}/><AppText variant="caption">{t("competition.phase4.openPhoto")}</AppText></Pressable>:null}</View>
     </Card>):null}
     {!loading&&kind==="PHOTOS"?<View testID="competition-phase7-gallery"
       style={[styles.gallery,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -213,7 +211,7 @@ export function CompetitionMediaPanel({competition,view}:{
   </View>;
 }
 const styles=StyleSheet.create({
-  stack:{gap:spacing.md},header:{alignItems:"center",gap:spacing.sm},
+  stack:{gap:12},header:{alignItems:"center",gap:spacing.sm},
   refresh:{width:44,height:44,borderRadius:22,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   sortRow:{gap:spacing.sm,alignItems:"center"},
@@ -221,11 +219,14 @@ const styles=StyleSheet.create({
     backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
     flexDirection:"row",gap:6,alignItems:"center"},
   sortSelected:{backgroundColor:colors.primary,borderColor:colors.primary},
-  post:{gap:spacing.md,padding:spacing.md},
-  feedImage:{width:"100%",height:235,borderRadius:radius.md,backgroundColor:colors.primarySoft},
+  post:{gap:8,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
+  crest:{width:36,height:36,borderRadius:10,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
+  actions:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:colors.border,justifyContent:"space-around"},
+  postAction:{minHeight:44,flex:1,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6},
+  feedImage:{width:"100%",height:200,borderRadius:radius.md,backgroundColor:colors.primarySoft},
   empty:{minHeight:130,alignItems:"center",justifyContent:"center",gap:spacing.sm},
-  gallery:{flexWrap:"wrap",gap:spacing.sm},
-  photoTile:{width:"48.5%",aspectRatio:1,borderRadius:radius.md,overflow:"hidden",
+  gallery:{flexWrap:"wrap",gap:4},
+  photoTile:{width:"31.8%",aspectRatio:1,borderRadius:radius.md,overflow:"hidden",
     backgroundColor:colors.primarySoft},
   photo:{width:"100%",height:"100%"},
   action:{minHeight:46,borderRadius:radius.md,backgroundColor:colors.primarySoft,

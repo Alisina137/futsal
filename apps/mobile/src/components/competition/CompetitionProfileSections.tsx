@@ -4,11 +4,11 @@ import type {
   CompetitionDto,CompetitionMatchDto,CompetitionMediaPostDto,
 } from "@leaguekick/contracts";
 import {router} from "expo-router";
-import {useState,type ReactNode} from "react";
-import {Image,Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {useMemo,useState,type ReactNode} from "react";
+import {Image,Modal,Pressable,ScrollView,StyleSheet,TextInput,View} from "react-native";
 import {resolveMediaImageUrl} from "../../lib/api";
 import {competitionHomeSnapshot} from "../../lib/competition-detail-home";
-import {competitionTeamStatistics,competitionTeamFinishedMatches,competitionFairPlayStatistics,competitionPlayerLeaders}
+import {competitionTeamStatistics,competitionTeamFinishedMatches,competitionFairPlayStatistics,competitionPlayerLeaders,competitionPerformanceSummary}
   from "../../lib/competition-detail-statistics";
 import {formatLocalDateTimeParts,formatPostTimeAgo} from "../../lib/date-time";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -21,6 +21,7 @@ import {CompetitionMediaPanel} from "./CompetitionMediaPanel";
 import {DirectoryFilterSelect} from "../social/DirectoryFilterSelect";
 import type {CompetitionMatchPreferences} from "../../lib/competition-detail-match-filters";
 import {Card} from "../ui/Card";
+import {Button} from "../ui/Button";
 
 export type CompetitionProfileTab="HOME"|"MATCHES"|"STANDINGS"|"STATS"|"TEAMS"|"MEDIA"|"ABOUT";
 type Stage="GROUPS"|"KNOCKOUT";
@@ -156,6 +157,7 @@ function CompetitionStandings({competition,initialStage,onStageChange,onRefresh,
   const [stage,setStage]=useState<Stage>(initialStage??(knockoutOnly?"KNOCKOUT":"GROUPS"));
   const selectedStage=initialStage??stage;
   const [roundSelection,setRoundSelection]=useState<number|null>(null);
+  const [bracketMode,setBracketMode]=useState<"BRACKET"|"LIST">("BRACKET");
   const [selectedGroup,setSelectedGroup]=useState("ALL");
   const offlineIds=new Set(competition.teams.filter(team=>team.offline).map(team=>team.teamId));
   // Round 1 is the official final. We never infer a winner or an opponent.
@@ -198,8 +200,9 @@ function CompetitionStandings({competition,initialStage,onStageChange,onRefresh,
     </View>:null}
     {knockoutOnly||mixed&&selectedStage==="KNOCKOUT"?<>
       {knockout.length===0?<Placeholder title={t("competition.noBracket")} icon="git-branch-outline"/>:null}
-      <CompetitionKnockoutBracket competition={competition}/>
-      {rounds.length>0?<ScrollView horizontal showsHorizontalScrollIndicator={false}
+      <View style={[styles.stageSwitch,{flexDirection:isRTL?"row-reverse":"row"}]}>{(["BRACKET","LIST"] as const).map(mode=><Pressable key={mode} testID={"competition-bracket-mode-"+mode} accessibilityRole="tab" accessibilityState={{selected:mode===bracketMode}} onPress={()=>setBracketMode(mode)} style={[styles.stageButton,mode===bracketMode&&styles.stageActive]}><AppText variant="caption" weight="semibold" style={{color:mode===bracketMode?"#FFFFFF":colors.primary}}>{t(mode==="BRACKET"?"competition.redesign.bracket":"competition.redesign.roundList")}</AppText></Pressable>)}</View>
+      {bracketMode==="BRACKET"?<CompetitionKnockoutBracket competition={competition}/>:null}
+      {rounds.length>0&&bracketMode==="LIST"?<ScrollView horizontal showsHorizontalScrollIndicator={false}
         testID="competition-bracket-round-selector"
         contentContainerStyle={[styles.bracketRounds,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {rounds.map(round=><Pressable key={round} accessibilityRole="tab"
@@ -212,7 +215,7 @@ function CompetitionStandings({competition,initialStage,onStageChange,onRefresh,
           </AppText>
         </Pressable>)}
       </ScrollView>:null}
-      {currentRound!==undefined?<View style={styles.stack}>
+      {currentRound!==undefined&&bracketMode==="LIST"?<View style={styles.stack}>
         <AppText variant="bodyLarge" weight="semibold">
           {t("competition.round",{number:currentRound})}
         </AppText>
@@ -273,9 +276,12 @@ function CompetitionStats({competition}:{competition:CompetitionDto}){
   const {t,isRTL}=useLocale();
   const [metric,setMetric]=useState<StatMetric>("goals");
   const [teamId,setTeamId]=useState("ALL");
+  const [visibleCount,setVisibleCount]=useState(20);
   const teams=competition.teams.filter(team=>team.status==="ACCEPTED");
   const activeTeamId=teamId==="ALL"||teams.some(team=>team.teamId===teamId)?teamId:"ALL";
-  const sorted=competitionPlayerLeaders(competition,metric,activeTeamId);
+  const sorted=useMemo(()=>competitionPlayerLeaders(competition,metric,activeTeamId),[competition.teams,competition.playerStats,metric,activeTeamId]);
+  const overview=useMemo(()=>competitionPerformanceSummary(competition),[competition.teams,competition.matches]);
+  const leader=sorted[0];
   return <View style={styles.stack} testID="competition-phase5-leaderboards">
     <SectionHeading title={t("competition.stats")} icon="stats-chart-outline"/>
     <Card style={styles.verifiedBanner}>
@@ -284,6 +290,9 @@ function CompetitionStats({competition}:{competition:CompetitionDto}){
         {t("competition.phase5.verifiedOnly")}
       </AppText>
     </Card>
+    <View style={[styles.statSelectRow,{flexDirection:isRTL?"row-reverse":"row"}]} testID="competition-performance-summary">
+      {[[t("competition.detail.phase6.played"),String(overview.played)],[t("competition.phase5.metric.goals"),String(overview.goals)],[t("competition.redesign.goalsPerGame"),overview.goalsPerGame===null?"—":overview.goalsPerGame.toFixed(2)]].map(([label,value])=><View key={label} style={styles.summaryMetric}><AppText variant="bodyLarge" weight="bold" forceLtr>{value}</AppText><AppText variant="caption" muted style={{textAlign:"center"}}>{label}</AppText></View>)}
+    </View>
     {/* Compact selectors replace the two horizontally scrolling chip navigations. */}
     <View testID="competition-stat-filter-selects"
       style={[styles.statSelectRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -295,7 +304,7 @@ function CompetitionStats({competition}:{competition:CompetitionDto}){
             value,label:t(`competition.phase5.metric.${value}` as never),
           }))}
           onSelect={value=>{
-            if(STAT_METRICS.includes(value as StatMetric))setMetric(value as StatMetric);
+            if(STAT_METRICS.includes(value as StatMetric)){setMetric(value as StatMetric);setVisibleCount(20);}
           }}/>
       </View>
       {teams.length>1?<View style={styles.statSelectCell}>
@@ -304,15 +313,16 @@ function CompetitionStats({competition}:{competition:CompetitionDto}){
           value={activeTeamId==="ALL"?"":activeTeamId}
           allLabel={t("competition.phase5.allTeams")}
           options={teams.map(team=>({value:team.teamId,label:team.teamName}))}
-          onSelect={value=>setTeamId(value||"ALL")}/>
+          onSelect={value=>{setTeamId(value||"ALL");setVisibleCount(20);}}/>
       </View>:null}
     </View>
     {sorted.length===0?<Placeholder title={t("competition.phase5.noRecordedMetric")} icon="stats-chart-outline"/>:null}
-    {sorted.map((stat,index)=><Pressable key={`${stat.playerUserId}:${stat.teamId}`} accessibilityRole="button"
+    {leader?<Pressable testID="competition-featured-player" accessibilityRole="button" onPress={()=>router.push({pathname:"/players/[playerId]",params:{playerId:leader.playerUserId}})}><Card style={styles.featuredPlayer}><Ionicons name="medal-outline" size={32} color={colors.primary}/><AppText variant="caption" muted>{t(`competition.phase5.metric.${metric}` as never)} · #1</AppText><AppText variant="bodyLarge" weight="bold">{leader.publicDisplayName}</AppText><AppText variant="caption" muted>{leader.teamName}</AppText><AppText variant="title" weight="bold" style={{color:colors.primary}}>{leader[metric]}</AppText></Card></Pressable>:null}
+    {sorted.slice(1,visibleCount).map((stat,index)=><Pressable key={`${stat.playerUserId}:${stat.teamId}`} accessibilityRole="button"
       onPress={()=>router.push({pathname:"/players/[playerId]",params:{playerId:stat.playerUserId}})}>
       <Card style={styles.statEntry}>
         <View style={[styles.scoreRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <View style={styles.rank}><AppText weight="bold" style={{color:colors.primary}}>#{index+1}</AppText></View>
+          <View style={styles.rank}><AppText weight="bold" style={{color:colors.primary}}>#{index+2}</AppText></View>
           <View style={{flex:1,minWidth:0,gap:2}}>
             <AppText weight="semibold" numberOfLines={1}>{stat.publicDisplayName}</AppText>
             <AppText variant="caption" muted numberOfLines={1}>{stat.teamName}</AppText>
@@ -324,6 +334,7 @@ function CompetitionStats({competition}:{competition:CompetitionDto}){
         </View>
       </Card>
     </Pressable>)}
+    {sorted.length>visibleCount?<Button variant="secondary" label={t("competition.redesign.showMore")} onPress={()=>setVisibleCount(n=>n+20)}/>:null}
   </View>;
 }
 
@@ -331,10 +342,13 @@ function CompetitionTeams({competition,registration,view="PARTICIPANTS"}:{
   competition:CompetitionDto;registration:ReactNode;view?:string;
 }){
   const {t,isRTL}=useLocale();
-  const teams=competition.teams.filter(team=>team.status==="ACCEPTED")
+  const [query,setQuery]=useState("");
+  const [visibleCount,setVisibleCount]=useState(24);
+  const teams=useMemo(()=>competition.teams.filter(team=>team.status==="ACCEPTED")
     .sort((a,b)=>(a.groupName??"").localeCompare(b.groupName??"")||
       (a.seed??Number.MAX_SAFE_INTEGER)-(b.seed??Number.MAX_SAFE_INTEGER)||
-      a.teamName.localeCompare(b.teamName));
+      a.teamName.localeCompare(b.teamName)),[competition.teams]);
+  const filtered=teams.filter(team=>team.teamName.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   if(view!=="PARTICIPANTS")return <View style={styles.stack}
     testID={view==="REGISTRATION"?"competition-registration-subtab":"competition-my-participation-subtab"}>
     {registration}
@@ -375,8 +389,10 @@ function CompetitionTeams({competition,registration,view="PARTICIPANTS"}:{
         </View>
       </View>
     </Card>
-    {teams.length===0?<Placeholder icon="people-outline" title={t("competition.profile.noTeams")}/>:null}
-    {teams.map(team=>{
+    <View style={[styles.participantSearch,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="search-outline" color={colors.textMuted} size={19}/><TextInput testID="competition-participant-search" accessibilityLabel={t("competition.redesign.searchTeams")} value={query} onChangeText={value=>{setQuery(value);setVisibleCount(24);}} placeholder={t("competition.redesign.searchTeams")} placeholderTextColor={colors.textMuted} style={{flex:1,minHeight:44,color:colors.text,textAlign:isRTL?"right":"left"}}/></View>
+    {filtered.length===0?<Placeholder icon="people-outline" title={t(query.trim()?"competition.redesign.noTeamsFound":"competition.profile.noTeams")}/>:null}
+    <Card style={styles.directoryCard}>
+    {filtered.slice(0,visibleCount).map(team=>{
       const logo=resolveMediaImageUrl(team.logoUrl);
       return <Pressable key={team.teamId}
         testID={`competition-participant-${team.teamId}`}
@@ -384,50 +400,19 @@ function CompetitionTeams({competition,registration,view="PARTICIPANTS"}:{
         accessibilityLabel={team.teamName}
         disabled={Boolean(team.offline)} onPress={()=>!team.offline&&openTeam(team.teamId)}
         style={({pressed})=>pressed&&!team.offline?styles.participantPressed:undefined}>
-        <Card style={styles.participantCard}>
-          <View style={[styles.participantInfo,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <View style={styles.participantLogo}>
-              {logo?<Image source={{uri:logo}} style={styles.logoImage} resizeMode="cover"/>:
-                <Ionicons name="shield-outline" size={24} color={colors.primary}/>}
-            </View>
-            <View style={{flex:1,minWidth:0,gap:3}}>
-              <AppText variant="bodyLarge" weight="bold" numberOfLines={2}>
-                {team.teamName}
-              </AppText>
-              {team.offline?<AppText variant="caption" muted numberOfLines={2}>
-                {t("competition.manualTeamBadge")}
-              </AppText>:null}
-            </View>
+        <View style={[styles.participantRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <View style={styles.participantLogo}>{logo?<Image source={{uri:logo}} style={styles.logoImage} resizeMode="contain"/>:<Ionicons name="shield-outline" size={20} color={colors.primary}/>}</View>
+          <View style={{flex:1,minWidth:0,gap:2}}>
+            <AppText weight="semibold" numberOfLines={2}>{team.teamName}</AppText>
+            <AppText variant="caption" muted numberOfLines={2}>{[team.groupName?t("competition.group",{name:team.groupName}):null,team.seed!=null?t("competition.detail.seedLabel",{number:team.seed}):null,team.offline?t("competition.manualTeamBadge"):null].filter(Boolean).join(" · ")||t("competition.registrationStatus.ACCEPTED")}</AppText>
           </View>
-          <View style={[styles.participantMeta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <View style={[styles.participantChip,styles.participantAccepted,
-              {flexDirection:isRTL?"row-reverse":"row"}]}>
-              <Ionicons name="checkmark-circle" size={15} color={colors.success}/>
-              <AppText variant="caption" weight="semibold" style={{color:colors.success}}>
-                {t("competition.registrationStatus.ACCEPTED")}
-              </AppText>
-            </View>
-            {team.groupName?<View style={styles.participantChip}>
-              <AppText variant="caption" weight="medium">
-                {t("competition.group",{name:team.groupName})}
-              </AppText>
-            </View>:null}
-            {team.seed!=null?<View style={styles.participantChip}>
-              <AppText variant="caption" weight="medium">
-                {t("competition.detail.seedLabel",{number:team.seed})}
-              </AppText>
-            </View>:null}
-          </View>
-          {!team.offline?<View style={[styles.participantFooter,
-            {flexDirection:isRTL?"row-reverse":"row"}]}>
-            <AppText variant="caption" weight="semibold" style={{color:colors.primary,flex:1}}>
-              {t("competition.detail.viewTeamProfile")}
-            </AppText>
-            <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
-          </View>:null}
-        </Card>
+          <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} accessibilityLabel={t("competition.registrationStatus.ACCEPTED")}/>
+          {!team.offline?<Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={17} color={colors.textMuted}/>:null}
+        </View>
       </Pressable>;
     })}
+    </Card>
+    {filtered.length>visibleCount?<Button variant="secondary" label={t("competition.redesign.showMore")} onPress={()=>setVisibleCount(n=>n+24)}/>:null}
     {registration}
   </View>;
 }
@@ -729,7 +714,7 @@ function CompetitionAboutSection({competition}:{competition:CompetitionDto}){
   };
   const accepted=competition.teams.filter(team=>team.status==="ACCEPTED").length;
   return <View testID="competition-about-overview" style={styles.stack}>
-    <Card testID="competition-phase7-information" style={styles.stack}>
+    <Card testID="competition-phase7-information" style={styles.aboutCard}>
       <SectionHeading icon="information-circle-outline" title={t("competition.detail.sub.INFORMATION")}/>
       <AppText weight="bold" variant="bodyLarge">{competition.name}</AppText>
       <AppText muted>{competition.description?.trim()||t("competition.profile.noDescription")}</AppText>
@@ -754,7 +739,7 @@ function CompetitionAboutSection({competition}:{competition:CompetitionDto}){
       </Pressable>:null}
     </Card>
 
-    <Card testID="competition-phase7-rules" style={styles.stack}>
+    <Card testID="competition-phase7-rules" style={styles.aboutCard}>
       <SectionHeading icon="document-text-outline" title={t("competition.detail.sub.RULES")}/>
       <AppText variant="caption" muted>{t("competition.detail.phase7.rulesScope")}</AppText>
       {line(t("competition.matchDuration"),
@@ -787,14 +772,13 @@ function CompetitionAboutSection({competition}:{competition:CompetitionDto}){
       <SectionHeading icon="gift-outline" title={t("competition.detail.sub.PRIZES")}/>
       {competition.rewards.length? (["TEAM","INDIVIDUAL"] as const).map(kind=>{
         const rewards=competition.rewards.filter(reward=>reward.category===kind);
-        return rewards.length?<Card key={kind} style={styles.stack}>
+        return rewards.length?<Card key={kind} style={styles.aboutCard}>
           <SectionHeading icon={kind==="TEAM"?"people-outline":"person-outline"}
             title={t(`competition.rewards.category.${kind}` as never)} count={rewards.length}/>
           {rewards.map((reward,index)=><View key={index} style={[styles.stack,{
             borderTopWidth:index===0?0:1,borderTopColor:colors.border,paddingTop:index===0?0:spacing.sm,
           }]}>
-            <AppText weight="bold">{reward.title}</AppText>
-            <AppText style={{color:colors.primary}} weight="semibold">{reward.prize}</AppText>
+            <View style={[styles.scoreRow,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name={kind==="TEAM"?"trophy-outline":"medal-outline"} size={22} color="#A16207"/><AppText weight="medium" style={{flex:1}}>{reward.title}</AppText><AppText style={{color:colors.primary,flexShrink:1}} weight="semibold">{reward.prize}</AppText></View>
             {reward.description?.trim()?<AppText muted>{reward.description}</AppText>:null}
           </View>)}
         </Card>:null;
@@ -802,7 +786,7 @@ function CompetitionAboutSection({competition}:{competition:CompetitionDto}){
       <AppText variant="caption" muted>{t("competition.detail.phase7.prizesScope")}</AppText>
     </View>
 
-    <Card testID="competition-phase7-venue" style={styles.stack}>
+    <Card testID="competition-phase7-venue" style={styles.aboutCard}>
       <SectionHeading icon="location-outline" title={t("competition.detail.sub.VENUE")}/>
       <AppText variant="caption" muted>{t("competition.detail.phase7.venueScope")}</AppText>
       <Pressable accessibilityRole="button" testID="competition-about-venue-link"
@@ -823,8 +807,10 @@ function CompetitionAboutSection({competition}:{competition:CompetitionDto}){
 function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto;subtab:string}){
   const {t,isRTL,language}=useLocale();
   const [expandedTeamId,setExpandedTeamId]=useState<string|null>(null);
+  const [visibleCount,setVisibleCount]=useState(20);
+  const teamTotals=useMemo(()=>competitionTeamStatistics(competition),[competition.teams,competition.matches]);
+  const fair=useMemo(()=>competitionFairPlayStatistics(competition),[competition.teams,competition.teamDisciplineStats]);
   if(subtab==="FAIR_PLAY"){
-    const fair=competitionFairPlayStatistics(competition);
     return <View testID="competition-fairplay-stats" style={styles.stack}>
       <SectionHeading title={t("competition.detail.sub.FAIR_PLAY")} icon="shield-checkmark-outline"/>
       <Card style={styles.verifiedBanner}>
@@ -837,7 +823,7 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
         icon="cloud-offline-outline"/>:
       !fair.hasRecordedCards?<Placeholder title={t("competition.detail.phase6.noCardReports")}
         icon="shield-checkmark-outline"/>:
-      fair.teams.map(team=><Card key={team.teamId} style={styles.stack}>
+      fair.teams.slice(0,visibleCount).map(team=><Card key={team.teamId} style={styles.stack}>
         <View style={[styles.scoreRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Pressable accessibilityRole={team.offline?"text":"button"} disabled={team.offline}
             onPress={()=>openTeam(team.teamId)} style={{flex:1,minHeight:44,justifyContent:"center"}}>
@@ -857,9 +843,10 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
           </View>
         </View>
       </Card>)}
+      {fair&&fair.hasRecordedCards&&fair.teams.length>visibleCount?<Button variant="secondary" label={t("competition.redesign.showMore")} onPress={()=>setVisibleCount(n=>n+20)}/>:null}
     </View>;
   }
-  const {teams,scoredMatches}=competitionTeamStatistics(competition);
+  const {teams,scoredMatches}=teamTotals;
   const metrics=["played","wins","draws","losses","goalsFor","goalsAgainst","goalDifference"] as const;
   return <View testID="competition-team-stats" style={styles.stack}>
     <SectionHeading title={t("competition.detail.sub.TEAMS")} icon="stats-chart-outline"/>
@@ -871,7 +858,7 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
     </Card>
     {!scoredMatches&&teams.length>0?
       <AppText variant="caption" muted>{t("competition.detail.phase6.noFinalResults")}</AppText>:null}
-    {teams.length?teams.map(team=>{
+    {teams.length?teams.slice(0,visibleCount).map(team=>{
       const expanded=expandedTeamId===team.teamId;
       const finished=expanded?competitionTeamFinishedMatches(competition,team.teamId):[];
       return <Card key={team.teamId} style={styles.stack}>
@@ -894,6 +881,7 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
             </AppText>
           </View>)}
         </View>
+        <View style={{gap:4}}><View style={[styles.scoreRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("competition.redesign.winRate")}</AppText><AppText weight="semibold" forceLtr>{team.played?Math.round(team.wins/team.played*100)+"%":"—"}</AppText></View><View style={styles.statTrack}><View style={{height:7,borderRadius:5,backgroundColor:colors.success,width:`${team.played?team.wins/team.played*100:0}%`}}/></View></View>
         <Pressable testID={`competition-team-more-${team.teamId}`}
           accessibilityRole="button" accessibilityState={{expanded}}
           onPress={()=>setExpandedTeamId(current=>current===team.teamId?null:team.teamId)}
@@ -956,6 +944,7 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
       </Card>;
     }):
     <Placeholder title={t("competition.profile.noTeams")} icon="people-outline"/>}
+    {teams.length>visibleCount?<Button variant="secondary" label={t("competition.redesign.showMore")} onPress={()=>setVisibleCount(n=>n+20)}/>:null}
   </View>;
 }
 export function CompetitionProfileSections({competition,posts,activeTab,subtab,registration,onTabChange,
@@ -985,9 +974,16 @@ export function CompetitionProfileSections({competition,posts,activeTab,subtab,r
 }
 
 const styles=StyleSheet.create({
-  stack:{gap:spacing.md},
+  stack:{gap:12},
+  aboutCard:{gap:10,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
+  summaryMetric:{flex:1,minWidth:0,alignItems:"center",justifyContent:"center",padding:8,borderRadius:10,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border},
+  featuredPlayer:{alignItems:"center",gap:4,padding:12,borderRadius:12,backgroundColor:colors.primarySoft,shadowOpacity:0,elevation:0},
+  participantSearch:{alignItems:"center",gap:8,paddingHorizontal:12,backgroundColor:colors.surface,borderRadius:10,borderWidth:1,borderColor:colors.border},
+  directoryCard:{padding:0,gap:0,borderRadius:12,shadowOpacity:0,elevation:0,overflow:"hidden"},
+  participantRow:{minHeight:60,alignItems:"center",gap:8,padding:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
+  statTrack:{height:7,borderRadius:5,backgroundColor:colors.surfaceMuted,overflow:"hidden"},
   sectionHeading:{alignItems:"center",gap:spacing.sm,minHeight:44},
-  aboutInfoRow:{gap:spacing.sm,minHeight:38,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap"},
+  aboutInfoRow:{gap:8,minHeight:36,alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",paddingVertical:5,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
   standingsRefresh:{minHeight:44,alignItems:"center",justifyContent:"center",
     borderRadius:radius.md,paddingHorizontal:spacing.sm,gap:spacing.xs,
     backgroundColor:colors.primarySoft,flexShrink:0},
@@ -1021,7 +1017,7 @@ const styles=StyleSheet.create({
   scoreBox:{minWidth:63,minHeight:42,paddingHorizontal:spacing.sm,backgroundColor:colors.primarySoft,
     borderRadius:radius.md,alignItems:"center",justifyContent:"center"},
   matchTime:{alignItems:"center",gap:4,flexWrap:"wrap"},
-  tableCard:{gap:spacing.sm,padding:spacing.sm},
+  tableCard:{gap:8,padding:8,borderRadius:12,shadowOpacity:0,elevation:0},
   standingsTable:{borderWidth:1,borderRadius:radius.sm,borderColor:colors.border,overflow:"hidden"},
   tableHeader:{gap:6,minHeight:42,alignItems:"center",backgroundColor:colors.surfaceMuted,
     paddingHorizontal:spacing.sm},
@@ -1048,14 +1044,14 @@ const styles=StyleSheet.create({
     borderRadius:radius.sm,borderWidth:1,alignItems:"center",justifyContent:"center"},
   teamFinishedScore:{minWidth:48,textAlign:"center",fontVariant:["tabular-nums"]},
   phase6MetricGrid:{flexWrap:"wrap",gap:spacing.sm},
-  phase6Metric:{minWidth:72,flexGrow:1,flexBasis:"20%",paddingVertical:spacing.sm,
+  phase6Metric:{minWidth:60,flexGrow:1,flexBasis:"28%",paddingVertical:spacing.sm,
     paddingHorizontal:4,borderRadius:radius.sm,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center",gap:3},
   phase6CardCount:{minWidth:65,alignItems:"center",justifyContent:"center",gap:3},
-  statEntry:{padding:spacing.sm},
-  rank:{width:42,height:42,borderRadius:21,backgroundColor:colors.primarySoft,
+  statEntry:{padding:8,borderRadius:10,shadowOpacity:0,elevation:0},
+  rank:{width:32,height:32,borderRadius:8,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
-  participantSummary:{padding:spacing.md,backgroundColor:colors.primarySoft,gap:spacing.md},
+  participantSummary:{padding:12,backgroundColor:colors.surface,gap:10,borderRadius:12,shadowOpacity:0,elevation:0},
   participantSummaryTop:{alignItems:"center",gap:spacing.sm},
   participantSummaryIcon:{width:46,height:46,borderRadius:14,backgroundColor:colors.surface,
     alignItems:"center",justifyContent:"center"},
@@ -1068,7 +1064,7 @@ const styles=StyleSheet.create({
   participantPressed:{opacity:.75},
   participantCard:{gap:spacing.sm,padding:spacing.md},
   participantInfo:{alignItems:"center",gap:spacing.sm},
-  participantLogo:{width:48,height:48,borderRadius:14,backgroundColor:colors.primarySoft,
+  participantLogo:{width:38,height:38,borderRadius:10,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center",overflow:"hidden"},
   participantMeta:{gap:spacing.xs,flexWrap:"wrap",alignItems:"center"},
   participantChip:{paddingHorizontal:spacing.sm,paddingVertical:5,

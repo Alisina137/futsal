@@ -96,3 +96,10 @@ export function competitionPlayerLeaders(
       a.publicDisplayName.localeCompare(b.publicDisplayName)||
       a.playerUserId.localeCompare(b.playerUserId));
 }
+
+/** Competition-wide totals from scored final fixtures, never live or unverified. */
+export function competitionPerformanceSummary(competition:Pick<CompetitionDto,"teams"|"matches">){
+  const matches=officialScoredMatches(competition);
+  const goals=matches.reduce((sum,m)=>sum+m.homeScore+m.awayScore,0);
+  return {played:matches.length,goals,goalsPerGame:matches.length?goals/matches.length:null};
+}

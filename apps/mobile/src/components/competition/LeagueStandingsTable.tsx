@@ -15,10 +15,10 @@ type Column={
   width:number;
 };
 
-const NUMERIC_WIDTH=49;
-const FORM_WIDTH=160;
-const ROW_HEIGHT=62;
-const HEADER_HEIGHT=52;
+const NUMERIC_WIDTH=34;
+const FORM_WIDTH=132;
+const ROW_HEIGHT=48;
+const HEADER_HEIGHT=40;
 const formAppearance:Record<LeagueFormResult,{background:string;icon:keyof typeof Ionicons.glyphMap}>={
   W:{background:"#22965B",icon:"checkmark"},
   D:{background:"#818A98",icon:"remove"},
@@ -69,13 +69,13 @@ export function LeagueStandingsTable({competition,rows,stage="LEAGUE",qualifiers
 
   const columns:Column[]=[
     {key:"played",label:t("competition.played"),width:NUMERIC_WIDTH},
+    {key:"goalDifference",label:t("competition.goalDifference"),width:NUMERIC_WIDTH+7},
+    {key:"points",label:t("competition.points"),width:NUMERIC_WIDTH+8},
     {key:"wins",label:t("competition.wins"),width:NUMERIC_WIDTH},
     {key:"draws",label:t("competition.draws"),width:NUMERIC_WIDTH},
     {key:"losses",label:t("competition.losses"),width:NUMERIC_WIDTH},
     {key:"goalsFor",label:t("competition.standingsGoalsFor"),width:NUMERIC_WIDTH},
     {key:"goalsAgainst",label:t("competition.standingsGoalsAgainst"),width:NUMERIC_WIDTH},
-    {key:"goalDifference",label:t("competition.goalDifference"),width:NUMERIC_WIDTH+7},
-    {key:"points",label:t("competition.points"),width:NUMERIC_WIDTH+8},
   ];
   const open=(teamId:string)=>router.push({pathname:"/teams/[teamId]",params:{teamId}});
 
@@ -102,7 +102,7 @@ export function LeagueStandingsTable({competition,rows,stage="LEAGUE",qualifiers
         {table.map(row=>{
           const logo=resolveMediaImageUrl(teams.get(row.teamId)?.logoUrl??null);
           return <View key={row.teamId} ref={node=>{rowRefs.current.set(row.teamId,node);}}
-            style={[styles.teamRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            style={[styles.teamRow,{flexDirection:isRTL?"row-reverse":"row"},row.position%2===0&&styles.alternateRow]}>
             <View style={[styles.rankPosition,stage==="GROUP"&&qualifiers!==undefined&&row.position<=qualifiers&&styles.qualifyingPosition]}>
               <AppText variant="caption" weight="semibold"
                 style={[styles.position,stage==="GROUP"&&qualifiers!==undefined&&row.position<=qualifiers&&styles.qualifyingText]}
@@ -116,7 +116,7 @@ export function LeagueStandingsTable({competition,rows,stage="LEAGUE",qualifiers
               style={({pressed})=>[styles.namePress,{flexDirection:isRTL?"row-reverse":"row"},
                 pressed&&styles.pressed]}>
               <View style={styles.logo}>
-                {logo?<Image source={{uri:logo}} style={styles.logoImage} resizeMode="cover"/>:
+                {logo?<Image source={{uri:logo}} style={styles.logoImage} resizeMode="contain"/>:
                   <Ionicons name="shield-outline" size={19} color={colors.primary}/>}
               </View>
               <AppText numberOfLines={1} weight="semibold" style={styles.teamName}>
@@ -149,7 +149,7 @@ export function LeagueStandingsTable({competition,rows,stage="LEAGUE",qualifiers
           </View>
           {table.map(row=><View key={row.teamId}
             testID={`league-metrics-${row.teamId}`}
-            style={[styles.metricsRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            style={[styles.metricsRow,{flexDirection:isRTL?"row-reverse":"row"},row.position%2===0&&styles.alternateRow]}>
             {columns.map(column=><View key={column.key}
               style={[styles.numberBox,{width:column.width},
                 column.key==="points"&&styles.pointsBox]}>
@@ -200,7 +200,7 @@ export function LeagueStandingsTable({competition,rows,stage="LEAGUE",qualifiers
 const styles=StyleSheet.create({
   frame:{borderRadius:radius.md,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface,overflow:"hidden"},
-  swipeHint:{alignItems:"center",gap:6,minHeight:37,paddingHorizontal:spacing.sm,
+  swipeHint:{alignItems:"center",gap:6,minHeight:30,paddingHorizontal:spacing.sm,
     backgroundColor:colors.primarySoft},
   tableBody:{alignItems:"flex-start"},
   teamPane:{width:"48%",backgroundColor:colors.surface,zIndex:1},
@@ -221,11 +221,11 @@ const styles=StyleSheet.create({
   qualifierLegend:{gap:6,alignItems:"center",paddingHorizontal:spacing.sm,paddingVertical:7,
     backgroundColor:"#F0FAF4",borderTopColor:colors.border,borderTopWidth:1},
   qualifierDot:{width:11,height:11,borderRadius:3,backgroundColor:"#22965B"},
-  logo:{width:28,height:28,borderRadius:14,backgroundColor:colors.primarySoft,
+  logo:{width:24,height:24,borderRadius:12,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center",overflow:"hidden"},
   logoImage:{width:"100%",height:"100%"},
   teamName:{flex:1,minWidth:0,fontSize:13},
-  namePress:{flex:1,minWidth:0,gap:5,alignItems:"center",minHeight:52},
+  namePress:{flex:1,minWidth:0,gap:5,alignItems:"center",minHeight:44},
   tooltipOverlay:{flex:1},
   tooltip:{position:"absolute",width:300,maxWidth:"92%",padding:spacing.md,gap:spacing.md,
     borderRadius:radius.lg,backgroundColor:colors.surface,borderColor:colors.primary,borderWidth:1,
@@ -240,9 +240,10 @@ const styles=StyleSheet.create({
   metricsRow:{height:ROW_HEIGHT,alignItems:"center",borderTopWidth:1,borderTopColor:colors.border},
   numberBox:{height:ROW_HEIGHT,alignItems:"center",justifyContent:"center",paddingHorizontal:2},
   valueText:{textAlign:"center",fontVariant:["tabular-nums"]},
+  alternateRow:{backgroundColor:"#F8FAFD"},
   pointsBox:{backgroundColor:"#EFF5FF"},
   pointsText:{color:colors.primary},
   formStrip:{alignItems:"center",justifyContent:"center",gap:4,width:"100%"},
-  formBadge:{width:22,height:22,borderRadius:11,alignItems:"center",justifyContent:"center"},
+  formBadge:{width:19,height:19,borderRadius:6,alignItems:"center",justifyContent:"center"},
   pressed:{backgroundColor:colors.primarySoft},
 });

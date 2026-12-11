@@ -16,6 +16,7 @@ import {CompetitionParticipationPanel} from "../../../src/components/competition
 import {AppText} from "../../../src/components/ui/AppText";
 import {Button} from "../../../src/components/ui/Button";
 import {Card} from "../../../src/components/ui/Card";
+import {DirectoryFilterSelect} from "../../../src/components/social/DirectoryFilterSelect";
 import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {
@@ -182,7 +183,7 @@ export default function CompetitionDetailScreen(){
       const {competition:fresh}=await competitionApi.get(competitionId);
       if(actor!==lastActorIdentity.current||generation!==loadGeneration.current)return;
       setCompetition(current=>current?.id===fresh.id?fresh:current);
-      if(!silent||activeTab==="HOME")void competitionApi.media(competitionId).then(result=>{
+      if(!silent)void competitionApi.media(competitionId).then(result=>{
         if(actor===lastActorIdentity.current&&generation===loadGeneration.current){setMediaPosts(result.posts.filter(post=>post.competitionId===competitionId&&post.status==="PUBLISHED"));setMediaError(false);}
       }).catch(()=>{if(actor===lastActorIdentity.current&&generation===loadGeneration.current){setMediaPosts([]);setMediaError(true);}});
       if(!silent)setError(null);
@@ -198,7 +199,7 @@ export default function CompetitionDetailScreen(){
       if(actor===lastActorIdentity.current&&generation===loadGeneration.current)
         setRefreshingPublic(false);
     }
-  },[competitionId,actorIdentity,t,activeTab]);
+  },[competitionId,actorIdentity,t]);
 
   // Foreground updates serve Home, Matches, Standings and the verified stats view.
   // Keep the previously selected match/date/team facets and existing scroll.
@@ -367,20 +368,7 @@ export default function CompetitionDetailScreen(){
         <AppText muted>{t("competition.noTeamsForRegistration")}</AppText>}
       {eligibleManagedTeams.length===0?<Button variant="secondary"
         label={t("competition.detail.viewTeams")} onPress={()=>router.push("/teams")}/>:null}
-      {eligibleManagedTeams.map(team=><Pressable key={team.id} accessibilityRole="radio"
-        testID={`competition-register-team-${team.id}`}
-        accessibilityState={{selected:selectedTeamId===team.id}}
-        onPress={()=>setSelectedTeamId(team.id)}
-        style={[styles.teamChoice,{flexDirection:isRTL?"row-reverse":"row"},
-          selectedTeamId===team.id&&styles.teamSelected]}>
-        <View style={styles.radioOuter}>
-          {selectedTeamId===team.id?<View style={styles.radioInner}/>:null}
-        </View>
-        <View style={{flex:1}}>
-          <AppText weight="semibold">{team.name}</AppText>
-          <AppText variant="caption" muted>{team.city}</AppText>
-        </View>
-      </Pressable>)}
+      {eligibleManagedTeams.length>0?<DirectoryFilterSelect compact includeAll={false} testID="competition-register-team-select" label={t("competition.selectTeam")} value={selectedTeamId??""} allLabel={t("competition.selectTeam")} options={eligibleManagedTeams.map(team=>({value:team.id,label:team.name}))} onSelect={setSelectedTeamId}/>:null}
       <AppText variant="caption" muted>{t("competition.phase3.feeAmount")}: {competition.registrationFeeAfn} AFN</AppText>
       {full?<AppText style={{color:colors.danger}}>{t("competition.phase3.full")}</AppText>:null}
       {!registrationOpen?<AppText style={{color:colors.danger}}>{t("competition.phase3.deadline")}</AppText>:null}
@@ -410,14 +398,9 @@ export default function CompetitionDetailScreen(){
         </View>
       </View>
       <AppText muted>{t("competition.detail.registrationExplainer")}</AppText>
-      <View style={[styles.summaryFacts,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText weight="semibold">
-          {t("competition.profile.registeredTeams")}: {summary.acceptedCount}/{competition.maxTeams}
-        </AppText>
-        <AppText weight="semibold">
-          {t("competition.registrationFee")}: {competition.registrationFeeAfn} AFN
-        </AppText>
-      </View>
+      <View style={[styles.registrationFact,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{t("competition.profile.registeredTeams")}</AppText><AppText weight="semibold">{summary.acceptedCount}/{competition.maxTeams}</AppText></View>
+      <View style={styles.progressTrack}><View style={[styles.progressFill,{width:`${Math.round(capacityRatio*100)}%`}]}/></View>
+      <View style={[styles.registrationFact,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{t("competition.registrationFee")}</AppText><AppText weight="semibold">{competition.registrationFeeAfn} AFN</AppText></View>
       {competition.registrationClosesAt?<AppText variant="caption" muted>
         {t("competition.registrationDeadline")}: {formatCompetitionDateTime(competition.registrationClosesAt,language)}
       </AppText>:null}
@@ -447,7 +430,7 @@ export default function CompetitionDetailScreen(){
         </AppText>
       </Card>:null}
       {!participationError?<CompetitionParticipationPanel
-        participations={myParticipation} teamLogos={participantLogos} busy={busy}
+        participations={myParticipation} teamLogos={participantLogos} busy={busy} compact
         onAccept={teamId=>setIntent({kind:"accept",teamId})}
         onDecline={teamId=>setIntent({kind:"decline",teamId})}
         onWithdraw={teamId=>setIntent({kind:"withdraw",teamId})}/>:null}
@@ -487,7 +470,7 @@ export default function CompetitionDetailScreen(){
     </Card>
   </Screen>;
 
-  return <Screen showHeader scrollRef={scrollRef} stickyHeaderIndices={[1]} onScrollBeginDrag={()=>{matchFocusDone.current=true;}} style={styles.page}>
+  return <Screen showHeader scrollRef={scrollRef} stickyHeaderIndices={[1]} refreshing={refreshingPublic} onRefresh={()=>void refreshCompetitionPublic()} onScrollBeginDrag={()=>{matchFocusDone.current=true;}} style={styles.page}>
     <View style={{gap:10}}>
     <Pressable testID="competition-profile-back" accessibilityRole="button"
       accessibilityLabel={t("competition.backToCompetitions")}
@@ -780,7 +763,8 @@ const styles=StyleSheet.create({
     gap:4,paddingHorizontal:spacing.sm,borderBottomWidth:3,borderBottomColor:"transparent"},
   tabActive:{borderBottomColor:colors.primary,backgroundColor:colors.surface},
   tabPressed:{opacity:.76},
-  registration:{gap:spacing.md},
+  registration:{gap:10},
+  registrationFact:{alignItems:"center",justifyContent:"space-between",gap:8,paddingVertical:5,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
   participationEmpty:{alignItems:"center",justifyContent:"center",
     paddingVertical:spacing.lg,gap:spacing.sm},
   participationEmptyIcon:{width:52,height:52,borderRadius:17,

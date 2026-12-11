@@ -73,3 +73,30 @@ export function provisionalQualificationZone(
   if(!places||places<1)return [];
   return group.rows.filter(row=>row.position<=places).map(row=>row.teamId);
 }
+
+/** Draw only actual engine fixture links. Unconfirmed links describe a path,
+ * not a predicted winner. A verified connection must pass the existing check. */
+export function knockoutBracketLayout(matches:readonly CompetitionMatchDto[]){
+  const rounds=knockoutRoundColumns(matches);
+  const verified=new Set(verifiedKnockoutConnections(matches).map(e=>e.sourceMatchId));
+  const byId=new Map(rounds.flatMap(r=>r.matches).map(m=>[m.id,m]));
+  const links=rounds.flatMap(r=>r.matches).flatMap(m=>{
+    const next=m.nextMatchId?byId.get(m.nextMatchId):undefined;
+    if(!next||next.roundNumber>=m.roundNumber||!m.nextMatchSide)return [];
+    return [{source:m.id,target:next.id,confirmed:verified.has(m.id)}];
+  });
+  const cardWidth=220,cardHeight=132,columnGap=40,rowGap=18,headingHeight=48;
+  const nodes=new Map<string,{x:number;y:number;column:number}>();
+  let height=headingHeight;
+  rounds.forEach((round,column)=>{
+    let lastY=headingHeight-cardHeight-rowGap;
+    round.matches.forEach((match,index)=>{
+      const inputs=links.filter(e=>e.target===match.id).map(e=>nodes.get(e.source)).filter((n):n is NonNullable<typeof n>=>Boolean(n));
+      const desired=inputs.length?inputs.reduce((sum,n)=>sum+n.y,0)/inputs.length:headingHeight+index*(cardHeight+rowGap);
+      const y=Math.max(headingHeight,lastY+cardHeight+rowGap,desired);
+      nodes.set(match.id,{x:column*(cardWidth+columnGap),y,column});
+      lastY=y;height=Math.max(height,y+cardHeight);
+    });
+  });
+  return {rounds,nodes,links,cardWidth,cardHeight,columnGap,headingHeight,height,width:Math.max(0,rounds.length*(cardWidth+columnGap)-columnGap)};
+}
