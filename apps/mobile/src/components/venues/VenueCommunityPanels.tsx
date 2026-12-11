@@ -2,7 +2,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,PublicVenueDto,VenueReviewSort,VenueReviewSummary,MyVenueReviews,VenueReviewDto} from "@leaguekick/contracts";
 import {useEffect,useRef,useState} from "react";
-import {Pressable,StyleSheet,View} from "react-native";
+import {Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
+import {OptionSelect} from "../ui/OptionSelect";
 import {bookingApi,venueApi} from "../../lib/api";
 import {useAuth} from "../../providers/AuthProvider";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -20,6 +21,8 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
   venue:PublicVenueDto;reviewBookingId?:string|undefined;
 }){
   const {session}=useAuth(),{t,isRTL,language}=useLocale();const c=phase31Text[language];
+  const {width,fontScale}=useWindowDimensions();
+  const compact=width>=360&&fontScale<=1.2;
   const {isOnline,reconnectVersion,apiReconnectVersion}=useNetwork();
   const tr=(key:string,values?:Record<string,string|number>)=>t(("booking.community."+key) as never,values);
   const tx=(key:string)=>t(("vd2."+key) as never);
@@ -142,13 +145,10 @@ export function VenueReviewsPanel({venue,reviewBookingId}:{
           <AppText variant="caption" muted>{summary.ratingCounts[rating-1]??0}</AppText>
         </View>)}
       </View>:null}
-      <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {(["recent","highest","lowest"] as const).map(key=><Button key={key}
-          style={{flex:1,minWidth:0}} variant={sort===key?"primary":"secondary"}
-          label={tx("reviewSort."+key)} disabled={loading||moreBusy}
-          onPress={()=>setSort(key)}/>)}
+      <View style={{flexDirection:compact?(isRTL?"row-reverse":"row"):"column",gap:spacing.sm}}>
+        <View style={{flex:1,minWidth:0}}><OptionSelect label={t("booking.filter.more")} value={sort} options={ (["recent","highest","lowest"] as const).map(value=>({value,label:tx("reviewSort."+value)}))} onChange={setSort}/></View>
+        <View style={{flex:1,minWidth:0}}><OptionSelect label={tr("stars",{count:ratingFilter??5})} value={String(ratingFilter??0)} options={[0,5,4,3,2,1].map(n=>({value:String(n),label:n===0?c.all:n+" ★"}))} onChange={value=>setRatingFilter(Number(value)||undefined)}/></View>
       </View>
-      <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{[0,5,4,3,2,1].map(n=><Button key={n} label={n===0?c.all:`${n} ★`} variant={(ratingFilter??0)===n?"primary":"secondary"} disabled={loading||busy} onPress={()=>setRatingFilter(n||undefined)}/>)}</View>
       {!isOnline?<AppText muted>{c.offline}</AppText>:null}
       {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
       {loading?<DataLoadingState variant="list" minHeight={90}/>:null}
