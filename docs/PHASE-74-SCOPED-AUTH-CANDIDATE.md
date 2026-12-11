@@ -1,0 +1,10 @@
+# Phase 74 — scoped auth candidate (2026-12-11)
+
+Status: implementation candidate, NOT released or verified. Main remains 4272e5b145b8760020a2c0d2942a0af4867ea870 until the production Neon migration and CI gates are satisfied. The candidate branch exists only because Render auto-deploys main and the Neon connector returned HTTP 401.
+
+- Additive migration 0049 adds nullable sessions.client_platform and a constrained MOBILE/WEB value. Existing sessions are explicitly legacy/null and are not inferred from user-agent.
+- Login/register request platform is opt-in for transition. A scoped JWT is bound to its authoritative session row, refresh must match stored platform, live account/role/revocation checks remain, and authentication/profile responses filter roles. Existing legacy login and refresh continue until coordinated client cutover (75–76). Never claim legacy clients are restricted.
+- Scoped browser sessions have a limited authenticated management allowlist; scoped mobile sessions cannot access platform admin paths. Existing tenant and resource authorization remains mandatory; competition admin assignment checks and full service-level cross-route audit still need verification. The web competition-admin workspace is not implemented here.
+- A client-declared platform is not proof of physical client identity. A stolen bearer token can be replayed on another device or client as its signed scope; stronger client identity requires attestation or proof-of-possession architecture. Do not claim physical replay prevention or complete enforcement until actual controls are verified.
+- Public deletion flow remains a separate Phase 76 requirement. No existing native runtime changes, no EAS release for this backend-only candidate.
+- Before releasing: run exact candidate CI/typecheck/full tests and persisted role/tenant journeys; confirm intended Neon project/branch/database, backup, rehearse and apply only additive 0049 with journal consistency and verify schema/legacy sessions; advance main only after gates pass; verify exact Render frontend/backend revisions and health; update project state. Do not apply migration twice.
