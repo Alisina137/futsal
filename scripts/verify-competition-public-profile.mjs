@@ -2,6 +2,7 @@ import fs from "node:fs";
 const read=p=>fs.readFileSync(new URL(`../${p}`,import.meta.url),"utf8");
 const check=(value,why)=>{if(!value)throw Error(why);};
 const page=read("apps/mobile/app/(app)/competitions/[competitionId].tsx");
+const nav=read("apps/mobile/src/lib/competition-detail-navigation.ts");
 const sections=read("apps/mobile/src/components/competition/CompetitionProfileSections.tsx");
 const stats=read("apps/mobile/src/lib/competition-detail-statistics.ts");
 const directory=read("apps/mobile/src/components/social/CompetitionDirectoryExperience.tsx");
@@ -96,8 +97,8 @@ check(page.includes("setInterval(()=>void refreshScore(),25000)")
   &&page.includes("actor!==lastActorIdentity.current||generation!==loadGeneration.current"),
   "Live scores must refresh safely for Home, Matches and standing/stats tabs while in the foreground.");
 check(directory.includes('tab:"STANDINGS"'),"Competition standings quick actions should open the tab inside the profile.");
-check(page.includes('if(input==="RESULTS")return "MATCHES"')
-  &&page.includes('initialMatchFilter={extraMatchStatus??(tab==="RESULTS"||selectedSubtab==="RESULTS"?"FINISHED":"ALL")}'),
+check(nav.includes('incoming==="RESULTS"?"MATCHES"')&&nav.includes('const legacy=incoming==="RESULTS"?"RESULTS":undefined')
+  &&page.includes('initialMatchFilter={extraMatchStatus??(selectedSubtab==="RESULTS"?"FINISHED":"ALL")}'),
   "Old Results URLs must still open the Finished filter under Matches.");
 for(const key of ["competition.profile.tab.HOME","competition.profile.tab.MATCHES",
   "competition.profile.tab.STANDINGS","competition.profile.tab.STATS","competition.profile.tab.TEAMS",
