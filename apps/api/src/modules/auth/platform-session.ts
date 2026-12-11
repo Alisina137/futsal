@@ -31,9 +31,18 @@ export function validateRefreshPlatform(stored:ClientPlatform|null|undefined,req
  * Legacy clients remain unchanged until the coordinated cutover.
  */
 export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
-  if(claims.clientPlatform!=="WEB")return;
+  if(claims.clientPlatform===undefined)return;
   const path=originalUrl.split("?")[0]!.replace(/\/+$/,"").toLowerCase();
   const deny=()=>{throw errors.forbidden("PLATFORM_ROUTE_DENIED","This operation is unavailable on this platform.");};
+  if(claims.clientPlatform==="MOBILE"){
+    if(path==="/api/v1/admin"||path.startsWith("/api/v1/admin/"))deny();
+    if(path==="/api/v1/owner"||path.startsWith("/api/v1/owner/")){
+      if(claims.roles.includes("VENUE_OWNER"))return;
+      if(claims.roles.includes("COMPETITION_ADMIN")&&(path==="/api/v1/owner/competitions"||path.startsWith("/api/v1/owner/competitions/")))return;
+      deny();
+    }
+    return;
+  }
   if(path==="/api/v1/users/me"||path==="/api/v1/users/me/avatar"||path==="/api/v1/auth/email-verification/request"||path==="/api/v1/auth/email-verification/confirm")return;
   if(path==="/api/v1/admin"||path.startsWith("/api/v1/admin/")){
     if(!claims.roles.includes("PLATFORM_ADMIN"))deny();
