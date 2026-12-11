@@ -238,7 +238,7 @@ export function OwnerDashboard(){
         </Pressable>:null}
 
         <View style={desktop?[styles.desktopColumns,{flexDirection:isRTL?"row-reverse":"row"}]:styles.stack}>
-        <View style={styles.desktopColumn}>
+        <View style={desktop?styles.desktopColumn:styles.stack}>
         <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-next">
           {([{label:t("owner.phase26.nextBooking"),event:summary?.nextBooking},{label:t("owner.phase26.nextMatch"),event:summary?.nextMatch}]).map(item=><Pressable key={item.label} accessibilityRole="button" onPress={()=>item.event?goEvent(item.event.id):goSchedule()} style={styles.metric}>
             <AppText variant="caption" muted>{item.label}</AppText>
@@ -274,7 +274,7 @@ export function OwnerDashboard(){
           </Pressable>)}
 
         </View>
-        <View style={styles.desktopColumn}>
+        <View style={desktop?styles.desktopColumn:styles.stack}>
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase1.quickAccess")}</AppText>
         <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-operations">
           <Button style={styles.operation} variant="secondary" label={t("schedule.addManual")} disabled={!canCreate} onPress={()=>quickSlot?router.push({pathname:"/owner/manual-booking",params:quickSlot}):goSchedule()}/>

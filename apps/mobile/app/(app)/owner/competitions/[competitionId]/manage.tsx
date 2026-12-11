@@ -1,4 +1,4 @@
-import {ownerConfirm} from "../../../../src/lib/owner-confirmation";
+import {ownerConfirm} from "../../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type {TranslationKey} from "@leaguekick/localization";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";

@@ -8,12 +8,12 @@ if(process.env.CI!=="true"||url.hostname!=="127.0.0.1"||url.pathname!=="/futsal_
 const {pool}=createDatabase(url.href);
 const api="http://127.0.0.1:4170";
 const password="Disposable-QA70-password!";
-const roles=["normal","owner","manager","player","referee","admin","staff","competition","deletion"] as const;
+const roles=["normal","owner","manager","player","referee","admin","staff","competition","deletion","owner2"] as const;
 const actors={} as Record<typeof roles[number],{id:string;username:string;role:string|null}>;
 const q=async(sql:string,params:unknown[]=[])=>pool.query(sql,params);
 const fixtureIp=(role:typeof roles[number])=>({"x-forwarded-for":"192.0.2."+String(10+roles.indexOf(role))});
 const one=async(sql:string,params:unknown[]=[]) => (await q(sql,params)).rows[0];
-const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN",staff:"VENUE_STAFF",competition:"COMPETITION_ADMIN",deletion:null} as const;
+const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN",staff:"VENUE_STAFF",competition:"COMPETITION_ADMIN",deletion:null,owner2:"VENUE_OWNER"} as const;
 try{
  for(const role of roles){
    const username="qa70_"+role.slice(0,7);
@@ -24,12 +24,14 @@ try{
    actors[role]={id:body.user.id,username,role:grants[role]};
    await q("update users set display_name=$2,email_normalized=$3,email_verified_at=now() where id=$1",[body.user.id,"QA70 "+role,username+"@futsal.test"]);
  }
- for(const role of ["owner","manager","admin","staff","competition"] as const)await q("insert into user_roles(user_id,role) values($1,$2)",[actors[role].id,grants[role]]);
- for(const role of ["owner","manager"] as const)await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '365 days')",[actors[role].id,grants[role],role==="owner"?1000:300]);
+ for(const role of ["owner","manager","admin","staff","competition","owner2"] as const)await q("insert into user_roles(user_id,role) values($1,$2)",[actors[role].id,grants[role]]);
+ for(const role of ["owner","manager","owner2"] as const)await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '365 days')",[actors[role].id,grants[role],role==="manager"?300:1000]);
  const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,'QA70 Arena','0000000000','Kabul','Kabul','Synthetic CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actors.owner.id])).id;
  const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'QA70 Court',60,1000,true) returning id",[venue])).id;
  await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '365 days')",[venue]);
  await q("insert into venue_opening_hours(venue_id,day_of_week,is_closed,opens_at,closes_at) select $1,d,false,'08:00','22:00' from generate_series(0,6) d",[venue]);
+ const secondVenue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,'QA77 Other Arena','0000000000','Kabul','Kabul','Synthetic CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actors.owner2.id])).id;
+ await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '365 days')",[secondVenue]);
  const team=(await one("insert into teams(name,city,manager_user_id,status,privacy) values('QA70 Team','Kabul',$1,'ACTIVE','PUBLIC') returning id",[actors.manager.id])).id;
  await q("insert into team_manager_profiles(team_id,province,allow_join_requests) values($1,'Kabul',true)",[team]);
  await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'MANAGER'),($1,$3,'PLAYER')",[team,actors.manager.id,actors.player.id]);
@@ -47,11 +49,11 @@ try{
    const admin=await fetch(api+"/api/v1/admin/operations-health",{headers});
    assert.equal(admin.status,role==="admin"?200:403,"admin boundary "+role);
    const owner=await fetch(api+"/api/v1/owner/settings",{headers});
-   assert.equal(owner.status,role==="owner"?200:403,"owner boundary "+role);
+   assert.equal(owner.status,["owner","owner2"].includes(role)?200:403,"owner boundary "+role);
    await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({refreshToken:data.refreshToken})});
    assert.equal((await fetch(api+"/api/v1/users/me",{headers})).status,401,"revoked session "+role);
    const web=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",origin:"https://phase70.invalid",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"WEB"})});
-   const allowed=["owner","competition","admin"].includes(role);
+   const allowed=["owner","owner2","competition","admin"].includes(role);
    assert.equal(web.status,allowed?200:403,"WEB policy "+role);
    if(allowed){const w=await web.json() as {accessToken:string;refreshToken:string;clientPlatform:string};assert.equal(w.clientPlatform,"WEB");
      assert.equal((await fetch(api+"/api/v1/bookings/me",{headers:{authorization:"Bearer "+w.accessToken}})).status,403);
@@ -79,6 +81,24 @@ try{
  const rejected=await fetch(api+"/api/v1/bookings/"+results[0]!.booking.id+"/cancel",{method:"POST",headers:{authorization:"Bearer "+playerToken,"content-type":"application/json"},body:"{}"});
  assert.ok([403,404].includes(rejected.status),"cross-account cancel rejected");
  console.log("Phase 70: real API duplicate booking replay, conflict and cross-account isolation passed.");
- await writeFile(process.env.PHASE70_FIXTURE_FILE!,JSON.stringify({actors,venue,area,team,password}),{mode:0o600});
+ const webOwner=async(role:"owner"|"owner2")=>{
+  const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",origin:"https://phase70.invalid",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"WEB"})});
+  assert.equal(r.status,200);return (await r.json() as {accessToken:string;refreshToken:string});
+ };
+ const own=await webOwner("owner"),other=await webOwner("owner2");
+ const ownerHeaders=(token:string)=>({authorization:"Bearer "+token,origin:"https://phase70.invalid"});
+ const bookingId=results[0]!.booking.id;
+ for(const [actor,expected] of [[own,true],[other,false]] as const){
+   const response=await fetch(api+"/api/v1/owner/bookings?scope=ALL",{headers:ownerHeaders(actor.accessToken)});
+   assert.equal(response.status,200);const data=await response.json() as {bookings:Array<{id:string}>};
+   assert.equal(data.bookings.some(b=>b.id===bookingId),expected,"owner tenant isolation");
+   const attendance=await fetch(api+"/api/v1/owner/bookings/"+bookingId+"/attendance",{headers:ownerHeaders(actor.accessToken)});
+   assert.equal(attendance.status,expected?200:403);
+ }
+ const wrong=await fetch(api+"/api/v1/owner/bookings/"+bookingId+"/cancel",{method:"POST",headers:{...ownerHeaders(other.accessToken),"content-type":"application/json"},body:"{}"});
+ assert.equal(wrong.status,403,"cross-venue write denied");
+ for(const actor of [own,other])await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({refreshToken:actor.refreshToken})});
+ console.log("Phase 77: two owner accounts, tenant-scoped directory/attendance, foreign cancellation denied.");
+ await writeFile(process.env.PHASE70_FIXTURE_FILE!,JSON.stringify({actors,venue,area,team,password,bookingId}),{mode:0o600});
  console.log("Phase 76: eight role types plus deletion fixture; scoped login, role denial, API isolation and revocation verified.");
 }finally{await pool.end();}

@@ -1,3 +1,4 @@
+import {useOwnerDesktopWorkspace} from "../../../src/components/owner/OwnerWorkspaceContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,OwnerBookingListResponse,BookingSource} from "@leaguekick/contracts";
@@ -32,6 +33,7 @@ const PAGE_SIZE=15;
 export default function OwnerBookingsScreen(){
   const params=useLocalSearchParams<{status?:string;date?:string}>();
   const {session}=useAuth();
+  const desktop=useOwnerDesktopWorkspace();
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken;
   const userId=session?.user.id;
@@ -221,11 +223,13 @@ export default function OwnerBookingsScreen(){
         {safeData?.bookings.length===0&&!loading&&!error?<Card>
           <AppText muted>{t("owner.phase3.empty")}</AppText>
         </Card>:null}
-        {safeData?.bookings.map(booking=><BookingCard key={booking.id}
+        <View testID="phase77-booking-grid" style={desktop?{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.md}:styles.stack}>
+        {safeData?.bookings.map(booking=><View key={booking.id} style={desktop?{width:"48.5%",minWidth:0}:undefined}><BookingCard
           booking={booking} nowMs={nowMs}
           onApprove={()=>{setDecisionReason("");setDecision({booking,kind:"approve"});}}
           onReject={()=>{setDecisionReason("");setDecision({booking,kind:"reject"});}}
-          onCancel={()=>{setDecisionReason("");setDecision({booking,kind:"cancel"});}}/>)}
+          onCancel={()=>{setDecisionReason("");setDecision({booking,kind:"cancel"});}}/></View>)}
+        </View>
         {safeData&&safeData.total>0?<View style={styles.pager}>
           <AppText variant="caption" muted style={{textAlign:"center"}}>
             {t("owner.phase3.page",{page:safeData.page,

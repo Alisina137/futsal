@@ -86,6 +86,34 @@ async function scenario(role,language,width){
   if(role==="owner"||role==="admin"||role==="competition"){
     if(role==="owner"){
       await visible(page.getByTestId("owner-phase1-overview"));
+      if(width>=1024){
+        const sidebar=page.getByTestId("phase77-owner-sidebar"),header=page.getByTestId("phase77-owner-header");
+        await visible(sidebar);await visible(header);await visible(page.getByTestId("phase77-owner-metrics"));
+        const bar=await sidebar.boundingBox();assert.ok(bar);
+        assert.ok(language==="en"?bar.x<5:bar.x+bar.width>=width-5,"RTL sidebar edge");
+        const nav=async(key,path)=>{
+          await page.getByTestId("phase77-nav-"+key).click();
+          await page.waitForURL(u=>u.pathname===path,{timeout:35000});
+          await visible(header);
+          assert.equal(await page.getByTestId("phase77-nav-"+key).getAttribute("aria-selected"),"true");
+        };
+        await page.screenshot({path:resolve(out,slug+"-owner-desktop.png")});
+        await nav("bookings","/owner/bookings");
+        await visible(page.getByTestId("owner-phase3-booking-"+fixture.bookingId));
+        await nav("customers","/owner/customers");await visible(page.getByTestId("owner-phase32-customers"));
+        await nav("weekly","/owner/timetable/weekly");await visible(page.getByTestId("owner-weekly-header"));
+        await nav("competitions","/owner/competitions");await visible(page.getByTestId("owner-phase5-competition-controls"));
+        await nav("posts","/owner/posts");await visible(page.getByTestId("owner-media-create-entry"));
+        await nav("profile","/owner/media-profile");await visible(page.getByTestId("owner-phase6-public-profile"));
+        await nav("analytics","/owner/analytics");await visible(page.getByText(translate(language,"phase7.analytics.title"),{exact:true}));
+        await nav("referees","/owner/referees");await visible(page.getByText(translate(language,"roles.venueRefereesTitle"),{exact:true}));
+        await nav("settings","/owner/settings");await visible(page.getByText(translate(language,"venueSettings.title"),{exact:true}).last());
+        await nav("overview","/owner/overview");await visible(page.getByTestId("owner-phase1-overview"));
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"no document overflow");
+      }else{
+        assert.equal(await page.getByTestId("phase77-owner-sidebar").count(),0);
+        await visible(page.getByTestId("owner-phase1-main-nav"));
+      }
       await navigate("/admin");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-venue-owner"));
     }else if(role==="admin"){
@@ -115,6 +143,7 @@ try{
  for(const lang of ["en","fa-AF","ps-AF"])await scenario("normal",lang,360);
  for(const role of ["owner","manager","player","referee","admin","staff","competition"])await scenario(role,"en",390);
  await scenario("admin","fa-AF",1280);
+ for(const lang of ["en","fa-AF","ps-AF"])await scenario("owner",lang,1280);
 }finally{
  await writeFile(resolve(out,"browser-results.json"),JSON.stringify({scope:"real disposable API and PostgreSQL; Chromium only",cases:evidence},null,2));
  await browser.close();await new Promise(r=>server.close(r));

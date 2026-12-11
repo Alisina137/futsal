@@ -23,7 +23,7 @@ export function OwnerDesktopSidebar({width}:{width:number}){
      const selected=active.key===item.key;
      return <Pressable key={item.key} testID={"phase77-nav-"+item.key} accessibilityRole="link" accessibilityState={{selected}} accessibilityLabel={t(item.label)}
       onPress={()=>{if(pathname!==item.href)router.replace(item.href);}}
-      style={({pressed,hovered})=>[styles.link,{flexDirection:isRTL?"row-reverse":"row"},selected&&styles.selected,(pressed||hovered)&&!selected&&styles.hover]}>
+      style={({pressed})=>[styles.link,{flexDirection:isRTL?"row-reverse":"row"},selected&&styles.selected,pressed&&!selected&&styles.hover]}>
        <Ionicons name={item.icon} size={19} color={selected?colors.primary:colors.textMuted}/>
        <AppText weight={selected?"bold":"medium"} style={[styles.linkText,selected&&{color:colors.primary}]}>{t(item.label)}</AppText>
       </Pressable>;
