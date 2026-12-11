@@ -1,3 +1,5 @@
+import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
+import { scopedRoles, validateRefreshPlatform } from "./platform-session.js";
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import argon2 from "argon2";
 import type {
@@ -89,26 +91,30 @@ export class AuthService {
     }
   }
 
-  private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date()): Promise<AuthResponse> {
+  private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date(),clientPlatform?:ClientPlatform): Promise<AuthResponse> {
+    scopedRoles(user.roles,clientPlatform);
     const refresh = this.tokens.createRefreshToken();
     const session = await this.repository.createSession({
       userId: user.id,
       expectedPasswordHash:user.passwordHash,authenticatedAt,
       refreshTokenHash: refresh.hash,
       expiresAt: refresh.expiresAt,
+      ...(clientPlatform?{clientPlatform}:{}),
       ...(deviceLabel ? { deviceLabel } : {}),
     });
-    const access=await this.tokens.createAccessToken(user.id,user.roles,session.id,authenticatedAt.getTime());
+    const access=await this.tokens.createAccessToken(user.id,user.roles,session.id,authenticatedAt.getTime(),clientPlatform);
     return {
       accessToken: access.token,
       refreshToken: refresh.token,
       accessTokenExpiresAt: access.expiresAt.toISOString(),
       refreshTokenExpiresAt: refresh.expiresAt.toISOString(),
-      user: toUserDto(user),
+      user: toUserDto(user,clientPlatform),
+      ...(clientPlatform?{clientPlatform}:{}),
     };
   }
 
   async register(input: RegisterRequest, deviceLabel?: string): Promise<AuthResponse> {
+    scopedRoles([],input.clientPlatform);
     let phoneE164: string | null = null;
     if(input.phone?.trim()) {
       try { phoneE164 = normalizeAfghanistanPhone(input.phone); }
@@ -128,7 +134,7 @@ export class AuthService {
       passwordHash,
       preferredLanguage: input.preferredLanguage,
     });
-    return this.createAuthResponse(user, deviceLabel);
+    return this.createAuthResponse(user, deviceLabel,new Date(),input.clientPlatform);
   }
 
   private readonly paidRolePrices: Record<PaidRole, number> = {
@@ -187,7 +193,7 @@ export class AuthService {
     }));
   }
 
-  async updateProfile(userId: string, input: AccountProfileUpdateRequest) {
+  async updateProfile(userId: string, input: AccountProfileUpdateRequest,clientPlatform?:ClientPlatform) {
     const user = await this.repository.getUserById(userId);
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
@@ -209,10 +215,10 @@ export class AuthService {
       bio: input.bio?.trim() || null,
       defaultLatitude:input.defaultLatitude===undefined?user.defaultLatitude:input.defaultLatitude,
       defaultLongitude:input.defaultLongitude===undefined?user.defaultLongitude:input.defaultLongitude,
-    }));
+    }),clientPlatform);
   }
 
-  async uploadProfileImage(userId:string,mimeType:string,bytes:Buffer){
+  async uploadProfileImage(userId:string,mimeType:string,bytes:Buffer,clientPlatform?:ClientPlatform){
     const user=await this.repository.getUserById(userId);
     if(!user)throw errors.unauthorized("ACCOUNT_UNAVAILABLE","This account is unavailable.");
     this.ensureActive(user);
@@ -234,7 +240,7 @@ export class AuthService {
     const updated=await this.repository.saveProfileImage(userId,{
       publicToken,mimeType:kind,byteSize:bytes.length,dataBase64:bytes.toString("base64"),
     });
-    return {user:toUserDto(updated)};
+    return {user:toUserDto(updated,clientPlatform)};
   }
 
   async publicProfileImage(userId:string,token:string){
@@ -271,7 +277,7 @@ export class AuthService {
       ...(this.exposePasswordResetCode?{debugCode:code}:{})};
   }
 
-  async confirmEmailVerification(userId:string,input:EmailVerificationConfirm) {
+  async confirmEmailVerification(userId:string,input:EmailVerificationConfirm,clientPlatform?:ClientPlatform) {
     const challenge=await this.repository.getEmailVerificationChallenge(input.requestId);
     const invalid=()=>errors.badRequest("INVALID_EMAIL_CODE","This verification code is invalid or expired.");
     if(!challenge||challenge.userId!==userId||challenge.consumedAt||
@@ -288,7 +294,7 @@ export class AuthService {
       id:challenge.id,userId,emailNormalized:challenge.emailNormalized,now:new Date(),
     });
     if(changed)await this.repository.revokeAllSessionsForUser(userId);
-    return {user:toUserDto(updated),reauthRequired:changed};
+    return {user:toUserDto(updated,clientPlatform),reauthRequired:changed};
   }
 
   async requestPasswordReset(input: PasswordResetRequest): Promise<PasswordResetRequestResponse> {
@@ -411,10 +417,10 @@ export class AuthService {
       throw errors.unauthorized("INVALID_CREDENTIALS", "The identifier or password is incorrect.");
     }
     this.ensureActive(user);
-    return this.createAuthResponse(user, deviceLabel,authenticatedAt);
+    return this.createAuthResponse(user, deviceLabel,authenticatedAt,input.clientPlatform);
   }
 
-  async refresh(refreshToken: string): Promise<AuthResponse> {
+  async refresh(refreshToken: string,requestedPlatform?:ClientPlatform): Promise<AuthResponse> {
     const currentHash = this.tokens.hashRefreshToken(refreshToken);
     const session = await this.repository.findSessionByRefreshHash(currentHash);
     if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {
@@ -424,7 +430,8 @@ export class AuthService {
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
 
-    const access = await this.tokens.createAccessToken(user.id, user.roles,session.id);
+    const clientPlatform=validateRefreshPlatform(session.clientPlatform,requestedPlatform);
+    const access = await this.tokens.createAccessToken(user.id, user.roles,session.id,Date.now(),clientPlatform);
     const nextRefresh = this.tokens.createRefreshToken();
     if(!await this.repository.rotateSession(session.id, currentHash, nextRefresh.hash, nextRefresh.expiresAt))
       throw errors.unauthorized("INVALID_REFRESH_TOKEN","The session is invalid or expired.");
@@ -433,7 +440,8 @@ export class AuthService {
       refreshToken: nextRefresh.token,
       accessTokenExpiresAt: access.expiresAt.toISOString(),
       refreshTokenExpiresAt: nextRefresh.expiresAt.toISOString(),
-      user: toUserDto(user),
+      user: toUserDto(user,clientPlatform),
+      ...(clientPlatform?{clientPlatform}:{}),
     };
   }
 
@@ -454,10 +462,10 @@ export class AuthService {
     return toUserDto(user);
   }
 
-  async me(userId: string) {
+  async me(userId: string,clientPlatform?:ClientPlatform) {
     const user = await this.repository.getUserById(userId);
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
-    return toUserDto(user);
+    return toUserDto(user,clientPlatform);
   }
 }
