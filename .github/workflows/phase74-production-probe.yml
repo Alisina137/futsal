@@ -15,7 +15,7 @@ jobs:
         run: |
           set -euo pipefail
           base=https://futsal-api-u8qu.onrender.com
-          expected=0b41cb560729
+          expected=19b2ff74d2dd
           for i in $(seq 1 24); do
             if curl --fail --silent --show-error --max-time 15 "$base/health" > health.json && python3 -c 'import json,sys; d=json.load(open("health.json")); assert d["status"]=="ok" and d["version"]==sys.argv[1], d' "$expected"; then
               break
@@ -30,7 +30,7 @@ jobs:
           for path, status in [('health.json','ok'),('ready.json','ready'),('release.json','ready')]:
               data=json.load(open(path))
               assert data['status']==status, (path,data)
-              assert data['version']=='0b41cb560729', (path,data)
+              assert data['version']=='19b2ff74d2dd', (path,data)
               print(path, data)
           PY
           curl --fail --silent --show-error --retry 2 --max-time 60 https://futsal-web-efbt.onrender.com/ > /dev/null
