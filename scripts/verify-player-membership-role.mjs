@@ -41,7 +41,7 @@ assert.ok(profile.includes("useFocusEffect(useCallback(()=>")&&
   profile.includes("void refreshRoleRef.current();")&&
   profile.includes("useRef(revalidate)"),
   "Visiting Profile must refresh the role after manager approval.");
-assert.ok(header.includes("const hasDashboard=availableDashboardRoles(user?.roles??[]).length>0;")&&
+assert.ok(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;')&&
   access.includes('assignedRoles.includes("PLAYER")'),
   "Hamburger Dashboard must appear after active membership grants Player.");
 assert.ok(joinTest.includes('expect(roster.body.team.members.some((v:{userId:string})=>v.userId===player.userId)).toBe(accept)'),
