@@ -46,6 +46,9 @@ describe("Phase 74 scoped sessions",()=>{
     expect(()=>enforceScopedRoute(claims,"/api/v1/bookings")).toThrow();
     expect(()=>enforceScopedRoute({...claims,roles:["COMPETITION_ADMIN"]},"/api/v1/owner/finance")).toThrow();
     expect(()=>enforceScopedRoute({...claims,roles:["COMPETITION_ADMIN"]},"/api/v1/owner/competitions")).not.toThrow();
+    expect(()=>enforceScopedRoute({...claims,clientPlatform:"MOBILE"},"/api/v1/admin")).toThrow();
+    expect(()=>enforceScopedRoute({...claims,clientPlatform:"MOBILE",roles:["REFEREE"]},"/api/v1/owner/competitions")).toThrow();
+    expect(()=>enforceScopedRoute({...claims,clientPlatform:"MOBILE"},"/api/v1/owner/competitions")).not.toThrow();
     expect(()=>enforceScopedRoute({userId:id,roles:[]},"/api/v1/bookings")).not.toThrow();
   });
 });
