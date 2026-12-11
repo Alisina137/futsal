@@ -42,6 +42,7 @@ type Props={
   onMatchRefresh?:()=>void;
   matchRefreshing?:boolean;
   myAcceptedTeamId?:string|null;
+  onInitialMatchOffset?:(offset:number)=>void;
 };
 
 export const COMPETITION_PROFILE_TABS:CompetitionProfileTab[]=[
@@ -476,7 +477,55 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
         </Pressable>:null}
       </View>
     </Card>:null}
-    <Card testID="competition-home-overview" style={styles.overview}>
+    </>:null}
+    {mode==="HOME"&&view==="OVERVIEW"&&competition.status==="REGISTRATION_OPEN"&&
+      snapshot.registrationOpen?<Pressable testID="competition-registration-cta"
+      accessibilityRole="button" onPress={()=>onTabChange("TEAMS")}
+      style={[styles.registrationCta,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View style={styles.ctaIcon}><Ionicons name="people-outline" color="#FFFFFF" size={25}/></View>
+      <View style={{flex:1,gap:4}}>
+        <AppText weight="bold" variant="bodyLarge" style={{color:"#FFFFFF"}}>
+          {t("competition.matchList.registrationOpen")}
+        </AppText>
+        <AppText variant="caption" style={{color:"#E4EEFF"}}>
+          {t("competition.matchList.registrationCtaDescription")}
+        </AppText>
+      </View>
+      <View style={styles.ctaArrow}><Ionicons
+        name={isRTL?"arrow-back":"arrow-forward"} color={colors.primary} size={21}/></View>
+    </Pressable>:null}
+    {mode==="HOME"&&(view==="OVERVIEW"||view==="LIVE")?<>
+    {live.length>0?<View testID="competition-live-scoreboard" style={styles.liveContainer}>
+      <View style={[styles.liveHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <View style={styles.liveDot}/>
+        <AppText weight="bold" variant="bodyLarge" style={{color:colors.text,flex:1}}>
+          {t("competition.profile.liveNow")}
+        </AppText>
+        <View style={styles.liveBadge}>
+          <Ionicons name="radio-outline" size={16} color="#FFFFFF"/>
+          <AppText variant="caption" weight="bold" style={{color:"#FFFFFF"}}>{t("competition.profile.liveBadge")}</AppText>
+        </View>
+      </View>
+      {live.map(match=><MatchCard key={match.id} match={match} offlineIds={offlineIds}/>)}
+    </View>:null}
+    {live.length===0&&view==="LIVE"?<Placeholder
+      title={t("competition.profile.noLiveMatches")} icon="radio-outline"/>:null}
+    </>:null}
+    {mode==="HOME"&&view==="OVERVIEW"?<>
+      {live.length===0&&snapshot.upcoming&&nextFixtureDate?<Card
+        testID="competition-home-next-fixture" style={styles.featuredFixture}>
+        <View style={[styles.featuredFixtureHead,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          <Ionicons name="calendar-outline" color={colors.primary} size={19}/>
+          <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>
+            {t("competition.detail.nextFixture")}
+          </AppText>
+          <AppText variant="caption" muted>
+            {nextFixtureDate.date} · {nextFixtureDate.time}
+          </AppText>
+        </View>
+        <MatchCard match={snapshot.upcoming} offlineIds={offlineIds}/>
+      </Card>:null}
+      {snapshot.registrationOpen?<Card testID="competition-home-overview" style={styles.overview}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.headingIcon}><Ionicons name="information-circle-outline" size={20} color={colors.primary}/></View>
         <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>
@@ -543,54 +592,22 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
         </AppText>
         <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
       </Pressable>
-    </Card>
-    </>:null}
-    {mode==="HOME"&&view==="OVERVIEW"&&competition.status==="REGISTRATION_OPEN"&&
-      snapshot.registrationOpen?<Pressable testID="competition-registration-cta"
-      accessibilityRole="button" onPress={()=>onTabChange("TEAMS")}
-      style={[styles.registrationCta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <View style={styles.ctaIcon}><Ionicons name="people-outline" color="#FFFFFF" size={25}/></View>
-      <View style={{flex:1,gap:4}}>
-        <AppText weight="bold" variant="bodyLarge" style={{color:"#FFFFFF"}}>
-          {t("competition.matchList.registrationOpen")}
-        </AppText>
-        <AppText variant="caption" style={{color:"#E4EEFF"}}>
-          {t("competition.matchList.registrationCtaDescription")}
-        </AppText>
-      </View>
-      <View style={styles.ctaArrow}><Ionicons
-        name={isRTL?"arrow-back":"arrow-forward"} color={colors.primary} size={21}/></View>
-    </Pressable>:null}
-    {mode==="HOME"&&(view==="OVERVIEW"||view==="LIVE")?<>
-    {live.length>0?<View testID="competition-live-scoreboard" style={styles.liveContainer}>
-      <View style={[styles.liveHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <View style={styles.liveDot}/>
-        <AppText weight="bold" variant="bodyLarge" style={{color:"#FFFFFF",flex:1}}>
-          {t("competition.profile.liveNow")}
-        </AppText>
-        <View style={styles.liveBadge}>
-          <Ionicons name="radio-outline" size={16} color="#FFFFFF"/>
-          <AppText variant="caption" weight="bold" style={{color:"#FFFFFF"}}>{t("competition.profile.liveBadge")}</AppText>
-        </View>
-      </View>
-      {live.map(match=><MatchCard key={match.id} match={match} offlineIds={offlineIds}/>)}
-    </View>:null}
-    {live.length===0&&view==="LIVE"?<Placeholder
-      title={t("competition.profile.noLiveMatches")} icon="radio-outline"/>:null}
-    </>:null}
-    {mode==="HOME"&&view==="OVERVIEW"?<>
-      {live.length===0&&snapshot.upcoming&&nextFixtureDate?<Card
-        testID="competition-home-next-fixture" style={styles.featuredFixture}>
-        <View style={[styles.featuredFixtureHead,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Ionicons name="calendar-outline" color={colors.primary} size={19}/>
-          <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>
-            {t("competition.detail.nextFixture")}
-          </AppText>
-          <AppText variant="caption" muted>
-            {nextFixtureDate.date} · {nextFixtureDate.time}
-          </AppText>
-        </View>
-        <MatchCard match={snapshot.upcoming} offlineIds={offlineIds}/>
+    </Card>:null}
+      {!snapshot.registrationOpen&&competition.standings.length>0&&competition.format!=="KNOCKOUT"?<Card style={{gap:8,padding:12}}>
+        <SectionHeading icon="podium-outline" title={t("competition.standings")} action={<Pressable accessibilityRole="button" onPress={()=>onTabChange("STANDINGS")} style={styles.aboutLink}><AppText variant="caption" style={{color:colors.primary}}>{t("competition.redesign.viewAll")}</AppText></Pressable>}/>
+        {competitionStandingGroups(competition.standings,competition.format==="LEAGUE"?"LEAGUE":"GROUP").slice(0,2).map(group=><View key={group.key||"league"} style={{gap:4}}>
+          {group.label?<AppText weight="semibold">{t("competition.group",{name:group.label})}</AppText>:null}
+          <LeagueStandingsTable competition={competition} stage={competition.format==="LEAGUE"?"LEAGUE":"GROUP"} rows={group.rows.slice(0,4)}/>
+        </View>)}
+      </Card>:null}
+      {!snapshot.registrationOpen&&competition.format==="KNOCKOUT"?<Pressable accessibilityRole="button" onPress={()=>onTabChange("STANDINGS")} style={[styles.matchesShortcut,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="git-branch-outline" size={20} color={colors.primary}/><AppText weight="semibold" style={{flex:1}}>{t("competition.profile.knockoutStage")}</AppText></Pressable>:null}
+      {!snapshot.registrationOpen&&snapshot.results.length>0?<View style={{gap:8}}>
+        <SectionHeading icon="checkmark-done-outline" title={t("competition.detail.verifiedResults")}/>
+        {snapshot.results.slice().sort((a,b)=>(b.startsAt??"").localeCompare(a.startsAt??"")).slice(0,2).map(match=><MatchCard key={match.id} match={match} offlineIds={offlineIds}/>)}
+      </View>:null}
+      {!snapshot.registrationOpen&&competitionPlayerLeaders(competition,"goals").length>0?<Card style={{gap:8,padding:12}}>
+        <SectionHeading icon="stats-chart-outline" title={t("competition.phase5.metric.goals")} action={<Pressable accessibilityRole="button" onPress={()=>onTabChange("STATS")} style={styles.aboutLink}><AppText variant="caption" style={{color:colors.primary}}>{t("competition.redesign.viewAll")}</AppText></Pressable>}/>
+        {competitionPlayerLeaders(competition,"goals").slice(0,3).map((player,index)=><View key={player.playerUserId+"-"+player.teamId} style={[styles.teamRow,{flexDirection:isRTL?"row-reverse":"row",paddingVertical:6}]}><AppText muted>{index+1}</AppText><View style={{flex:1}}><AppText weight="semibold">{player.publicDisplayName}</AppText><AppText variant="caption" muted>{player.teamName}</AppText></View><AppText weight="bold">{player.goals}</AppText></View>)}
       </Card>:null}
       {highlightPreviews.length>0?<Card testID="competition-home-highlight-preview"
         style={styles.homeHighlights}>
@@ -941,7 +958,7 @@ function CompetitionTeamMetrics({competition,subtab}:{competition:CompetitionDto
 }
 export function CompetitionProfileSections({competition,posts,activeTab,subtab,registration,onTabChange,
   initialStage,onStandingsStageChange,initialMatchFilter,matchPreferences,onMatchPreferencesChange,onMatchStatusChange,
-  onMatchRefresh,matchRefreshing,myAcceptedTeamId}:Props){
+  onMatchRefresh,matchRefreshing,myAcceptedTeamId,onInitialMatchOffset}:Props){
   if(activeTab==="HOME")return <Home competition={competition} posts={posts}
     onTabChange={onTabChange} view={subtab??"OVERVIEW"}/>;
   if(activeTab==="MATCHES")return <CompetitionMatchList
@@ -949,7 +966,7 @@ export function CompetitionProfileSections({competition,posts,activeTab,subtab,r
       subtab==="LIVE"?"LIVE":subtab==="RESULTS"?"FINISHED":initialMatchFilter??"ALL"}
     preferences={matchPreferences} onPreferencesChange={onMatchPreferencesChange}
     onPrimaryFilterChange={onMatchStatusChange} onRefresh={onMatchRefresh}
-    refreshing={matchRefreshing} myAcceptedTeamId={myAcceptedTeamId}/>;
+    refreshing={matchRefreshing} myAcceptedTeamId={myAcceptedTeamId} onInitialMatchOffset={onInitialMatchOffset}/>;
   if(activeTab==="STANDINGS")return <CompetitionStandings
     competition={competition} initialStage={subtab==="KNOCKOUT"?"KNOCKOUT":
       initialStage??"GROUPS"} onStageChange={onStandingsStageChange}
@@ -1068,7 +1085,7 @@ const styles=StyleSheet.create({
     alignItems:"center",justifyContent:"center"},
   championOpen:{width:44,height:44,alignItems:"center",justifyContent:"center"},
   homeStatusLine:{gap:7,alignItems:"center",minHeight:30},
-  featuredFixture:{gap:spacing.sm,borderColor:colors.border},
+  featuredFixture:{gap:8,borderColor:colors.border,padding:10,borderRadius:12,shadowOpacity:0,elevation:0},
   featuredFixtureHead:{gap:spacing.sm,alignItems:"center",flexWrap:"wrap"},
   homeHighlights:{gap:spacing.md},
   homePreviewPost:{gap:spacing.sm,padding:spacing.sm,
@@ -1081,7 +1098,7 @@ const styles=StyleSheet.create({
     backgroundColor:"rgba(255,255,255,.16)",borderRadius:21},
   ctaArrow:{width:36,height:36,borderRadius:18,backgroundColor:"#FFFFFF",
     alignItems:"center",justifyContent:"center"},
-  liveContainer:{backgroundColor:"#153F91",padding:spacing.sm,borderRadius:radius.lg,gap:spacing.sm},
+  liveContainer:{backgroundColor:colors.surface,padding:10,borderRadius:12,borderWidth:1,borderColor:colors.danger,gap:8},
   liveHeader:{minHeight:40,alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.xs},
   liveDot:{width:10,height:10,borderRadius:5,backgroundColor:"#FF5252"},
   liveBadge:{flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:spacing.sm,

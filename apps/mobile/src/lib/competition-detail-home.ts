@@ -47,7 +47,7 @@ export function competitionHomeSnapshot(competition:Pick<CompetitionDto,
   return {
     acceptedCount:accepted.length,
     remainingPlaces:Math.max(0,competition.maxTeams-accepted.length),
-    live,upcoming:upcoming[0]??null,verifiedResults:completed,
+    live,upcoming:upcoming[0]??null,verifiedResults:completed,results,
     champion:currentChampion,registrationOpen,action,
   };
 }

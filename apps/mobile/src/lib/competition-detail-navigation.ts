@@ -4,7 +4,7 @@ export const competitionProfileMainTabs=[
 ] as const;
 export type CompetitionDetailTab=typeof competitionProfileMainTabs[number];
 export const competitionProfileSubtabs={
-  HOME:["OVERVIEW","LIVE","HIGHLIGHTS"],
+  HOME:["OVERVIEW"],
   MATCHES:["UPCOMING","LIVE","RESULTS","ALL"],
   STANDINGS:["LEAGUE","GROUPS","KNOCKOUT"],
   STATS:["TEAMS","PLAYERS","FAIR_PLAY"],
@@ -45,11 +45,13 @@ export function requestedCompetitionNavigation(
 ):CompetitionDetailNavigation{
   const incoming=clean(requestedMain);
   const main:CompetitionDetailTab=incoming==="RESULTS"?"MATCHES":
+    incoming==="HOME"&&clean(requestedSub)==="LIVE"?"MATCHES":
+    incoming==="HOME"&&clean(requestedSub)==="HIGHLIGHTS"?"MEDIA":
     competitionProfileMainTabs.find(value=>value===incoming)??"HOME";
   const candidates=allowedCompetitionSubtabs(main,format,{
     hasParticipation:true,registrationOpen:true,
   });
-  const target=clean(requestedSub);
+  const target=incoming==="HOME"&&clean(requestedSub)==="HIGHLIGHTS"?"UPDATES":clean(requestedSub);
   const legacy=incoming==="RESULTS"?"RESULTS":undefined;
   const defaultSub=main==="STANDINGS"?
     format==="KNOCKOUT"?"KNOCKOUT":format==="GROUP_KNOCKOUT"?"GROUPS":"LEAGUE":defaults[main];

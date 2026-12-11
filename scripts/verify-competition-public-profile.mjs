@@ -16,8 +16,8 @@ check(page.includes('testID="competition-public-profile"')&&page.includes("media
 check(page.includes('testID="competition-profile-tabs"')
   &&page.includes("COMPETITION_PROFILE_TABS.map")
   &&page.includes('testID={`competition-tab-${value}`}')
-  &&page.includes("height:64,minHeight:64,maxHeight:64")&&page.includes("flexGrow:0,flexShrink:0"),
-  "Compact five-tab scrolling navigation must have stable 64px height and accessible selection.");
+  &&page.includes("height:46,minHeight:46,maxHeight:46")&&page.includes("flexGrow:0,flexShrink:0"),
+  "Compact five-tab scrolling navigation must have stable 46px height and accessible selection.");
 check(page.includes("tabPositions.current.set(value,{x,width})")
   &&page.includes("tabScrollRef.current?.scrollTo({x,animated})")
   &&page.includes("focusSelectedTab(activeTab")

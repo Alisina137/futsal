@@ -1,0 +1,9 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {chronologicalCompetitionMatches,chronologicalCompetitionSections,initialCompetitionMatchFocus} from "../../apps/mobile/src/lib/competition-match-timeline.ts";
+const m=(id,time,status,roundNumber=1)=>({id,startsAt:time,stage:"LEAGUE",roundNumber,slotNumber:1,status});
+const fixtures=[m("late","2026-12-11T09:00:00Z","SCHEDULED"),m("finished","2026-12-11T07:30:00Z","COMPLETED"),m("live","2026-12-11T08:00:00Z","IN_PROGRESS"),m("next","2026-12-11T08:30:00Z","SCHEDULED"),m("unknown",null,"UNSCHEDULED")];
+test("kickoff order is independent of status changes",()=>{const ids=["finished","live","next","late","unknown"];assert.deepEqual(chronologicalCompetitionMatches(fixtures).map(x=>x.id),ids);assert.deepEqual(chronologicalCompetitionMatches(fixtures.map(x=>({...x,status:"COMPLETED"}))).map(x=>x.id),ids);});
+test("rescheduled rounds do not interrupt global chronological ordering",()=>{const records=[m("a","2026-12-11T07:00:00Z","COMPLETED",1),m("b","2026-12-11T08:00:00Z","IN_PROGRESS",2),m("c","2026-12-11T09:00:00Z","SCHEDULED",1)];assert.deepEqual(chronologicalCompetitionSections(records).flatMap(g=>g.matches.map(x=>x.id)),["a","b","c"]);});
+test("focus is earliest live then next scheduled then latest completed",()=>{const now=Date.parse("2026-12-11T08:15:00Z");assert.equal(initialCompetitionMatchFocus(fixtures,now),"live");assert.equal(initialCompetitionMatchFocus(fixtures.filter(x=>x.id!=="live"),now),"next");assert.equal(initialCompetitionMatchFocus(fixtures.filter(x=>x.status==="COMPLETED"),now),"finished");assert.equal(initialCompetitionMatchFocus([],now),null);});
+test("offset-bearing times and missing dates order correctly",()=>{assert.deepEqual(chronologicalCompetitionMatches([m("a","2026-12-11T12:30:00+04:30","SCHEDULED"),m("b","2026-12-11T07:45:00Z","CANCELLED"),m("c","bad","UNSCHEDULED")]).map(x=>x.id),["b","a","c"]);});

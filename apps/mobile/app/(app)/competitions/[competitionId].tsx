@@ -19,20 +19,13 @@ import {Card} from "../../../src/components/ui/Card";
 import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {
-  COMPETITION_PROFILE_TABS,COMPETITION_TAB_ICONS,CompetitionProfileSections,
+  COMPETITION_PROFILE_TABS,CompetitionProfileSections,
   type CompetitionProfileTab,
 } from "../../../src/components/competition/CompetitionProfileSections";
 import {allowedCompetitionSubtabs,chooseCompetitionMain,chooseCompetitionSubtab,
   requestedCompetitionNavigation,resolvedCompetitionSubtab} from "../../../src/lib/competition-detail-navigation";
 import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
-
-function selectedTab(input?:string):CompetitionProfileTab{
-  // Links saved before the Results tab was removed still reach Matches > Finished.
-  if(input==="RESULTS")return "MATCHES";
-  return COMPETITION_PROFILE_TABS.includes(input as CompetitionProfileTab)
-    ?input as CompetitionProfileTab:"HOME";
-}
 
 export default function CompetitionDetailScreen(){
   const {competitionId,focusRegistration,tab,stage,subtab}=useLocalSearchParams<{
@@ -47,8 +40,16 @@ export default function CompetitionDetailScreen(){
   const tabPositions=useRef(new Map<CompetitionProfileTab,{x:number;width:number}>());
   const tabScrollTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const contentY=useRef(0);
+  const contentReady=useRef(false),matchOffset=useRef<number|null>(null),matchFocusDone=useRef(false);
+  const activeMatchView=useRef(false);
+  function focusMatchOnce(){
+    if(!activeMatchView.current||matchFocusDone.current||!contentReady.current||matchOffset.current===null)return;
+    matchFocusDone.current=true;
+    const y=Math.max(0,contentY.current+matchOffset.current-58);
+    requestAnimationFrame(()=>{if(activeMatchView.current)scrollRef.current?.scrollTo({y,animated:false});});
+  }
   const handledRegistration=useRef(false);
-  const [activeTab,setActiveTab]=useState<CompetitionProfileTab>(()=>selectedTab(tab));
+  const [activeTab,setActiveTab]=useState<CompetitionProfileTab>(()=>focusRegistration==="1"?"TEAMS":requestedCompetitionNavigation(tab,subtab).main);
   const [navigation,setNavigation]=useState(()=>requestedCompetitionNavigation(
     focusRegistration==="1"?"TEAMS":tab,
     focusRegistration==="1"?"REGISTRATION":tab==="RESULTS"?"RESULTS":stage==="KNOCKOUT"?"KNOCKOUT":subtab));
@@ -87,7 +88,7 @@ export default function CompetitionDetailScreen(){
 
   useEffect(()=>{
     handledRegistration.current=false;
-    setActiveTab(focusRegistration==="1"?"TEAMS":selectedTab(tab));
+    setActiveTab(focusRegistration==="1"?"TEAMS":requestedCompetitionNavigation(tab,subtab).main);
     setNavigation(requestedCompetitionNavigation(
       focusRegistration==="1"?"TEAMS":tab,
       focusRegistration==="1"?"REGISTRATION":tab==="RESULTS"?"RESULTS":
@@ -317,6 +318,9 @@ export default function CompetitionDetailScreen(){
     }));
   }
 
+  const focusScope=actorIdentity+"|"+activeTab;
+  const previousFocusScope=useRef("");
+  if(previousFocusScope.current!==focusScope){previousFocusScope.current=focusScope;activeMatchView.current=activeTab==="MATCHES";matchFocusDone.current=false;matchOffset.current=null;contentReady.current=false;}
   const availableSubtabs=competition?allowedCompetitionSubtabs(activeTab,competition.format,{
     registrationOpen:competition.status==="REGISTRATION_OPEN",
     hasParticipation:participations.length>0||participationError,
@@ -329,7 +333,7 @@ export default function CompetitionDetailScreen(){
   const accepted=competition?.teams.filter(team=>team.status==="ACCEPTED")??[];
   const participantLogos=Object.fromEntries(accepted.map(team=>[team.teamId,team.logoUrl]));
   const home=competition?competitionHomeSnapshot(competition):null;
-  const played=competition?.matches.filter(match=>match.status==="COMPLETED"||match.status==="CORRECTED").length??0;
+  const played=home?.verifiedResults??0;
   const inProgress=competition?.matches.filter(match=>match.status==="IN_PROGRESS").length??0;
   const nextDate=competition?.status==="REGISTRATION_OPEN"
     ?competition.registrationClosesAt:competition?.startsAt;
@@ -483,7 +487,8 @@ export default function CompetitionDetailScreen(){
     </Card>
   </Screen>;
 
-  return <Screen showHeader scrollRef={scrollRef} style={styles.page}>
+  return <Screen showHeader scrollRef={scrollRef} stickyHeaderIndices={[1]} onScrollBeginDrag={()=>{matchFocusDone.current=true;}} style={styles.page}>
+    <View style={{gap:10}}>
     <Pressable testID="competition-profile-back" accessibilityRole="button"
       accessibilityLabel={t("competition.backToCompetitions")}
       onPress={()=>router.navigate("/competitions")}
@@ -521,61 +526,73 @@ export default function CompetitionDetailScreen(){
         </View>
       </View>
       <View style={styles.identity}>
+        <View style={[styles.identityRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.avatarFrame}>
           <View style={styles.avatar} testID="competition-brand-logo">
             {logo?<Image source={{uri:logo}} resizeMode="cover" style={styles.logoImage}/>:
               <Ionicons name="trophy" size={45} color={colors.primary}/>}
           </View>
         </View>
-        <AppText variant="title" weight="bold" style={styles.name} numberOfLines={3}>
-          {competition.name}
-        </AppText>
-        {competition.description?.trim()?<AppText numberOfLines={2}
-          style={styles.identityDescription} muted>{competition.description.trim()}</AppText>:null}
+
+          <View style={{flex:1,minWidth:0,gap:2}}>
+            <AppText variant="title" weight="bold" style={styles.name} numberOfLines={2}>{competition.name}</AppText>
+            <AppText variant="caption" muted>{t(`competition.format.${competition.format}` as never)}</AppText>
         <Pressable accessibilityRole="button" onPress={()=>router.push({
           pathname:"/venues/[venueId]",params:{venueId:competition.venueId},
         })} style={[styles.venueLink,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="location-outline" size={16} color={colors.textMuted}/>
-          <AppText variant="caption" muted numberOfLines={2} style={{textAlign:"center"}}>
+          <AppText variant="caption" muted numberOfLines={2} style={{flex:1}}>
             {competition.venueName}
           </AppText>
           <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={14} color={colors.primary}/>
         </Pressable>
-        <View style={[styles.badges,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <View style={styles.badge}>
-            <View style={styles.statusDot}/>
-            <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-              {t(`competition.status.${competition.status}` as never)}
-            </AppText>
+
           </View>
-          {followState?<View style={styles.badge}>
-            <Ionicons name="people-outline" size={15} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-              {t("social.followers",{count:followState.followerCount})}
-            </AppText>
-          </View>:null}
         </View>
+    <View style={[styles.metrics,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <Pressable accessibilityRole="button" testID="competition-metric-teams"
+        accessibilityLabel={t("competition.teams")} onPress={()=>switchTab("TEAMS")} style={styles.metric}>
+        
+        <AppText weight="bold" variant="bodyLarge">{accepted.length}/{competition.maxTeams}</AppText>
+        <AppText variant="caption" muted>{t("competition.teams")}</AppText>
+      </Pressable>
+      <View style={styles.metricDivider}/>
+      <Pressable accessibilityRole="button" testID="competition-metric-matches"
+        accessibilityLabel={t("competition.profile.matches")} onPress={()=>switchTab("MATCHES")} style={styles.metric}>
+        
+        <AppText weight="bold" variant="bodyLarge">{competition.matches.length}</AppText>
+        <AppText variant="caption" muted>{t("competition.profile.matches")}</AppText>
+      </Pressable>
+      <View style={styles.metricDivider}/>
+      <Pressable accessibilityRole="button" testID="competition-metric-results"
+        accessibilityLabel={t("competition.profile.results")} onPress={()=>{switchTab("MATCHES");onMatchStatusChange(inProgress>0?"LIVE":"FINISHED");}} style={styles.metric}>
+        
+        <AppText weight="bold" variant="bodyLarge">{inProgress>0?inProgress:played}</AppText>
+        <AppText variant="caption" muted>{inProgress>0?
+          t("competition.profile.liveMatches"):t("competition.profile.results")}</AppText>
+      </Pressable>
+      <View style={styles.metricDivider}/><View style={styles.metric}><AppText weight="bold" variant="bodyLarge">{followState?.followerCount??"—"}</AppText><AppText variant="caption" muted>{t("competition.redesign.followers")}</AppText></View>
+    </View>
+
         <View style={[styles.followRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <Button label={t("competition.profile.about")}
-            onPress={()=>router.push({pathname:"/competitions/[competitionId]/about",params:{competitionId}})}
-            variant="secondary" style={{flex:1}}/>
-          {followState?<Button label={followState.following?t("social.unfollow"):t("social.follow")}
-            onPress={()=>void toggleFollow()} loading={followBusy}
-            variant={followState.following?"secondary":"primary"} style={{flex:1}}/>:
-            !session?<Button label={t("social.follow")} variant="secondary"
-              onPress={()=>router.push("/login")} style={{flex:1}}/>:null}
-        </View>
         <Button label={home?.action.sub==="REGISTRATION"?
           t("competition.phase4.registerTeam"):
           home?.action.sub==="LIVE"?t("competition.phase4.liveMatches"):
           home?.action.sub==="RESULTS"?t("competition.phase4.finishedResults"):
           t("competition.phase4.viewSchedule")}
           onPress={openHomeAction}
-          style={{width:"100%",marginTop:spacing.sm}}/>
+          style={{flex:1}}/>
+
+          {followState?<Button label={followState.following?t("social.unfollow"):t("social.follow")}
+            onPress={()=>void toggleFollow()} loading={followBusy}
+            variant={followState.following?"secondary":"primary"} style={{flex:1}}/>:
+            !session?<Button label={t("social.follow")} variant="secondary"
+              onPress={()=>router.push("/login")} style={{flex:1}}/>:null}
+
+        </View>
       </View>
     </View>
-
-    <View testID="competition-profile-summary" style={styles.summaryCard}>
+    {competition.status==="REGISTRATION_OPEN"?<View testID="competition-profile-summary" style={styles.summaryCard}>
       <View style={[styles.summaryFacts,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.summaryFact}>
           <Ionicons name="wallet-outline" size={18} color={colors.primary}/>
@@ -605,30 +622,7 @@ export default function CompetitionDetailScreen(){
       <View testID="competition-capacity-progress" style={styles.progressTrack}>
         <View style={[styles.progressFill,{width:`${Math.round(capacityRatio*100)}%`}]}/>
       </View>
-    </View>
-    <View style={[styles.metrics,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Pressable accessibilityRole="button" testID="competition-metric-teams"
-        accessibilityLabel={t("competition.teams")} onPress={()=>switchTab("TEAMS")} style={styles.metric}>
-        <Ionicons name="people-outline" size={19} color={colors.primary}/>
-        <AppText weight="bold" variant="bodyLarge">{accepted.length}/{competition.maxTeams}</AppText>
-        <AppText variant="caption" muted>{t("competition.teams")}</AppText>
-      </Pressable>
-      <View style={styles.metricDivider}/>
-      <Pressable accessibilityRole="button" testID="competition-metric-matches"
-        accessibilityLabel={t("competition.profile.matches")} onPress={()=>switchTab("MATCHES")} style={styles.metric}>
-        <Ionicons name="football-outline" size={19} color={colors.primary}/>
-        <AppText weight="bold" variant="bodyLarge">{competition.matches.length}</AppText>
-        <AppText variant="caption" muted>{t("competition.profile.matches")}</AppText>
-      </Pressable>
-      <View style={styles.metricDivider}/>
-      <Pressable accessibilityRole="button" testID="competition-metric-results"
-        accessibilityLabel={t("competition.profile.results")} onPress={()=>switchTab("MATCHES")} style={styles.metric}>
-        <Ionicons name={inProgress>0?"radio-outline":"checkmark-done-outline"} size={19}
-          color={inProgress>0?colors.danger:colors.primary}/>
-        <AppText weight="bold" variant="bodyLarge">{inProgress>0?inProgress:played}</AppText>
-        <AppText variant="caption" muted>{inProgress>0?
-          t("competition.profile.liveMatches"):t("competition.profile.results")}</AppText>
-      </Pressable>
+    </View>:null}
     </View>
 
     <View style={styles.tabWrapper}>
@@ -654,8 +648,6 @@ export default function CompetitionDetailScreen(){
           onPress={()=>switchTab(value)}
           style={({pressed})=>[styles.tab,activeTab===value&&styles.tabActive,
             pressed&&styles.tabPressed]}>
-          <Ionicons name={COMPETITION_TAB_ICONS[value]} size={19}
-            color={activeTab===value?colors.primary:colors.textMuted}/>
           <AppText variant="caption" weight="semibold" numberOfLines={1}
             style={{color:activeTab===value?colors.primary:colors.textMuted}}>
             {value==="STANDINGS"&&competition.format!=="LEAGUE"
@@ -669,7 +661,7 @@ export default function CompetitionDetailScreen(){
     {/* Matches owns its filters; About shows all sections on one page.
         A single League Table/Knockout subtab adds no navigation value; only
         Group + Knockout competitions need a standings stage switch. */}
-    {activeTab!=="MATCHES"&&activeTab!=="ABOUT"&&
+    {activeTab!=="HOME"&&activeTab!=="MATCHES"&&activeTab!=="ABOUT"&&
       (activeTab!=="STANDINGS"||availableSubtabs.length>1)?
       <View testID="competition-profile-subtabs">
       <ScrollView horizontal showsHorizontalScrollIndicator={false}
@@ -705,16 +697,17 @@ export default function CompetitionDetailScreen(){
         </AppText>
       </Pressable>:null}
     <View testID="competition-tab-content" style={{minHeight:viewportHeight}}
-      onLayout={e=>{contentY.current=e.nativeEvent.layout.y;}}>
+      onLayout={e=>{contentY.current=e.nativeEvent.layout.y;contentReady.current=true;focusMatchOnce();}}>
       {mediaError&&activeTab==="HOME"?<Card><AppText muted>{t("competition.detail.phase7.pageError")}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>void refreshCompetitionPublic()}/></Card>:null}
       <CompetitionProfileSections
-        key={activeTab+"-"+selectedSubtab+"-"+(extraMatchStatus??"")}
+        key={activeTab==="MATCHES"?competition.id+"-MATCHES":activeTab+"-"+selectedSubtab}
         competition={competition}
         posts={mediaPosts} activeTab={activeTab} subtab={selectedSubtab}
         registration={registration} onTabChange={switchTab}
         initialStage={selectedSubtab==="KNOCKOUT"?"KNOCKOUT":undefined}
         onStandingsStageChange={onStandingsStageChange}
-        initialMatchFilter={extraMatchStatus??(tab==="RESULTS"||selectedSubtab==="RESULTS"?"FINISHED":"ALL")}
+        initialMatchFilter={extraMatchStatus??(selectedSubtab==="RESULTS"?"FINISHED":"ALL")}
+        onInitialMatchOffset={offset=>{matchOffset.current=offset;focusMatchOnce();}}
         matchPreferences={matchPreferences}
         onMatchPreferencesChange={setMatchPreferences}
         onMatchStatusChange={onMatchStatusChange}
@@ -731,7 +724,7 @@ export default function CompetitionDetailScreen(){
 }
 
 const styles=StyleSheet.create({
-  page:{paddingTop:spacing.sm,gap:spacing.md},
+  page:{paddingTop:8,paddingHorizontal:12,gap:12},
   dataRefresh:{minHeight:44,paddingHorizontal:spacing.md,alignSelf:"flex-end",
     alignItems:"center",gap:spacing.sm,borderRadius:radius.md,
     backgroundColor:colors.primarySoft},
@@ -740,7 +733,7 @@ const styles=StyleSheet.create({
     backgroundColor:colors.primarySoft},
   profile:{borderRadius:radius.lg,overflow:"hidden",borderWidth:1,
     borderColor:colors.border,backgroundColor:colors.surface},
-  cover:{height:206,backgroundColor:"#153F91",alignItems:"center",
+  cover:{height:120,backgroundColor:"#153F91",alignItems:"center",
     justifyContent:"center",overflow:"hidden"},
   coverShade:{position:"absolute",top:0,bottom:0,left:0,right:0,backgroundColor:"rgba(5,20,42,.24)"},
   coverTop:{position:"absolute",top:spacing.sm,left:spacing.sm,right:spacing.sm,
@@ -757,22 +750,22 @@ const styles=StyleSheet.create({
   coverFormat:{position:"absolute",bottom:spacing.sm,right:spacing.sm,
     backgroundColor:"rgba(15,23,42,.76)",paddingHorizontal:spacing.md,
     paddingVertical:6,borderRadius:radius.pill},
-  identity:{alignItems:"center",paddingHorizontal:spacing.md,paddingBottom:spacing.md},
+  identity:{gap:10,padding:12},
+  identityRow:{alignItems:"center",gap:10},
   identityDescription:{textAlign:"center",marginTop:spacing.xs,paddingHorizontal:spacing.sm},
-  avatarFrame:{width:106,height:106,borderRadius:53,marginTop:-49,
-    padding:4,backgroundColor:colors.surface},
-  avatar:{width:"100%",height:"100%",borderRadius:49,backgroundColor:colors.primarySoft,
+  avatarFrame:{width:64,height:64,borderRadius:12,padding:3,backgroundColor:colors.surfaceMuted},
+  avatar:{width:"100%",height:"100%",borderRadius:10,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center",overflow:"hidden"},
   logoImage:{width:"100%",height:"100%"},
-  name:{textAlign:"center",marginTop:6},
+  name:{fontSize:21,lineHeight:27},
   venueLink:{gap:4,alignItems:"center",justifyContent:"center",
-    minHeight:44,marginTop:spacing.xs,paddingHorizontal:spacing.sm},
+    minHeight:44,paddingHorizontal:0},
   badges:{alignItems:"center",justifyContent:"center",gap:spacing.sm,
     flexWrap:"wrap",marginTop:6},
   badge:{minHeight:28,borderRadius:radius.pill,backgroundColor:colors.primarySoft,
     paddingHorizontal:spacing.sm,flexDirection:"row",gap:5,alignItems:"center"},
   statusDot:{width:7,height:7,borderRadius:4,backgroundColor:colors.primary},
-  followRow:{width:"100%",marginTop:spacing.md,gap:spacing.sm},
+  followRow:{width:"100%",gap:8},
   summaryCard:{backgroundColor:colors.surface,borderRadius:radius.lg,
     borderWidth:1,borderColor:colors.border,padding:spacing.md,gap:spacing.md},
   summaryFacts:{flexWrap:"wrap",gap:spacing.sm},
@@ -781,16 +774,16 @@ const styles=StyleSheet.create({
   progressTrack:{height:8,backgroundColor:colors.primarySoft,borderRadius:radius.pill,overflow:"hidden"},
   progressFill:{height:"100%",backgroundColor:colors.primary,borderRadius:radius.pill},
   metrics:{backgroundColor:colors.surface,borderRadius:radius.lg,
-    borderWidth:1,borderColor:colors.border,alignItems:"center",paddingVertical:spacing.md},
-  metric:{flex:1,alignItems:"center",justifyContent:"center",gap:2,minWidth:0,minHeight:64},
+    borderWidth:1,borderColor:colors.border,alignItems:"center",paddingVertical:6},
+  metric:{flex:1,alignItems:"center",justifyContent:"center",gap:2,minWidth:0,minHeight:44},
   metricDivider:{width:1,height:44,backgroundColor:colors.border},
   tabWrapper:{backgroundColor:colors.surface,borderWidth:1,
     borderColor:colors.border,borderRadius:radius.md,overflow:"hidden"},
-  tabViewport:{height:64,minHeight:64,maxHeight:64,flexGrow:0,flexShrink:0},
+  tabViewport:{height:46,minHeight:46,maxHeight:46,flexGrow:0,flexShrink:0},
   tabList:{alignItems:"stretch",paddingHorizontal:spacing.xs,gap:spacing.xs},
-  tab:{minWidth:89,height:62,alignItems:"center",justifyContent:"center",
+  tab:{minWidth:72,height:46,alignItems:"center",justifyContent:"center",
     gap:4,paddingHorizontal:spacing.sm,borderBottomWidth:3,borderBottomColor:"transparent"},
-  tabActive:{borderBottomColor:colors.primary,backgroundColor:colors.primarySoft},
+  tabActive:{borderBottomColor:colors.primary,backgroundColor:colors.surface},
   tabPressed:{opacity:.76},
   registration:{gap:spacing.md},
   participationEmpty:{alignItems:"center",justifyContent:"center",

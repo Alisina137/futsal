@@ -26,7 +26,7 @@
     "db:migrate": "pnpm --dir packages/database run db:migrate",
     "verify:phase3": "node scripts/verify-phase3-resilience.mjs",
     "verify:phase6": "node scripts/verify-phase6-competition.mjs",
-    "verify:competition-detail-phase1": "node --experimental-strip-types --test scripts/tests/competition-detail-phase1.test.mjs && node scripts/verify-competition-detail-phase1.mjs",
+    "verify:competition-detail-phase1": "node --experimental-strip-types --test scripts/tests/competition-detail-phase1.test.mjs && node scripts/verify-competition-detail-phase1.mjs && node --experimental-strip-types --test scripts/tests/competition-match-timeline.test.mjs",
     "verify:competition-detail-phase2": "node --experimental-strip-types --test scripts/tests/competition-detail-phase2.test.mjs && node scripts/verify-competition-detail-phase2.mjs",
     "verify:competition-detail-phase3": "node --experimental-strip-types --test scripts/tests/competition-detail-phase3.test.mjs && node scripts/verify-competition-detail-phase3.mjs",
     "verify:competition-single-match-nav": "node --experimental-strip-types --test scripts/tests/competition-match-selects.test.mjs && node scripts/verify-competition-single-match-nav.mjs",

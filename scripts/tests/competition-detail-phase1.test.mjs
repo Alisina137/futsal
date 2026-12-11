@@ -8,8 +8,8 @@ import {competitionProfileMainTabs,competitionProfileSubtabs,
 test("exactly seven public profile tabs and appropriate subtab groups",()=>{
   assert.deepEqual(competitionProfileMainTabs,["HOME","MATCHES","STANDINGS","STATS","TEAMS","MEDIA","ABOUT"]);
   for(const tab of competitionProfileMainTabs){
-    if(tab==="ABOUT"){
-      assert.deepEqual(competitionProfileSubtabs.ABOUT,["OVERVIEW"]);
+    if(tab==="ABOUT"||tab==="HOME"){
+      assert.deepEqual(competitionProfileSubtabs[tab],["OVERVIEW"]);
     }else assert.ok(competitionProfileSubtabs[tab].length>1,"Missing subtabs: "+tab);
   }
 });
@@ -64,4 +64,11 @@ test("About is a single overview and legacy subsection deep links remain usable"
     assert.equal(resolvedCompetitionSubtab(nav,"ABOUT",allowedCompetitionSubtabs("ABOUT","LEAGUE")),"OVERVIEW");
   }
   assert.deepEqual(allowedCompetitionSubtabs("ABOUT","GROUP_KNOCKOUT"),["OVERVIEW"]);
+});
+
+test("legacy Home live and highlights links redirect to their canonical tabs",()=>{
+ assert.equal(requestedCompetitionNavigation("HOME","LIVE").main,"MATCHES");
+ assert.equal(requestedCompetitionNavigation("HOME","LIVE").sub.MATCHES,"LIVE");
+ assert.equal(requestedCompetitionNavigation("HOME","HIGHLIGHTS").main,"MEDIA");
+ assert.equal(requestedCompetitionNavigation("HOME","HIGHLIGHTS").sub.MEDIA,"UPDATES");
 });
