@@ -9,7 +9,7 @@ const tests=read("scripts/tests/team-result-colors.test.mjs");
 const pkg=JSON.parse(read("package.json"));
 for(const part of [
   'import {teamMatchOutcome,teamMatchRows',
-  'rows.map(m=><TeamMatchCard key={m.id} scope={phase}',
+  'rows.slice(0,matchVisible[phase]).map(m=><TeamMatchCard key={m.id} scope={phase}',
   'outcome={phase==="results"?teamMatchOutcome(m,id):null}',
   'outcomeLabel={outcomeLabel(m)}',
   'const outcome=phase==="results"?teamMatchOutcome(m,id):null;',

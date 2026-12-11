@@ -19,7 +19,7 @@ for(const word of ["useVisibleTab<VenueMainTab>(main)","<OptionSelect",
   assert.ok(venue.includes(word),"Venue navigation invariant missing: "+word);
 }
 // Sub-navigation bars fill the available width instead of clustering at an
-// RTL/LTR edge; 112px minimum tabs keep long localized labels scrollable.
+// RTL/LTR edge; 96px minimum tabs keep long localized labels scrollable.
 for(const [name,component,frame,row,item,selected] of [
   ["team",read("apps/mobile/src/components/social/TeamDetailExperience.tsx"),
     "subFrame","subRow","sub","subSelected"],
@@ -27,7 +27,7 @@ for(const [name,component,frame,row,item,selected] of [
   for(const marker of [
     "style={styles."+frame+"}",
     row+":{flexGrow:1",
-    item+":{flex:1,minWidth:112,minHeight:48",
+    item+":{flex:1,minWidth:96,minHeight:44",
     selected+":{borderColor:colors.primary,backgroundColor:colors.primary}",
     'variant="body" weight="semibold" numberOfLines={2}',
     "onContentSizeChange={subNav.onContentSize}",

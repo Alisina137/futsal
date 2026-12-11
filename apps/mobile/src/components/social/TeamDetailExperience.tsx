@@ -43,7 +43,7 @@ const navigation:{id:Tab;icon:keyof typeof Ionicons.glyphMap}[]=[
 const subNavigation=teamDetailSubtabs;
 const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
   en:{
-    filterLabel:"Filters",standings:"Standings",goalsPerGame:"Goals/game",recentVerified:"Recent verified results",home:"Overview",nextMatch:"Next match",latestNews:"Latest news",viewAll:"View all",noUpcoming:"No upcoming match",
+    showMoreRows:"Show more",filterLabel:"Filters",standings:"Standings",goalsPerGame:"Goals/game",recentVerified:"Recent verified results",home:"Overview",nextMatch:"Next match",latestNews:"Latest news",viewAll:"View all",noUpcoming:"No upcoming match",
     media:"Media",squad:"Squad",matches:"Matches",competitions:"Competitions",stats:"Statistics",about:"About",
     posts:"Posts",photos:"Photos",players:"Players",leaders:"Leadership",upcoming:"Upcoming",results:"Results",
     active:"Active",past:"Past",overview:"Overview",form:"Recent form",members:"Membership",
@@ -125,7 +125,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"Player details are private",squadOpenPlayer:"View player",
   },
   "fa-AF":{
-    filterLabel:"فیلترها",standings:"جدول رده‌بندی",goalsPerGame:"گل در هر بازی",recentVerified:"نتایج اخیر تأییدشده",home:"نمای کلی",nextMatch:"مسابقه بعدی",latestNews:"تازه‌ترین خبرها",viewAll:"نمایش همه",noUpcoming:"مسابقه آینده وجود ندارد",
+    showMoreRows:"نمایش بیشتر",filterLabel:"فیلترها",standings:"جدول رده‌بندی",goalsPerGame:"گل در هر بازی",recentVerified:"نتایج اخیر تأییدشده",home:"نمای کلی",nextMatch:"مسابقه بعدی",latestNews:"تازه‌ترین خبرها",viewAll:"نمایش همه",noUpcoming:"مسابقه آینده وجود ندارد",
     media:"رسانه",squad:"بازیکنان",matches:"مسابقات",competitions:"رقابت‌ها",stats:"آمار",about:"درباره",
     posts:"پست‌ها",photos:"عکس‌ها",players:"بازیکنان",leaders:"رهبران",upcoming:"آینده",results:"نتایج",
     active:"جاری",past:"گذشته",overview:"نمای کلی",form:"نتایج اخیر",members:"عضویت",
@@ -207,7 +207,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"جزئیات بازیکن خصوصی است",squadOpenPlayer:"دیدن بازیکن",
   },
   "ps-AF":{
-    filterLabel:"فلټرونه",standings:"درجه بندي",goalsPerGame:"په هره لوبه ګولونه",recentVerified:"وروستۍ تایید شوې پایلې",home:"عمومي کتنه",nextMatch:"راتلونکې لوبه",latestNews:"وروستي خبرونه",viewAll:"ټول وګورئ",noUpcoming:"راتلونکې لوبه نشته",
+    showMoreRows:"نور وګورئ",filterLabel:"فلټرونه",standings:"درجه بندي",goalsPerGame:"په هره لوبه ګولونه",recentVerified:"وروستۍ تایید شوې پایلې",home:"عمومي کتنه",nextMatch:"راتلونکې لوبه",latestNews:"وروستي خبرونه",viewAll:"ټول وګورئ",noUpcoming:"راتلونکې لوبه نشته",
     media:"رسنۍ",squad:"لوبغاړي",matches:"لوبې",competitions:"سیالۍ",stats:"شمېرې",about:"په اړه",
     posts:"پوسټونه",photos:"انځورونه",players:"لوبغاړي",leaders:"مشران",upcoming:"راتلونکې",results:"پایلې",
     active:"روانې",past:"تېرې",overview:"لنډیز",form:"وروستۍ پایلې",members:"غړیتوب",
@@ -324,6 +324,10 @@ export default function TeamDetailExperience(){
   const tab:Tab=navState.main;
   const subs=navState.sub;
   const [highlights,setHighlights]=useState<TeamPublicHighlights|null>(null);
+  const [highlightsError,setHighlightsError]=useState(false);
+  const [matchVisible,setMatchVisible]=useState({upcoming:15,results:15});
+  const [mediaVisible,setMediaVisible]=useState({posts:10,photos:18});
+  const [squadVisible,setSquadVisible]=useState(24);
   const [olderPosts,setOlderPosts]=useState<TeamPublicHighlights["posts"]>([]);
   const [morePostsAvailable,setMorePostsAvailable]=useState(false);
   const [morePostsBusy,setMorePostsBusy]=useState(false);
@@ -336,7 +340,7 @@ export default function TeamDetailExperience(){
   const subNav=useVisibleTab<string>(subs[tab]??subNavigation[tab][0]!);
   const squadPositionNav=useVisibleTab<SquadPositionFilter>(squadPosition);
   function chooseSquadPosition(position:SquadPositionFilter){
-    setSquadPosition(position);
+    setSquadPosition(position);setSquadVisible(24);
     squadPositionNav.focus(position,true);
   }
   const lastId=useRef(id);
@@ -357,6 +361,7 @@ export default function TeamDetailExperience(){
     followActionSequence.current++;joinActionSequence.current++;
     setTeam(null);setProfile(null);setMember(false);setJoinStatus(null);setJoinAllowed(false);
     setMatchFilterOpen(false);
+    setMatchVisible({upcoming:15,results:15});setMediaVisible({posts:10,photos:18});setSquadVisible(24);setHighlightsError(false);
     setMatchFilters({upcoming:"all",results:"all"});
     setMatchSelectFilters({upcoming:{...emptyVenueMatchFilters},results:{...emptyVenueMatchFilters}});
     setStatMetric("goals");
@@ -381,16 +386,17 @@ export default function TeamDetailExperience(){
     const generation=++loadGeneration.current;
     // Phase 8: revalidate on every focus/manual retry *before* exposing member-only
     // roster and navigation. Access may have been revoked while this page was away.
-    setLoading(true);setError(null);
+    setLoading(true);setError(null);setHighlightsError(false);
     setTeam(null);setProfile(null);setMember(false);setPublicPlayerIds([]);
     setJoinStatus(null);setJoinAllowed(false);setPhoto(null);
     postsGeneration.current++;setHighlights(null);setOlderPosts([]);
     setMorePostsAvailable(false);setMorePostsBusy(false);setMorePostsError(null);
     setPublicBusy(false);
     try{
-      const [result,details,policy]=await Promise.all([
+      const membershipRead=session?teamApi.mine(session.accessToken).catch(()=>null):Promise.resolve(null);
+      const [result,details,policy,mine]=await Promise.all([
         teamApi.publicTeam(id,controller.signal),teamManagerApi.publicDetails(id).catch(()=>null),
-        teamApi.publicJoinPolicy(id).catch(()=>({allowJoinRequests:false})),
+        teamApi.publicJoinPolicy(id).catch(()=>({allowJoinRequests:false})),membershipRead,
       ]);
       if(result.team.id!==id)throw new Error("Team response mismatch");
       let next=result.team;
@@ -399,8 +405,7 @@ export default function TeamDetailExperience(){
       let isMember=false,request:TeamJoinRequestStatus|null=null;
       if(session){
         try{
-          const mine=await teamApi.mine(session.accessToken);
-          const listed=mine.teams.some(item=>item.id===id);
+          const listed=mine?.teams.some(item=>item.id===id)??false;
           if(listed||next.managerUserId===session.user.id){
             const roster=(await teamApi.roster(session.accessToken,id)).team;
             if(roster.id!==id)throw new Error("Roster response mismatch");
@@ -436,14 +441,14 @@ export default function TeamDetailExperience(){
     if(!team||team.id!==id||highlights)return;
     let live=true;
     const controller=new AbortController(),generation=loadGeneration.current;
-    setPublicBusy(true);
+    setPublicBusy(true);setHighlightsError(false);
     void teamPublicApi.highlights(id,undefined,controller.signal).then(result=>{
       if(live&&loadGeneration.current===generation){setHighlights(result);setOlderPosts([]);setMorePostsAvailable(result.posts.length===50);
         setMorePostsError(null);postsGeneration.current++;}
-    }).catch(()=>{/* Error state shown through missing highlights. */})
+    }).catch(()=>{if(live&&loadGeneration.current===generation)setHighlightsError(true);})
       .finally(()=>{if(live&&loadGeneration.current===generation)setPublicBusy(false);});
     return()=>{live=false;controller.abort();};
-  },[id,team?.id,tab,highlights,retryCounter,actorIdentity]);
+  },[id,team?.id,highlights,retryCounter,actorIdentity]);
 
   async function loadMorePosts(){
     if(!id||!highlights||morePostsBusy||!morePostsAvailable)return;
@@ -464,7 +469,7 @@ export default function TeamDetailExperience(){
   }
   function refreshHighlights(){
     postsGeneration.current++;setOlderPosts([]);setMorePostsAvailable(false);setMorePostsError(null);
-    setMorePostsBusy(false);setHighlights(null);setRetryCounter(n=>n+1);
+    setMorePostsBusy(false);setHighlightsError(false);setHighlights(null);setRetryCounter(n=>n+1);
   }
   async function toggleFollow(){
     if(!session||!followState||followBusy)return;
@@ -564,7 +569,9 @@ export default function TeamDetailExperience(){
       leadersOnly,
     });
     const restricted=team.rosterCount>team.members.length;
-    const groups=leadersOnly?[{position:null,players:listing.members}]:squadPositionFilters.filter(p=>p!=="ALL").map(position=>({position,players:listing.members.filter(p=>p.position===position)})).filter(group=>group.players.length);
+    const ordered=leadersOnly?listing.members:squadPositionFilters.filter(p=>p!=="ALL").flatMap(position=>listing.members.filter(p=>p.position===position));
+    const visibleRows=ordered.slice(0,squadVisible);
+    const groups=leadersOnly?[{position:null,players:visibleRows}]:squadPositionFilters.filter(p=>p!=="ALL").map(position=>({position,players:visibleRows.filter(p=>p.position===position)})).filter(group=>group.players.length);
     return <View style={styles.squadSection}>
       <Card style={styles.squadOverview} testID="team-squad-summary">
         <View style={[styles.horizontal,rowDirection,{justifyContent:"space-between"}]}>
@@ -587,7 +594,7 @@ export default function TeamDetailExperience(){
 
       {!leadersOnly?<>
         <TextField testID="team-squad-search" label={tx("squadFind")}
-          value={squadQuery} onChangeText={setSquadQuery}
+          value={squadQuery} onChangeText={value=>{setSquadQuery(value);setSquadVisible(24);}}
           autoCorrect={false} maxLength={80} returnKeyType="search"/>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
           testID="team-squad-position-nav"
@@ -661,16 +668,21 @@ export default function TeamDetailExperience(){
           </Pressable>;
         })}</View></View>)}
       </View>}
+      {ordered.length>squadVisible?<Button variant="secondary" label={tx("showMoreRows")} onPress={()=>setSquadVisible(n=>n+24)}/>:null}
     </View>;
   }
   function mediaContent(data:TeamPublicHighlights){
     const allPosts=[...data.posts,...olderPosts];
-    const posts=subs.media==="photos"?allPosts.filter(p=>!!resolveMediaImageUrl(p.imageUrl)):allPosts;
+    const allVisible=subs.media==="photos"?allPosts.filter(p=>!!resolveMediaImageUrl(p.imageUrl)):allPosts;
+    const mediaMode=subs.media;
+    const posts=allVisible.slice(0,mediaVisible[mediaMode]);
+    const moreLocal=allVisible.length>posts.length;
     const footer=<>
       {morePostsError?<Card><AppText style={{color:colors.danger}}>{morePostsError}</AppText></Card>:null}
-      {morePostsAvailable||morePostsError?<Button
+      {moreLocal?<Button label={tx("showMoreRows")} variant="secondary" onPress={()=>setMediaVisible(current=>({...current,[mediaMode]:current[mediaMode]+(mediaMode==="photos"?18:10)}))}/>:null}
+      {!moreLocal&&(morePostsAvailable||morePostsError)?<Button
         label={tx("showMore")} variant="secondary" loading={morePostsBusy}
-        disabled={morePostsBusy} onPress={()=>void loadMorePosts()}/>:null}
+        disabled={morePostsBusy} onPress={()=>{setMediaVisible(current=>({...current,[mediaMode]:current[mediaMode]+20}));void loadMorePosts();}}/>:null}
     </>;
     if(!posts.length)return <>{empty(tx(subs.media==="photos"?"noPhotos":"noPosts"),"images-outline")}{footer}</>;
     if(subs.media==="photos")return <>
@@ -719,7 +731,7 @@ export default function TeamDetailExperience(){
       scheduled:"matchScheduled",postponed:"matchPostponed",win:"matchWin",
       draw:"matchDraw",loss:"matchLoss"} as const)[filter]);
     const setSelect=(key:keyof VenueMatchFilters,value:string)=>
-      setMatchSelectFilters(current=>({...current,[phase]:{...current[phase],[key]:value}}));
+      {setMatchVisible(current=>({...current,[phase]:15}));setMatchSelectFilters(current=>({...current,[phase]:{...current[phase],[key]:value}}));};
     const formatMonth=(month:number)=>new Intl.DateTimeFormat(language==="en"?"en-GB":language,{
       calendar:"gregory",timeZone:"UTC",month:"long",
     }).format(new Date(Date.UTC(2024,month-1,1)));
@@ -743,7 +755,7 @@ export default function TeamDetailExperience(){
           {filters.map(value=><Pressable key={value} testID={"team-match-status-"+value}
             accessibilityRole="tab" accessibilityLabel={label(value)}
             accessibilityState={{selected:selected===value}}
-            onPress={()=>setMatchFilters(current=>({...current,[phase]:value}))}
+            onPress={()=>{setMatchVisible(current=>({...current,[phase]:15}));setMatchFilters(current=>({...current,[phase]:value}));}}
             style={[styles.squadFilter,selected===value&&styles.squadFilterActive]}>
             <AppText variant="caption" weight="semibold"
               style={{color:selected===value?"#FFFFFF":colors.primary}}>{label(value)}</AppText>
@@ -808,7 +820,7 @@ export default function TeamDetailExperience(){
           }))}/>:null}
       </View>
       {!rows.length?empty(tx(all.length?"matchNoFilter":"noGames"),"football-outline"):
-        rows.map(m=><TeamMatchCard key={m.id} scope={phase} compact
+        rows.slice(0,matchVisible[phase]).map(m=><TeamMatchCard key={m.id} scope={phase} compact
           timeZone={AFGHANISTAN_TIME_ZONE} statusLabel={statusLabel(m)}
           missingScoreLabel={tx("matchUnknownScore")}
           outcome={phase==="results"?teamMatchOutcome(m,id):null}
@@ -817,6 +829,7 @@ export default function TeamDetailExperience(){
             homeTeamName:m.homeTeamId===id?team?.name??m.homeTeamName:m.homeTeamName,
             awayTeamName:m.awayTeamId===id?team?.name??m.awayTeamName:m.awayTeamName,
           }}/>)}
+      {rows.length>matchVisible[phase]?<Button variant="secondary" label={tx("showMoreRows")} onPress={()=>setMatchVisible(current=>({...current,[phase]:current[phase]+15}))}/>:null}
       <AppText variant="caption" muted>{tx("statsSnapshot")}</AppText>
     </View>;
   }
@@ -1302,11 +1315,11 @@ export default function TeamDetailExperience(){
   function content(){
     if(tab==="squad")return rosterContent();
     if(tab==="about")return aboutContent();
-    if(publicBusy&&!highlights)return <DataLoadingState variant="list" minHeight={240}/>;
+    if(!highlights&&(publicBusy||!highlightsError))return <DataLoadingState variant="list" minHeight={240}/>;
     if(!highlights)return <Card style={styles.empty}>
       <AppText style={{color:colors.danger}}>{tx("error")}</AppText>
       <Button variant="secondary" label={tx("retry")} onPress={()=>{
-        setHighlights(null);setRetryCounter(x=>x+1);}}/>
+        setHighlightsError(false);setHighlights(null);setRetryCounter(x=>x+1);}}/>
     </Card>;
     if(tab==="home")return overviewContent(highlights);
     if(tab==="media")return mediaContent(highlights);
@@ -1321,7 +1334,7 @@ export default function TeamDetailExperience(){
     <AppText style={{color:colors.danger}}>{error??t("teams.publicTeamLoadError")}</AppText>
     <Button label={tx("retry")} onPress={()=>void load()}/>
   </Card></Screen>;
-  return <Screen showHeader stickyHeaderIndices={[1]} style={{paddingTop:8,gap:12,paddingHorizontal:12}}>
+  return <Screen showHeader stickyHeaderIndices={[1]} refreshing={loading||publicBusy} onRefresh={tab==="squad"||tab==="about"?()=>void load():refreshHighlights} style={{paddingTop:8,gap:12,paddingHorizontal:12}}>
     <View style={styles.profileCard}>
       <View testID="team-profile-cover" style={[styles.cover,{backgroundColor:teamColor}]}>
         {cover?<Image source={{uri:cover}} resizeMode="cover" style={StyleSheet.absoluteFill}/>:<>
@@ -1479,15 +1492,13 @@ function InfoLine({icon,label,value,rtl}:{icon:keyof typeof Ionicons.glyphMap;
   label:string;value:string;rtl:boolean}){
   return <View style={[styles.infoLine,{flexDirection:rtl?"row-reverse":"row"}]}>
     <Ionicons name={icon} size={19} color={colors.primary}/>
-    <View style={{flex:1}}>
-      <AppText variant="caption" muted>{label}</AppText>
-      <AppText>{value}</AppText>
-    </View>
+    <AppText variant="caption" muted style={{flex:1}}>{label}</AppText>
+    <AppText weight="medium" style={{flex:1,fontSize:13,lineHeight:20}}>{value}</AppText>
   </View>;
 }
 const styles=StyleSheet.create({
   horizontal:{flexDirection:"row",gap:spacing.sm,alignItems:"center"},
-  profileCard:{borderRadius:radius.lg,backgroundColor:colors.surface,overflow:"hidden"},
+  profileCard:{borderRadius:12,backgroundColor:colors.surface,overflow:"hidden"},
   cover:{height:120,backgroundColor:colors.primary,alignItems:"center",justifyContent:"center",gap:4,
     position:"relative",overflow:"hidden"},  
   coverCircleLarge:{position:"absolute",width:260,height:260,borderRadius:130,
@@ -1528,9 +1539,9 @@ const styles=StyleSheet.create({
     paddingHorizontal:spacing.sm,paddingVertical:spacing.sm,backgroundColor:colors.surfaceMuted},
   subSelected:{borderColor:colors.primary,backgroundColor:colors.primary},
   subPressed:{opacity:0.8},
-  empty:{alignItems:"center",gap:spacing.md,padding:spacing.xl,minHeight:160,justifyContent:"center"},
+  empty:{alignItems:"center",gap:spacing.sm,padding:16,minHeight:100,justifyContent:"center"},
   squadSection:{gap:spacing.md},
-  squadOverview:{padding:spacing.md,gap:spacing.sm},
+  squadOverview:{padding:12,gap:spacing.sm,borderRadius:12,shadowOpacity:0,elevation:0},
   squadCountBadge:{minWidth:45,minHeight:42,alignItems:"center",justifyContent:"center",
     borderRadius:radius.md,backgroundColor:colors.primarySoft},
   squadFilters:{gap:spacing.xs,paddingVertical:spacing.xs,alignItems:"center"},
@@ -1602,11 +1613,11 @@ const styles=StyleSheet.create({
     borderRadius:10,alignItems:"center",justifyContent:"center",gap:spacing.xs,padding:10},
   formBadge:{height:44,width:44,borderRadius:22,alignItems:"center",justifyContent:"center"},
   aboutSection:{gap:spacing.md},
-  aboutCard:{gap:spacing.md,padding:spacing.md},
+  aboutCard:{gap:10,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
   aboutDivider:{height:1,backgroundColor:colors.border,marginVertical:spacing.xs},
   aboutMembershipBadge:{alignSelf:"flex-start",borderRadius:radius.pill,
     backgroundColor:colors.primarySoft,paddingHorizontal:spacing.md,paddingVertical:spacing.sm},
-  infoLine:{gap:spacing.sm,alignItems:"flex-start",paddingVertical:spacing.xs},
+  infoLine:{gap:spacing.sm,alignItems:"center",paddingVertical:8,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:colors.border},
   imageBackdrop:{flex:1,backgroundColor:"#071529ED",padding:spacing.lg},
   fullImage:{flex:1,width:"100%"},
 });

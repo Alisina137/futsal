@@ -21,7 +21,7 @@ all(team,[
   'matchSelectFilters[phase]',
   'setMatchSelectFilters(current=>',
   'setMatchSelectFilters({upcoming:{...emptyVenueMatchFilters},results:{...emptyVenueMatchFilters}})',
-  'rows.map(m=><TeamMatchCard key={m.id}',
+  'rows.slice(0,matchVisible[phase]).map(m=><TeamMatchCard key={m.id}',
   'scope={phase}','statusLabel={statusLabel(m)}',
   'm.homeTeamId===id?team?.name??m.homeTeamName:m.homeTeamName',
   'm.awayTeamId===id?team?.name??m.awayTeamName:m.awayTeamName',

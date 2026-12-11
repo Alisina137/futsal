@@ -31,7 +31,7 @@ has(panel,[
 ],"Venue match-filter UI");
 has(picker,['Modal visible={open}','testID={testID+"-option-"+(option.value||"all")}',
  'accessibilityState={{selected}}','onSelect(option.value);setOpen(false)',
- 'style={styles.field}', 'width:154'], "Dropdown touch UI");
+ 'style={[styles.field,fullWidth&&{width:"100%"}]}', 'width:154'], "Dropdown touch UI");
 has(card,['testID={"venue-match-"+match.id}','venueMatchResultEmphasis',
  'finished&&emph[side]==="loser"?colors.textMuted:colors.text',
  'finished&&emph[side]==="winner"?"bold"','match.homeLogoUrl','match.awayLogoUrl',

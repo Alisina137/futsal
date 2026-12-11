@@ -19,7 +19,7 @@ for(const token of [
   'setMatchSelectFilters({upcoming:{...emptyVenueMatchFilters},results:{...emptyVenueMatchFilters}})',
   'setMatchFilters({upcoming:"all",results:"all"})',
   'accessibilityState={{selected:selected===value}}',
-  'rows.map(m=><TeamMatchCard key={m.id}',
+  'rows.slice(0,matchVisible[phase]).map(m=><TeamMatchCard key={m.id}',
   'm.homeTeamId===id?team?.name??m.homeTeamName:m.homeTeamName',
   'm.awayTeamId===id?team?.name??m.awayTeamName:m.awayTeamName',
   'missingScoreLabel={tx("matchUnknownScore")}',
