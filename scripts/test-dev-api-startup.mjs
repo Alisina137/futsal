@@ -69,7 +69,7 @@ async function scenario(shouldFail) {
   const deadline = Date.now() + 9000;
   try {
     while (Date.now() < deadline) {
-      if (!shouldFail && existsSync(marker) && output.includes("Starting ngrok")) break;
+      if (!shouldFail && existsSync(marker) && readFileSync(marker, "utf8") === "http " + port && output.includes("Starting ngrok")) break;
       if (exitCode !== null) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }

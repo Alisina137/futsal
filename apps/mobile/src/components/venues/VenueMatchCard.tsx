@@ -11,10 +11,10 @@ import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Card} from "../ui/Card";
 
-function TeamLogo({url}:{url:string|null}){
+function TeamLogo({url,compact=false}:{url:string|null;compact?:boolean}){
   const resolved=resolveMediaImageUrl(url);
-  return <View style={styles.logoFrame}>
-    {resolved?<Image source={{uri:resolved}} resizeMode="contain" style={styles.logo}/>:
+  return <View style={[styles.logoFrame,compact&&{width:36,height:36}]}>
+    {resolved?<Image source={{uri:resolved}} resizeMode="contain" style={[styles.logo,compact&&{width:30,height:30}]}/>:
       <Ionicons name="shield-outline" color={colors.primary} size={25}/>}
   </View>;
 }
@@ -25,10 +25,10 @@ type FixtureMatch={
   homeScore:number|null;awayScore:number|null;status:string;
 };
 function FixtureMatchCard({match,scope,timeZone,testID,statusLabel,missingScoreLabel,
-  teamOutcome,teamOutcomeLabel}:{
+  teamOutcome,teamOutcomeLabel,compact=false}:{
   match:FixtureMatch;scope:"upcoming"|"results";timeZone:string;
   testID:string;statusLabel?:string;missingScoreLabel?:string;
-  teamOutcome?:TeamResultOutcome|null;teamOutcomeLabel?:string|undefined;
+  teamOutcome?:TeamResultOutcome|null;teamOutcomeLabel?:string|undefined;compact?:boolean;
 }){
   const {t,language,isRTL}=useLocale();
   const tr=(key:string)=>t(("vd4."+key) as never);
@@ -60,7 +60,7 @@ function FixtureMatchCard({match,scope,timeZone,testID,statusLabel,missingScoreL
       ...(resultColors&&teamOutcomeLabel?[teamOutcomeLabel]:[]),
     ].join(", ")}
     onPress={open} style={({pressed})=>pressed?{opacity:.8}:undefined}>
-    <Card style={[styles.card,resultColors&&{borderColor:resultColors.border}]}>
+    <Card style={[styles.card,compact&&styles.compactCard,resultColors&&{borderColor:resultColors.border}]}>
       <View style={[styles.top,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="trophy-outline" size={17} color={colors.primary}/>
         <AppText variant="caption" weight="semibold" numberOfLines={1}
@@ -74,10 +74,10 @@ function FixtureMatchCard({match,scope,timeZone,testID,statusLabel,missingScoreL
       </View>
       <View style={styles.divider}/>
       <View style={[styles.fixture,{flexDirection:isRTL?"row-reverse":"row"},
-        resultColors&&styles.resultPanel,
+        resultColors&&styles.resultPanel,compact&&styles.compactFixture,
         resultColors&&{borderColor:resultColors.border,backgroundColor:resultColors.surface}]}>
         <View style={styles.team}>
-          <TeamLogo url={match.homeLogoUrl??null}/>
+          <TeamLogo url={match.homeLogoUrl??null} compact={compact}/>
           <AppText numberOfLines={2} weight={teamWeight("home")}
             style={[styles.teamName,{color:teamColor("home")}]}>{match.homeTeamName??tr("toBeDecided")}</AppText>
         </View>
@@ -98,7 +98,7 @@ function FixtureMatchCard({match,scope,timeZone,testID,statusLabel,missingScoreL
           {date?<AppText variant="caption" muted style={styles.date}>{date.time}</AppText>:null}
         </View>
         <View style={styles.team}>
-          <TeamLogo url={match.awayLogoUrl??null}/>
+          <TeamLogo url={match.awayLogoUrl??null} compact={compact}/>
           <AppText numberOfLines={2} weight={teamWeight("away")}
             style={[styles.teamName,{color:teamColor("away")}]}>{match.awayTeamName??tr("toBeDecided")}</AppText>
         </View>
@@ -123,18 +123,20 @@ export function VenueMatchCard({match,scope,timeZone}:{
     testID={"venue-match-"+match.id}/>;
 }
 export function TeamMatchCard({match,scope,timeZone,statusLabel,missingScoreLabel,
-  outcome,outcomeLabel}:{
+  outcome,outcomeLabel,compact=false}:{
   match:FixtureMatch;scope:"upcoming"|"results";timeZone:string;
   statusLabel:string;missingScoreLabel:string;
-  outcome:TeamResultOutcome|null;outcomeLabel:string|null;
+  outcome:TeamResultOutcome|null;outcomeLabel:string|null;compact?:boolean;
 }){
-  return <FixtureMatchCard match={match} scope={scope} timeZone={timeZone}
+  return <FixtureMatchCard match={match} scope={scope} timeZone={timeZone} compact={compact}
     testID={"team-match-"+match.id} statusLabel={statusLabel}
     missingScoreLabel={missingScoreLabel} teamOutcome={outcome}
     teamOutcomeLabel={outcomeLabel??undefined}/>;
 }
 const styles=StyleSheet.create({
   card:{gap:spacing.sm,borderColor:colors.border},
+  compactCard:{gap:5,padding:10,borderRadius:12,shadowOpacity:0,elevation:0},
+  compactFixture:{paddingVertical:4},
   top:{alignItems:"center",gap:spacing.xs},
   competitionName:{flex:1,minWidth:0,color:colors.text},
   status:{paddingVertical:4,paddingHorizontal:spacing.sm,

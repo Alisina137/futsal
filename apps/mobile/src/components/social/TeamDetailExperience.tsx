@@ -43,7 +43,7 @@ const navigation:{id:Tab;icon:keyof typeof Ionicons.glyphMap}[]=[
 const subNavigation=teamDetailSubtabs;
 const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
   en:{
-    home:"Overview",nextMatch:"Next match",latestNews:"Latest news",viewAll:"View all",noUpcoming:"No upcoming match",
+    filterLabel:"Filters",standings:"Standings",goalsPerGame:"Goals/game",recentVerified:"Recent verified results",home:"Overview",nextMatch:"Next match",latestNews:"Latest news",viewAll:"View all",noUpcoming:"No upcoming match",
     media:"Media",squad:"Squad",matches:"Matches",competitions:"Competitions",stats:"Statistics",about:"About",
     posts:"Posts",photos:"Photos",players:"Players",leaders:"Leadership",upcoming:"Upcoming",results:"Results",
     active:"Active",past:"Past",overview:"Overview",form:"Recent form",members:"Membership",
@@ -125,7 +125,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"Player details are private",squadOpenPlayer:"View player",
   },
   "fa-AF":{
-    home:"نمای کلی",nextMatch:"مسابقه بعدی",latestNews:"تازه‌ترین خبرها",viewAll:"نمایش همه",noUpcoming:"مسابقه آینده وجود ندارد",
+    filterLabel:"فیلترها",standings:"جدول رده‌بندی",goalsPerGame:"گل در هر بازی",recentVerified:"نتایج اخیر تأییدشده",home:"نمای کلی",nextMatch:"مسابقه بعدی",latestNews:"تازه‌ترین خبرها",viewAll:"نمایش همه",noUpcoming:"مسابقه آینده وجود ندارد",
     media:"رسانه",squad:"بازیکنان",matches:"مسابقات",competitions:"رقابت‌ها",stats:"آمار",about:"درباره",
     posts:"پست‌ها",photos:"عکس‌ها",players:"بازیکنان",leaders:"رهبران",upcoming:"آینده",results:"نتایج",
     active:"جاری",past:"گذشته",overview:"نمای کلی",form:"نتایج اخیر",members:"عضویت",
@@ -207,7 +207,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"جزئیات بازیکن خصوصی است",squadOpenPlayer:"دیدن بازیکن",
   },
   "ps-AF":{
-    home:"عمومي کتنه",nextMatch:"راتلونکې لوبه",latestNews:"وروستي خبرونه",viewAll:"ټول وګورئ",noUpcoming:"راتلونکې لوبه نشته",
+    filterLabel:"فلټرونه",standings:"درجه بندي",goalsPerGame:"په هره لوبه ګولونه",recentVerified:"وروستۍ تایید شوې پایلې",home:"عمومي کتنه",nextMatch:"راتلونکې لوبه",latestNews:"وروستي خبرونه",viewAll:"ټول وګورئ",noUpcoming:"راتلونکې لوبه نشته",
     media:"رسنۍ",squad:"لوبغاړي",matches:"لوبې",competitions:"سیالۍ",stats:"شمېرې",about:"په اړه",
     posts:"پوسټونه",photos:"انځورونه",players:"لوبغاړي",leaders:"مشران",upcoming:"راتلونکې",results:"پایلې",
     active:"روانې",past:"تېرې",overview:"لنډیز",form:"وروستۍ پایلې",members:"غړیتوب",
@@ -303,6 +303,7 @@ export default function TeamDetailExperience(){
   const [competitionFilters,setCompetitionFilters]=useState<{
     active:TeamCompetitionFilters;past:TeamCompetitionFilters;
   }>({active:{format:"all",status:"all"},past:{format:"all",status:"all"}});
+  const [matchFilterOpen,setMatchFilterOpen]=useState(false);
   const [matchFilters,setMatchFilters]=useState<{upcoming:TeamMatchFilter;results:TeamMatchFilter}>({upcoming:"all",results:"all"});
   const [matchSelectFilters,setMatchSelectFilters]=useState<Record<TeamMatchPhase,VenueMatchFilters>>({
     upcoming:{...emptyVenueMatchFilters},results:{...emptyVenueMatchFilters},
@@ -355,6 +356,7 @@ export default function TeamDetailExperience(){
     loadGeneration.current++;postsGeneration.current++;
     followActionSequence.current++;joinActionSequence.current++;
     setTeam(null);setProfile(null);setMember(false);setJoinStatus(null);setJoinAllowed(false);
+    setMatchFilterOpen(false);
     setMatchFilters({upcoming:"all",results:"all"});
     setMatchSelectFilters({upcoming:{...emptyVenueMatchFilters},results:{...emptyVenueMatchFilters}});
     setStatMetric("goals");
@@ -516,6 +518,7 @@ export default function TeamDetailExperience(){
     catch{setError(tx("error"));}
   }
   function chooseTab(value:Tab,target?:TeamDetailSubtabs[Tab]){
+    setMatchFilterOpen(false);
     setNavState(current=>switchTeamMain(current,value,target));
     // Keep vertical position; reveal the selected horizontal tab in RTL/LTR.
     mainNav.focus(value,true);
@@ -679,7 +682,7 @@ export default function TeamDetailExperience(){
     </>;
     return <>{posts.map(p=><Card key={p.id} style={styles.postCard}>
       <View style={[styles.horizontal,rowDirection]}>
-        <Ionicons name="football" size={20} color={colors.primary}/>
+        <View style={styles.postCrest}>{crest?<Image source={{uri:crest}} style={{width:28,height:28}} resizeMode="contain"/>:<Ionicons name="shield-outline" size={20} color={colors.primary}/>}</View>
         <View style={{flex:1}}>
           <AppText weight="bold">{team?.name}</AppText>
           <AppText variant="caption" muted>{formatCompetitionDateTime(p.publishedAt,language)}</AppText>
@@ -691,11 +694,16 @@ export default function TeamDetailExperience(){
         <Image source={{uri:resolveMediaImageUrl(p.imageUrl)!}} style={styles.postImage}
           resizeMode="cover"/>
       </Pressable>:null}
-      <View style={[styles.horizontal,rowDirection]}>
-        <Button style={{flex:1}} label={tx("viewPost")} variant="secondary"
-          onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:p.id}})}/>
-        {session?<Button style={{flex:1}} label={tx("openComments")} variant="secondary"
-          onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:p.id}})}/>:null}
+      <View style={[styles.horizontal,rowDirection,{borderTopWidth:1,borderColor:colors.border,paddingTop:4}]}>
+        <Pressable style={[styles.postAction,rowDirection]} accessibilityRole="button" onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:p.id}})}>
+          <Ionicons name="open-outline" size={19} color={colors.primary}/><AppText variant="caption">{tx("viewPost")}</AppText>
+        </Pressable>
+        {session?<Pressable style={[styles.postAction,rowDirection]} accessibilityRole="button" onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:p.id}})}>
+          <Ionicons name="chatbubble-outline" size={19} color={colors.primary}/><AppText variant="caption">{tx("openComments")}</AppText>
+        </Pressable>:null}
+        <Pressable style={[styles.postAction,rowDirection]} accessibilityRole="button" onPress={()=>{void Share.share({message:(p.body?p.body+"\n":"")+"leaguekick://posts/"+p.id}).catch(()=>{});}}>
+          <Ionicons name="share-social-outline" size={19} color={colors.primary}/><AppText variant="caption">{tx("share")}</AppText>
+        </Pressable>
       </View>
     </Card>)}{footer}</>;
   }
@@ -742,38 +750,53 @@ export default function TeamDetailExperience(){
           </Pressable>)}
         </ScrollView>
       </Card>
-      {/* Reuse the Venue > Competitions > Matches five-select design. On mobile
-          all five remain in one scrollable row; Team means the opponent. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        testID="team-match-filter-rail" style={{flexGrow:0}}
-        contentContainerStyle={[styles.squadFilters,rowDirection,{gap:spacing.sm}]}>
-        <VenueMatchSelect testID="team-match-filter-competition" icon="trophy-outline"
+      <Pressable testID="team-match-filters-open" accessibilityRole="button" accessibilityState={{expanded:matchFilterOpen}} onPress={()=>setMatchFilterOpen(true)} style={[styles.filterTrigger,rowDirection]}>
+        <Ionicons name="options-outline" size={19} color={colors.primary}/>
+        <AppText weight="semibold" style={{flex:1}}>{tx("filterLabel")}</AppText>
+        <AppText variant="caption" muted>{Object.values(faceted).filter(Boolean).length||tx("matchAll")}</AppText>
+        <Ionicons name="chevron-down" size={16} color={colors.textMuted}/>
+      </Pressable>
+      <Modal visible={matchFilterOpen} transparent animationType="slide" onRequestClose={()=>setMatchFilterOpen(false)}>
+        <View style={styles.filterOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={()=>setMatchFilterOpen(false)} accessibilityRole="button" accessibilityLabel={tx("close")}/>
+          <View style={styles.filterSheet}>
+            <View style={[styles.horizontal,rowDirection]}>
+              <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>{tx("filterLabel")}</AppText>
+              <Pressable style={styles.overviewLink} onPress={()=>setMatchFilterOpen(false)} accessibilityRole="button" accessibilityLabel={tx("close")}>
+                <Ionicons name="close" size={24} color={colors.text}/></Pressable>
+            </View>
+            <ScrollView testID="team-match-filter-rail" keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:10,paddingBottom:8}}>
+              <VenueMatchSelect fullWidth inline testID="team-match-filter-competition" icon="trophy-outline"
           label={t("vd4.matchesFilter.competition")} value={faceted.competitionId}
           allLabel={t("vd4.matchesFilter.all")}
           options={options.competitions.map(item=>({value:item.id,label:item.name}))}
           onSelect={value=>setSelect("competitionId",value)}/>
-        <VenueMatchSelect testID="team-match-filter-team" icon="shirt-outline"
+        <VenueMatchSelect fullWidth inline testID="team-match-filter-team" icon="shirt-outline"
           label={t("vd4.matchesFilter.team")} value={faceted.teamId}
           allLabel={t("vd4.matchesFilter.all")}
           options={options.teams.map(item=>({value:item.id,label:item.name}))}
           onSelect={value=>setSelect("teamId",value)}/>
-        <VenueMatchSelect testID="team-match-filter-year" icon="calendar-outline"
+        <VenueMatchSelect fullWidth inline testID="team-match-filter-year" icon="calendar-outline"
           label={t("vd4.matchesFilter.year")} value={faceted.year}
           allLabel={t("vd4.matchesFilter.all")}
           options={options.years.map(year=>({value:String(year),label:String(year)}))}
           onSelect={value=>setSelect("year",value)}/>
-        <VenueMatchSelect testID="team-match-filter-month" icon="calendar-number-outline"
+        <VenueMatchSelect fullWidth inline testID="team-match-filter-month" icon="calendar-number-outline"
           label={t("vd4.matchesFilter.month")} value={faceted.month}
           allLabel={t("vd4.matchesFilter.all")}
           options={options.months.map(month=>({value:String(month),label:formatMonth(month)}))}
           onSelect={value=>setSelect("month",value)}/>
-        <VenueMatchSelect testID="team-match-filter-week" icon="calendar-clear-outline"
+        <VenueMatchSelect fullWidth inline testID="team-match-filter-week" icon="calendar-clear-outline"
           label={t("vd4.matchesFilter.week")} value={faceted.week}
           allLabel={t("vd4.matchesFilter.all")}
           options={options.weeks.map(week=>({value:String(week),
             label:t("vd4.matchesFilter.weekNumber",{number:week})}))}
           onSelect={value=>setSelect("week",value)}/>
-      </ScrollView>
+            </ScrollView>
+            <Button label={tx("close")} onPress={()=>setMatchFilterOpen(false)}/>
+          </View>
+        </View>
+      </Modal>
       <View style={[styles.horizontal,rowDirection,{alignItems:"center"}]}>
         <AppText variant="caption" muted style={{flex:1}}>
           {t("vd4.matchesFilter.count",{shown:rows.length,total:all.length})}
@@ -785,7 +808,7 @@ export default function TeamDetailExperience(){
           }))}/>:null}
       </View>
       {!rows.length?empty(tx(all.length?"matchNoFilter":"noGames"),"football-outline"):
-        rows.map(m=><TeamMatchCard key={m.id} scope={phase}
+        rows.map(m=><TeamMatchCard key={m.id} scope={phase} compact
           timeZone={AFGHANISTAN_TIME_ZONE} statusLabel={statusLabel(m)}
           missingScoreLabel={tx("matchUnknownScore")}
           outcome={phase==="results"?teamMatchOutcome(m,id):null}
@@ -864,6 +887,8 @@ export default function TeamDetailExperience(){
       {!chosen.length?empty(tx(all.length?"compNoFiltered":"noCompetitions"),"trophy-outline"):
         chosen.map(comp=>{
           const preview=teamCompetitionFixturePreview(data.matches,id,comp.id);
+          const record=teamRecentForm(data.matches.filter(m=>m.competitionId===comp.id),id,100);
+          const snapshot={played:record.length,wins:record.filter(r=>r.outcome==="win").length,draws:record.filter(r=>r.outcome==="draw").length,losses:record.filter(r=>r.outcome==="loss").length};
           const ended=phase==="past";
           const cancelled=comp.status==="CANCELLED";
           const badgeBackground=cancelled?"#FEE2E2":ended?"#F1F5F9":
@@ -891,6 +916,9 @@ export default function TeamDetailExperience(){
               <AppText variant="caption" weight="semibold" style={{color:colors.success}}>
                 {tx("compConfirmed")}</AppText>
             </View>
+            {record.length?<View style={{gap:6}}><AppText variant="caption" muted>{tx("recentVerified")}</AppText>
+              <View style={[styles.horizontal,rowDirection]}>{(["played","wins","draws","losses"] as const).map(k=><SummaryStat key={k} label={tx(k)} value={String(snapshot[k])}/>)}</View>
+              <AppText variant="caption" muted>{tx("compRecentNote")}</AppText></View>:null}
             <View style={styles.competitionDates}>
               <InfoLine icon="calendar-outline" label={tx("compStarts")}
                 value={comp.startsAt?formatCompetitionDateTime(comp.startsAt,language):
@@ -923,6 +951,7 @@ export default function TeamDetailExperience(){
               </View>
               <AppText variant="caption" muted>{tx("compRecentNote")}</AppText>
             </Pressable>:null}
+            {comp.format==="LEAGUE"||comp.format==="GROUP_KNOCKOUT"?<Pressable accessibilityRole="button" style={[styles.filterTrigger,rowDirection]} onPress={()=>router.push({pathname:"/competitions/[competitionId]",params:{competitionId:comp.id,tab:"STANDINGS"}})}><Ionicons name="list-outline" size={17} color={colors.primary}/><AppText weight="semibold" variant="caption">{tx("standings")}</AppText></Pressable>:null}
             <View testID={"team-competition-actions-"+comp.id}
               style={[styles.competitionActions,rowDirection]}>
               <CompetitionAction testID={"team-competition-view-"+comp.id}
@@ -1059,7 +1088,7 @@ export default function TeamDetailExperience(){
     const tiles:[string,number|string][]=[
       ["played",s.played],["wins",s.wins],["draws",s.draws],["losses",s.losses],
       ["goalsFor",s.goalsFor],["goalsAgainst",s.goalsAgainst],
-      ["goalDifference",s.goalDifference],["winRate",s.winRate+"%"],
+      ["goalDifference",s.goalDifference],["goalsPerGame",s.played>0?(s.goalsFor/s.played).toFixed(2):"—"],
     ];
     return <View testID="team-stat-overview" style={styles.statisticsSection}>
       <Card style={styles.statsFocusCard}>
@@ -1099,10 +1128,10 @@ export default function TeamDetailExperience(){
         </View>)}</View>
       <Card style={styles.statsFocusCard}>
         <AppText weight="semibold">{tx("statsGoalBalance")}: {s.goalDifference}</AppText>
-        <View style={[styles.horizontal,rowDirection,{justifyContent:"space-between"}]}>
-          <AppText variant="caption" muted>{tx("goalsFor")}: {s.goalsFor}</AppText>
-          <AppText variant="caption" muted>{tx("goalsAgainst")}: {s.goalsAgainst}</AppText>
-        </View>
+        {(["goalsFor","goalsAgainst"] as const).map(k=><View key={k} style={{gap:4}}>
+          <View style={[styles.horizontal,rowDirection,{justifyContent:"space-between"}]}><AppText variant="caption" muted>{tx(k)}</AppText><AppText weight="bold">{s[k]}</AppText></View>
+          <View style={styles.performanceTrack}><View style={{height:"100%",borderRadius:8,backgroundColor:k==="goalsFor"?colors.primary:colors.textMuted,width:`${Math.max(0,Math.min(100,s[k]/Math.max(s.goalsFor,s.goalsAgainst,1)*100))}%`}}/></View>
+        </View>)}
       </Card>
     </View>;
   }
@@ -1517,10 +1546,15 @@ const styles=StyleSheet.create({
   jerseyBadge:{borderRadius:radius.md,padding:spacing.xs,backgroundColor:colors.surfaceMuted},
   playerAvatar:{width:38,height:38,borderRadius:19},
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  photoCell:{width:"31%",aspectRatio:1,borderRadius:radius.sm,overflow:"hidden"},
+  photoCell:{width:"31.8%",aspectRatio:1,borderRadius:radius.sm,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},
-  postCard:{gap:spacing.md,padding:spacing.md},
-  postImage:{height:230,width:"100%",borderRadius:radius.md},
+  postCard:{gap:8,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
+  postCrest:{width:36,height:36,borderRadius:18,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
+  postAction:{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",gap:4},
+  filterTrigger:{minHeight:44,alignItems:"center",gap:8,paddingHorizontal:10,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:10},
+  filterOverlay:{flex:1,justifyContent:"flex-end",backgroundColor:colors.overlay},
+  filterSheet:{width:"100%",maxWidth:600,maxHeight:"85%",alignSelf:"center",backgroundColor:colors.surface,borderTopLeftRadius:20,borderTopRightRadius:20,padding:16,gap:12},
+  postImage:{height:200,width:"100%",borderRadius:radius.md},
   fixture:{gap:spacing.md,padding:spacing.md,borderWidth:1,borderColor:colors.border},
   fixtureHeading:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
   fixtureStatus:{paddingHorizontal:spacing.sm,paddingVertical:5,borderRadius:radius.pill},
@@ -1542,7 +1576,7 @@ const styles=StyleSheet.create({
   competitionActionLabel:{flexShrink:1,minWidth:0,fontSize:12,lineHeight:17,textAlign:"center"},
   performanceCard:{padding:spacing.md,gap:spacing.md},
   statisticsSection:{gap:spacing.md},
-  statsFocusCard:{gap:spacing.md,padding:spacing.md},
+  statsFocusCard:{gap:12,padding:12,borderRadius:12,shadowOpacity:0,elevation:0},
   statsRateBadge:{alignItems:"center",justifyContent:"center",minWidth:98,
     paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,
     backgroundColor:colors.primarySoft,borderRadius:radius.md},
@@ -1564,8 +1598,8 @@ const styles=StyleSheet.create({
   iconCircle:{height:40,width:40,borderRadius:20,backgroundColor:colors.primarySoft,
     justifyContent:"center",alignItems:"center"},
   metricGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  metric:{width:"47%",backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
-    borderRadius:radius.md,alignItems:"center",justifyContent:"center",gap:spacing.xs,padding:spacing.md},
+  metric:{width:"31%",backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
+    borderRadius:10,alignItems:"center",justifyContent:"center",gap:spacing.xs,padding:10},
   formBadge:{height:44,width:44,borderRadius:22,alignItems:"center",justifyContent:"center"},
   aboutSection:{gap:spacing.md},
   aboutCard:{gap:spacing.md,padding:spacing.md},
