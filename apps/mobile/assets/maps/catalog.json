@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "source": "BBBike Shortbread / OpenStreetMap contributors (ODbL); region bounds geoBoundaries gbOpen (CC BY 4.0)",
+  "bundled": {
+    "id": "kabul-city",
+    "name": "Kabul city",
+    "bounds": [
+      68.92,
+      34.36,
+      69.45,
+      34.78
+    ],
+    "bytes": 11422337,
+    "md5": "c396d190d891b609234ab86f095490f2",
+    "file": "kabul.pmtiles"
+  },
+  "regions": [
+    {
+      "id": "afghanistan",
+      "name": "All Afghanistan",
+      "bounds": [
+        60.5,
+        29.3,
+        75.2,
+        38.6
+      ],
+      "bytes": 116580702,
+      "md5": "856c742e0e38578a4c69adb8cfa0e1f8",
+      "file": "afghanistan.pmtiles"
+    },
+    {
+      "id": "badakhshan",
+      "name": "Badakhshan",
+      "bounds": [
+        69.99543102923245,
+        35.48846414651339,
+        74.89178199433196,
+        38.497534370114366
+      ],
+      "bytes": 13892857,
+      "md5": "3a30dcfbf90eebb94042c31864fb7f94",
+      "file": "badakhshan.pmtiles"
+    },
+    {
+      "id": "badghis",
+      "name": "Badghis",
+      "bounds": [
+        62.633495678480976,
+        34.503758270791955,
+        65.07061939948815,
+        36.023731255258255
+      ],
+      "bytes": 3869148,
+      "md5": "d679ca9bac07dc909baa71060d1c53c4",
+      "file": "badghis.pmtiles"
+    },
+    {
+      "id": "baghlan",
+      "name": "Baghlan",
+      "bounds": [
+        67.989052093211,
+        35.073993361632894,
+        69.94777828811786,
+        36.55777870052411
+      ],
+      "bytes": 8238346,
+      "md5": "5c42ddda7a6a56b7aff50920c39fc3c3",
+      "file": "baghlan.pmtiles"
+    },
+    {
+      "id": "balkh",
+      "name": "Balkh",
+      "bounds": [
+        66.43890303062078,
+        35.5876244627239,
+        68.17313926278885,
+        37.37047080725572
+      ],
+      "bytes": 6042811,
+      "md5": "d29847ee1df33805ecde4b0bc46a1131",
+      "file": "balkh.pmtiles"
+    },
+    {
+      "id": "bamyan",
+      "name": "Bamyan",
+      "bounds": [
+        66.41697649777106,
+        33.96768406294475,
+        68.24983270219995,
+        35.507688434895094
+      ],
+      "bytes": 7726299,
+      "md5": "e71db7d8c1a447b0287d01f055aa74af",
+      "file": "bamyan.pmtiles"
+    },
+    {
+      "id": "daykundi",
+      "name": "Daykundi",
+      "bounds": [
+        65.27419706002797,
+        33.06964570416703,
+        67.4108860042046,
+        34.42130839545904
+      ],
+      "bytes": 6464823,
+      "md5": "6de4369d2d2df5925949150dfce527d9",
+      "file": "daykundi.pmtiles"
+    },
+    {
+      "id": "farah",
+      "name": "Farah",
+      "bounds": [
+        60.62078818141645,
+        31.37604813253462,
+        64.66564061454655,
+        33.546805298526564
+      ],
+      "bytes": 6165072,
+      "md5": "689b06b4aa466372fa8ab6de54abbd26",
+      "file": "farah.pmtiles"
+    },
+    {
+      "id": "faryab",
+      "name": "Faryab",
+      "bounds": [
+        63.86925917355912,
+        35.193135904939716,
+        65.80253313076473,
+        37.240064559665804
+      ],
+      "bytes": 2937773,
+      "md5": "33f12ecf6445dab570bf9e27e89e1f58",
+      "file": "faryab.pmtiles"
+    },
+    {
+      "id": "ghanzi",
+      "name": "Ghanzi",
+      "bounds": [
+        66.75569322734552,
+        32.04563598167342,
+        68.78443426193633,
+        34.24884480027109
+      ],
+      "bytes": 7064784,
+      "md5": "121c656b54660cf0ec4b0b90c7405c1c",
+      "file": "ghanzi.pmtiles"
+    },
+    {
+      "id": "ghor",
+      "name": "Ghor",
+      "bounds": [
+        63.06911190015796,
+        33.18733657810146,
+        66.75644147856354,
+        35.27744990759033
+      ],
+      "bytes": 10178606,
+      "md5": "7f53eeba4e707fdc02cf3193453f24fb",
+      "file": "ghor.pmtiles"
+    },
+    {
+      "id": "helmand",
+      "name": "Helmand",
+      "bounds": [
+        62.55062777256604,
+        29.385439457123233,
+        65.35609615713534,
+        33.363527595196565
+      ],
+      "bytes": 6881959,
+      "md5": "20b74d0a61b9d453a911723f588b29eb",
+      "file": "helmand.pmtiles"
+    },
+    {
+      "id": "herat",
+      "name": "Herat",
+      "bounds": [
+        60.56760532571145,
+        32.77147926874549,
+        64.45212068298473,
+        35.62433579392462
+      ],
+      "bytes": 13447485,
+      "md5": "e5391f1ce49c59b1b5c3b806425b6c44",
+      "file": "herat.pmtiles"
+    },
+    {
+      "id": "jowzjan",
+      "name": "Jowzjan",
+      "bounds": [
+        65.10038957061502,
+        35.911572186609405,
+        66.55098013025726,
+        37.50283003445423
+      ],
+      "bytes": 2194144,
+      "md5": "99140a1d42d1dca1954433a8b835f4c4",
+      "file": "jowzjan.pmtiles"
+    },
+    {
+      "id": "kabul",
+      "name": "Kabul",
+      "bounds": [
+        68.82598433018208,
+        34.24319647686222,
+        69.93929474624643,
+        34.906459154615895
+      ],
+      "bytes": 12759540,
+      "md5": "a90284071c5293f5adf2765ba3f9c6d8",
+      "file": "kabul.pmtiles"
+    },
+    {
+      "id": "kandahar",
+      "name": "Kandahar",
+      "bounds": [
+        64.49399180153176,
+        29.53912741790905,
+        67.80660662358959,
+        32.51883594765438
+      ],
+      "bytes": 7870884,
+      "md5": "691523e918d8cdc0a12ea77b1ed64f6b",
+      "file": "kandahar.pmtiles"
+    },
+    {
+      "id": "kapisa",
+      "name": "Kapisa",
+      "bounds": [
+        69.24981698669919,
+        34.68429098469319,
+        69.94957844333148,
+        35.29197376794144
+      ],
+      "bytes": 1676331,
+      "md5": "fb936bdae05bef78e040aaad235d9a0c",
+      "file": "kapisa.pmtiles"
+    },
+    {
+      "id": "khost",
+      "name": "Khost",
+      "bounds": [
+        69.34643308793315,
+        33.01533413283872,
+        70.31065539749365,
+        33.73502961132871
+      ],
+      "bytes": 3114838,
+      "md5": "1c88bc51c470a6049165f8190872fd2c",
+      "file": "khost.pmtiles"
+    },
+    {
+      "id": "kunar",
+      "name": "Kunar",
+      "bounds": [
+        70.55486532603314,
+        34.50506375921664,
+        71.63539901781377,
+        35.51765484878014
+      ],
+      "bytes": 1991117,
+      "md5": "a898b88adfba834704443557c25af044",
+      "file": "kunar.pmtiles"
+    },
+    {
+      "id": "kunduz",
+      "name": "Kunduz",
+      "bounds": [
+        68.05172226059803,
+        36.27667051389066,
+        69.34532604316341,
+        37.31000343963141
+      ],
+      "bytes": 5989852,
+      "md5": "2c46f8a3776eac3fbb9c11cd32fcd168",
+      "file": "kunduz.pmtiles"
+    },
+    {
+      "id": "laghman",
+      "name": "Laghman",
+      "bounds": [
+        69.78263032511519,
+        34.43585223619442,
+        70.61463406179955,
+        35.23504672936869
+      ],
+      "bytes": 2690458,
+      "md5": "d536ee6c79a2bf421ef8ba2a4dab64e1",
+      "file": "laghman.pmtiles"
+    },
+    {
+      "id": "logar",
+      "name": "Logar",
+      "bounds": [
+        68.68691019455879,
+        33.62258539600532,
+        69.9119268408693,
+        34.35511105276817
+      ],
+      "bytes": 2128228,
+      "md5": "1853c98fc587433ea4f8a85416a12085",
+      "file": "logar.pmtiles"
+    },
+    {
+      "id": "nangarhar",
+      "name": "Nangarhar",
+      "bounds": [
+        69.50938833841927,
+        33.96751604545987,
+        71.125455781238,
+        34.79701837196053
+      ],
+      "bytes": 8306510,
+      "md5": "e75b1a1e6c6fbae57f14b04c991ecc6c",
+      "file": "nangarhar.pmtiles"
+    },
+    {
+      "id": "nimruz",
+      "name": "Nimruz",
+      "bounds": [
+        60.882577039432974,
+        29.35127766248662,
+        63.51022241634917,
+        32.246273369386145
+      ],
+      "bytes": 3791149,
+      "md5": "d3e9c5c3cfebafb8c788ccbf3ec2bc39",
+      "file": "nimruz.pmtiles"
+    },
+    {
+      "id": "nuristan",
+      "name": "Nuristan",
+      "bounds": [
+        69.9237196065881,
+        34.916993797487656,
+        71.58866361173436,
+        36.046664190575655
+      ],
+      "bytes": 2467130,
+      "md5": "38631081ee5797e18fdcf632ee35e92a",
+      "file": "nuristan.pmtiles"
+    },
+    {
+      "id": "paktia",
+      "name": "Paktia",
+      "bounds": [
+        68.76070046472475,
+        33.171869809946365,
+        70.02879436363817,
+        34.009757170542485
+      ],
+      "bytes": 4163391,
+      "md5": "aa3244e6f3ded49121b2a44b88567a04",
+      "file": "paktia.pmtiles"
+    },
+    {
+      "id": "paktika",
+      "name": "Paktika",
+      "bounds": [
+        67.89188646223373,
+        31.584397494558328,
+        69.50941639450288,
+        33.42223303747843
+      ],
+      "bytes": 3698298,
+      "md5": "3d14b5fabea5aa99eb542abf4da6b058",
+      "file": "paktika.pmtiles"
+    },
+    {
+      "id": "panjshir",
+      "name": "Panjshir",
+      "bounds": [
+        69.19356673825706,
+        35.12962869107075,
+        70.23181980500848,
+        35.905580789542626
+      ],
+      "bytes": 1594166,
+      "md5": "d62ae52e5478c2c8654ced4a0cd65c98",
+      "file": "panjshir.pmtiles"
+    },
+    {
+      "id": "parwan",
+      "name": "Parwan",
+      "bounds": [
+        68.16071617253513,
+        34.639086852124294,
+        69.69109714708769,
+        35.44412718563523
+      ],
+      "bytes": 3382128,
+      "md5": "f99bfd3f44b9774686099d830e6e0fe8",
+      "file": "parwan.pmtiles"
+    },
+    {
+      "id": "samangan",
+      "name": "Samangan",
+      "bounds": [
+        66.92243058855436,
+        35.4105382952079,
+        68.45482137947336,
+        36.57222567301766
+      ],
+      "bytes": 2454552,
+      "md5": "86495f0b767eed6d98e461709c4dc44c",
+      "file": "samangan.pmtiles"
+    },
+    {
+      "id": "sar-e-pol",
+      "name": "Sar-e Pol",
+      "bounds": [
+        65.33406375985618,
+        34.89844621164848,
+        67.10832127409749,
+        36.55564376104254
+      ],
+      "bytes": 2583989,
+      "md5": "6fed123c1904d0b07d1b2be3453e11a9",
+      "file": "sar-e-pol.pmtiles"
+    },
+    {
+      "id": "takhar",
+      "name": "Takhar",
+      "bounds": [
+        69.11383905049381,
+        35.809170075797766,
+        70.43615734058409,
+        37.6173467923475
+      ],
+      "bytes": 9089762,
+      "md5": "2bf3c3b5ca782a118b4a9c584b9f23ce",
+      "file": "takhar.pmtiles"
+    },
+    {
+      "id": "uruzgan",
+      "name": "Uruzgan",
+      "bounds": [
+        65.19628006161372,
+        32.286301140743475,
+        67.09699283230735,
+        33.322402510491486
+      ],
+      "bytes": 2252183,
+      "md5": "6a5d34970d8dc2dce1a0014e4847ad4b",
+      "file": "uruzgan.pmtiles"
+    },
+    {
+      "id": "wardak",
+      "name": "Wardak",
+      "bounds": [
+        67.29231314606284,
+        33.68751961947799,
+        68.96302126684338,
+        34.79938597947571
+      ],
+      "bytes": 3683666,
+      "md5": "2a50add3fcf096a6dd1c1ca5270099e5",
+      "file": "wardak.pmtiles"
+    },
+    {
+      "id": "zabul",
+      "name": "Zabul",
+      "bounds": [
+        66.21016574548943,
+        31.504053443377988,
+        68.11126544213852,
+        33.15536225892825
+      ],
+      "bytes": 3934654,
+      "md5": "cdb35b2995cc64f4c89a4261c0f4e0d8",
+      "file": "zabul.pmtiles"
+    }
+  ]
+}
