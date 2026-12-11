@@ -17,11 +17,11 @@ assert.ok(profile.includes("mediaPosts.find(post=>post.imageUrl)")&&
  profile.includes('Ionicons name="trophy"')&&
  profile.includes("styles.cover")&&profile.includes("styles.avatarFrame"),
  "Honor real published media fallback and existing profile identity");
-assert.ok(profile.includes('setActiveTab(focusRegistration==="1"?"TEAMS":selectedTab(tab))')&&
+assert.ok(profile.includes('setActiveTab(focusRegistration==="1"?"TEAMS":requestedCompetitionNavigation(tab,subtab).main)')&&
  profile.includes('tabScrollRef.current?.scrollTo({x,animated})')&&
  profile.includes("tabPositions.current.set(value,{x,width})")&&
  profile.includes("COMPETITION_PROFILE_TABS.map"),
- "Five-tab deep links, RTL and selected tab focus must stay intact");
+ "Seven-tab deep links, RTL and selected tab focus must stay intact");
 assert.ok(profile.includes('formatCompetitionDateTime(nextDate,language)')&&
  profile.includes("competition.registrationFeeAfn")&&
  profile.includes('competition.status==="IN_PROGRESS"')&&

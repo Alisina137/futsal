@@ -1,8 +1,8 @@
 import type {CompetitionDto,CompetitionMatchDto} from "@leaguekick/contracts";
 
 export type CompetitionHomeAction={
-  main:"TEAMS"|"MATCHES";
-  sub:"REGISTRATION"|"LIVE"|"RESULTS"|"UPCOMING"|"ALL";
+  main:"TEAMS"|"MATCHES"|"ABOUT";
+  sub:"REGISTRATION"|"PARTICIPANTS"|"LIVE"|"RESULTS"|"UPCOMING"|"ALL"|"OVERVIEW";
 };
 const finalMatch=(match:CompetitionMatchDto)=>match.status==="COMPLETED"||match.status==="CORRECTED";
 const finiteDate=(value:string|null):number|null=>{
@@ -40,6 +40,8 @@ export function competitionHomeSnapshot(competition:Pick<CompetitionDto,
   const registrationOpen=competition.status==="REGISTRATION_OPEN"&&
     (deadline===null||deadline>now.getTime())&&accepted.length<competition.maxTeams;
   const action:CompetitionHomeAction=registrationOpen?{main:"TEAMS",sub:"REGISTRATION"}:
+    competition.status==="CANCELLED"?{main:"ABOUT",sub:"OVERVIEW"}:
+    competition.status==="REGISTRATION_OPEN"&&accepted.length>=competition.maxTeams?{main:"TEAMS",sub:"PARTICIPANTS"}:
     live.length?{main:"MATCHES",sub:"LIVE"}:
     ["COMPLETED","ARCHIVED"].includes(competition.status)?
       {main:"MATCHES",sub:completed?"RESULTS":"ALL"}:

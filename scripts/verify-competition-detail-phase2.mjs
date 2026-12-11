@@ -35,7 +35,7 @@ for(const marker of [
   'testID="competition-home-highlight-preview"',
   'testID="competition-home-all-updates"',
   'snapshot.upcoming&&nextFixtureDate',
-  'live.length===0&&snapshot.upcoming',
+  'snapshot.upcoming&&nextFixtureDate&&',
   'snapshot.champion',
   'snapshot.verifiedResults',
   'const highlightPreviews=updates.slice(0,2)',

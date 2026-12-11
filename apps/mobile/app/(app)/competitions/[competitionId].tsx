@@ -46,7 +46,7 @@ export default function CompetitionDetailScreen(){
     if(!activeMatchView.current||matchFocusDone.current||!contentReady.current||matchOffset.current===null)return;
     matchFocusDone.current=true;
     const y=Math.max(0,contentY.current+matchOffset.current-58);
-    requestAnimationFrame(()=>{if(activeMatchView.current)scrollRef.current?.scrollTo({y,animated:false});});
+    requestAnimationFrame(()=>{if(activeMatchView.current&&previousFocusScope.current===focusScope)scrollRef.current?.scrollTo({y,animated:false});});
   }
   const handledRegistration=useRef(false);
   const [activeTab,setActiveTab]=useState<CompetitionProfileTab>(()=>focusRegistration==="1"?"TEAMS":requestedCompetitionNavigation(tab,subtab).main);
@@ -320,7 +320,7 @@ export default function CompetitionDetailScreen(){
 
   const focusScope=actorIdentity+"|"+activeTab;
   const previousFocusScope=useRef("");
-  if(previousFocusScope.current!==focusScope){previousFocusScope.current=focusScope;activeMatchView.current=activeTab==="MATCHES";matchFocusDone.current=false;matchOffset.current=null;contentReady.current=false;}
+  if(previousFocusScope.current!==focusScope){previousFocusScope.current=focusScope;activeMatchView.current=activeTab==="MATCHES";matchFocusDone.current=false;matchOffset.current=null;}
   const availableSubtabs=competition?allowedCompetitionSubtabs(activeTab,competition.format,{
     registrationOpen:competition.status==="REGISTRATION_OPEN",
     hasParticipation:participations.length>0||participationError,
@@ -334,7 +334,6 @@ export default function CompetitionDetailScreen(){
   const participantLogos=Object.fromEntries(accepted.map(team=>[team.teamId,team.logoUrl]));
   const home=competition?competitionHomeSnapshot(competition):null;
   const played=home?.verifiedResults??0;
-  const inProgress=competition?.matches.filter(match=>match.status==="IN_PROGRESS").length??0;
   const nextDate=competition?.status==="REGISTRATION_OPEN"
     ?competition.registrationClosesAt:competition?.startsAt;
   const eventDate=nextDate?formatCompetitionDateTime(nextDate,language):null;
@@ -349,6 +348,7 @@ export default function CompetitionDetailScreen(){
   function openHomeAction(){
     if(!home)return;
     switchTab(home.action.main);
+    setExtraMatchStatus(null);
     setNavigation(current=>chooseCompetitionSubtab(
       chooseCompetitionMain(current,home.action.main),home.action.main,
       home.action.sub,allowedCompetitionSubtabs(home.action.main,competition!.format,{
@@ -507,8 +507,8 @@ export default function CompetitionDetailScreen(){
         {cover?<View style={styles.coverShade}/>:null}
         <View style={[styles.coverTop,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View testID="competition-hero-status" style={[styles.heroStatus,
-            competition.status==="IN_PROGRESS"&&styles.heroLive]}>
-            {competition.status==="IN_PROGRESS"?<View style={styles.heroLiveDot}/>:null}
+            (home?.live.length??0)>0&&styles.heroLive]}>
+            {(home?.live.length??0)>0?<View style={styles.heroLiveDot}/>:null}
             <AppText variant="caption" weight="bold" style={{color:"#FFFFFF"}}>
               {t(`competition.status.${competition.status}` as never)}
             </AppText>
@@ -518,11 +518,6 @@ export default function CompetitionDetailScreen(){
             onPress={()=>void shareCompetition()} style={styles.shareCoverButton}>
             <Ionicons name="share-social-outline" size={21} color="#FFFFFF"/>
           </Pressable>
-        </View>
-        <View style={styles.coverFormat}>
-          <AppText variant="caption" weight="bold" style={{color:"#FFFFFF"}}>
-            {t(`competition.format.${competition.format}` as never)}
-          </AppText>
         </View>
       </View>
       <View style={styles.identity}>
@@ -558,18 +553,17 @@ export default function CompetitionDetailScreen(){
       </Pressable>
       <View style={styles.metricDivider}/>
       <Pressable accessibilityRole="button" testID="competition-metric-matches"
-        accessibilityLabel={t("competition.profile.matches")} onPress={()=>switchTab("MATCHES")} style={styles.metric}>
+        accessibilityLabel={t("competition.profile.matches")} onPress={()=>{switchTab("MATCHES");onMatchStatusChange("ALL");}} style={styles.metric}>
         
         <AppText weight="bold" variant="bodyLarge">{competition.matches.length}</AppText>
         <AppText variant="caption" muted>{t("competition.profile.matches")}</AppText>
       </Pressable>
       <View style={styles.metricDivider}/>
       <Pressable accessibilityRole="button" testID="competition-metric-results"
-        accessibilityLabel={t("competition.profile.results")} onPress={()=>{switchTab("MATCHES");onMatchStatusChange(inProgress>0?"LIVE":"FINISHED");}} style={styles.metric}>
+        accessibilityLabel={t("competition.profile.results")} onPress={()=>{switchTab("MATCHES");onMatchStatusChange("FINISHED");}} style={styles.metric}>
         
-        <AppText weight="bold" variant="bodyLarge">{inProgress>0?inProgress:played}</AppText>
-        <AppText variant="caption" muted>{inProgress>0?
-          t("competition.profile.liveMatches"):t("competition.profile.results")}</AppText>
+        <AppText weight="bold" variant="bodyLarge">{played}</AppText>
+        <AppText variant="caption" muted>{t("competition.profile.results")}</AppText>
       </Pressable>
       <View style={styles.metricDivider}/><View style={styles.metric}><AppText weight="bold" variant="bodyLarge">{followState?.followerCount??"—"}</AppText><AppText variant="caption" muted>{t("competition.redesign.followers")}</AppText></View>
     </View>
@@ -579,13 +573,14 @@ export default function CompetitionDetailScreen(){
           t("competition.phase4.registerTeam"):
           home?.action.sub==="LIVE"?t("competition.phase4.liveMatches"):
           home?.action.sub==="RESULTS"?t("competition.phase4.finishedResults"):
-          t("competition.phase4.viewSchedule")}
+          home?.action.main==="TEAMS"?t("competition.detail.viewTeams"):
+          home?.action.main==="ABOUT"?t("competition.profile.about"):t("competition.phase4.viewSchedule")}
           onPress={openHomeAction}
           style={{flex:1}}/>
 
           {followState?<Button label={followState.following?t("social.unfollow"):t("social.follow")}
             onPress={()=>void toggleFollow()} loading={followBusy}
-            variant={followState.following?"secondary":"primary"} style={{flex:1}}/>:
+            variant="secondary" style={{flex:1}}/>:
             !session?<Button label={t("social.follow")} variant="secondary"
               onPress={()=>router.push("/login")} style={{flex:1}}/>:null}
 

@@ -453,6 +453,7 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
   const snapshot=competitionHomeSnapshot(competition);
   const highlightPreviews=updates.slice(0,2);
   const nextFixtureDate=snapshot.upcoming?displayTime(snapshot.upcoming.startsAt,language):null;
+  const nextFixtures=competition.matches.filter(match=>match.status==="SCHEDULED"&&match.startsAt!==null&&Date.parse(match.startsAt)>=Date.now()).sort((a,b)=>Date.parse(a.startsAt!)-Date.parse(b.startsAt!)).slice(0,2);
   return <View style={styles.stack} testID="competition-home-feed">
     {mode==="HOME"&&view==="OVERVIEW"?<>
     {snapshot.champion?<Card testID="competition-home-champion" style={styles.championCard}>
@@ -512,7 +513,7 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
       title={t("competition.profile.noLiveMatches")} icon="radio-outline"/>:null}
     </>:null}
     {mode==="HOME"&&view==="OVERVIEW"?<>
-      {live.length===0&&snapshot.upcoming&&nextFixtureDate?<Card
+      {snapshot.upcoming&&nextFixtureDate&&!(["COMPLETED","ARCHIVED","CANCELLED"].includes(competition.status))?<Card
         testID="competition-home-next-fixture" style={styles.featuredFixture}>
         <View style={[styles.featuredFixtureHead,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Ionicons name="calendar-outline" color={colors.primary} size={19}/>
@@ -523,7 +524,7 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
             {nextFixtureDate.date} · {nextFixtureDate.time}
           </AppText>
         </View>
-        <MatchCard match={snapshot.upcoming} offlineIds={offlineIds}/>
+        {nextFixtures.map(match=><MatchCard key={match.id} match={match} offlineIds={offlineIds}/>)}
       </Card>:null}
       {snapshot.registrationOpen?<Card testID="competition-home-overview" style={styles.overview}>
       <View style={[styles.sectionHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -593,6 +594,7 @@ function Home({competition,posts,onTabChange,mode="HOME",view="OVERVIEW"}:
         <Ionicons name={isRTL?"arrow-back":"arrow-forward"} size={17} color={colors.primary}/>
       </Pressable>
     </Card>:null}
+      {snapshot.registrationOpen&&competition.rewards.length>0?<Card style={{gap:8,padding:12}}><SectionHeading icon="gift-outline" title={t("competition.detail.sub.PRIZES")}/>{competition.rewards.slice(0,3).map((reward,index)=><View key={index} style={[styles.teamRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="medium" style={{flex:1}}>{reward.title}</AppText><AppText weight="semibold">{reward.prize}</AppText></View>)}</Card>:null}
       {!snapshot.registrationOpen&&competition.standings.length>0&&competition.format!=="KNOCKOUT"?<Card style={{gap:8,padding:12}}>
         <SectionHeading icon="podium-outline" title={t("competition.standings")} action={<Pressable accessibilityRole="button" onPress={()=>onTabChange("STANDINGS")} style={styles.aboutLink}><AppText variant="caption" style={{color:colors.primary}}>{t("competition.redesign.viewAll")}</AppText></Pressable>}/>
         {competitionStandingGroups(competition.standings,competition.format==="LEAGUE"?"LEAGUE":"GROUP").slice(0,2).map(group=><View key={group.key||"league"} style={{gap:4}}>

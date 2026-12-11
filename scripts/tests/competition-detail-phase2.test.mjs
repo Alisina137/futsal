@@ -25,7 +25,7 @@ test("open, eligible registration points to Teams → Registration without inven
 test("full or expired registration never advertises a registration action",()=>{
   const full=cup({teams:[...Array(4)].map((_,i)=>({teamId:String(i),status:"ACCEPTED"}))});
   assert.equal(competitionHomeSnapshot(full,NOW).registrationOpen,false);
-  assert.deepEqual(competitionHomeSnapshot(full,NOW).action,{main:"MATCHES",sub:"ALL"});
+  assert.deepEqual(competitionHomeSnapshot(full,NOW).action,{main:"TEAMS",sub:"PARTICIPANTS"});
   assert.equal(competitionHomeSnapshot(cup({registrationClosesAt:"2026-10-14T10:00:00Z"}),NOW).registrationOpen,false);
   assert.equal(competitionHomeSnapshot(cup({status:"REGISTRATION_CLOSED"}),NOW).registrationOpen,false);
 });
@@ -95,3 +95,5 @@ test("empty datasets expose truthful zeroes and a working Matches destination",(
   assert.equal(s.upcoming,null);
   assert.deepEqual(s.action,{main:"MATCHES",sub:"ALL"});
 });
+
+test("cancelled competitions link to information, not registration",()=>{assert.deepEqual(competitionHomeSnapshot(cup({status:"CANCELLED"}),NOW).action,{main:"ABOUT",sub:"OVERVIEW"});});
