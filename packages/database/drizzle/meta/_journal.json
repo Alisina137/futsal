@@ -344,6 +344,13 @@
       "when": 1796659200000,
       "tag": "0048_push_session_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796960000000,
+      "tag": "0049_session_client_platform",
+      "breakpoints": true
     }
   ]
 }
