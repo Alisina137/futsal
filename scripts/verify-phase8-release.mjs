@@ -35,9 +35,9 @@ const restore = read("scripts/restore-postgres.ps1");
 const gitignore = read(".gitignore");
 
 for (const marker of [
-  '"version": "1.0.0"',
+  '"version": "1.1.0"',
   '"package": "com.leaguekick.app"',
-  '"versionCode": 1',
+  '"versionCode": 2',
   '"icon": "./assets/icon.png"',
   '"foregroundImage": "./assets/adaptive-icon.png"',
 ]) requireText(appConfig, marker, "Android release configuration missing");

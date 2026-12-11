@@ -1,0 +1,35 @@
+name: Offline map Android native preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/offline-map-native-preflight.yml
+      - apps/mobile/plugins/with-offline-map.js
+      - apps/mobile/src/components/venues/VenueDiscoveryMap.android.tsx
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/verify-offline-maps.mjs
+      - run: pnpm --filter @leaguekick/mobile typecheck
+      - run: pnpm --filter @leaguekick/mobile exec expo prebuild --platform android --no-install --clean
+      - name: Confirm bundled real map and native autolinking
+        run: |
+          cmp apps/mobile/assets/maps/kabul.pmtiles apps/mobile/android/app/src/main/assets/kabul.pmtiles
+          grep -q 'versionName "1.1.0"' apps/mobile/android/app/build.gradle
+          pnpm --filter @leaguekick/mobile exec expo-modules-autolinking resolve --platform android > /tmp/autolink.json
+          grep -q 'expo-location' /tmp/autolink.json

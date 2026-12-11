@@ -14,7 +14,7 @@ export async function installedMaps(){
 export async function downloadMap(regionId:string,onProgress:(n:number)=>void){
  const r=catalog.regions.find(r=>r.id===regionId);
  if(!r||busy)throw Error("Invalid or concurrent map download");
- busy=true;const target=archiveUri(r),temp=target+".partial";
+ const target=archiveUri(r),temp=target+".partial";busy=true;
  try{
   await FileSystem.makeDirectoryAsync(root(),{intermediates:true});
   const old=await FileSystem.getInfoAsync(target,{md5:true});

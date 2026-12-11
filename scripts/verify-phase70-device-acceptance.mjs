@@ -25,7 +25,7 @@ if(!reportPath){
  const complete=passed===template.cases.length;
  if(complete){
   for(const key of Object.keys(template.device))assert.ok(typeof report.device?.[key]==="string"&&report.device[key].trim(),"Missing "+key);
-  assert.equal(report.device.runtime,"1.0.0");assert.equal(report.device.channel,"preview");
+  assert.equal(report.device.runtime,JSON.parse(readFileSync(new URL("../apps/mobile/app.json",import.meta.url),"utf8")).expo.version);assert.equal(report.device.channel,"preview");
   assert.match(report.device.updateId,/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i);
   assert.match(report.device.apiVersion,/^[a-f0-9]{12,40}$/i);
   assert.ok(Number.isFinite(Date.parse(report.device.testedAt)));
