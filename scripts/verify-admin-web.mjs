@@ -35,7 +35,7 @@ assert([index,authLayout,protectedLayout].every(source=>source.includes('Platfor
 assert(admin.includes('if(Platform.OS!=="web")return <Redirect href="/home"/>'), "The native admin screen must not mount.");
 assert(authStorage.includes('Platform.OS==="web"'), "Auth storage must have a browser-specific persistence path.");
 assert(authStorage.includes('sessionStorage?.setItem(SESSION_KEY,value)')&&authStorage.includes('localStorage?.removeItem(SESSION_KEY)'), "Scoped web credentials must be tab-scoped and legacy persistent credentials cleared.");
-assert(admin.includes('roles.includes("PLATFORM_ADMIN")'), "Admin screen must remain PLATFORM_ADMIN-gated.");
+assert(admin.includes('isPlatformAdminWorkspaceAllowed(Platform.OS,session)')&&readFileSync("apps/mobile/src/lib/web-platform-access.ts","utf8").includes('session.user.roles.includes("PLATFORM_ADMIN")'), "Admin screen must remain WEB-scoped and PLATFORM_ADMIN-gated.");
 assert(nav.includes('const adminNavItems'), "Admin must provide typed dedicated management navigation.");
 assert(sidebar.includes('function AdminSidebar'), "Admin must provide dedicated reusable sidebar.");
 assert(styles.includes('maxWidth: 1500'), "Admin workspace must use a desktop-width management layout.");

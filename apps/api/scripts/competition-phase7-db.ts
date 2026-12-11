@@ -713,8 +713,8 @@ try{
   const token66=new TokenService("phase66-test-secret-that-is-long-enough","phase66","mobile");
   let reads66=0;
   token66.setSnapshotValidator(async(id,sid)=>{reads66++;return measuredAccessProjection66(id,sid);});
-  const session66=await auth65.createSession({userId:admin60,refreshTokenHash:"phase66-"+stamp,expiresAt:expiry65});
-  const adminToken66=(await token66.createAccessToken(admin60,["PLATFORM_ADMIN"],session66.id)).token;
+  const session66=await auth65.createSession({userId:admin60,refreshTokenHash:"phase66-"+stamp,expiresAt:expiry65,clientPlatform:"WEB"});
+  const adminToken66=(await token66.createAccessToken(admin60,["PLATFORM_ADMIN"],session66.id,Date.now(),"WEB")).token;
   assert.deepEqual((await token66.verifyAccessToken(adminToken66)).roles,["PLATFORM_ADMIN"]);assert.equal(reads66,1);
   await q("delete from user_roles where user_id=$1 and role='PLATFORM_ADMIN'",[admin60]);
   await assert.rejects(()=>token66.verifyAccessToken(adminToken66),{code:"ADMIN_ACCESS_REVOKED"});assert.equal(reads66,2);

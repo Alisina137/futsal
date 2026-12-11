@@ -43,7 +43,7 @@ assert.equal(layout.split("<OwnerTopNav/>").length-1,1,
 must(dashboard,['if(preferred==="VENUE_OWNER"&&roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;',
   'if(roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;',
   'if(roles.includes("REFEREE"))return <RefereeDashboard/>;',
-  'if(roles.includes("PLATFORM_ADMIN"))return <Redirect href="/admin"/>;'],
+  'if(roles.includes("PLATFORM_ADMIN"))return <Redirect href="/home"/>;'],
   "role dashboard resolution");
 must(subscription,['role === "VENUE_OWNER" ? "/owner/overview" : "/teams"'],
   "subscription dashboard CTA");
