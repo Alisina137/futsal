@@ -1,12 +1,15 @@
+import { clientPlatformSchema } from "@leaguekick/contracts";
+import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
+import { scopedRoles, validateSessionPlatform } from "./platform-session.js";
 import { createHash, randomBytes } from "node:crypto";
 import type { UserRole } from "@leaguekick/contracts";
 import { userRoleSchema } from "@leaguekick/contracts";
 import { SignJWT, jwtVerify } from "jose";
 import { errors } from "../../lib/errors.js";
 
-export type AccessClaims = { userId: string; roles: UserRole[]; sessionId?:string };
+export type AccessClaims = { userId: string; roles: UserRole[]; sessionId?:string; clientPlatform?: ClientPlatform };
 export type AccessAccountStatus = "ACTIVE" | "SUSPENDED" | "DELETED" | null;
-export type AccessSnapshot={status:AccessAccountStatus;revokedAt:Date|null;sessionActive:boolean;roles:UserRole[]};
+export type AccessSnapshot={status:AccessAccountStatus;revokedAt:Date|null;sessionActive:boolean;roles:UserRole[];clientPlatform?:ClientPlatform|null};
 
 export class TokenService {
   private readonly key: Uint8Array;
@@ -24,9 +27,9 @@ export class TokenService {
     this.key = new TextEncoder().encode(secret);
   }
 
-  async createAccessToken(userId: string, roles: UserRole[],sessionId?:string,authenticatedAt=Date.now()) {
+  async createAccessToken(userId: string, roles: UserRole[],sessionId?:string,authenticatedAt=Date.now(),clientPlatform?:ClientPlatform) {
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-    const token = await new SignJWT({ roles, authTimeMs: authenticatedAt,...(sessionId?{sid:sessionId}:{}) })
+    const token = await new SignJWT({ roles:scopedRoles(roles,clientPlatform), authTimeMs: authenticatedAt,...(clientPlatform?{clientPlatform}:{}),...(sessionId?{sid:sessionId}:{}) })
       .setProtectedHeader({ alg: "HS256" })
       .setSubject(userId)
       .setIssuer(this.issuer)
@@ -42,6 +45,7 @@ export class TokenService {
     let roles: UserRole[];
     let payloadAuthTimeMs: number | null = null;
     let sessionId:string|undefined;
+    let clientPlatform:ClientPlatform|undefined;
 
     try {
       const { payload } = await jwtVerify(token, this.key, { issuer: this.issuer, audience: this.audience, algorithms:["HS256"], requiredClaims:["sub","iat","exp"] });
@@ -50,6 +54,7 @@ export class TokenService {
       if (!parsedRoles.success) throw new Error("invalid roles");
       userId = payload.sub;
       if(payload.sid!==undefined){if(typeof payload.sid!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sid))throw Error("invalid session");sessionId=payload.sid;}
+      clientPlatform = payload.clientPlatform===undefined?undefined:clientPlatformSchema.parse(payload.clientPlatform);
       roles = parsedRoles.data;
       payloadAuthTimeMs = typeof payload.authTimeMs === "number" ? payload.authTimeMs : typeof payload.iat === "number" ? payload.iat * 1000 : null;
     } catch {
@@ -58,6 +63,7 @@ export class TokenService {
 
     // One fresh snapshot per authenticated request. No cross-request authorization cache.
     const snapshot=this.snapshotValidator?await this.snapshotValidator(userId,sessionId):null;
+    validateSessionPlatform(clientPlatform,snapshot);
     if (snapshot||this.accessValidator) {
       const status = snapshot?snapshot.status:await this.accessValidator!(userId);
       if (status === "SUSPENDED") {
@@ -89,7 +95,12 @@ export class TokenService {
       roles=roles.filter(role=>liveRoles.includes(role));
     }
 
-    return { userId, roles,...(sessionId?{sessionId}:{}) };
+    if(clientPlatform){
+      const eligible=scopedRoles(snapshot!.roles,clientPlatform);
+      roles=roles.filter(role=>eligible.includes(role));
+      if(clientPlatform==="WEB"&&!roles.length) throw errors.forbidden("PLATFORM_ROLE_DENIED","This session no longer has web management access.");
+    }
+    return { userId, roles,...(sessionId?{sessionId}:{}),...(clientPlatform?{clientPlatform}:{}) };
   }
 
   setSnapshotValidator(validator:(userId:string,sessionId?:string)=>Promise<AccessSnapshot>){this.snapshotValidator=validator;}
