@@ -11,7 +11,7 @@ export function isNativeSessionAllowed(session:Pick<AuthResponse,"user"|"clientP
   if(session.clientPlatform!=="MOBILE")return false;
   const roles=session.user.roles;
   const policy=resolvePlatformAccess("MOBILE",roles);
-  return policy.allowed&&roles.length===policy.roles.length&&roles.every(role=>policy.roles.includes(role));
+  return policy.allowed&&roles.length===policy.roles.length&&new Set(roles).size===roles.length&&roles.every(role=>policy.roles.includes(role));
 }
 
 /** Client navigation is defense in depth, not resource authorization.

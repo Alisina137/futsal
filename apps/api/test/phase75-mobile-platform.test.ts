@@ -1,10 +1,10 @@
 import {describe,expect,it} from "vitest";
 import type {AuthResponse,UserRole} from "@leaguekick/contracts";
 import {resolvePlatformAccess} from "@leaguekick/contracts/platform-access";
-import {platformAuthPayload,isNativeSessionAllowed,mobileProtectedDestination} from "../../mobile/src/lib/mobile-platform-access";
-import {loginDestination} from "../../mobile/src/lib/login-destination";
-import {availableDashboardRoles} from "../../mobile/src/lib/dashboard-role-options";
-import {classifySessionFailure} from "../../mobile/src/lib/session-recovery";
+import {platformAuthPayload,isNativeSessionAllowed,mobileProtectedDestination} from "../../mobile/src/lib/mobile-platform-access.ts";
+import {loginDestination} from "../../mobile/src/lib/login-destination.ts";
+import {availableDashboardRoles} from "../../mobile/src/lib/dashboard-role-options.ts";
+import {classifySessionFailure} from "../../mobile/src/lib/session-recovery.ts";
 
 const roles:UserRole[]=["PLAYER","TEAM_MANAGER","REFEREE","VENUE_STAFF","COMPETITION_ADMIN","VENUE_OWNER","PLATFORM_ADMIN"];
 const session=(assigned:UserRole[],clientPlatform?:"MOBILE"|"WEB")=>({user:{roles:assigned},...(clientPlatform?{clientPlatform}:{})}) as Pick<AuthResponse,"user"|"clientPlatform">;

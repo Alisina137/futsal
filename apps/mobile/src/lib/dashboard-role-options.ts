@@ -1,4 +1,4 @@
-import type {DashboardRole} from "./dashboard-role";
+import type {DashboardRole} from "./dashboard-role.ts";
 
 /** Only an assigned role grants its dashboard UI. Normal users (roles=[])
  * retain Home, Venues, Teams and Reservations but not a Player Dashboard.

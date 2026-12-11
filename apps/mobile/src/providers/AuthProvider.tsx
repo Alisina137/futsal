@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if(Platform.OS!=="web"&&!isNativeSessionAllowed(stored)){
         // Existing Android installations sign in once to obtain an immutable
         // MOBILE session. Do not relabel, reuse or display a legacy/admin token.
-        await clearSession();
+        await clearSession().catch(()=>undefined);
         void authApi.logout(stored.refreshToken,stored.accessToken).catch(()=>undefined);
         return;
       }
@@ -202,7 +202,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (input: LoginRequest) => {
     const epoch = ++actorEpoch.current;
     const next = await authApi.login(input);
-    if (epoch !== actorEpoch.current) throw new Error("Sign-in was superseded.");
+    if (epoch !== actorEpoch.current) {
+      void authApi.logout(next.refreshToken,next.accessToken).catch(()=>undefined);
+      throw new Error("Sign-in was superseded.");
+    }
     return adopt(next);
   }, [adopt]);
   const register = useCallback(async (input: RegisterRequest) => {

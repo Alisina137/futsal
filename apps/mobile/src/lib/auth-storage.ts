@@ -29,7 +29,11 @@ export async function readStoredSession():Promise<AuthResponse|null>{
   // Return well-formed legacy sessions to the provider for safe cleanup;
   // never restore them as authenticated native sessions.
   return parsed.data;
- }catch{return null;}
+ }catch{
+  // Corrupt native storage is never treated as an authenticated session.
+  if(Platform.OS!=="web")await SecureStore.deleteItemAsync(SESSION_KEY).catch(()=>undefined);
+  return null;
+ }
 }
 export async function writeStoredSession(session:AuthResponse):Promise<void>{
  const value=JSON.stringify(session);
