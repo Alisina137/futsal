@@ -19,7 +19,7 @@ import {
   competitionUpdateRequestSchema,
   competitionRewardsUpdateRequestSchema,
 } from "@leaguekick/contracts";
-import { requireAuth } from "../../middleware/auth.js";
+import { requireAuth,requireRole } from "../../middleware/auth.js";
 import {errors} from "../../lib/errors.js";
 import type { TokenService } from "../auth/token.service.js";
 import type { CompetitionService } from "./competition.service.js";
@@ -151,6 +151,15 @@ export function createOwnerCompetitionRouter(service: CompetitionService, tokens
     legacyHeaders: false,
   });
 
+  router.get("/competitions/:competitionId/admins",auth,requireRole("VENUE_OWNER"),async(req,res,next)=>{
+    try{res.set("Cache-Control","no-store");res.json(await service.listAdmins(req.auth!.userId,idSchema.parse(req.params.competitionId)));}catch(e){next(e);}
+  });
+  router.post("/competitions/:competitionId/admins",auth,requireRole("VENUE_OWNER"),writeLimiter,async(req,res,next)=>{
+    try{const {username}=z.object({username:z.string().trim().min(3).max(30)}).strict().parse(req.body);res.set("Cache-Control","no-store");res.json(await service.assignAdmin(req.auth!.userId,idSchema.parse(req.params.competitionId),username));}catch(e){next(e);}
+  });
+  router.delete("/competitions/:competitionId/admins/:userId",auth,requireRole("VENUE_OWNER"),writeLimiter,async(req,res,next)=>{
+    try{res.set("Cache-Control","no-store");res.json(await service.revokeAdmin(req.auth!.userId,idSchema.parse(req.params.competitionId),idSchema.parse(req.params.userId)));}catch(e){next(e);}
+  });
   router.get("/competitions", auth, async (request, response, next) => {
     try { response.json(await service.listOwner(request.auth!.userId)); }
     catch (error) { next(error); }
@@ -294,4 +303,18 @@ export function createOwnerCompetitionRouter(service: CompetitionService, tokens
   });
 
   return router;
+}
+
+/** Dedicated allowlist: never forward owner-only venue or destructive operations. */
+export function createAssignedCompetitionRouter(service:CompetitionService,tokens:TokenService){
+ const router=Router();
+ router.use(requireAuth(tokens),requireRole("COMPETITION_ADMIN"),(_req,res,next)=>{res.set("Cache-Control","no-store");next();});
+ const limit=rateLimit({windowMs:60_000,limit:50,standardHeaders:"draft-8",legacyHeaders:false});
+ router.get("/competitions",async(req,res,next)=>{try{res.json(await service.assignedList(req.auth!.userId));}catch(e){next(e);}});
+ router.get("/competitions/:id",async(req,res,next)=>{try{res.json(await service.assignedDetail(req.auth!.userId,idSchema.parse(req.params.id)));}catch(e){next(e);}});
+ router.post("/competitions/:id/state",limit,async(req,res,next)=>{try{res.json(await service.assignedState(req.auth!.userId,idSchema.parse(req.params.id),competitionStateRequestSchema.parse(req.body)));}catch(e){next(e);}});
+ router.patch("/competitions/:id/registrations/:teamId",limit,async(req,res,next)=>{try{res.json(await service.assignedRegistration(req.auth!.userId,idSchema.parse(req.params.id),idSchema.parse(req.params.teamId),competitionRegistrationDecisionRequestSchema.parse(req.body)));}catch(e){next(e);}});
+ router.put("/competitions/:id/matches/:matchId/schedule",limit,async(req,res,next)=>{try{res.json(await service.assignedSchedule(req.auth!.userId,idSchema.parse(req.params.id),idSchema.parse(req.params.matchId),competitionMatchScheduleRequestSchema.parse(req.body)));}catch(e){next(e);}});
+ router.put("/competitions/:id/matches/:matchId/result",limit,async(req,res,next)=>{try{res.json(await service.assignedResult(req.auth!.userId,idSchema.parse(req.params.id),idSchema.parse(req.params.matchId),competitionMatchResultRequestSchema.parse(req.body)));}catch(e){next(e);}});
+ return router;
 }

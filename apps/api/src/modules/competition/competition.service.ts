@@ -74,6 +74,54 @@ export class CompetitionService {
     return result;
   }
 
+  async assignedList(actorId:string){
+    if(!this.repository.listAssignedCompetitions)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");
+    return {competitions:await this.repository.listAssignedCompetitions(actorId)};
+  }
+  private async assigned<T>(actorId:string,id:string,run:(service:CompetitionService,resources:import("./competition.types.js").AssignmentResources)=>Promise<T>){
+    if(!this.repository.withAssignedCompetition)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");
+    const queued:Array<[string,string,string,string,string[]]>=[];
+    const result=await this.repository.withAssignedCompetition(actorId,id,this.now(),(repository,resources)=>run(new CompetitionService(repository,this.now,this.notifications,args=>queued.push(args)),resources));
+    for(const args of queued)await this.notifyCompetition(...args);
+    return result;
+  }
+  async assignedDetail(actorId:string,id:string){
+    return this.assigned(actorId,id,async(service,resources)=>({competition:await service.getOwner(actorId,id),...resources}));
+  }
+  async assignedState(actorId:string,id:string,input:CompetitionStateRequest){
+    if(!["OPEN_REGISTRATION","CLOSE_REGISTRATION","GENERATE_FIXTURES","GENERATE_KNOCKOUT","COMPLETE"].includes(input.action))throw errors.forbidden("COMPETITION_ACTION_DENIED","This action is reserved for the venue owner.");
+    return this.assigned(actorId,id,async service=>({competition:await service.changeState(actorId,id,input)}));
+  }
+  async assignedRegistration(actorId:string,id:string,teamId:string,input:CompetitionRegistrationDecisionRequest){
+    return this.assigned(actorId,id,async service=>({registration:await service.decideRegistration(actorId,id,teamId,input)}));
+  }
+  async assignedSchedule(actorId:string,id:string,matchId:string,input:CompetitionMatchScheduleRequest){
+    return this.assigned(actorId,id,async service=>({competition:await service.scheduleMatch(actorId,id,matchId,input)}));
+  }
+  async assignedResult(actorId:string,id:string,matchId:string,input:CompetitionMatchResultRequest){
+    // Corrections and roster statistics remain on the established owner workflow.
+    // Do not accept an empty stats payload that would erase previously recorded statistics.
+    if(input.correctionReason||input.confirmImpact||input.playerStats.length)throw errors.forbidden("COMPETITION_ACTION_DENIED","Use the owner workflow for result corrections and player statistics.");
+    return this.assigned(actorId,id,async service=>{
+      const match=await service.repository.getMatch(matchId);
+      if(!match||match.competitionId!==id||!["SCHEDULED","IN_PROGRESS"].includes(match.status))throw errors.forbidden("COMPETITION_ACTION_DENIED","Only a scheduled or in-progress assigned match can receive an initial result.");
+      return service.enterResult(actorId,id,matchId,input);
+    });
+  }
+  async listAdmins(ownerId:string,id:string){
+    if(!this.repository.listCompetitionAdmins)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");
+    return {admins:await this.repository.listCompetitionAdmins(ownerId,id,this.now())};
+  }
+  async assignAdmin(ownerId:string,id:string,username:string){
+    if(!this.repository.assignCompetitionAdmin)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");
+    return {admins:await this.repository.assignCompetitionAdmin(ownerId,id,username,this.now())};
+  }
+  async revokeAdmin(ownerId:string,id:string,target:string){
+    if(!this.repository.revokeCompetitionAdmin)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Assignment management unavailable.");
+    await this.repository.revokeCompetitionAdmin(ownerId,id,target,this.now());
+    return {ok:true};
+  }
+
   /** Report and official result share the existing competition transaction. */
   async withRefereeReview<T>(ownerUserId:string,competitionId:string,matchId:string,
     run:(db:Database,publish:(input:CompetitionMatchResultRequest,revision:number)=>Promise<unknown>)=>Promise<T>):Promise<T>{

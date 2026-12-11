@@ -1066,6 +1066,13 @@ export const competitionTeams = pgTable(
   ],
 );
 
+export const competitionAdminAssignments=pgTable("competition_admin_assignments",{
+ competitionId:uuid("competition_id").notNull().references(()=>competitions.id,{onDelete:"cascade"}),
+ userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+ assignedByUserId:uuid("assigned_by_user_id").references(()=>users.id,{onDelete:"set null"}),
+ assignedAt:timestamp("assigned_at",{withTimezone:true}).notNull().defaultNow(),
+},table=>[primaryKey({columns:[table.competitionId,table.userId]}),index("competition_admin_assignments_user_idx").on(table.userId)]);
+
 export const competitionMatches = pgTable(
   "competition_matches",
   {

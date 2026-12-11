@@ -6,7 +6,7 @@ import {
   socialPostComments,socialPosts,supportTicketEvents,supportTickets,
   userRoles,users,venuePosts,venuePromotions,venues,venueReviews,venueReviewDetails,
   bookings,teams,competitions,roleSubscriptions,teamExtraSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
-} from "@leaguekick/database";
+,competitionAdminAssignments} from "@leaguekick/database";
 import type {AdminPhase6Page,UserDto} from "@leaguekick/contracts";
 import {errors} from "../../lib/errors.js";
 
@@ -203,7 +203,7 @@ export class AdminTrustService{
   }
   async privacyStatus(actor:string){
     const now=this.now();
-    const [future,ownedVenue,ownedTeam,paid,extraPaid,roles,activeSessions,requests]=await Promise.all([
+    const [future,ownedVenue,ownedTeam,paid,extraPaid,roles,activeSessions,requests,assignments]=await Promise.all([
       this.db.select({id:bookings.id}).from(bookings).where(and(eq(bookings.playerUserId,actor),inArray(bookings.status,["PENDING","CONFIRMED"]),gt(bookings.endsAt,now))).limit(1),
       this.db.select({id:venues.id}).from(venues).where(eq(venues.ownerUserId,actor)).limit(1),
       this.db.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,actor),eq(teams.status,"ACTIVE"))).limit(1),
@@ -212,12 +212,13 @@ export class AdminTrustService{
       this.db.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actor),eq(userRoles.role,"PLATFORM_ADMIN"))).limit(1),
       this.db.select({id:sessions.id,deviceLabel:sessions.deviceLabel,lastSeenAt:sessions.lastSeenAt,expiresAt:sessions.expiresAt}).from(sessions).where(and(eq(sessions.userId,actor),isNull(sessions.revokedAt),gt(sessions.expiresAt,now))).orderBy(desc(sessions.lastSeenAt)).limit(100),
       this.db.select({id:supportTickets.id,status:supportTickets.status,createdAt:supportTickets.createdAt}).from(supportTickets).innerJoin(supportTicketEvents,and(eq(supportTicketEvents.ticketId,supportTickets.id),eq(supportTicketEvents.action,"PRIVACY_IDENTITY_VERIFIED"))).where(and(eq(supportTickets.requesterUserId,actor),eq(supportTickets.subject,"Verified account deletion request"))).orderBy(desc(supportTickets.createdAt)).limit(1),
+      this.db.select({id:competitionAdminAssignments.competitionId}).from(competitionAdminAssignments).where(eq(competitionAdminAssignments.userId,actor)).limit(1),
     ]);
     const blockers:string[]=[];
     if(future.length)blockers.push("ACTIVE_BOOKINGS");
     if(ownedVenue.length||ownedTeam.length)blockers.push("OWNERSHIP");
     if(paid.length||extraPaid.length)blockers.push("ACTIVE_SUBSCRIPTION");
-    if(roles.length)blockers.push("ADMIN_ROLE");
+    if(roles.length||assignments.length)blockers.push("ADMIN_ROLE");
     return {blockers,sessions:activeSessions,deletionRequest:requests[0]??null};
   }
 

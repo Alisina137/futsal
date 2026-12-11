@@ -31,14 +31,17 @@ export function validateRefreshPlatform(stored:ClientPlatform|null|undefined,req
  * Legacy clients remain unchanged until the coordinated cutover.
  */
 export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
-  if(claims.clientPlatform===undefined)return;
   const path=originalUrl.split("?")[0]!.replace(/\/+$/,"").toLowerCase();
   const deny=()=>{throw errors.forbidden("PLATFORM_ROUTE_DENIED","This operation is unavailable on this platform.");};
+  if(path==="/api/v1/competition-admin"||path.startsWith("/api/v1/competition-admin/")){
+    if(!claims.clientPlatform||!claims.roles.includes("COMPETITION_ADMIN"))deny();
+    return;
+  }
+  if(claims.clientPlatform===undefined)return;
   if(claims.clientPlatform==="MOBILE"){
     if(path==="/api/v1/admin"||path.startsWith("/api/v1/admin/"))deny();
     if(path==="/api/v1/owner"||path.startsWith("/api/v1/owner/")){
       if(claims.roles.includes("VENUE_OWNER"))return;
-      if(claims.roles.includes("COMPETITION_ADMIN")&&(path==="/api/v1/owner/competitions"||path.startsWith("/api/v1/owner/competitions/")))return;
       deny();
     }
     return;
@@ -50,9 +53,6 @@ export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
   }
   if(path==="/api/v1/owner"||path.startsWith("/api/v1/owner/")){
     if(claims.roles.includes("VENUE_OWNER"))return;
-    // Competition admins must still pass existing resource checks. A dedicated
-    // assignment-scoped management entry is implemented in Phase 78.
-    if(claims.roles.includes("COMPETITION_ADMIN")&&(path==="/api/v1/owner/competitions"||path.startsWith("/api/v1/owner/competitions/")))return;
   }
   deny();
 }

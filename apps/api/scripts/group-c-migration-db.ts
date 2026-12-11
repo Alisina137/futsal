@@ -3,7 +3,7 @@ import { verifyScopedAuthOnDisposableDatabase } from "./phase74-scoped-auth-db.j
 import {createDatabase} from "@leaguekick/database";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease,applyPushBindingMigration,verifyPushBindingRelease,applySessionScopeMigration,verifySessionScopeRelease} from "../src/group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,groupCRenderTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease,applyPushBindingMigration,verifyPushBindingRelease,applySessionScopeMigration,verifySessionScopeRelease,applyAssignmentMigration,verifyAssignmentRelease} from "../src/group-c-release.js";
 const url=process.env.DATABASE_URL??"";
 const parsed=url?new URL(url):null;
 if(process.env.CI!=="true"||parsed?.pathname!=="/futsal_ci"||!["127.0.0.1","localhost"].includes(parsed.hostname))
@@ -20,6 +20,12 @@ try{
  assert.equal(await applyGroupCMigration(pool,url,target),"already_applied");
  await assert.rejects(applyGroupCMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
  // Only this isolated, empty CI database is reverted to test the exact upgrade.
+ await verifyAssignmentRelease(pool,url,target);
+ assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
+ await assert.rejects(applyAssignmentMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
+ await pool.query("drop table public.competition_admin_assignments");
+ await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797046400000");
+ await assert.rejects(verifyAssignmentRelease(pool,url,target),/GROUP_I_ASSIGNMENT_MIGRATION_PENDING/);
  await verifySessionScopeRelease(pool,url,target);
  assert.equal(await applySessionScopeMigration(pool,url,target),"already_applied");
  await assert.rejects(applySessionScopeMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
@@ -72,6 +78,9 @@ try{
  assert.equal(await applySessionScopeMigration(pool,url,target),"applied");
  await verifySessionScopeRelease(pool,url,target);await verifyPushBindingRelease(pool,url,target);
  assert.equal(await applySessionScopeMigration(pool,url,target),"already_applied");
+ assert.equal(await applyAssignmentMigration(pool,url,target),"applied");
+ await verifyAssignmentRelease(pool,url,target);
+ assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await verifyScopedAuthOnDisposableDatabase(db,pool,url);
  console.log("Phase 74 session scope migration verified: exact target, additive upgrade and idempotency.");
  console.log("Phase 65 push binding migration verified: fixed target, additive upgrade, idempotency and previous release compatibility.");

@@ -30,7 +30,7 @@ import { createTeamManagerPhase3Router, type TeamManagerPhase3Service } from "./
 import { createPlayerDashboardPhase1Router, type PlayerDashboardPhase1Service } from "./modules/team/player-dashboard-phase1.routes.js";
 import { createPlayerDashboardPhase2Router, type PlayerDashboardPhase2Service } from "./modules/team/player-dashboard-phase2.routes.js";
 import { createPlayerDashboardPhase3Router, type PlayerDashboardPhase3Service } from "./modules/team/player-dashboard-phase3.routes.js";
-import { createCompetitionRouter, createOwnerCompetitionRouter } from "./modules/competition/competition.routes.js";
+import { createCompetitionRouter, createOwnerCompetitionRouter,createAssignedCompetitionRouter } from "./modules/competition/competition.routes.js";
 import type { CompetitionService } from "./modules/competition/competition.service.js";
 import {createRefereeRouter,createOwnerRefereeReportRouter,type RefereeService} from "./modules/referee/referee.routes.js";
 import {createRefereePhase2Router,createOwnerRefereePhase2Router,type RefereePhase2Service} from "./modules/referee/referee-phase2.routes.js";
@@ -349,6 +349,7 @@ export function createApp(deps: AppDependencies) {
   if (deps.competitionService) {
     app.use("/api/v1", createCompetitionRouter(deps.competitionService, deps.tokenService));
     app.use("/api/v1/owner", createOwnerCompetitionRouter(deps.competitionService, deps.tokenService));
+    app.use("/api/v1/competition-admin",createAssignedCompetitionRouter(deps.competitionService,deps.tokenService));
   }
 
   if (deps.commercialService) {

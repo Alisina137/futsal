@@ -81,7 +81,14 @@ export type CompetitionTeamRecord = {
 
 export type PublicCompetitionReader=Pick<CompetitionRepository,"getCompetitionRecord"|"getCompetitionDto"|"listPublicMatchPlayerStats"|"listCompetitionMedia"|"listPublicCompetitionMediaPage">;
 
+export type AssignmentResources={areas:Array<{id:string;name:string}>;referees:Array<{id:string;displayName:string;username:string|null}>};
+export type CompetitionAdminMember={id:string;displayName:string;username:string|null;assignedAt:Date};
 export interface CompetitionRepository {
+  listAssignedCompetitions?(actorId:string):Promise<CompetitionListItemDto[]>;
+  withAssignedCompetition?<T>(actorId:string,competitionId:string,now:Date,work:(repository:CompetitionRepository,resources:AssignmentResources)=>Promise<T>):Promise<T>;
+  listCompetitionAdmins?(ownerId:string,competitionId:string,now:Date):Promise<CompetitionAdminMember[]>;
+  assignCompetitionAdmin?(ownerId:string,competitionId:string,username:string,now:Date):Promise<CompetitionAdminMember[]>;
+  revokeCompetitionAdmin?(ownerId:string,competitionId:string,targetId:string,now:Date):Promise<void>;
   refereeReviewConnection?():Database;
   withCompetitionWrite<T>(competitionId:string,ownerUserId:string,now:Date,matchId:string|undefined,write:(repository:CompetitionRepository)=>Promise<T>):Promise<T>;
   publicSnapshot<T>(read:(reader:PublicCompetitionReader)=>Promise<T>):Promise<T>;
