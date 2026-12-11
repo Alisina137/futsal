@@ -16,7 +16,7 @@ const one=async(sql:string,params:unknown[]=[]) => (await q(sql,params)).rows[0]
 const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN",staff:"VENUE_STAFF",competition:"COMPETITION_ADMIN",deletion:null} as const;
 try{
  for(const role of roles){
-   const username="qa70_"+role;
+   const username="qa70_"+role.slice(0,7);
    const registration=registerRequestSchema.parse({username,password,confirmPassword:password,preferredLanguage:"en"});
    const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify(registration)});
    if(res.status!==201){const error=await res.json().catch(()=>null);throw Error("Synthetic registration failed: "+role+" HTTP "+res.status+" "+(error?.error?.code??"unknown"));}

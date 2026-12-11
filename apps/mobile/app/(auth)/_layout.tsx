@@ -12,7 +12,7 @@ export default function AuthLayout() {
   const {next}=useGlobalSearchParams<{next?:string}>();
 
   if (status === "authenticated") {
-    return <Redirect href={Platform.OS==="web"?webLoginDestination(adminMode?"/admin":next,session?.user.roles??[]):loginDestination(next,adminMode,Platform.OS!=="web")} />;
+    return <Redirect href={Platform.OS==="web"?webLoginDestination(adminMode?"/admin":next,session?.user.roles??[]):loginDestination(next,adminMode,true)} />;
   }
 
   return <Stack screenOptions={{ headerShown: false, animation: "none" }} />;

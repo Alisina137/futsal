@@ -62,7 +62,7 @@ assert.ok(routes.includes('requireRole("PLATFORM_ADMIN")'),
 assert.ok(api.includes('path.startsWith("/api/v1/admin/")')&&
   api.includes('init.signal?.addEventListener("abort",externalAbort'),
   "Admin queries must bypass local cache and obey abort.");
-assert.ok(storage.includes('s.sessionStorage??null')&&
+assert.ok(storage.includes('s.sessionStorage?.setItem(SESSION_KEY,value)')&&storage.includes('isWebSessionAllowed(session)')&&
   storage.includes('s.localStorage?.removeItem(SESSION_KEY)'),
   "Browser admin credentials must not persist in old localStorage.");
 assert.ok(token.includes('setAdminRoleValidator')&&
