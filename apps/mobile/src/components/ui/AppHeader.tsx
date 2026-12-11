@@ -62,6 +62,7 @@ export function AppHeader(){
     {key:"management",label:t("phase76.management"),icon:"grid-outline",href:"/dashboard"},
     ...(user?.roles.includes("PLATFORM_ADMIN")?[{key:"admin",label:t("phase7.admin.title"),icon:"shield-checkmark-outline" as IconName,href:"/admin"}]:[]),
     ...(user?.roles.includes("VENUE_OWNER")?[{key:"owner",label:t("rf1.dashboardRole.VENUE_OWNER"),icon:"business-outline" as IconName,href:"/owner/overview"}]:[]),
+    ...(user?.roles.includes("COMPETITION_ADMIN")?[{key:"competitionAdmin",label:t("phase78.workspace"),icon:"trophy-outline" as IconName,href:"/competition-admin"}]:[]),
     {key:"account",label:t("profile.title"),icon:"person-circle-outline",href:"/profile/account"},
     {key:"deletion",label:t("phase76.deletion"),icon:"shield-outline",href:"/account-deletion"},
     {key:"signout",label:t("common.signOut"),icon:"log-out-outline",href:"signout"},

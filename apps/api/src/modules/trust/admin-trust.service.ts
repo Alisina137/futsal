@@ -6,7 +6,8 @@ import {
   socialPostComments,socialPosts,supportTicketEvents,supportTickets,
   userRoles,users,venuePosts,venuePromotions,venues,venueReviews,venueReviewDetails,
   bookings,teams,competitions,roleSubscriptions,teamExtraSubscriptions,sessions,teamMemberships,socialFollows,playerProfiles,notificationPreferences,socialPostLikes,socialPostCommentLikes,venueFollows,
-,competitionAdminAssignments} from "@leaguekick/database";
+  competitionAdminAssignments,
+} from "@leaguekick/database";
 import type {AdminPhase6Page,UserDto} from "@leaguekick/contracts";
 import {errors} from "../../lib/errors.js";
 

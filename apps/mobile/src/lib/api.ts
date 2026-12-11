@@ -1393,6 +1393,22 @@ export const manualTeamApi = {
       { method: "POST" }, accessToken),
 };
 
+export type AssignedCompetitionDetail={competition:CompetitionDto;areas:Array<{id:string;name:string}>;referees:Array<{id:string;displayName:string;username:string|null}>};
+export type CompetitionAdminMember={id:string;displayName:string;username:string|null;assignedAt:string};
+const assignedPath=(id:string)=>"/api/v1/competition-admin/competitions/"+encodeURIComponent(id);
+const adminAssignmentPath=(id:string)=>"/api/v1/owner/competitions/"+encodeURIComponent(id)+"/admins";
+export const competitionAdminApi={
+ list:(token:string)=>networkRequest<{competitions:CompetitionListItemDto[]}>("/api/v1/competition-admin/competitions",{cache:"no-store"},token),
+ detail:(token:string,id:string)=>networkRequest<AssignedCompetitionDetail>(assignedPath(id),{cache:"no-store"},token),
+ state:(token:string,id:string,action:CompetitionStateRequest["action"])=>networkRequest<{competition:CompetitionDto}>(assignedPath(id)+"/state",{method:"POST",body:JSON.stringify({action})},token),
+ registration:(token:string,id:string,teamId:string,status:CompetitionRegistrationDecisionRequest["status"])=>networkRequest<unknown>(assignedPath(id)+"/registrations/"+encodeURIComponent(teamId),{method:"PATCH",body:JSON.stringify({status})},token),
+ schedule:(token:string,id:string,matchId:string,input:CompetitionMatchScheduleRequest)=>networkRequest<{competition:CompetitionDto}>(assignedPath(id)+"/matches/"+encodeURIComponent(matchId)+"/schedule",{method:"PUT",body:JSON.stringify(input)},token),
+ result:(token:string,id:string,matchId:string,homeScore:number,awayScore:number)=>networkRequest<unknown>(assignedPath(id)+"/matches/"+encodeURIComponent(matchId)+"/result",{method:"PUT",body:JSON.stringify({homeScore,awayScore,playerStats:[],confirmImpact:false})},token),
+ admins:(token:string,id:string)=>networkRequest<{admins:CompetitionAdminMember[]}>(adminAssignmentPath(id),{cache:"no-store"},token),
+ assign:(token:string,id:string,username:string)=>networkRequest<{admins:CompetitionAdminMember[]}>(adminAssignmentPath(id),{method:"POST",body:JSON.stringify({username})},token),
+ revoke:(token:string,id:string,userId:string)=>networkRequest<{ok:boolean}>(adminAssignmentPath(id)+"/"+encodeURIComponent(userId),{method:"DELETE"},token),
+};
+
 export const competitionApi = {
   venueMatches:(venueId:string,scope:"upcoming"|"results",page=1,
     filters?:{competitionId?:string;teamId?:string;year?:number;month?:number;week?:number})=>{

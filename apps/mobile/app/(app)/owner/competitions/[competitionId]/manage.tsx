@@ -1,3 +1,4 @@
+import {CompetitionAdminAssignments} from "../../../../../src/components/competition/CompetitionAdminAssignments";
 import {ownerConfirm} from "../../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type {TranslationKey} from "@leaguekick/localization";
@@ -591,6 +592,7 @@ export default function ManageCompetitionScreen(){
     {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
 
     {competition&&loadedScope===scope?<>
+      {activeTab==="SETTINGS"?<CompetitionAdminAssignments id={competition.id}/>:null}
       <Card style={styles.hero}>
         <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm,alignItems:"flex-start"}}>
           <View style={[styles.heroIcon,{overflow:"hidden"}]}>

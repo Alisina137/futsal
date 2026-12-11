@@ -42,10 +42,10 @@ function NativeDashboardScreen(){
   if(preferred==="VENUE_OWNER"&&roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;
   if(preferred==="TEAM_MANAGER"&&roles.includes("TEAM_MANAGER"))return <TeamManagerDashboard/>;
   const nativeScoped=Platform.OS!=="web"&&session?.clientPlatform==="MOBILE";
-  if(nativeScoped&&preferred==="COMPETITION_ADMIN"&&roles.includes("COMPETITION_ADMIN"))return <AssignedRoleDashboard role="COMPETITION_ADMIN"/>;
+  if(nativeScoped&&preferred==="COMPETITION_ADMIN"&&roles.includes("COMPETITION_ADMIN"))return <Redirect href="/competition-admin"/>;
   if(nativeScoped&&preferred==="VENUE_STAFF"&&roles.includes("VENUE_STAFF"))return <AssignedRoleDashboard role="VENUE_STAFF"/>;
   if(roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;
-  if(nativeScoped&&roles.includes("COMPETITION_ADMIN"))return <AssignedRoleDashboard role="COMPETITION_ADMIN"/>;
+  if(nativeScoped&&roles.includes("COMPETITION_ADMIN"))return <Redirect href="/competition-admin"/>;
   if(nativeScoped&&roles.includes("VENUE_STAFF"))return <AssignedRoleDashboard role="VENUE_STAFF"/>;
   if(roles.includes("TEAM_MANAGER"))return <TeamManagerDashboard/>;
   if(roles.includes("PLAYER"))return <PlayerDashboard/>;
@@ -77,7 +77,7 @@ function WebManagementDashboard(){
    <AppText muted>{t("phase76.webSubtitle")}</AppText>
    {roles.includes("PLATFORM_ADMIN")?<Button testID="phase76-platform-admin" label={t("phase7.admin.title")} onPress={()=>router.push("/admin")}/>:null}
    {roles.includes("VENUE_OWNER")?<Button testID="phase76-venue-owner" label={t("rf1.dashboardRole.VENUE_OWNER")} onPress={()=>router.push("/owner/overview")}/>:null}
-   {roles.includes("COMPETITION_ADMIN")?<Card testID="phase76-competition-admin"><AppText weight="bold">{t("rf1.dashboardRole.COMPETITION_ADMIN")}</AppText><AppText muted>{t("phase76.competitionPending")}</AppText></Card>:null}
+   {roles.includes("COMPETITION_ADMIN")?<Button testID="phase76-competition-admin" label={t("phase78.workspace")} onPress={()=>router.push("/competition-admin")}/>:null}
    <Button label={t("profile.accountEditTitle")} variant="secondary" onPress={()=>router.push("/profile/account")}/>
    <Button label={t("phase76.deletion")} variant="secondary" onPress={()=>router.push("/account-deletion")}/>
    <Button label={t("common.signOut")} variant="secondary" onPress={()=>void signOut()}/>

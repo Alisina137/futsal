@@ -56,3 +56,6 @@ Phase 72 evidence: source inspection and provider deployment metadata; no authen
 ## Phase 77 — venue owner desktop workspace
 - Wide web shell and grouped owner-only routes, responsive KPI grid, booking directory, existing authorized calendar, finance, media and referee management. Compact web/native retain existing navigation. Desktop route and confirmation fixes do not change server entitlements. No general venue-staff grant workflow added: existing referee assignments are exposed; broader staff assignment remains distinct from venue ownership.
 - Tests: layout/route policy, Chromium compact and 1280px EN/Dari/Pashto, two-owner real disposable PostgreSQL API tenant boundary checks. No production data modified by tests.
+
+## Phase 78 — assigned competition administration
+- Database-backed per-competition assignments, owner-managed verified-account grant/revoke; delegated operations use actual actor identity and an assignment-locked repository. No owner impersonation, venue-wide grant, financial management, correction or destructive lifecycle permission. Assignment-derived role is not written to global user_roles. Existing explicit roles can be unassigned. Browser and native workspace share the same authorized endpoint family.

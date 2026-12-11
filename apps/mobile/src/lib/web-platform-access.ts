@@ -26,6 +26,7 @@ export function webProtectedDestination(pathname:string,roles:readonly UserRole[
  if(path.includes("\\")||path.startsWith("//")||path.split("/").some(s=>s==="."||s===".."))return "/dashboard";
  if(path==="/dashboard"||path==="/profile/account"||path==="/profile/email"||path==="/profile/credentials")return null;
  if(path==="/admin"||path.startsWith("/admin/"))return d.roles.includes("PLATFORM_ADMIN")?null:"/dashboard";
+ if(path==="/competition-admin"||path.startsWith("/competition-admin/"))return d.roles.includes("COMPETITION_ADMIN")?null:"/dashboard";
  if(path==="/owner"||path.startsWith("/owner/"))return d.roles.includes("VENUE_OWNER")?null:"/dashboard";
  return "/dashboard";
 }

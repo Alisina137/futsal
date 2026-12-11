@@ -25,6 +25,7 @@ export function mobileProtectedDestination(pathname:string,roles:readonly UserRo
   const within=(prefix:string)=>path===prefix||path.startsWith(prefix+"/");
   if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\")||path.split("/").some(p=>p==="."||p===".."))return "/home";
   if(within("/admin"))return "/home";
+  if(within("/competition-admin"))return allowed.includes("COMPETITION_ADMIN")?null:"/dashboard";
   if(within("/owner")||within("/schedule"))return allowed.includes("VENUE_OWNER")?null:"/home";
   if(within("/dashboard/player")||within("/profile/player"))return allowed.includes("PLAYER")?null:allowed.includes("REFEREE")?"/dashboard/referee":"/dashboard";
   if(within("/dashboard/referee"))return allowed.includes("REFEREE")?null:"/dashboard";
