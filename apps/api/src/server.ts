@@ -72,7 +72,7 @@ if(env.NODE_ENV==="production"&&process.env.FUTSAL_PHASE65_MIGRATION==="apply-00
 const deployedVersion = env.APP_VERSION === "dev" && process.env.RENDER_GIT_COMMIT
   ? process.env.RENDER_GIT_COMMIT.slice(0, 12) : env.APP_VERSION;
 const authRepository = new DrizzleAuthRepository(db);
-const tokens = new TokenService(env.ACCESS_TOKEN_SECRET, env.ACCESS_TOKEN_ISSUER, env.ACCESS_TOKEN_AUDIENCE);
+const tokens = new TokenService(env.ACCESS_TOKEN_SECRET, env.ACCESS_TOKEN_ISSUER, env.ACCESS_TOKEN_AUDIENCE, env.REQUIRE_SCOPED_SESSIONS);
 
 // Resend is preferred when configured; retain the legacy webhook for existing deployments.
 const deliverEmailCode = createEmailCodeSender({

@@ -65,3 +65,13 @@ Phase 72 evidence: source inspection and provider deployment metadata; no authen
 
 ## Phase 80 — cross-platform acceptance
 80A: all eight role types and scoped login/refresh; 80B: persisted owner/profile/booking synchronization and independent sessions; 80C: delegated competition lifecycle across both scopes and revocation; 80D: two-tenant isolation, direct API denial, suspension, entitlement expiry and spoofing; 80E: mixed-role downgrade, referee exclusivity and rotation concurrency; 80F: browser restore and EN/Dari/Pashto responsive acceptance; 80G: full regression, deployment and exact production readiness. Android UI/device acceptance, EAS publication evidence and strict legacy cutover remain Phase 81; API scopes are not hardware attestation.
+
+## Phase 81 — final release and Group I closure
+- 81A: exact-candidate GitHub/CI, API/web and database readiness verification.
+- 81B: opt-in `REQUIRE_SCOPED_SESSIONS` (default false). Strict mode rejects unscoped login, registration, refresh and authenticated JWTs; existing scoped roles, immutable stored scope, logout and public deletion remain unchanged. No database migration or native runtime change is needed for this switch.
+- 81C: publish compatible Android preview OTA from the verified main candidate; record actual Android update ID, runtime, channel and installed update adoption. Do not infer adoption from publication.
+- 81D: physical Android acceptance for all eight role types, cross-client operations, session transitions, RTL and public recovery/deletion using authorized fixtures. Do not perform destructive production tests.
+- 81E: after updated-client adoption and authorized rollout communication, set REQUIRE_SCOPED_SESSIONS=true on the API, verify a new live deployment and repeat scoped/legacy negative tests. Roll back the flag if eligible users cannot sign in. Do not erase sessions or customer data. Legacy sessions cannot be converted by refresh; users sign in again. This scope policy is not device attestation.
+- 81F: record exact release evidence, verify Render and Neon after cutover and close Group I only when all applicable gates are genuinely satisfied. Preview is not a Play Store production release; do not submit or switch native runtime without authorization.
+
+Baseline verified before Phase 81 changes: main 5023221656e0e7ac7b0cdd3ecd81df5144b3baad; 6 successful push workflows; Render API dep-dcdtl57f3r2c7393u4ug and web dep-dcdtl57f3r2c7393u580 live on that commit. This is baseline evidence, not Phase 81 candidate evidence. Strict enforcement intentionally remains disabled pending verified Android rollout.

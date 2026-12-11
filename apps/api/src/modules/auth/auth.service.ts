@@ -92,6 +92,7 @@ export class AuthService {
   }
 
   private async createAuthResponse(user: AuthUserRecord, deviceLabel?: string, authenticatedAt=new Date(),clientPlatform?:ClientPlatform): Promise<AuthResponse> {
+    this.tokens.assertPlatformScope(clientPlatform);
     requireExplicitAdminPlatform(user.roles,clientPlatform);
     scopedRoles(user.roles,clientPlatform);
     const refresh = this.tokens.createRefreshToken();
@@ -115,6 +116,7 @@ export class AuthService {
   }
 
   async register(input: RegisterRequest, deviceLabel?: string): Promise<AuthResponse> {
+    this.tokens.assertPlatformScope(input.clientPlatform);
     scopedRoles([],input.clientPlatform);
     let phoneE164: string | null = null;
     if(input.phone?.trim()) {
@@ -412,6 +414,7 @@ export class AuthService {
   }
 
   async login(input: LoginRequest, deviceLabel?: string): Promise<AuthResponse> {
+    this.tokens.assertPlatformScope(input.clientPlatform);
     const authenticatedAt=new Date();
     const user = await this.repository.findUserByIdentifier(input.identifier);
     if (!user || !(await argon2.verify(user.passwordHash, input.password))) {
@@ -422,6 +425,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string,requestedPlatform?:ClientPlatform): Promise<AuthResponse> {
+    this.tokens.assertPlatformScope(requestedPlatform);
     const currentHash = this.tokens.hashRefreshToken(refreshToken);
     const session = await this.repository.findSessionByRefreshHash(currentHash);
     if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now()) {

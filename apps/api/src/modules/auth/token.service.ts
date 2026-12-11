@@ -23,11 +23,18 @@ export class TokenService {
     secret: string,
     private readonly issuer: string,
     private readonly audience: string,
+    private readonly requireScopedSessions = false,
   ) {
     this.key = new TextEncoder().encode(secret);
   }
 
+  assertPlatformScope(platform?: ClientPlatform) {
+    if (this.requireScopedSessions && platform === undefined)
+      throw errors.unauthorized("SESSION_PLATFORM_MISMATCH", "Update the app and sign in again on this platform.");
+  }
+
   async createAccessToken(userId: string, roles: UserRole[],sessionId?:string,authenticatedAt=Date.now(),clientPlatform?:ClientPlatform) {
+    this.assertPlatformScope(clientPlatform);
     requireExplicitAdminPlatform(roles,clientPlatform);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
     const token = await new SignJWT({ roles:scopedRoles(roles,clientPlatform), authTimeMs: authenticatedAt,...(clientPlatform?{clientPlatform}:{}),...(sessionId?{sid:sessionId}:{}) })
@@ -62,6 +69,7 @@ export class TokenService {
       throw errors.unauthorized("INVALID_ACCESS_TOKEN", "The access token is invalid or expired.");
     }
 
+    this.assertPlatformScope(clientPlatform);
     // One fresh snapshot per authenticated request. No cross-request authorization cache.
     const snapshot=this.snapshotValidator?await this.snapshotValidator(userId,sessionId):null;
     validateSessionPlatform(clientPlatform,snapshot);

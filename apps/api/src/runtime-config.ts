@@ -23,6 +23,8 @@ export const runtimeEnvSchema = z.object({
   ACCESS_TOKEN_AUDIENCE: z.string().default("leaguekick-mobile"),
   APP_VERSION: z.string().trim().min(1).max(80).default("dev"),
   REQUEST_LOGGING: booleanFromEnv(true),
+  // Enable only after the scoped Android update has been adopted and verified.
+  REQUIRE_SCOPED_SESSIONS: booleanFromEnv(false),
   PUSH_DISPATCH_MODE: z.enum(["embedded","external"]).default("embedded"),
   PASSWORD_RESET_SECRET: z.string().min(32).default("development-only-password-reset-secret-000000000000"),
   PASSWORD_RESET_SMS_WEBHOOK_URL: z.string().url().optional().or(z.literal("")),
