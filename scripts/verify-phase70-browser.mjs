@@ -39,7 +39,7 @@ async function scenario(role,language,width){
   if(req.method()==="OPTIONS")return route.fulfill({status:204,headers:cors});
   if(networkBlocked&&url.pathname==="/api/v1/bookings/me")return route.abort("internetdisconnected");
   // Forward only to the disposable local API. Never a production network request.
-  const upstream=await fetch(api+url.pathname+url.search,{method:req.method(),headers:{origin:"https://phase70.invalid",...(req.headers().authorization?{authorization:req.headers().authorization}:{}),...(req.headers()["content-type"]?{"content-type":req.headers()["content-type"]}:{})},...(req.postDataBuffer()?{body:req.postDataBuffer()}:{}),redirect:"error"});
+  const upstream=await fetch(api+url.pathname+url.search,{method:req.method(),headers:{origin:"https://phase70.invalid","x-forwarded-for":"198.51.100."+String(10+["normal","owner","manager","player","referee","admin","staff","competition"].indexOf(role)),...(req.headers().authorization?{authorization:req.headers().authorization}:{}),...(req.headers()["content-type"]?{"content-type":req.headers()["content-type"]}:{})},...(req.postDataBuffer()?{body:req.postDataBuffer()}:{}),redirect:"error"});
   responses.push({path:url.pathname,status:upstream.status});
   const body=Buffer.from(await upstream.arrayBuffer());
   await route.fulfill({status:upstream.status,headers:{...cors,"content-type":upstream.headers.get("content-type")??"application/json"},body});
@@ -61,11 +61,11 @@ async function scenario(role,language,width){
   if(expected===403){
     await visible(page.getByText(translate(language,"phase76.webDenied"),{exact:true}));
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("leaguekick.auth.session.v1")),null);
-    await navigate("/admin");await page.waitForURL(/\\/login(?:[?#].*)?$/,{timeout:35000});
+    await navigate("/admin");await page.waitForURL(/\/login(?:[?#].*)?$/,{timeout:35000});
     return;
   }
   const result=await response.json();assert.equal(result.clientPlatform,"WEB");
-  await page.waitForURL(/\\/(admin|owner\\/overview|dashboard)(?:[?#].*)?$/,{timeout:35000});
+  await page.waitForURL(/\/(admin|owner\/overview|dashboard)(?:[?#].*)?$/,{timeout:35000});
  };
  try{
   if(role==="normal"){
@@ -86,22 +86,22 @@ async function scenario(role,language,width){
   if(role==="owner"||role==="admin"||role==="competition"){
     if(role==="owner"){
       await visible(page.getByTestId("owner-phase1-overview"));
-      await navigate("/admin");await page.waitForURL(/\\/dashboard(?:[?#].*)?$/,{timeout:35000});
+      await navigate("/admin");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-venue-owner"));
     }else if(role==="admin"){
       await visible(page.getByTestId("admin-nav-menu").or(page.getByTestId("admin-nav-group-overview")).first());
-      await navigate("/owner/overview");await page.waitForURL(/\\/dashboard(?:[?#].*)?$/,{timeout:35000});
+      await navigate("/owner/overview");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-platform-admin"));
     }else{
       await visible(page.getByTestId("phase76-competition-admin"));
-      await navigate("/owner/overview");await page.waitForURL(/\\/dashboard(?:[?#].*)?$/,{timeout:35000});
+      await navigate("/owner/overview");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-competition-admin"));
     }
-    await navigate("/bookings");await page.waitForURL(/\\/dashboard(?:[?#].*)?$/,{timeout:35000});
+    await navigate("/bookings");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
     await visible(page.getByTestId("phase76-management"));
     assert.equal(await page.evaluate(()=>localStorage.getItem("leaguekick.auth.session.v1")),null);
     await page.getByRole("button",{name:translate(language,"common.signOut"),exact:true}).click();
-    await page.waitForURL(/\\/login(?:[?#].*)?$/,{timeout:35000});
+    await page.waitForURL(/\/login(?:[?#].*)?$/,{timeout:35000});
     assert.equal(await page.evaluate(()=>sessionStorage.getItem("leaguekick.auth.session.v1")),null);
   }
   await page.screenshot({path:resolve(out,slug+"-platform.png")});

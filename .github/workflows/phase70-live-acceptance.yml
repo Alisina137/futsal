@@ -37,6 +37,8 @@ jobs:
       PASSWORD_RESET_SECRET: disposable-phase70-reset-secret-never-use-in-production
       PUSH_DISPATCH_MODE: external
       REQUEST_LOGGING: "false"
+      # Only this isolated loopback CI server trusts synthetic fixture addresses.
+      TRUST_PROXY_HOPS: "1"
     steps:
       - uses: actions/checkout@v4
         with:

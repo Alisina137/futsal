@@ -11,13 +11,14 @@ const password="Disposable-QA70-password!";
 const roles=["normal","owner","manager","player","referee","admin","staff","competition","deletion"] as const;
 const actors={} as Record<typeof roles[number],{id:string;username:string;role:string|null}>;
 const q=async(sql:string,params:unknown[]=[])=>pool.query(sql,params);
+const fixtureIp=(role:typeof roles[number])=>({"x-forwarded-for":"192.0.2."+String(10+roles.indexOf(role))});
 const one=async(sql:string,params:unknown[]=[]) => (await q(sql,params)).rows[0];
 const grants={normal:null,owner:"VENUE_OWNER",manager:"TEAM_MANAGER",player:"PLAYER",referee:"REFEREE",admin:"PLATFORM_ADMIN",staff:"VENUE_STAFF",competition:"COMPETITION_ADMIN",deletion:null} as const;
 try{
  for(const role of roles){
    const username="qa70_"+role;
    const registration=registerRequestSchema.parse({username,password,confirmPassword:password,preferredLanguage:"en"});
-   const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(registration)});
+   const res=await fetch(api+"/api/v1/auth/register",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify(registration)});
    if(res.status!==201){const error=await res.json().catch(()=>null);throw Error("Synthetic registration failed: "+role+" HTTP "+res.status+" "+(error?.error?.code??"unknown"));}
    const body=await res.json() as {user:{id:string}};
    actors[role]={id:body.user.id,username,role:grants[role]};
@@ -35,7 +36,7 @@ try{
  await q("insert into player_profiles(user_id,public_display_name,visibility) values($1,'QA70 Player','PUBLIC')",[actors.player.id]);
  await q("insert into venue_referees(venue_id,user_id,assigned_by_user_id) values($1,$2,$3)",[venue,actors.referee.id,actors.owner.id]);
  for(const role of roles){
-   const res=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:role==="admin"?"WEB":"MOBILE"})});
+   const res=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:role==="admin"?"WEB":"MOBILE"})});
    const scoped=role==="admin"?"WEB":"MOBILE";
    assert.equal(res.status,200,"login "+role);
    const data=await res.json() as {user:{roles:string[];id:string};accessToken:string;refreshToken:string;clientPlatform:string};
@@ -47,18 +48,18 @@ try{
    assert.equal(admin.status,role==="admin"?200:403,"admin boundary "+role);
    const owner=await fetch(api+"/api/v1/owner/settings",{headers});
    assert.equal(owner.status,role==="owner"?200:403,"owner boundary "+role);
-   await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({refreshToken:data.refreshToken})});
+   await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({refreshToken:data.refreshToken})});
    assert.equal((await fetch(api+"/api/v1/users/me",{headers})).status,401,"revoked session "+role);
-   const web=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",origin:"https://phase70.invalid"},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"WEB"})});
+   const web=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",origin:"https://phase70.invalid",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"WEB"})});
    const allowed=["owner","competition","admin"].includes(role);
    assert.equal(web.status,allowed?200:403,"WEB policy "+role);
    if(allowed){const w=await web.json() as {accessToken:string;refreshToken:string;clientPlatform:string};assert.equal(w.clientPlatform,"WEB");
      assert.equal((await fetch(api+"/api/v1/bookings/me",{headers:{authorization:"Bearer "+w.accessToken}})).status,403);
-     await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({refreshToken:w.refreshToken})});
+     await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({refreshToken:w.refreshToken})});
    }
  }
  const login=async(role:"normal"|"player")=>{
-   const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"MOBILE"})});
+   const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"MOBILE"})});
    assert.equal(r.status,200);return (await r.json() as {accessToken:string}).accessToken;
  };
  const [normalToken,playerToken]=await Promise.all([login("normal"),login("player")]);
