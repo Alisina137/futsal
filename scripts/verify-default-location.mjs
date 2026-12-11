@@ -47,11 +47,11 @@ assert(nearby.includes('setTimeout(()=>fallback("timeout"),10_000)')
   &&nearby.includes("venueApi.nearby(location.latitude,location.longitude)")
   &&nearby.includes('testID="nearby-default-fallback"'),
   "Browser nearby search must prefer real location, fallback within 10 seconds, identify source and ignore late location.");
-assert(!nativeProbe.includes("react-native-maps")&&nativeProbe.includes('error.current("timeout")')&&browserProbe.includes("navigator.geolocation")
+assert(!nativeProbe.includes("react-native-maps")&&nativeProbe.includes("Location.requestForegroundPermissionsAsync")&&nativeProbe.includes("Location.getCurrentPositionAsync")&&browserProbe.includes("navigator.geolocation")
   &&!nearby.includes('from "react-native-maps"')
   &&!browserMap.includes('from "react-native-webview"')
   &&browserMap.includes('createElement("iframe"'),
-  "Browser nearby search must avoid native Maps and WebView modules, with native GPS safely deferred.");
+  "Browser nearby search must avoid native Maps and WebView modules, with dedicated foreground GPS.");
 for(const key of ["profile.defaultLocationTitle","profile.defaultLocationInvalid",
   "profile.useThisLocation","booking.nearbyDefaultUsed","booking.tryLiveLocation",
   "booking.setDefaultLocation"]){

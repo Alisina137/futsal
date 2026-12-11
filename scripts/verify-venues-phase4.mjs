@@ -33,7 +33,7 @@ assert.ok(screen.includes('setProvince("");')&&
   screen.includes('void load(activeQuery,"",sorted);')&&
   screen.includes("activePoint.current??defaultPoint"),
   "Opt-in 'my location' must rank across provinces using real detected coordinates or saved fallback.");
-assert.ok(location.includes('if(Platform.OS!=="web"){fallback("timeout",revision);return;}')&&
+assert.ok(location.includes('setState("locating")')&&
   location.includes('setTimeout(()=>fallback("timeout",revision),10_000)')&&
   location.includes('setSource("default")')&&
   location.includes('setSource("device")')&&

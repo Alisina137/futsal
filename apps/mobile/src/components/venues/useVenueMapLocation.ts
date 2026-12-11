@@ -1,5 +1,4 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Platform} from "react-native";
 
 export type VenueMapPoint={latitude:number;longitude:number};
 type State="idle"|"asking"|"locating"|"ready"|"denied"|"timeout";
@@ -7,7 +6,7 @@ const valid=(point:VenueMapPoint)=>Number.isFinite(point.latitude)&&
   Number.isFinite(point.longitude)&&Math.abs(point.latitude)<=90&&
   Math.abs(point.longitude)<=180;
 
-/** Foreground-only browser GPS. Native builds fall back safely.
+/** Foreground-only location lookup with deadline and saved fallback.
  * A default profile position is reported as fallback, never as device GPS. */
 export function useVenueMapLocation(defaultPoint:VenueMapPoint|null){
   const [state,setState]=useState<State>("idle");
@@ -39,7 +38,6 @@ export function useVenueMapLocation(defaultPoint:VenueMapPoint|null){
     const current=()=>!settled.current&&revision===generation.current;
     setState("asking");setSource(null);setPoint(null);setFailure(null);
     setAttempt(revision);
-    if(Platform.OS!=="web"){fallback("timeout",revision);return;}
     deadline.current=setTimeout(()=>fallback("timeout",revision),10_000);
     if(!current())return;
     setState("locating");

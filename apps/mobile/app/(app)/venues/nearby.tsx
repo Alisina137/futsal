@@ -3,9 +3,10 @@ import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { NearbyVenueDto } from "@leaguekick/contracts";
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { venueApi } from "../../../src/lib/api";
-import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
+import {cachedVenuePins,rememberPublicVenuePins} from "../../../src/lib/offline-venue-pins";
+import { NearbyVenuesMap } from "../../../src/components/venues/VenueDiscoveryMap";
 import { NearbyDeviceLocation } from "../../../src/components/venues/NearbyDeviceLocation";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { VenueResultCard } from "../../../src/components/venues/VenueResultCard";
@@ -41,6 +42,7 @@ export default function NearbyVenuesScreen(){
   const [location,setLocation]=useState<Point|null>(null);
   const [venues,setVenues]=useState<NearbyVenueDto[]>([]);
   const [loading,setLoading]=useState(false);
+  const [cached,setCached]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [mapFailed,setMapFailed]=useState(false);
@@ -62,8 +64,6 @@ export default function NearbyVenuesScreen(){
         setLocationState("ready");
       }else setLocationState(reason);
     };
-    // Native builds use a saved/manual point instead of starting Google Maps.
-    if(Platform.OS!=="web"){fallback("timeout");return ()=>{active=false;};}
     const timer=setTimeout(()=>fallback("timeout"),10_000);
     if(active&&!settled.current)setLocationState("locating");
     return ()=>{active=false;clearTimeout(timer);settled.current=true;};
@@ -72,11 +72,12 @@ export default function NearbyVenuesScreen(){
   useEffect(()=>{
     if(!location)return;
     let active=true;
-    setLoading(true);setError(null);
+    setLoading(true);setError(null);setCached(false);
     void venueApi.nearby(location.latitude,location.longitude).then(result=>{
-      if(active){setVenues(result.venues);setSelectedId(null);}
-    }).catch(()=>{
-      if(active)setError(t("booking.nearbyError"));
+      if(active){setVenues(result.venues);setSelectedId(null);void rememberPublicVenuePins(result.venues);}
+    }).catch(async()=>{
+      const snapshot=await cachedVenuePins(location);
+      if(active){if(snapshot.at&&snapshot.venues.length){setCached(true);setVenues(snapshot.venues);}else setError(t("booking.nearbyError"));}
     }).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;};
   },[location,t,resultsAttempt]);
@@ -113,7 +114,7 @@ export default function NearbyVenuesScreen(){
       </Pressable>
       <View style={styles.headerCopy}>
         <AppText weight="bold" variant="bodyLarge">{t("booking.venuesNearby")}</AppText>
-        <AppText variant="caption" muted>{t(Platform.OS==="web"?"booking.nearbySubtitle":"booking.nearbySafeSubtitle")}</AppText>
+        <AppText variant="caption" muted>{t("booking.nearbySubtitle")}</AppText>
       </View>
     </View>
 
@@ -123,23 +124,23 @@ export default function NearbyVenuesScreen(){
         <AppText muted>{t("booking.nearbyLocating")}</AppText>
       </Card>:null}
 
-    {Platform.OS==="web"&&locationState==="locating"?<NearbyDeviceLocation
+    {locationState==="locating"?<NearbyDeviceLocation
       onLocation={onDeviceLocation} onError={onDeviceError}/>:null}
     {locationSource==="default"&&location?<Card testID="nearby-default-fallback" style={styles.notice}>
       <Ionicons name="location-outline" size={29} color={colors.primary}/>
       <AppText weight="semibold">{t("booking.nearbyDefaultUsed")}</AppText>
       <AppText variant="caption" muted style={{textAlign:"center"}}>
-        {t(Platform.OS==="web"?"booking.nearbyDefaultExplanation":"booking.nearbySafeExplanation")}
+        {t("booking.nearbyDefaultExplanation")}
       </AppText>
-      {Platform.OS==="web"?<Button label={t("booking.tryLiveLocation")} variant="secondary" onPress={locationRetry}/>:null}
+      <Button label={t("booking.tryLiveLocation")} variant="secondary" onPress={locationRetry}/>
       <Button label={t("booking.editDefaultLocation")} variant="secondary"
         onPress={()=>router.push("/profile/account")}/>
     </Card>:null}
 
     {locationState==="denied"||locationState==="timeout"?<Card style={styles.notice}>
       <Ionicons name="location-outline" size={29} color={colors.primary}/>
-      <AppText>{t(Platform.OS!=="web"?"booking.nearbySafeExplanation":locationState==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}</AppText>
-      {Platform.OS==="web"?<Button label={t("common.retry")} onPress={locationRetry}/>:null}
+      <AppText>{t(locationState==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}</AppText>
+      <Button label={t("common.retry")} onPress={locationRetry}/>
       {!defaultPoint?<Button label={t("booking.setDefaultLocation")} variant="secondary"
         onPress={()=>router.push("/profile/account")}/>:null}
     </Card>:null}
@@ -166,6 +167,7 @@ export default function NearbyVenuesScreen(){
     </Card>:null}
 
     {location&&!loading&&!error&&venues.length>0?<>
+      {cached?<AppText muted variant="caption">{t("offlineMaps.cachedPins")}</AppText>:null}
       <Button label={t(mapOpen?"booking.listView":"booking.mapView")} variant="secondary" onPress={()=>{setMapFailed(false);setMapOpen(v=>!v);setSelectedId(null);}}/>
       {mapOpen&&!mapFailed?<View style={styles.mapFrame}>
         <NearbyVenuesMap
@@ -176,9 +178,9 @@ export default function NearbyVenuesScreen(){
           onReady={()=>setMapFailed(false)}
         />
         {selected?<View testID="nearby-selected-venue" style={styles.selectedOverlay}>
-          <VenueResultCard id={selected.id} name={selected.name}
+          {cached?<AppText weight="semibold">{selected.name}</AppText>:<VenueResultCard id={selected.id} name={selected.name}
             city={selected.city} province={selected.province} imageUrl={selected.imageUrl}
-            onlineBookingEnabled={selected.onlineBookingEnabled}/>
+            onlineBookingEnabled={selected.onlineBookingEnabled}/>}
         </View>:null}
       </View>:null}
       {mapFailed?<AppText style={{color:colors.danger}}>{t("booking.nearbyMapUnavailable")}</AppText>:
@@ -190,8 +192,8 @@ export default function NearbyVenuesScreen(){
             {t("booking.nearbyDistance",{distance:venue.distanceKm.toFixed(1)})}
           </AppText>
         </View>
-        <VenueResultCard id={venue.id} name={venue.name} city={venue.city} province={venue.province}
-          imageUrl={venue.imageUrl} onlineBookingEnabled={venue.onlineBookingEnabled}/>
+        {cached?<Card><AppText weight="semibold">{venue.name}</AppText><AppText muted variant="caption">{venue.province} · {venue.city}</AppText></Card>:<VenueResultCard id={venue.id} name={venue.name} city={venue.city} province={venue.province}
+          imageUrl={venue.imageUrl} onlineBookingEnabled={venue.onlineBookingEnabled}/>}
       </View>)}
     </>:null}
   </Screen>;

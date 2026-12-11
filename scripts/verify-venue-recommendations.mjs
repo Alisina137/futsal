@@ -49,15 +49,15 @@ assert(bookService.includes("async nearbyVenues(")
   &&bookRoutes.includes('router.get("/nearby"')
   &&bookRoutes.indexOf('router.get("/nearby"')<bookRoutes.indexOf('router.get("/:venueId"'),
   "Nearby requires validated coordinates and Haversine ranking before /:venueId route.");
-assert(nearby.includes('if(Platform.OS!=="web"){fallback("timeout")')
+assert(nearby.includes('locationState==="locating"?<NearbyDeviceLocation')
   &&nearby.includes("<NearbyDeviceLocation")
-  &&!nativeLocation.includes("react-native-maps")&&nativeLocation.includes('error.current("timeout")')
+  &&!nativeLocation.includes("react-native-maps")&&nativeLocation.includes("Location.getCurrentPositionAsync")
   &&browserLocation.includes("navigator.geolocation.getCurrentPosition")
   &&nearby.includes("setTimeout(()=>fallback(\"timeout\"),10_000)")
   &&nearby.includes("venueApi.nearby(")
   &&nearby.includes('testID="nearby-default-fallback"')
   &&nearby.includes('testID="nearby-selected-venue"')
-  &&nearby.includes("<VenueResultCard"),"Nearby must use safe browser geolocation or selected coordinates with 10-second saved-location fallback and display selected venues.");
+  &&nearby.includes("<VenueResultCard"),"Nearby must use dedicated foreground GPS or selected coordinates with 10-second saved-location fallback and display selected venues.");
 assert(map.includes("L.marker(")&&map.includes("L.tileLayer(")
   &&map.includes("bubble.appendChild(photo)")&&map.includes("label.textContent=venue.name")
   &&map.includes('send("select",venue.id)')&&map.includes("onSelect(data.id)")

@@ -13,7 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
 import { marketingApi, venueApi } from "../../../src/lib/api";
 import { FollowedVenueTile } from "../../../src/components/venues/FollowedVenueTile";
-import { NearbyVenuesMap } from "../../../src/components/venues/NearbyVenuesMap";
+import { NearbyVenuesMap } from "../../../src/components/venues/VenueDiscoveryMap";
+import {CachedVenueMap} from "../../../src/components/venues/CachedVenueMap";
+import {rememberPublicVenuePins} from "../../../src/lib/offline-venue-pins";
+import {KABUL_CENTER} from "../../../src/lib/offline-map-model";
 import { NearbyDeviceLocation } from "../../../src/components/venues/NearbyDeviceLocation";
 import { useVenueMapLocation, type VenueMapPoint } from "../../../src/components/venues/useVenueMapLocation";
 import { VenueResultCard } from "../../../src/components/venues/VenueResultCard";
@@ -338,8 +341,9 @@ function VenueDirectory(){
       latitude:venue.latitude,longitude:venue.longitude,
       distanceKm:metrics[venue.id]?.distanceKm??0}];
   }),[venues,metrics]);
+  useEffect(()=>{if(searchSnapshotAt&&mappedVenues.length)void rememberPublicVenuePins(mappedVenues);},[searchSnapshotAt,mappedVenues]);
   const center=geo.point??defaultPoint??(mappedVenues[0]?
-    {latitude:mappedVenues[0].latitude,longitude:mappedVenues[0].longitude}:null);
+    {latitude:mappedVenues[0].latitude,longitude:mappedVenues[0].longitude}:KABUL_CENTER);
   const mapSelected=venues.find(venue=>venue.id===mapSelectedId&&mappedVenues.slice(0,25).some(pin=>pin.id===venue.id));
   const showResults=Boolean(searchSnapshotAt)&&!filterError;
   const initialLoading=loading&&!showResults;
@@ -704,6 +708,7 @@ function VenueDirectory(){
         <AppText weight="medium" style={{textAlign:"center"}}>{t("booking.noVenues")}</AppText>
         <Button variant="secondary" label={t("booking.resetSearch")} onPress={resetSearch}/>
       </Card>:null}
+      {!showResults&&viewMode==="map"&&Platform.OS==="android"?<CachedVenueMap province={province}/>:null}
       {showResults&&viewMode==="map"?<View testID="venue-directory-map"
         style={styles.mapSection}>
         <View style={[styles.mapActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -713,9 +718,9 @@ function VenueDirectory(){
               {t("booking.mapPinCount",{count:Math.min(25,mappedVenues.length)})}
             </AppText>
           </View>
-          <Button variant="secondary" label={t(Platform.OS==="web"?"booking.tryLiveLocation":"booking.setDefaultLocation")}
+          <Button variant="secondary" label={t("booking.tryLiveLocation")}
             disabled={geo.state==="asking"||geo.state==="locating"}
-            onPress={()=>{if(Platform.OS==="web")geo.locate();else router.push("/venues/nearby");}}/>
+            onPress={geo.locate}/>
         </View>
         {(geo.state==="asking"||geo.state==="locating")?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <Ionicons name="navigate-circle-outline" size={21} color={colors.primary}/>
@@ -724,7 +729,7 @@ function VenueDirectory(){
 
         {geo.failure?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <AppText variant="caption" style={{color:colors.danger,flex:1}}>
-            {t(Platform.OS!=="web"?"booking.nearbySafeExplanation":geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
+            {t(geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
           </AppText>
           <View style={{gap:spacing.xs}}>
             {geo.failure==="denied"&&Platform.OS!=="web"?<Button variant="secondary" label={t("booking.locationSettings")}
@@ -742,6 +747,7 @@ function VenueDirectory(){
           <Button variant="secondary" label={t("booking.listView")}
             onPress={()=>chooseView("list")}/>
           {venues.length===0?<Button variant="secondary" label={t("booking.resetSearch")} onPress={resetSearch}/>:null}
+          {Platform.OS==="android"?<NearbyVenuesMap position={center} venues={[]} showOrigin={Boolean(geo.point||defaultPoint)} onSelect={()=>{}} onReady={()=>{}} onFailed={()=>{}}/>:null}
         </Card>:<>
           <NearbyVenuesMap key={mapRetry} position={center} venues={mappedVenues}
             maxPins={25} showOrigin={Boolean(geo.point||defaultPoint)}

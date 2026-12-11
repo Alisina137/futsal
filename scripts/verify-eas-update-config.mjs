@@ -31,4 +31,7 @@ assert.ok(withMapsKey.plugins.some(plugin =>
   Array.isArray(plugin) && plugin[0] === "react-native-maps" &&
   plugin[1]?.androidGoogleMapsApiKey === "test-restricted-build-key"
 ), "Google Maps build-time key must be retained");
-console.log("EAS project, update URL, runtime policy and maps config verified.");
+assert.equal(staticExpo.version,"1.1.0","New native map runtime must be isolated from 1.0.0");
+assert.ok(staticExpo.plugins.includes("@maplibre/maplibre-react-native")&&staticExpo.plugins.includes("./plugins/with-offline-map"));
+assert.ok(staticExpo.plugins.some(p=>Array.isArray(p)&&p[0]==="expo-location"));
+console.log("EAS project, update URL, isolated native map runtime and maps config verified.");

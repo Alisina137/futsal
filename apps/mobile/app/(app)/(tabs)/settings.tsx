@@ -334,6 +334,7 @@ function ProfileExperience(){
       <Divider/>
       <InfoRow icon="cloud-outline" label={t("home.connection")} value={networkLabel} rtl={isRTL}/>
       <Divider/>
+      {!admin?<ActionRow icon="map-outline" title={t("offlineMaps.title")} subtitle={t("offlineMaps.description")} rtl={isRTL} onPress={()=>router.push("/venues/offline-maps")}/>:null}
       <ActionRow icon="help-buoy-outline" title={t("support.title")} subtitle={t("support.subtitle")} rtl={isRTL} onPress={()=>router.push("/support")}/>
       <Divider/>
       <ActionRow icon="shield-outline" title={copy.privacy} subtitle={copy.privacyBody} rtl={isRTL} onPress={()=>router.push("/profile/privacy")}/>
