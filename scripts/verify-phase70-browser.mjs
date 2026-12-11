@@ -84,6 +84,11 @@ async function scenario(role,language,width){
   await login(role);
   const loggedInMs=Date.now()-started;
   if(role==="owner"||role==="admin"||role==="competition"){
+    // Wait for tab-scoped persistence, then verify the real browser restores it.
+    await page.waitForFunction(()=>Boolean(sessionStorage.getItem("leaguekick.auth.session.v1")));
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForURL(/\/(admin|owner\/overview|dashboard)(?:[?#].*)?$/,{timeout:35000});
+    assert.equal(await page.evaluate(()=>localStorage.getItem("leaguekick.auth.session.v1")),null);
     if(role==="owner"){
       await visible(page.getByTestId("owner-phase1-overview"));
       if(width>=1024){
@@ -154,10 +159,11 @@ async function scenario(role,language,width){
 try{
  for(const lang of ["en","fa-AF","ps-AF"])await scenario("normal",lang,360);
  for(const role of ["owner","manager","player","referee","admin","staff","competition"])await scenario(role,"en",390);
- await scenario("admin","fa-AF",1280);
+ for(const lang of ["en","fa-AF","ps-AF"])await scenario("admin",lang,1280);
+ for(const lang of ["fa-AF","ps-AF"])for(const role of ["manager","player","referee","staff"])await scenario(role,lang,390);
  for(const lang of ["en","fa-AF","ps-AF"])await scenario("owner",lang,1280);
  for(const lang of ["en","fa-AF","ps-AF"])await scenario("competition",lang,1280);
 }finally{
- await writeFile(resolve(out,"browser-results.json"),JSON.stringify({scope:"real disposable API and PostgreSQL; Chromium only",cases:evidence},null,2));
+ await writeFile(resolve(out,"browser-results.json"),JSON.stringify({scope:"real disposable API and PostgreSQL; Chromium only; no physical Android assertion",cases:evidence},null,2));
  await browser.close();await new Promise(r=>server.close(r));
 }

@@ -1,3 +1,8 @@
+## Group I — Phase 80 cross-platform acceptance (2026-12-11)
+- Expanded loopback PostgreSQL/API acceptance: all role journeys, both management scopes, mobile-to-web profile/booking changes and web-to-mobile cancellation, two-tenant restrictions, same-account assignment operations across both scopes, assignment revocation on both sessions, independent logout, concurrent refresh rotation, header spoofing, live entitlement expiry, suspension, mixed-role downgrade and referee exclusivity.
+- Browser acceptance adds localized denials and admin desktop scenarios in English, Dari and Pashto; verifies tab-scoped session restoration after reload. Fixtures are disposable and fail closed against non-local databases. No production accounts used.
+- No database/schema/native-runtime changes. Native transport is exercised through real MOBILE-scoped API calls and native policy/unit checks, not Android UI instrumentation or physical device attestation. Physical Android OTA acceptance and final coordinated legacy cutover remain Phase 81 gates.
+
 ## Group I — Phase 79 platform administration web-only (2026-12-11)
 - Reject legacy admin login/refresh/access and close previously unscoped role promotion; require persisted WEB scope and current PLATFORM_ADMIN role at admin routes. Preserve ordinary legacy users and mixed-role scoped access. Restrict client navigation, API transport and stale confirmation; existing admin dashboard, auditing and no-store protections retained. No database schema or native dependency changes. Verification gates required before release.
 
