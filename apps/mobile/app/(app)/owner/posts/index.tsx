@@ -1,9 +1,10 @@
+import {ownerConfirm} from "../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { VenueMediaPageDto, VenuePostDto, VenuePostVisibility } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Image, Pressable, StyleSheet, View } from "react-native";
+import { Image, Platform, Pressable, StyleSheet, View } from "react-native";
 import {MarketingSummary} from "../../../../src/components/owner/media/MarketingSummary";
 import { MediaImagePicker } from "../../../../src/components/owner/media/MediaImagePicker";
 import { AppText } from "../../../../src/components/ui/AppText";
@@ -179,7 +180,7 @@ export default function OwnerPostsScreen(){
   }
 
   function confirmDelete(item:VenuePostDto){
-    Alert.alert(
+    ownerConfirm(
       t("media.deleteTitle"),
       t("media.deleteBody"),
       [
@@ -265,8 +266,8 @@ export default function OwnerPostsScreen(){
 
         <View style={[styles.pageActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Button
-            label={t("media.viewPage")}
-            onPress={()=>router.push({pathname:"/venues/[venueId]",params:{venueId:page.venueId}})}
+            label={t(Platform.OS==="web"?"owner.dashboardSubnav.publicProfile":"media.viewPage")}
+            onPress={()=>Platform.OS==="web"?router.push("/owner/media-profile"):router.push({pathname:"/venues/[venueId]",params:{venueId:page.venueId}})}
             variant="secondary"
             style={{flex:1}}
           />
@@ -466,7 +467,7 @@ function MediaPostCard({
     <View style={styles.divider}/>
 
     <View style={[styles.postActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      {item.socialPostId?<PostAction icon="chatbubble-outline" label={t("social.comment")} onPress={()=>
+      {item.socialPostId&&Platform.OS!=="web"?<PostAction icon="chatbubble-outline" label={t("social.comment")} onPress={()=>
         router.push({pathname:"/posts/[postId]/comments",params:{postId:item.socialPostId!}})
       }/>:null}
       <PostAction icon="create-outline" label={t("media.edit")} onPress={onEdit}/>

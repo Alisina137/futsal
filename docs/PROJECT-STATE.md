@@ -1,3 +1,9 @@
+## Group I — Phase 77 Venue Owner desktop workspace (2026-12-11)
+- Web-only wide owner shell: persistent grouped sidebar, active route mapping, top heading, locale controls, management and account links, sign-out, expanded embedded screen width. Compact web and native retain existing navigation; native runtime unchanged.
+- Owner overview expands KPI cards and shows upcoming activity beside operations/shortcuts on desktop. Existing venue-scoped booking, schedule, customers, competition, analytics, subscription, referee and media services remain authoritative.
+- Owner recurring-booking details now have an owner-shell route on web. Onboarding returns to owner overview on web. Public profile preview stays in owner media; community comments/public competition browsing remain mobile-only. Browser confirmation replaces native-only Alert for the existing destructive post, competition and timetable actions; no extra role grants.
+- No database migration, new dependency, provider configuration or native runtime change. Full release verification and physical-device OTA checks remain separate.
+
 ## Group I — Phase 76 web access and management entry (2026-12-11)
 - Current web clients request and restore WEB scope only; web-only management landing, owner/admin routes, limited account routes, and explicit role-specific denial copy. Browser sessions use sessionStorage rather than persistent localStorage. Mobile-only roles and public signup cannot enter web management.
 - Public account deletion is a credential-verified, rate-limited, no-store request endpoint; verifies password and existing verified email, preserves obligation blockers and idempotent review workflow; returns reference/status only, never session credentials. Android privacy flow retained.

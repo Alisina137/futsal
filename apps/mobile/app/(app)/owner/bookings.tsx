@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,OwnerBookingListResponse,BookingSource} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {AppState,Modal,Pressable,StyleSheet,View} from "react-native";
+import {AppState,Modal,Platform,Pressable,StyleSheet,View} from "react-native";
 import {AttendancePanel} from "../../../src/components/bookings/AttendancePanel";
 import {todayKabul} from "../../../src/lib/timetable-calendar";
 import {OwnerBookingDatePicker} from "../../../src/components/owner/OwnerBookingDatePicker";
@@ -330,7 +330,7 @@ function BookingCard({booking,onApprove,onReject,onCancel,nowMs}:{
         {new Intl.NumberFormat(language).format(booking.priceAfn)} AFN
       </AppText>
     </View>
-    {booking.seriesId?<Button variant="secondary" label={recurringText[language].view} onPress={()=>router.push({pathname:"/booking/series",params:{id:booking.seriesId!,owner:"1"}})}/>:null}
+    {booking.seriesId?<Button variant="secondary" label={recurringText[language].view} onPress={()=>router.push({pathname:Platform.OS==="web"?"/owner/booking-series":"/booking/series",params:{id:booking.seriesId!,owner:"1"}})}/>:null}
     {booking.customerPhone?<AppText variant="caption" muted forceLtr>
       {booking.customerPhone}
     </AppText>:null}

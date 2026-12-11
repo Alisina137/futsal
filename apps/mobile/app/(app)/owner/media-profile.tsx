@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {VenueMediaPageDto} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Image,StyleSheet,View} from "react-native";
+import {Image,Platform,StyleSheet,View} from "react-native";
 import {MediaImagePicker} from "../../../src/components/owner/media/MediaImagePicker";
 import {ownerApi,resolveMediaImageUrl} from "../../../src/lib/api";
 import {AppText} from "../../../src/components/ui/AppText";
@@ -111,8 +111,8 @@ export default function OwnerMediaProfileScreen(){
       {current.pageBio?<AppText>{current.pageBio}</AppText>:
         <AppText variant="caption" muted>{t("media.addBio")}</AppText>}
       <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Button style={{flex:1}} label={t("media.viewPage")} variant="secondary"
-          onPress={()=>router.push({pathname:"/venues/[venueId]",params:{venueId:current.venueId}})}/>
+        {Platform.OS!=="web"?<Button style={{flex:1}} label={t("media.viewPage")} variant="secondary"
+          onPress={()=>router.push({pathname:"/venues/[venueId]",params:{venueId:current.venueId}})}/>:<AppText muted style={{flex:1}}>{t("phase77.previewNote")}</AppText>}
         <Button style={{flex:1}} label={t("media.editPage")}
           onPress={()=>{hydrate(current);setEditing(true);setSuccess(false);}}/>
       </View>

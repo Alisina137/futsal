@@ -1,3 +1,4 @@
+import {useOwnerDesktopWorkspace} from "../owner/OwnerWorkspaceContext";
 import { colors, layout, spacing } from "@leaguekick/design-tokens";
 import type { Ref } from "react";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
@@ -17,6 +18,7 @@ type ScreenProps = ViewProps & {
 
 export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
+  const desktop=useOwnerDesktopWorkspace()&&Platform.OS==="web";
   const content = <>
     {!embedded && showHeader ? <AppHeader/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
@@ -27,7 +29,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, style]}
+        contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, desktop&&{maxWidth:1520,paddingHorizontal:spacing.lg}, style]}
       >
         {children}
       </ScrollView>

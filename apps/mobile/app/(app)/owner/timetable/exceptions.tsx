@@ -1,8 +1,9 @@
+import {ownerConfirm} from "../../../../src/lib/owner-confirmation";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { VenueTimetableExceptionDto, VenueTimetableListResponse } from "@leaguekick/contracts";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ApiRequestError, ownerApi } from "../../../../src/lib/api";
 import { formatCalendarDate, todayKabul } from "../../../../src/lib/timetable-calendar";
 import {formatClock12From24Hour} from "../../../../src/lib/clock-display";
@@ -56,7 +57,7 @@ export default function TimetableExceptionsScreen(){
   }
 
   function confirmRemove(item:VenueTimetableExceptionDto){
-    Alert.alert(
+    ownerConfirm(
       t("schedule.deleteExceptionTitle"),
       t("schedule.deleteExceptionBody"),
       [

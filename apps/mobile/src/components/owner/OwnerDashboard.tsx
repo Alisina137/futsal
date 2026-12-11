@@ -1,3 +1,4 @@
+import {useOwnerDesktopWorkspace} from "./OwnerWorkspaceContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {OwnerOnboardingStatus} from "@leaguekick/contracts";
@@ -36,6 +37,7 @@ type LoadedOverview={
  * unrelated data; failed sections display unavailable rather than false zero. */
 export function OwnerDashboard(){
   const {session}=useAuth();
+  const desktop=useOwnerDesktopWorkspace();
   const {t,isRTL,language}=useLocale();
   const {isOnline,apiReachable,reconnectVersion,apiReconnectVersion}=useNetwork();
   const connected=isOnline&&apiReachable!==false;
@@ -208,7 +210,7 @@ export function OwnerDashboard(){
 
       {tab==="today"?<>
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase2.todayTitle")}</AppText>
-        <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <View testID="phase77-owner-metrics" style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Metric icon="checkmark-circle-outline" label={t("owner.phase2.confirmed")}
             value={count(summary?.confirmedToday)} onPress={goSchedule}/>
           <Metric icon="hourglass-outline" label={t("owner.phase2.pending")}
@@ -235,6 +237,8 @@ export function OwnerDashboard(){
           <Ionicons name="chevron-forward-outline" size={18} color={colors.primary}/>
         </Pressable>:null}
 
+        <View style={desktop?[styles.desktopColumns,{flexDirection:isRTL?"row-reverse":"row"}]:styles.stack}>
+        <View style={styles.desktopColumn}>
         <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-next">
           {([{label:t("owner.phase26.nextBooking"),event:summary?.nextBooking},{label:t("owner.phase26.nextMatch"),event:summary?.nextMatch}]).map(item=><Pressable key={item.label} accessibilityRole="button" onPress={()=>item.event?goEvent(item.event.id):goSchedule()} style={styles.metric}>
             <AppText variant="caption" muted>{item.label}</AppText>
@@ -269,6 +273,8 @@ export function OwnerDashboard(){
               size={20} color={colors.primary}/>
           </Pressable>)}
 
+        </View>
+        <View style={styles.desktopColumn}>
         <AppText weight="bold" variant="bodyLarge">{t("owner.phase1.quickAccess")}</AppText>
         <View style={[styles.quickGrid,{flexDirection:isRTL?"row-reverse":"row"}]} testID="owner-phase26-operations">
           <Button style={styles.operation} variant="secondary" label={t("schedule.addManual")} disabled={!canCreate} onPress={()=>quickSlot?router.push({pathname:"/owner/manual-booking",params:quickSlot}):goSchedule()}/>
@@ -286,6 +292,8 @@ export function OwnerDashboard(){
             <AppText variant="caption" weight="semibold"
               style={{textAlign:"center"}}>{t(item.label)}</AppText>
           </Pressable>)}
+        </View>
+        </View>
         </View>
       </>:null}
 
@@ -355,6 +363,7 @@ export function OwnerDashboard(){
 
 function Metric({label,value,icon,onPress}:{label:string;value:string;
   icon:keyof typeof Ionicons.glyphMap;onPress?:()=>void;}){
+  const desktop=useOwnerDesktopWorkspace();
   const contents=<>
     <Ionicons name={icon} size={19} color={colors.primary}/>
     <AppText variant="bodyLarge" weight="bold" numberOfLines={1}>{value}</AppText>
@@ -362,11 +371,14 @@ function Metric({label,value,icon,onPress}:{label:string;value:string;
   </>;
   return onPress
     ?<Pressable accessibilityRole="button" accessibilityLabel={label}
-        onPress={onPress} style={styles.metric}>{contents}</Pressable>
-    :<Card style={styles.metric}>{contents}</Card>;
+        onPress={onPress} style={[styles.metric,desktop&&styles.desktopMetric]}>{contents}</Pressable>
+    :<Card style={[styles.metric,desktop&&styles.desktopMetric]}>{contents}</Card>;
 }
 const styles=StyleSheet.create({
   stack:{gap:spacing.md},
+  desktopColumns:{gap:spacing.lg,alignItems:"flex-start"},
+  desktopColumn:{flex:1,minWidth:0,gap:spacing.md},
+  desktopMetric:{width:"31.5%",minHeight:110},
   hero:{backgroundColor:colors.primary,borderRadius:radius.lg,padding:spacing.md,gap:spacing.sm},
   heroRow:{gap:spacing.md,alignItems:"center"},
   heroIcon:{width:50,height:50,borderRadius:radius.md,

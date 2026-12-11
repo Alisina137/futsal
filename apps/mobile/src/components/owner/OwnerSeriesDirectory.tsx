@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from "react";
-import {View} from "react-native";
+import {Platform,View} from "react-native";
 import {router,useFocusEffect} from "expo-router";
 import type {OwnerSeriesDirectoryQuery,OwnerSeriesDirectoryResponse} from "@leaguekick/contracts";
 import {colors,spacing} from "@leaguekick/design-tokens";
@@ -58,7 +58,7 @@ export function OwnerSeriesDirectory({onBack}:{onBack:()=>void}){
    <AppText>{c.pending}: {fmt.format(item.pending)} · {c.confirmed}: {fmt.format(item.confirmed)} · {c.cancelled}: {fmt.format(item.cancelled)}</AppText>
    {item.nextStartsAt?<AppText>{c.upcoming}: {date(item.nextStartsAt)} · {formatBookingSlot(item.nextStartsAt,language,"Asia/Kabul")?.time}</AppText>:null}
    <AppText weight="semibold">{c.nonCancelledValue}: {fmt.format(item.nonCancelledValueAfn)} AFN</AppText>
-   <Button label={c.view} onPress={()=>router.push({pathname:"/booking/series",params:{id:item.id,owner:"1"}})}/>
+   <Button label={c.view} onPress={()=>router.push({pathname:Platform.OS==="web"?"/owner/booking-series":"/booking/series",params:{id:item.id,owner:"1"}})}/>
   </Card>)}
   {safe?<View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm}}>
    <Button label={t("owner.phase3.previous")} disabled={page<=1||loading} variant="secondary" onPress={()=>setPage(n=>Math.max(1,n-1))} style={{flex:1}}/>

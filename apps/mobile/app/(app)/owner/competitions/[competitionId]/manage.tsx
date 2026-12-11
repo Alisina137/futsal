@@ -1,3 +1,4 @@
+import {ownerConfirm} from "../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type {TranslationKey} from "@leaguekick/localization";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -15,7 +16,7 @@ import type {
 } from "@leaguekick/contracts";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, View, Platform } from "react-native";
 import { competitionApi, ownerApi, teamApi, manualTeamApi, refereeApi,resolveMediaImageUrl,ApiRequestError } from "../../../../../src/lib/api";
 import {MediaImagePicker} from "../../../../../src/components/owner/media/MediaImagePicker";
 import {OwnerRefereeReports} from "../../../../../src/components/referee/OwnerRefereeReports";
@@ -341,7 +342,7 @@ export default function ManageCompetitionScreen(){
   }
 
   function confirmRemoveTeam(team:CompetitionTeamDto){
-    Alert.alert(
+    ownerConfirm(
       t("competition.control.removeTeamTitle"),
       t("competition.control.removeTeamBody",{name:team.teamName}),
       [
@@ -561,7 +562,7 @@ export default function ManageCompetitionScreen(){
   }
 
   function confirmDelete(){
-    Alert.alert(
+    ownerConfirm(
       t("competition.control.deleteTitle"),
       t("competition.control.deleteBody"),
       [
@@ -672,11 +673,11 @@ export default function ManageCompetitionScreen(){
               variant={value==="CANCEL"?"ghost":"secondary"}
             />)}
           </View>
-          <Button
+          {Platform.OS!=="web"?<Button
             label={t("competition.open")}
             onPress={()=>router.push({pathname:"/competitions/[competitionId]",params:{competitionId}})}
             variant="ghost"
-          />
+          />:<AppText muted>{t("phase77.communityNote")}</AppText>}
         </Card>
       </>:null}
 

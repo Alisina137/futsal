@@ -20,10 +20,12 @@ type Reviewed={token:string;generation:number;action:SeriesOccurrenceAction["act
 function eligible(b:BookingDto,now=Date.now()):b is BookingDto&{status:"PENDING"|"CONFIRMED"}{
  return (b.status==="PENDING"||b.status==="CONFIRMED")&&Date.parse(b.startsAt)>now;
 }
-export default function SeriesScreen(){const {session}=useAuth();const p=useLocalSearchParams<{id:string;owner?:string}>();return <Content key={(session?.user.id??"anonymous")+":"+p.id+":"+p.owner}/>;}
-function Content(){
+export default function SeriesScreen(){return <SeriesContent/>;}
+export function OwnerSeriesScreen(){return <SeriesContent embedded/>;}
+function SeriesContent({embedded=false}:{embedded?:boolean}){const {session}=useAuth();const p=useLocalSearchParams<{id:string;owner?:string}>();return <Content embedded={embedded} key={(session?.user.id??"anonymous")+":"+p.id+":"+p.owner}/>;}
+function Content({embedded}:{embedded:boolean}){
  const p=useLocalSearchParams<{id:string;owner?:string;created?:string}>();
- const owner=p.owner==="1";const {session}=useAuth();const {language,t,isRTL}=useLocale();const c=recurringText[language];
+ const owner=embedded||p.owner==="1";const {session}=useAuth();const {language,t,isRTL}=useLocale();const c=recurringText[language];
  const [data,setData]=useState<BookingSeriesDetail|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState("");
  const [selected,setSelected]=useState<string[]>([]);const [decision,setDecision]=useState<Reviewed|null>(null);const [reason,setReason]=useState("");
  const generation=useRef(0);const lock=useRef(false);const focus=useRef(false);const dialog=useRef(false);
@@ -78,7 +80,7 @@ function Content(){
  const reviewed=decision?safeData?.bookings.filter(b=>decision.occurrences.some(row=>row.id===b.id))??[]:[];
  const reviewVisible=Boolean(decision&&decision.token===token&&decision.generation===generation.current&&isOnline&&safeData);
  const policies=Array.from(new Set(reviewed.map(b=>b.cancellationPolicySnapshot.trim()).filter(Boolean)));
- return <Screen showHeader>
+ return <Screen showHeader={!embedded} embedded={embedded}>
   <AppText variant="title" weight="bold">{p.created==="1"?c.success:c.title}</AppText>
   <Button variant="secondary" label={c.refresh} disabled={busy} onPress={()=>void load()}/>
   {!isOnline||safeData&&!fresh?<AppText muted>{c.stale}</AppText>:null}
@@ -108,7 +110,7 @@ function Content(){
    {future.length?<Button variant="danger" label={c.cancelSeries} disabled={!canWrite} onPress={()=>review("CANCEL",future.map(b=>b.id),true)}/>:<AppText muted>{c.noFuture}</AppText>}
   </Card>:null}
   {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
-  <Button variant="secondary" label={owner?c.back:t("booking.myBookings")} disabled={busy} onPress={()=>owner?router.back():router.replace("/bookings")}/>
+  <Button variant="secondary" label={owner?c.back:t("booking.myBookings")} disabled={busy} onPress={()=>embedded?router.replace("/owner/bookings"):owner?router.back():router.replace("/bookings")}/>
   <Modal transparent visible={reviewVisible} onRequestClose={closeDecision} animationType="fade">
    <View style={styles.overlay}><Card style={styles.dialog}>
     <AppText variant="bodyLarge" weight="bold">{decision?.action==="APPROVE"?c.approveSelected:decision?.allFuture?c.cancelSeries:c.cancelSelected}</AppText>

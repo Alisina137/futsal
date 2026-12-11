@@ -2,7 +2,7 @@ import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens"
 import type { OwnerOnboardingStatus, OwnerVenueSetupRequest, VenueOpeningHourInput } from "@leaguekick/contracts";
 import { router } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { ApiRequestError, ownerApi } from "../../../src/lib/api";
 import { formatLocalDateTimeParts } from "../../../src/lib/date-time";
 import { AppText } from "../../../src/components/ui/AppText";
@@ -249,7 +249,7 @@ export default function OwnerOnboardingScreen() {
             <AppText variant="caption" muted>{trialEnd.time}</AppText>
           </View>;
         })() : null}
-        <Button label={t("owner.goDashboard")} onPress={() => router.replace("/home")} />
+        <Button label={t("owner.goDashboard")} onPress={() => router.replace(Platform.OS==="web"?"/owner/overview":"/home")} />
       </>}
     </Card> : null}
 

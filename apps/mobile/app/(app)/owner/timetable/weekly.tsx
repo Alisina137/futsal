@@ -1,9 +1,10 @@
+import {ownerConfirm} from "../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { VenueTimetableConflict, VenueTimetableDto, VenueTimetableListResponse } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ownerApi } from "../../../../src/lib/api";
 import { formatCalendarDate } from "../../../../src/lib/timetable-calendar";
 import {formatCompetitionDateTime} from "../../../../src/lib/date-time";
@@ -77,7 +78,7 @@ export default function WeeklyTimetableScreen(){
 
   function deleteDraft(item:VenueTimetableDto){
     if(!token)return;
-    Alert.alert(t("schedule.deleteDraftTitle"),t("schedule.deleteDraftBody"),[
+    ownerConfirm(t("schedule.deleteDraftTitle"),t("schedule.deleteDraftBody"),[
       {text:t("common.cancel"),style:"cancel"},
       {text:t("schedule.deleteDraft"),style:"destructive",onPress:()=>void(async()=>{
         setBusy(`delete-${item.id}`);
@@ -90,7 +91,7 @@ export default function WeeklyTimetableScreen(){
 
   function deleteHistory(item:VenueTimetableDto){
     if(!token||busy)return;
-    Alert.alert(
+    ownerConfirm(
       t("schedule.deleteArchivedTitle"),
       `${item.name}\n\n${t("schedule.deleteArchivedBody")}`,
       [

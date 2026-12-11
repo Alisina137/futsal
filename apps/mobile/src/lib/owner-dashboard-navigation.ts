@@ -30,7 +30,7 @@ const inPath=(path:string,root:string)=>path===root||path.startsWith(root+"/");
 
 export function ownerSectionForPath(path:string):OwnerDashboardSection{
   if(path==="/dashboard"||path==="/owner"||inPath(path,"/owner/overview"))return "overview";
-  if(inPath(path,"/owner/bookings")||inPath(path,"/owner/customers"))return "bookings";
+  if(inPath(path,"/owner/bookings")||inPath(path,"/owner/customers")||inPath(path,"/owner/booking-series"))return "bookings";
   if(inPath(path,"/owner/schedule")||inPath(path,"/owner/timetable")||
      inPath(path,"/owner/manual-booking")||inPath(path,"/owner/block-time")||
      inPath(path,"/owner/blocks"))return "schedule";
