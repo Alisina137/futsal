@@ -1,3 +1,9 @@
+## Group I — Phase 72 platform access audit (2026-12-11)
+- Approved SDW v9.1; direct main by default, existing Render web/API + Neon + EAS preview. See [Group I audit and roadmap](GROUP-I-PLATFORM-ACCESS.md).
+- Approved web roles: VENUE_OWNER, COMPETITION_ADMIN, PLATFORM_ADMIN. Mobile: normal, PLAYER, TEAM_MANAGER, REFEREE, VENUE_STAFF, VENUE_OWNER, COMPETITION_ADMIN; no platform admin privileges. No runtime enforcement introduced in Phase 72.
+- Inspected contracts, authentication/session/token code, database schema, dashboard routes and Render metadata. Baseline 4e74b85c live on both services. Phase 73 next: centralized pure policy and tests.
+- Audit-only documentation; no schema, frontend, API or mobile bundle change. No required migration or EAS Update. Actual device and authenticated role journeys not tested in this audit.
+
 ## Competition Detail — Standings: remove single redundant tab and align Refresh (2026-10-16)
 - **Competitions → Competition Detail → Standings** no longer renders the redundant single **League Table** subtab when the competition format is `LEAGUE`. The single **Knockout** subtab is similarly hidden for knockout-only competitions, while the **Groups / Knockout** selection remains for mixed-format competitions. The table / bracket itself and its format-aware default stage are unchanged.
 - Moved the existing **Refresh** action from its separate full row below the subnavigation to the **right (RTL mirrored) of the Standings title**, inside the actual title header. It keeps the same authoritative `refreshCompetitionPublic` endpoint, disabled/loading state, 44px target, retry and live polling behavior. This saves vertical space and does not introduce duplicated refresh triggers. Stats retains its separate refresh action.
