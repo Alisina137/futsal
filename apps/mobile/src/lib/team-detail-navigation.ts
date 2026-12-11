@@ -1,5 +1,6 @@
 /** One navigation source of truth for the public Team Detail experience. */
 export const teamDetailSubtabs={
+  home:["overview"],
   media:["posts","photos"],
   squad:["players","leaders"],
   matches:["upcoming","results"],
@@ -17,7 +18,7 @@ export type TeamDetailNavigation={
   sub:TeamDetailSubtabs;
 };
 const defaults:TeamDetailSubtabs={
-  media:"posts",squad:"players",matches:"upcoming",
+  home:"overview",media:"posts",squad:"players",matches:"upcoming",
   competitions:"active",stats:"overview",about:"overview",
 };
 
@@ -32,12 +33,12 @@ function validSub<T extends TeamDetailMainTab>(main:T,value:string|undefined):va
   return !!value&&(teamDetailSubtabs[main] as readonly string[]).includes(value);
 }
 
-/** New team visits default to Media > Posts; only valid deep links override it. */
+/** New team visits default to Overview; only valid deep links override it. */
 export function initialTeamNavigation(
   requestedMain?:string|string[],requestedSub?:string|string[],
 ):TeamDetailNavigation{
   const mainValue=first(requestedMain);
-  const main=validMain(mainValue)?mainValue:"media";
+  const main=validMain(mainValue)?mainValue:"home";
   const subValue=first(requestedSub);
   return {main,sub:{...defaults,...(validSub(main,subValue)?{[main]:subValue}:{})}};
 }

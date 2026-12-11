@@ -20,7 +20,7 @@ for(const token of [
 
 assert.ok(!source.includes("setTab(")&&!source.includes("setSubs("),
   "Tab state must be changed atomically to preserve other subtabs.");
-assert.ok(nav.includes('main=validMain(mainValue)?mainValue:"media"')&&
+assert.ok(nav.includes('main=validMain(mainValue)?mainValue:"home"')&&
   nav.includes('media:"posts",squad:"players",matches:"upcoming"')&&
   nav.includes("if(current.main!==main)return current"),
   "Default tab/subtab, deep link validation and active-subtab guards must hold.");
@@ -35,7 +35,7 @@ for(const token of [
   "if(action===joinActionSequence.current)setJoinStatus(null)",
   "setMorePostsBusy(false)",
 ])assert.ok(source.includes(token),"Missing stale team/account response guard: "+token);
-for(const tab of ["media","squad","matches","competitions","stats","about"])
+for(const tab of ["home","media","squad","matches","competitions","stats","about"])
   assert.ok(nav.includes(tab+":["),"Existing tab missing: "+tab);
 assert.ok(source.includes('team.privacy==="PUBLIC"||member')&&
   source.includes("teamApi.roster")&&source.includes('joinStatus==="PENDING"'),

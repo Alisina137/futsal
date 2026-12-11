@@ -34,15 +34,16 @@ import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {initialTeamNavigation,switchTeamMain,switchTeamSub,teamDetailSubtabs,
   type TeamDetailSubtabs} from "../../lib/team-detail-navigation";
 
-type Tab="media"|"squad"|"matches"|"competitions"|"stats"|"about";
+type Tab="home"|"media"|"squad"|"matches"|"competitions"|"stats"|"about";
 const navigation:{id:Tab;icon:keyof typeof Ionicons.glyphMap}[]=[
-  {id:"media",icon:"images-outline"},{id:"squad",icon:"people-outline"},
+  {id:"home",icon:"home-outline"},{id:"squad",icon:"people-outline"},
   {id:"matches",icon:"football-outline"},{id:"competitions",icon:"trophy-outline"},
-  {id:"stats",icon:"stats-chart-outline"},{id:"about",icon:"information-circle-outline"},
+  {id:"stats",icon:"stats-chart-outline"},{id:"media",icon:"images-outline"},{id:"about",icon:"information-circle-outline"},
 ];
 const subNavigation=teamDetailSubtabs;
 const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
   en:{
+    home:"Overview",nextMatch:"Next match",latestNews:"Latest news",viewAll:"View all",noUpcoming:"No upcoming match",
     media:"Media",squad:"Squad",matches:"Matches",competitions:"Competitions",stats:"Statistics",about:"About",
     posts:"Posts",photos:"Photos",players:"Players",leaders:"Leadership",upcoming:"Upcoming",results:"Results",
     active:"Active",past:"Past",overview:"Overview",form:"Recent form",members:"Membership",
@@ -124,6 +125,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"Player details are private",squadOpenPlayer:"View player",
   },
   "fa-AF":{
+    home:"نمای کلی",nextMatch:"مسابقه بعدی",latestNews:"تازه‌ترین خبرها",viewAll:"نمایش همه",noUpcoming:"مسابقه آینده وجود ندارد",
     media:"رسانه",squad:"بازیکنان",matches:"مسابقات",competitions:"رقابت‌ها",stats:"آمار",about:"درباره",
     posts:"پست‌ها",photos:"عکس‌ها",players:"بازیکنان",leaders:"رهبران",upcoming:"آینده",results:"نتایج",
     active:"جاری",past:"گذشته",overview:"نمای کلی",form:"نتایج اخیر",members:"عضویت",
@@ -205,6 +207,7 @@ const words:Record<"en"|"fa-AF"|"ps-AF",Record<string,string>>={
     squadPrivateProfile:"جزئیات بازیکن خصوصی است",squadOpenPlayer:"دیدن بازیکن",
   },
   "ps-AF":{
+    home:"عمومي کتنه",nextMatch:"راتلونکې لوبه",latestNews:"وروستي خبرونه",viewAll:"ټول وګورئ",noUpcoming:"راتلونکې لوبه نشته",
     media:"رسنۍ",squad:"لوبغاړي",matches:"لوبې",competitions:"سیالۍ",stats:"شمېرې",about:"په اړه",
     posts:"پوسټونه",photos:"انځورونه",players:"لوبغاړي",leaders:"مشران",upcoming:"راتلونکې",results:"پایلې",
     active:"روانې",past:"تېرې",overview:"لنډیز",form:"وروستۍ پایلې",members:"غړیتوب",
@@ -428,7 +431,7 @@ export default function TeamDetailExperience(){
     return()=>{live=false;};
   },[session?.accessToken,id]));
   useEffect(()=>{
-    if(!team||team.id!==id||highlights||tab==="squad"||tab==="about")return;
+    if(!team||team.id!==id||highlights)return;
     let live=true;
     const controller=new AbortController(),generation=loadGeneration.current;
     setPublicBusy(true);
@@ -534,6 +537,7 @@ export default function TeamDetailExperience(){
   const memberPresentation=teamAboutMembershipState({role,joinStatus,action:joinAction});
   const rowDirection={flexDirection:isRTL?"row-reverse" as const:"row" as const};
   const cover=resolveMediaImageUrl(profile?.coverImageUrl);
+  const crest=resolveMediaImageUrl(team?.logoUrl);
   const teamColor=profile?.primaryColor??colors.primary;
   const bigScreen=viewportWidth>=720;
   const textAlign={alignItems:isRTL?"flex-end" as const:"flex-start" as const};
@@ -557,6 +561,7 @@ export default function TeamDetailExperience(){
       leadersOnly,
     });
     const restricted=team.rosterCount>team.members.length;
+    const groups=leadersOnly?[{position:null,players:listing.members}]:squadPositionFilters.filter(p=>p!=="ALL").map(position=>({position,players:listing.members.filter(p=>p.position===position)})).filter(group=>group.players.length);
     return <View style={styles.squadSection}>
       <Card style={styles.squadOverview} testID="team-squad-summary">
         <View style={[styles.horizontal,rowDirection,{justifyContent:"space-between"}]}>
@@ -609,7 +614,9 @@ export default function TeamDetailExperience(){
           (squadQuery.trim()||squadPosition!=="ALL")?tx("squadNoMatches"):tx("noRoster"),
         leadersOnly?"ribbon-outline":"people-outline"
       ):<View testID="team-squad-grid" style={[styles.squadGrid,rowDirection]}>
-        {listing.members.map(player=>{
+        {groups.map(group=><View key={group.position??"leaders"} style={{width:"100%",gap:4}}>
+          {group.position?<AppText weight="semibold" variant="caption" muted>{t(`teams.position.${group.position}` as never)} · {group.players.length}</AppText>:null}
+          <View style={[styles.squadGrid,rowDirection]}>{group.players.map(player=>{
           const canOpenPlayer=mayOpenPublicPlayer(player.userId,publicPlayerIds);
           const isManager=player.userId===team.managerUserId;
           const isCaptain=player.userId===team.captainUserId;
@@ -649,7 +656,7 @@ export default function TeamDetailExperience(){
               </View>
             </Card>
           </Pressable>;
-        })}
+        })}</View></View>)}
       </View>}
     </View>;
   }
@@ -1213,6 +1220,56 @@ export default function TeamDetailExperience(){
       </Card>
     </View>;
   }
+  function overviewContent(data:TeamPublicHighlights){
+    const next=teamMatchRows(data.matches,id,"upcoming").find(m=>m.status==="IN_PROGRESS"||m.status==="SCHEDULED");
+    const recent=teamRecentForm(data.matches,id);
+    const competitions=teamCompetitionRows(data.competitions,"active").slice(0,2);
+    const news=data.posts.slice(0,2);
+    const heading=(label:string,target:Tab,sub?:TeamDetailSubtabs[Tab])=>
+      <View style={[styles.horizontal,rowDirection,{justifyContent:"space-between"}]}>
+        <AppText weight="bold" variant="bodyLarge">{tx(label)}</AppText>
+        <Pressable accessibilityRole="button" style={styles.overviewLink} onPress={()=>chooseTab(target,sub)}>
+          <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{tx("viewAll")}</AppText>
+        </Pressable>
+      </View>;
+    return <View testID="team-home-overview" style={{gap:12}}>
+      {heading("nextMatch","matches","upcoming")}
+      {next?<TeamMatchCard match={next} scope="upcoming" timeZone={AFGHANISTAN_TIME_ZONE}
+        statusLabel={tx(next.status==="IN_PROGRESS"?"live":"scheduled")} missingScoreLabel={tx("matchUnknownScore")}
+        outcome={null} outcomeLabel={null}/>:empty(tx("noUpcoming"),"football-outline")}
+      {heading("form","matches","results")}
+      <Card style={{gap:10,padding:12}}>
+        <View style={[styles.horizontal,rowDirection,{justifyContent:"space-around"}]}>
+          {recent.map(({match,outcome,ourGoals,theirGoals})=><View key={match.id} style={{alignItems:"center",gap:4}}>
+            <View style={[styles.formBadge,{width:32,height:32,borderRadius:8,backgroundColor:outcome==="win"?colors.successSoft:outcome==="draw"?colors.surfaceMuted:colors.dangerSoft}]}>
+              <AppText weight="bold" style={{color:outcome==="win"?colors.success:outcome==="draw"?colors.textMuted:colors.danger}}>{tx(outcome==="win"?"winsShort":outcome==="draw"?"drawsShort":"lossesShort")}</AppText>
+            </View><AppText variant="caption" forceLtr>{ourGoals} : {theirGoals}</AppText>
+          </View>)}
+          {!recent.length?<AppText muted>{tx("noForm")}</AppText>:null}
+        </View>
+        <View style={styles.aboutDivider}/>
+        <View style={[styles.horizontal,rowDirection]}>
+          {(["played","wins","draws","losses"] as const).map(key=><SummaryStat key={key} label={tx(key)} value={String(data.stats[key])}/>)}
+        </View>
+      </Card>
+      {heading("activeCompetition","competitions","active")}
+      {competitions.length?competitions.map(comp=><Pressable key={comp.id} accessibilityRole="button"
+        onPress={()=>router.push({pathname:"/competitions/[competitionId]",params:{competitionId:comp.id}})}>
+        <Card style={[styles.horizontal,rowDirection,{padding:12}]}><View style={styles.iconCircle}><Ionicons name="trophy-outline" size={21} color={colors.primary}/></View>
+          <View style={{flex:1}}><AppText weight="semibold" numberOfLines={2}>{comp.name}</AppText>
+            <AppText variant="caption" muted>{tx(({REGISTRATION_OPEN:"compStatusOpen",REGISTRATION_CLOSED:"compStatusClosed",SCHEDULED:"compStatusScheduled",IN_PROGRESS:"compStatusInProgress"} as Record<string,string>)[comp.status]??"active")}</AppText></View>
+          <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={18} color={colors.textMuted}/>
+        </Card></Pressable>):empty(tx("noCompetitions"),"trophy-outline")}
+      {heading("latestNews","media","posts")}
+      {news.length?news.map(post=><Pressable key={post.id} accessibilityRole="button"
+        onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}>
+        <Card style={{padding:10,gap:6}}>
+          {resolveMediaImageUrl(post.imageUrl)?<Image source={{uri:resolveMediaImageUrl(post.imageUrl)!}} style={{width:"100%",height:116,borderRadius:8}} resizeMode="cover"/>:null}
+          {post.body?<AppText numberOfLines={2} weight="semibold">{post.body}</AppText>:null}
+          <AppText variant="caption" muted>{formatCompetitionDateTime(post.publishedAt,language)}</AppText>
+        </Card></Pressable>):empty(tx("noPosts"),"images-outline")}
+    </View>;
+  }
   function content(){
     if(tab==="squad")return rosterContent();
     if(tab==="about")return aboutContent();
@@ -1222,6 +1279,7 @@ export default function TeamDetailExperience(){
       <Button variant="secondary" label={tx("retry")} onPress={()=>{
         setHighlights(null);setRetryCounter(x=>x+1);}}/>
     </Card>;
+    if(tab==="home")return overviewContent(highlights);
     if(tab==="media")return mediaContent(highlights);
     if(tab==="matches")return matchesContent(highlights);
     if(tab==="competitions")return competitionsContent(highlights);
@@ -1234,7 +1292,7 @@ export default function TeamDetailExperience(){
     <AppText style={{color:colors.danger}}>{error??t("teams.publicTeamLoadError")}</AppText>
     <Button label={tx("retry")} onPress={()=>void load()}/>
   </Card></Screen>;
-  return <Screen showHeader>
+  return <Screen showHeader stickyHeaderIndices={[1]} style={{paddingTop:8,gap:12,paddingHorizontal:12}}>
     <View style={styles.profileCard}>
       <View testID="team-profile-cover" style={[styles.cover,{backgroundColor:teamColor}]}>
         {cover?<Image source={{uri:cover}} resizeMode="cover" style={StyleSheet.absoluteFill}/>:<>
@@ -1250,24 +1308,24 @@ export default function TeamDetailExperience(){
         </Pressable>
       </View>
       <View style={styles.identity}>
-        <AppText variant="title" weight="bold" numberOfLines={3}
-          style={styles.teamName}>{team.name}</AppText>
-        {profile?.description?<AppText variant="caption" muted
-          numberOfLines={2} style={{textAlign:"center"}}>{profile.description}</AppText>:null}
-        <View style={[styles.horizontal,rowDirection,{justifyContent:"center"}]}>
-          <Ionicons name="location-outline" color={colors.textMuted} size={15}/>
-          <AppText muted variant="caption" numberOfLines={2} style={{flexShrink:1,textAlign:"center"}}>
-            {[team.city,profile?.district,profile?.province].filter(Boolean).join(" · ")}
-          </AppText>
-          {role?<AppText weight="semibold" variant="caption" style={{color:colors.primary}}>
-            {" · "}{t(`teams.role.${role}` as never)}</AppText>:null}
+        <View style={[styles.horizontal,rowDirection,{width:"100%",alignItems:"center"}]}>
+          <View testID="team-header-crest" style={styles.crest}>
+            {crest?<Image source={{uri:crest}} resizeMode="contain" style={{width:54,height:54}}/>:
+              <Ionicons name="shield-outline" size={35} color={colors.primary}/>}
+          </View>
+          <View style={{flex:1,minWidth:0,gap:2}}>
+            <AppText variant="title" weight="bold" numberOfLines={2} style={styles.teamName}>{team.name}</AppText>
+            <View style={[styles.horizontal,rowDirection,{gap:4}]}>
+              <Ionicons name="location-outline" color={colors.textMuted} size={14}/>
+              <AppText muted variant="caption" numberOfLines={2} style={{flex:1}}>{aboutPlace||tx("aboutLocationMissing")}</AppText>
+            </View>
+            <AppText variant="caption" muted numberOfLines={2}>{[foundedLabel,t(`teams.privacy.${team.privacy}` as never),role?t(`teams.role.${role}` as never):null].filter(Boolean).join(" · ")}</AppText>
+          </View>
         </View>
         <View style={[styles.summary,rowDirection]}>
           <SummaryStat label={t("publicProfile.members")} value={String(team.rosterCount)}/>
-          <SummaryStat label={t("publicProfile.followers")}
-            value={displayTeamFollowerCount(followState?.followerCount)}/>
-          <SummaryStat label={t("publicProfile.privacy")}
-            value={t(`teams.privacy.${team.privacy}` as never)}/>
+          <SummaryStat label={t("publicProfile.followers")} value={displayTeamFollowerCount(followState?.followerCount)}/>
+          <SummaryStat label={tx("matches")} value={highlights?String(highlights.stats.played):"—"}/>
         </View>
         <View testID="team-header-actions" style={[styles.actionRow,rowDirection]}>
           <Button style={styles.actionButton} variant={followState?.following?"secondary":"primary"}
@@ -1297,20 +1355,6 @@ export default function TeamDetailExperience(){
           <Ionicons name="lock-closed-outline" size={18} color={colors.textMuted}/>
           <AppText variant="caption" muted style={{flex:1}}>{tx("invitationNote")}</AppText>
         </View>:null}
-        <View testID="team-header-shortcuts" style={[styles.shortcuts,rowDirection]}>
-          {([
-            {id:"squad",sub:"players",icon:"people-outline",text:"quickSquad"},
-            {id:"matches",sub:"results",icon:"football-outline",text:"quickResults"},
-            {id:"about",sub:"overview",icon:"information-circle-outline",text:"quickAbout"},
-          ] as const).map(item=><Pressable key={item.id} accessibilityRole="button"
-            testID={"team-shortcut-"+item.id} accessibilityLabel={tx(item.text)}
-            onPress={()=>chooseTab(item.id,item.sub)} style={({pressed})=>[
-              styles.shortcut,pressed&&styles.subPressed]}>
-            <Ionicons name={item.icon} size={19} color={colors.primary}/>
-            <AppText variant="caption" weight="semibold" numberOfLines={2}
-              style={{textAlign:"center",color:colors.primary}}>{tx(item.text)}</AppText>
-          </Pressable>)}
-        </View>
         {joinStatus==="PENDING"&&!member?<View style={styles.pending}>
           <Ionicons name="time-outline" size={18} color={colors.warning}/>
           <AppText variant="caption" style={{flex:1}}>{t("teams.joinRequestPendingBody")}</AppText>
@@ -1326,13 +1370,12 @@ export default function TeamDetailExperience(){
           onLayout={event=>mainNav.cellLayout(item.id,event)}
           accessibilityState={{selected:tab===item.id}}
           style={[styles.tab,tab===item.id&&styles.tabSelected]} onPress={()=>chooseTab(item.id)}>
-          <Ionicons name={item.icon} size={20} color={tab===item.id?colors.primary:colors.textMuted}/>
           <AppText variant="caption" weight="semibold" style={{color:tab===item.id?colors.primary:colors.textMuted}}>
             {tx(item.id)}</AppText>
         </Pressable>)}
       </ScrollView>
     </View>
-    <View style={styles.subFrame}>
+    {tab!=="home"?<View style={styles.subFrame}>
       <ScrollView ref={subNav.scrollRef} onLayout={subNav.onViewport}
         onContentSizeChange={subNav.onContentSize}
         horizontal showsHorizontalScrollIndicator={false} style={{flexGrow:0}}
@@ -1354,8 +1397,8 @@ export default function TeamDetailExperience(){
           </AppText>
         </Pressable>)}
       </ScrollView>
-    </View>
-    <View testID="team-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
+    </View>:null}
+    <View testID="team-tab-content" style={{minHeight:viewportHeight,gap:12}}>
       <View testID="team-detail-refresh" style={[styles.horizontal,rowDirection,
         {justifyContent:"flex-end"}]}>
         <Button label={tx("refresh")} variant="ghost"
@@ -1416,7 +1459,7 @@ function InfoLine({icon,label,value,rtl}:{icon:keyof typeof Ionicons.glyphMap;
 const styles=StyleSheet.create({
   horizontal:{flexDirection:"row",gap:spacing.sm,alignItems:"center"},
   profileCard:{borderRadius:radius.lg,backgroundColor:colors.surface,overflow:"hidden"},
-  cover:{height:184,backgroundColor:colors.primary,alignItems:"center",justifyContent:"center",gap:4,
+  cover:{height:120,backgroundColor:colors.primary,alignItems:"center",justifyContent:"center",gap:4,
     position:"relative",overflow:"hidden"},  
   coverCircleLarge:{position:"absolute",width:260,height:260,borderRadius:130,
     borderWidth:32,borderColor:"rgba(255,255,255,.08)",right:-86,top:-110},
@@ -1425,10 +1468,12 @@ const styles=StyleSheet.create({
   coverShare:{position:"absolute",top:spacing.sm,width:44,height:44,
     borderRadius:radius.pill,backgroundColor:"rgba(0,0,0,.42)",
     alignItems:"center",justifyContent:"center"},
-  identity:{alignItems:"center",gap:spacing.sm,padding:spacing.md,paddingTop:spacing.md},
-  teamName:{textAlign:"center",maxWidth:"100%",lineHeight:29},
+  identity:{alignItems:"center",gap:10,padding:12,paddingTop:12},
+  teamName:{maxWidth:"100%",fontSize:21,lineHeight:27},
+  crest:{width:64,height:64,borderRadius:12,backgroundColor:colors.surfaceMuted,alignItems:"center",justifyContent:"center"},
+  overviewLink:{minHeight:44,justifyContent:"center",paddingHorizontal:4},
   avatarEmpty:{backgroundColor:colors.primarySoft,justifyContent:"center",alignItems:"center"},
-  summary:{width:"100%",justifyContent:"space-between",paddingVertical:spacing.md,borderTopWidth:1,
+  summary:{width:"100%",justifyContent:"space-between",paddingVertical:10,borderTopWidth:1,
     borderBottomWidth:1,borderColor:colors.border},
   summaryItem:{flex:1,alignItems:"center",gap:4},
   actionRow:{width:"100%",flexWrap:"wrap",gap:spacing.sm,justifyContent:"center"},
@@ -1443,13 +1488,13 @@ const styles=StyleSheet.create({
     borderRadius:radius.sm,alignItems:"center"},
   tabContainer:{borderTopWidth:1,borderBottomWidth:1,borderColor:colors.border,backgroundColor:colors.surface},
   tabs:{gap:spacing.xs,paddingHorizontal:spacing.xs},
-  tab:{minWidth:86,minHeight:67,alignItems:"center",justifyContent:"center",gap:4,
+  tab:{minWidth:70,minHeight:46,alignItems:"center",justifyContent:"center",gap:4,
     paddingHorizontal:spacing.sm,borderBottomWidth:3,borderColor:"transparent"},
-  tabSelected:{borderColor:colors.primary,backgroundColor:colors.primarySoft},
+  tabSelected:{borderColor:colors.primary,backgroundColor:colors.surface},
   subFrame:{backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,
     borderRadius:radius.md,marginTop:spacing.xs,overflow:"hidden"},
   subRow:{flexGrow:1,gap:spacing.xs,padding:spacing.xs,alignItems:"stretch"},
-  sub:{flex:1,minWidth:112,minHeight:48,alignItems:"center",justifyContent:"center",
+  sub:{flex:1,minWidth:96,minHeight:44,alignItems:"center",justifyContent:"center",
     borderRadius:radius.sm,borderWidth:1,borderColor:colors.border,
     paddingHorizontal:spacing.sm,paddingVertical:spacing.sm,backgroundColor:colors.surfaceMuted},
   subSelected:{borderColor:colors.primary,backgroundColor:colors.primary},
@@ -1467,10 +1512,10 @@ const styles=StyleSheet.create({
   squadGrid:{flexWrap:"wrap",gap:spacing.sm,alignItems:"stretch"},
   rosterItem:{width:"100%"},
   rosterItemWide:{width:"48.5%"},
-  rosterCard:{padding:spacing.md,borderLeftWidth:3,minHeight:90,justifyContent:"center"},
+  rosterCard:{padding:8,borderLeftWidth:2,minHeight:64,justifyContent:"center",shadowOpacity:0,elevation:0},
   memberTag:{paddingHorizontal:spacing.sm,paddingVertical:2,borderRadius:radius.pill,alignSelf:"flex-start"},
   jerseyBadge:{borderRadius:radius.md,padding:spacing.xs,backgroundColor:colors.surfaceMuted},
-  playerAvatar:{width:48,height:48,borderRadius:24},
+  playerAvatar:{width:38,height:38,borderRadius:19},
   photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
   photoCell:{width:"31%",aspectRatio:1,borderRadius:radius.sm,overflow:"hidden"},
   photo:{width:"100%",height:"100%"},

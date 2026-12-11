@@ -24,8 +24,8 @@ ensure(!api.slice(api.indexOf('async publicHighlights'),api.indexOf('async creat
 ensure(client.includes("teamPublicApi")&&client.includes("/public-highlights"),
   "Mobile must use the public endpoint, not the private manager workspace.");
 ensure(route.includes("TeamDetailExperience"),"View Team must render the public profile.");
-ensure(screen.includes('type Tab="media"|"squad"|"matches"|"competitions"|"stats"|"about"'),
-  "Public team profile must have six main tabs.");
+ensure(screen.includes('type Tab="home"|"media"|"squad"|"matches"|"competitions"|"stats"|"about"'),
+  "Public team profile must have seven main tabs.");
 ensure(screen.includes("subNavigation")&&screen.includes('accessibilityRole="tab"')&&
   screen.includes('flexDirection:isRTL?"row-reverse"'),
   "Public team tabs/subtabs must be navigable and RTL-aware.");
@@ -38,4 +38,4 @@ ensure(screen.includes('pathname:"/competitions/[competitionId]/matches/[matchId
 ensure(screen.includes("DataLoadingState")&&screen.includes("setRetryCounter")&&
   screen.includes("formatCompetitionDateTime")&&screen.includes("Share.share"),
   "Loading/error/retry, Kabul-local dates and sharing are required.");
-console.log("Public Team Detail verified: six tabs, real published data, private roster gates, member actions and RTL.");
+console.log("Public Team Detail verified: seven tabs, real published data, private roster gates, member actions and RTL.");

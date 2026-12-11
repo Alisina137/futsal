@@ -113,4 +113,4 @@ const cases=read("scripts/tests/team-detail-phase8-regression.test.mjs");
 assert.ok(cases.includes("visitor/unverified/assigned-role")&&
   cases.includes("private roster")&&cases.includes("published competitions")&&
   cases.includes("empty and degraded"),"Phase 8 must test cross-role and empty states");
-console.log("Team Detail Phase 8 release gate: six tabs, EN/Dari/Pashto, private refresh, backend privacy, safe routes and cross-feature regression.");
+console.log("Team Detail Phase 8 release gate: seven tabs, EN/Dari/Pashto, private refresh, backend privacy, safe routes and cross-feature regression.");

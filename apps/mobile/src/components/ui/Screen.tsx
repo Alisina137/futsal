@@ -14,9 +14,10 @@ type ScreenProps = ViewProps & {
   scrollRef?: Ref<ScrollView>;
   refreshing?:boolean;
   onRefresh?:()=>void;
+  stickyHeaderIndices?:number[];
 };
 
-export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,...viewProps }: ScreenProps) {
+export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
   const desktop=useOwnerDesktopWorkspace()&&Platform.OS==="web";
   const content = <>
@@ -25,6 +26,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         ref={scrollRef}
+        stickyHeaderIndices={stickyHeaderIndices}
         refreshControl={onRefresh?<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]}/>:undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

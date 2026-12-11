@@ -29,7 +29,7 @@ const member=(userId,displayName,position="ALA",shirtNumber=null,role="PLAYER")=
   userId,publicDisplayName:displayName,position,shirtNumber,role,imageUrl:null,joinedAt:"2026-01-01T00:00:00Z",
 });
 
-test("six tabs retain their own subtabs, reject forged deep links and isolate next team",()=>{
+test("seven tabs retain their own subtabs, reject forged deep links and isolate next team",()=>{
   const first=initialTeamNavigation("squad","leaders");
   assert.deepEqual([first.main,first.sub.squad],["squad","leaders"]);
   const second=switchTeamMain(first,"matches","results");
@@ -39,7 +39,7 @@ test("six tabs retain their own subtabs, reject forged deep links and isolate ne
   assert.equal(third.sub.about,"members");
   assert.deepEqual(switchTeamSub(third,"matches","upcoming"),third);
   const newTeam=initialTeamNavigation("injected","members");
-  assert.equal(newTeam.main,"media");
+  assert.equal(newTeam.main,"home");
   assert.equal(newTeam.sub.about,"overview");
 });
 
