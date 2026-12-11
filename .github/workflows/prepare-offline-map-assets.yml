@@ -1,0 +1,69 @@
+name: Prepare licensed offline map data and dependency lock
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/prepare-offline-map-assets.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: leaguekick-offline-map-assets
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+      - name: Resolve native packages without running lifecycle scripts
+        run: |
+          node -e 'const fs=require("fs"),p="apps/mobile/package.json",j=JSON.parse(fs.readFileSync(p));j.dependencies["@maplibre/maplibre-react-native"]="11.3.10";j.dependencies["expo-location"]="~57.0.24";fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n")'
+          pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+      - name: Download real Shortbread vector map archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/leaguekick-maps apps/mobile/assets/maps
+          cd /tmp/leaguekick-maps
+          curl --fail --location --retry 3 --max-time 600 'https://data.bbbike.org/osm/pmtiles/region/asia/afghanistan/afghanistan.osm.pmtiles-shortbread.zip' -o source.zip
+          unzip -tq source.zip
+          unzip -Z1 source.zip
+          file=$(unzip -Z1 source.zip | grep -E '\.pmtiles$' | head -n1)
+          test -n "$file"
+          unzip -p source.zip "$file" > afghanistan.pmtiles
+          curl --fail --location --retry 3 'https://github.com/protomaps/go-pmtiles/releases/download/v1.31.2/go-pmtiles_1.31.2_Linux_x86_64.tar.gz' -o cli.tar.gz
+          tar -xzf cli.tar.gz
+          ./pmtiles verify afghanistan.pmtiles
+          ./pmtiles extract afghanistan.pmtiles "$GITHUB_WORKSPACE/apps/mobile/assets/maps/kabul.pmtiles" --bbox=68.92,34.36,69.45,34.78 --maxzoom=14
+          ./pmtiles verify "$GITHUB_WORKSPACE/apps/mobile/assets/maps/kabul.pmtiles"
+          test "$(stat -c %s "$GITHUB_WORKSPACE/apps/mobile/assets/maps/kabul.pmtiles")" -lt 45000000
+          ./pmtiles show "$GITHUB_WORKSPACE/apps/mobile/assets/maps/kabul.pmtiles"
+      - name: Generate regional download catalog from actual boundaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd /tmp/leaguekick-maps
+          curl --fail --location --retry 3 https://www.geoboundaries.org/api/current/gbOpen/AFG/ADM1/ -o boundary.json
+          curl --fail --location --retry 3 "$(python3 -c 'import json;print(json.load(open("boundary.json"))["gjDownloadURL"])')" -o provinces.json
+          python3 "$GITHUB_WORKSPACE/scripts/prepare-offline-map-regions.py" /tmp/leaguekick-maps "$GITHUB_WORKSPACE/apps/mobile/assets/maps"
+          tag="offline-maps-v1"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --repo "$GITHUB_REPOSITORY" --title "LeagueKick offline maps v1" --notes "OpenStreetMap contributors (ODbL), BBBike Shortbread extract, geoBoundaries gbOpen (CC BY 4.0). Public geographic data only." --latest=false
+          gh release upload "$tag" /tmp/leaguekick-maps/downloads/*.pmtiles "$GITHUB_WORKSPACE/apps/mobile/assets/maps/catalog.json" --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Commit resolved lock and bundled map
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/mobile/package.json pnpm-lock.yaml apps/mobile/assets/maps
+          git diff --cached --quiet && exit 0
+          git commit -m "Offline maps: verified Kabul archive, regional catalog and native dependency lock"
+          git push origin HEAD:main
