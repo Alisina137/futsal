@@ -7,7 +7,7 @@ const valid=(point:VenueMapPoint)=>Number.isFinite(point.latitude)&&
   Number.isFinite(point.longitude)&&Math.abs(point.latitude)<=90&&
   Math.abs(point.longitude)<=180;
 
-/** Foreground-only, opt-in GPS. Deadline includes Android permission wait.
+/** Foreground-only browser GPS. Native builds fall back safely.
  * A default profile position is reported as fallback, never as device GPS. */
 export function useVenueMapLocation(defaultPoint:VenueMapPoint|null){
   const [state,setState]=useState<State>("idle");
@@ -41,11 +41,8 @@ export function useVenueMapLocation(defaultPoint:VenueMapPoint|null){
     setAttempt(revision);
     if(Platform.OS!=="web"){fallback("timeout",revision);return;}
     deadline.current=setTimeout(()=>fallback("timeout",revision),10_000);
-    void (async()=>{
-      try{
-        if(current())setState("locating");
-      }catch{fallback("denied",revision);}
-    })();
+    if(!current())return;
+    setState("locating");
   },[cancelDeadline,fallback]);
   const onLocation=useCallback((next:VenueMapPoint)=>{
     if(settled.current||attempt!==generation.current||!valid(next))return;
