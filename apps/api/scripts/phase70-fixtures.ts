@@ -32,6 +32,8 @@ try{
  await q("insert into venue_opening_hours(venue_id,day_of_week,is_closed,opens_at,closes_at) select $1,d,false,'08:00','22:00' from generate_series(0,6) d",[venue]);
  const secondVenue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,'QA77 Other Arena','0000000000','Kabul','Kabul','Synthetic CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actors.owner2.id])).id;
  await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '365 days')",[secondVenue]);
+ await q("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'QA77 Other Court',60,1000,true)",[secondVenue]);
+ await q("insert into venue_opening_hours(venue_id,day_of_week,is_closed,opens_at,closes_at) select $1,d,false,'08:00','22:00' from generate_series(0,6) d",[secondVenue]);
  const team=(await one("insert into teams(name,city,manager_user_id,status,privacy) values('QA70 Team','Kabul',$1,'ACTIVE','PUBLIC') returning id",[actors.manager.id])).id;
  await q("insert into team_manager_profiles(team_id,province,allow_join_requests) values($1,'Kabul',true)",[team]);
  await q("insert into team_memberships(team_id,user_id,role) values($1,$2,'MANAGER'),($1,$3,'PLAYER')",[team,actors.manager.id,actors.player.id]);
@@ -49,7 +51,7 @@ try{
    const admin=await fetch(api+"/api/v1/admin/operations-health",{headers});
    assert.equal(admin.status,role==="admin"?200:403,"admin boundary "+role);
    const owner=await fetch(api+"/api/v1/owner/settings",{headers});
-   assert.equal(owner.status,["owner","owner2"].includes(role)?200:403,"owner boundary "+role);
+   assert.equal(owner.status,["owner","owner2"].includes(role)?200:403,"owner boundary "+role+" "+await owner.text());
    await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{...headers,"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({refreshToken:data.refreshToken})});
    assert.equal((await fetch(api+"/api/v1/users/me",{headers})).status,401,"revoked session "+role);
    const web=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",origin:"https://phase70.invalid",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"WEB"})});
