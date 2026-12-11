@@ -3,7 +3,7 @@ import {colors,spacing} from "@leaguekick/design-tokens";
 import type {NotificationDto,PublicVenueDto,PublicVenueScheduleChange} from "@leaguekick/contracts";
 import {router,type Href} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {View} from "react-native";
+import {Pressable,View} from "react-native";
 import {notificationApi,venueApi} from "../../lib/api";
 import {formatClock12From24Hour} from "../../lib/clock-display";
 import {formatLocalDateTime} from "../../lib/date-time";
@@ -42,6 +42,7 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
   const [loading,setLoading]=useState(true),[error,setError]=useState(false);
   const [loadingMore,setLoadingMore]=useState(false),[moreError,setMoreError]=useState(false);
   const [page,setPage]=useState(1),[hasMore,setHasMore]=useState(false);
+  const [onlyUnread,setOnlyUnread]=useState(false);
   const [unread,setUnread]=useState(0),[busyId,setBusyId]=useState<string|null>(null);
   const [actionError,setActionError]=useState(false);
   const [version,setVersion]=useState(0);
@@ -60,7 +61,7 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
         const from=localDayKey(venue.timezone),to=addDays(from,30);
         const result=await venueApi.scheduleChanges(venue.id,from,to);
         if(epoch.current!==request)return;
-        setSchedule(result.changes);
+        setSchedule([...result.changes].sort((a,b)=>a.date.localeCompare(b.date)));
       }else if(token){
         const result=await notificationApi.venue(token,venue.id,1);
         if(epoch.current!==request)return;
@@ -111,10 +112,7 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
   }
 
   if(sub==="schedule")return <View style={{gap:spacing.sm}} testID="venue-schedule-changes">
-    <Card style={{gap:spacing.xs}}>
-      <AppText variant="bodyLarge" weight="bold">{tr("scheduleTitle")}</AppText>
-      <AppText variant="caption" muted>{tr("scheduleDescription")}</AppText>
-    </Card>
+    <View style={{gap:spacing.xs}}><View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center"}}><AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{tr("scheduleTitle")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.retry")} onPress={()=>setVersion(v=>v+1)} style={{padding:12}}><Ionicons name="refresh" size={20} color={colors.primary}/></Pressable></View><AppText variant="caption" muted>{tr("scheduleDescription")}</AppText></View>
     {loading?<DataLoadingState variant="list" minHeight={175}/>:null}
     {error?<Card style={{gap:spacing.sm}}>
       <AppText style={{color:colors.danger}}>{tr("scheduleError")}</AppText>
@@ -126,17 +124,15 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
     {schedule.map((change,index)=><Card key={change.date+"-"+index}
       testID={"venue-schedule-change-"+change.date} style={{gap:spacing.sm}}>
       <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:spacing.sm}}>
-        <Ionicons name={change.isClosed?"close-circle-outline":"calendar-outline"}
-          size={20} color={change.isClosed?colors.danger:colors.primary}/>
-        <AppText weight="bold" style={{flex:1}}>{dateLabel(change.date)}</AppText>
+        <View style={{width:52,padding:spacing.xs,alignItems:"center",backgroundColor:colors.surfaceMuted,borderRadius:8}}><AppText variant="bodyLarge" weight="bold">{new Intl.DateTimeFormat(language==="en"?"en-GB":language,{timeZone:"UTC",day:"numeric"}).format(new Date(change.date+"T12:00:00Z"))}</AppText><AppText variant="caption" muted>{new Intl.DateTimeFormat(language==="en"?"en-GB":language,{timeZone:"UTC",month:"short"}).format(new Date(change.date+"T12:00:00Z"))}</AppText></View>
+        <View style={{flex:1,gap:3}}>
+          <AppText weight="semibold">{change.isClosed?tr("closed"):tr("specialHours")}</AppText>
+          <AppText variant="caption" muted>{dateLabel(change.date)}</AppText>
+          {change.areaName?<AppText variant="caption" muted>{change.areaName}</AppText>:null}
+          {!change.isClosed?change.periods.map((period,i)=><AppText key={i} variant="caption" forceLtr>{formatClock12From24Hour(period.startsAt)+" – "+formatClock12From24Hour(period.endsAt)}</AppText>):null}
+        </View>
+        <Ionicons name={change.isClosed?"close-circle-outline":"calendar-outline"} size={20} color={change.isClosed?colors.danger:colors.primary}/>
       </View>
-      {change.areaName?<AppText variant="caption" muted>{change.areaName}</AppText>:null}
-      <AppText weight="semibold">{change.isClosed?tr("closed"):
-        tr("specialHours")}</AppText>
-      {!change.isClosed?change.periods.map((period,i)=><AppText key={i} forceLtr>
-        {formatClock12From24Hour(period.startsAt)+" – "+
-          formatClock12From24Hour(period.endsAt)}
-      </AppText>):null}
     </Card>)}
     <Button label={tr("checkAvailability")} variant="secondary" onPress={onReserve}/>
   </View>;
@@ -150,18 +146,17 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
       <AppText>{tr("bookingPausedDescription")}</AppText>
     </Card>:null}
     <Card style={{gap:spacing.sm}}>
-      <AppText weight="bold">{tr("personalAlerts")}</AppText>
+      <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center"}}><AppText weight="bold" style={{flex:1}}>{tr("personalAlerts")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={tr("notificationSettings")} onPress={()=>router.push("/notifications/preferences")} style={{padding:12}}><Ionicons name="settings-outline" size={21} color={colors.primary}/></Pressable></View>
       <AppText variant="caption" muted>{tr("alertsDescription")}</AppText>
-      {token?<AppText variant="caption" weight="semibold">
-        {tr("unread")+": "+unread}</AppText>
+      {token?<View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.xs}}>{[false,true].map(value=><Button key={String(value)} style={{flex:1}} variant={onlyUnread===value?"primary":"secondary"} label={value?tr("unread")+" ("+unread+")":t("vd4.matchesFilter.all")} onPress={()=>setOnlyUnread(value)}/>)}</View>
         :<AppText muted>{tr("signInAlerts")}</AppText>}
       {loading?<DataLoadingState variant="list" minHeight={150}/>:null}
       {error?<AppText style={{color:colors.danger}}>{tr("alertsError")}</AppText>:null}
       {token&&!loading&&!error&&notices.length===0?
         <AppText muted>{tr("noAlerts")}</AppText>:null}
-      {notices.map(item=><View key={item.id} testID={"venue-alert-"+item.id}
+      {notices.filter(item=>!onlyUnread||!item.readAt).map(item=><Pressable key={item.id} testID={"venue-alert-"+item.id} accessibilityRole="button" accessibilityLabel={item.title} disabled={busyId!==null||!isOnline} onPress={()=>void openNotice(item)}
         style={{gap:spacing.sm,borderTopWidth:1,borderColor:colors.border,
-          paddingTop:spacing.sm}}>
+          padding:spacing.sm,backgroundColor:item.readAt?colors.surface:colors.primarySoft,borderRadius:8}}>
         <View style={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.xs}}>
           <Ionicons name={item.readAt?"notifications-outline":"notifications"}
             size={19} color={colors.primary}/>
@@ -175,10 +170,8 @@ export function VenueUpdatesPanel({venue,sub,onReserve}:{
               {tr("unread")}</AppText>:null}
           </View>
         </View>
-        <Button variant="secondary" label={item.readAt?tr("open"):tr("readAndOpen")}
-          disabled={busyId!==null||!isOnline} loading={busyId===item.id}
-          onPress={()=>void openNotice(item)}/>
-      </View>)}
+        <AppText variant="caption" muted>{busyId===item.id?tr("readAndOpen"):tr("open")}</AppText>
+      </Pressable>)}
       {actionError?<AppText style={{color:colors.danger}}>{tr("markReadError")}</AppText>:null}
       {moreError?<AppText style={{color:colors.danger}}>{tr("alertsError")}</AppText>:null}
       {hasMore?<Button variant="secondary" label={tr("loadMore")}
