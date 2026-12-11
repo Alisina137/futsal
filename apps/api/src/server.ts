@@ -3,7 +3,7 @@ import {createWorkerLoop} from "./operations/worker-loop.js";
 import { createDatabase } from "@leaguekick/database";
 import { createApp } from "./app.js";
 import {verifyGroupFRelease} from "./group-f-release.js";
-import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease,applyPushBindingMigration,verifyPushBindingRelease} from "./group-c-release.js";
+import {applyGroupCMigration,verifyGroupCRelease,resolveGroupCTarget,groupCNeonTarget,applyAttendanceMigration,verifyAttendanceRelease,applyReputationMigration,verifyReputationRelease,applyPushBindingMigration,verifyPushBindingRelease,verifySessionScopeRelease} from "./group-c-release.js";
 import { env } from "./env.js";
 import { createEmailCodeSender } from "./modules/auth/email-delivery.js";
 import { DrizzleAuthRepository } from "./modules/auth/auth.repository.js";
@@ -169,7 +169,7 @@ const app = createApp({
     await pool.query("select whatsapp_group_url,allow_join_requests from team_manager_profiles limit 0");
   },
   groupFReadiness:()=>verifyGroupFRelease(sql=>pool.query(sql)),
-  phase65Readiness:()=>verifyPushBindingRelease(pool,env.DATABASE_URL),
+  phase65Readiness:async()=>{await verifyPushBindingRelease(pool,env.DATABASE_URL);await verifySessionScopeRelease(pool,env.DATABASE_URL);},
   phase66Readiness:async()=>{
     // Non-existent UUIDs exercise the exact SQL projection, without reading any account data.
     const snapshot=await authRepository.accessSnapshot("00000000-0000-0000-0000-000000000000","00000000-0000-0000-0000-000000000000");
@@ -226,7 +226,7 @@ const app = createApp({
     await pool.query("select 1");
     if (env.NODE_ENV === "production") {
       const result = await pool.query<{ schema_ready: boolean }>(
-        "select to_regclass('public.users') is not null and to_regclass('public.sessions') is not null and to_regclass('public.venues') is not null and to_regclass('public.bookings') is not null and to_regclass('public.competitions') is not null and to_regclass('public.notifications') is not null as schema_ready",
+        "select to_regclass('public.users') is not null and to_regclass('public.sessions') is not null and to_regclass('public.venues') is not null and to_regclass('public.bookings') is not null and to_regclass('public.competitions') is not null and to_regclass('public.notifications') is not null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='sessions' and column_name='client_platform') as schema_ready",
       );
       if (result.rows[0]?.schema_ready !== true) throw new Error("Required application tables are missing.");
     }
