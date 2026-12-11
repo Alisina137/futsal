@@ -371,7 +371,7 @@ export function createApp(deps: AppDependencies) {
 
   app.get("/api/v1/users/me", requireAuth(deps.tokenService), async (request, response, next) => {
     try {
-      response.json({ user: await deps.authService.me(request.auth!.userId) });
+      response.json({ user: await deps.authService.me(request.auth!.userId,request.auth!.clientPlatform) });
     } catch (error) { next(error); }
   });
 
@@ -396,7 +396,7 @@ export function createApp(deps: AppDependencies) {
       try{
         const mimeType=String(request.headers["content-type"]??"").split(";")[0]!.trim().toLowerCase();
         if(!Buffer.isBuffer(request.body))throw new AppError(400,"MEDIA_BODY_REQUIRED","Choose an image to upload.");
-        const updated=await deps.authService.uploadProfileImage(request.auth!.userId,mimeType,request.body);
+        const updated=await deps.authService.uploadProfileImage(request.auth!.userId,mimeType,request.body,request.auth!.clientPlatform);
         response.status(201).json(updated);
       }catch(error){next(error);}
     },
@@ -405,7 +405,7 @@ export function createApp(deps: AppDependencies) {
   app.patch("/api/v1/users/me", requireAuth(deps.tokenService), async (request, response, next) => {
     try {
       const input = accountProfileUpdateRequestSchema.parse(request.body);
-      response.json({ user: await deps.authService.updateProfile(request.auth!.userId, input) });
+      response.json({ user: await deps.authService.updateProfile(request.auth!.userId, input,request.auth!.clientPlatform) });
     } catch (error) { next(error); }
   });
 
