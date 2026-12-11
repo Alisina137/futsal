@@ -29,7 +29,10 @@ assert(index.includes('"/admin"'), "Root route must redirect admin mode to /admi
 assert(login.includes("router.replace(destination)")&&login.includes("loginDestination(params.next"), "Login must use the shared safe return destination.");
 assert(destination.includes('adminMode||next==="/admin"')&&destination.includes('return "/admin"'), "Admin login must remain in admin mode even after auth routing.");
 assert(protectedLayout.includes('params: { next: "/admin" }'), "Protected admin routes must preserve /admin when redirecting to login.");
-assert(authLayout.includes("loginDestination(next,adminMode)"), "Authenticated admin mode must use the same safe destination.");
+assert(authLayout.includes('loginDestination(next,adminMode,Platform.OS!=="web")'), "Authenticated admin mode must use the same platform-aware safe destination.");
+assert(destination.includes('if(!native&&(adminMode||next==="/admin"))'), "Native deep links cannot activate the browser admin portal.");
+assert([index,authLayout,protectedLayout].every(source=>source.includes('Platform.OS==="web" && process.env.EXPO_PUBLIC_ADMIN_MODE')), "Admin mode must be web-only.");
+assert(admin.includes('if(Platform.OS!=="web")return <Redirect href="/home"/>'), "The native admin screen must not mount.");
 assert(authStorage.includes('Platform.OS==="web"'), "Auth storage must have a browser-specific persistence path.");
 assert(authStorage.includes('localStorage'), "Admin web sessions must persist in browser storage.");
 assert(admin.includes('roles.includes("PLATFORM_ADMIN")'), "Admin screen must remain PLATFORM_ADMIN-gated.");
