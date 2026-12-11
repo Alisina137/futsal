@@ -149,10 +149,12 @@ export const sessions = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     deviceLabel: varchar("device_label", { length: 120 }),
+    clientPlatform: text("client_platform", { enum: ["MOBILE", "WEB"] }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check("sessions_client_platform_check", sql`${table.clientPlatform} is null or ${table.clientPlatform} in ('MOBILE', 'WEB')`),
     uniqueIndex("sessions_refresh_token_hash_uq").on(table.refreshTokenHash),
     index("sessions_user_id_idx").on(table.userId),
     index("sessions_expires_at_idx").on(table.expiresAt),
