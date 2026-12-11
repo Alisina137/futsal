@@ -1,18 +1,10 @@
-import MapView from "react-native-maps";
-import {StyleSheet,View} from "react-native";
+import {useEffect,useRef} from "react";
 type Point={latitude:number;longitude:number};
 type Props={onLocation:(point:Point)=>void;onError:(reason?:"denied"|"timeout")=>void};
-/** Invisible foreground-only native probe; permission is requested by the screen first. */
-export function NearbyDeviceLocation({onLocation}:Props){
-  return <View pointerEvents="none" style={styles.container}>
-    <MapView style={styles.map} showsUserLocation showsMyLocationButton={false}
-      onUserLocationChange={event=>{
-        const value=event.nativeEvent.coordinate;
-        if(value)onLocation({latitude:value.latitude,longitude:value.longitude});
-      }}/>
-  </View>;
+/** The installed runtime has no dedicated GPS module. Do not mount native Maps
+ * to acquire a location: a missing Google key can terminate Android. */
+export function NearbyDeviceLocation({onError}:Props){
+  const error=useRef(onError);error.current=onError;
+  useEffect(()=>{error.current("timeout");},[]);
+  return null;
 }
-const styles=StyleSheet.create({
-  container:{width:2,height:2,overflow:"hidden",alignSelf:"flex-start"},
-  map:{width:2,height:2},
-});

@@ -33,13 +33,12 @@ assert.ok(screen.includes('setProvince("");')&&
   screen.includes('void load(activeQuery,"",sorted);')&&
   screen.includes("activePoint.current??defaultPoint"),
   "Opt-in 'my location' must rank across provinces using real detected coordinates or saved fallback.");
-assert.ok(location.includes("PermissionsAndroid.request(fine")&&
-  location.includes('PermissionsAndroid.request(coarse)')&&
+assert.ok(location.includes('if(Platform.OS!=="web"){fallback("timeout",revision);return;}')&&
   location.includes('setTimeout(()=>fallback("timeout",revision),10_000)')&&
   location.includes('setSource("default")')&&
   location.includes('setSource("device")')&&
   location.includes("settled.current=true;cancelDeadline();"),
-  "Foreground-only 10-second geolocation must explicitly handle permission, deadline and saved profile fallback.");
+  "Foreground-only 10-second geolocation must avoid unsafe native probing and preserve browser deadline and saved fallback.");
 assert.ok(screen.includes('<NearbyDeviceLocation key={geo.attempt}')&&
   location.includes('setState("locating")')&&
   screen.includes("geo.state==="),

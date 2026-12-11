@@ -30,7 +30,7 @@ assert(directory.indexOf('testID="venue-followed-carousel"')<directory.indexOf('
 assert(popular.includes("marketingApi.mostFollowedVenues()")
   &&popular.includes("venues.map((venue,index)")
   &&popular.includes("venue.followerCount")
-  &&popular.includes("<VenueResultCard"),"Most followed page needs actual ranked counts and reusable venue cards.");
+  &&popular.includes("<RankedVenue"),"Most followed page needs actual ranked counts and reusable venue cards.");
 assert(contracts.includes("mostFollowedVenuesResponseSchema")
   &&contracts.includes("nearbyVenuesResponseSchema")
   &&api.includes("request<MostFollowedVenuesResponse>")
@@ -49,15 +49,15 @@ assert(bookService.includes("async nearbyVenues(")
   &&bookRoutes.includes('router.get("/nearby"')
   &&bookRoutes.indexOf('router.get("/nearby"')<bookRoutes.indexOf('router.get("/:venueId"'),
   "Nearby requires validated coordinates and Haversine ranking before /:venueId route.");
-assert(nearby.includes("PermissionsAndroid.request")
+assert(nearby.includes('if(Platform.OS!=="web"){fallback("timeout")')
   &&nearby.includes("<NearbyDeviceLocation")
-  &&nativeLocation.includes("onUserLocationChange")
+  &&!nativeLocation.includes("react-native-maps")&&nativeLocation.includes('error.current("timeout")')
   &&browserLocation.includes("navigator.geolocation.getCurrentPosition")
   &&nearby.includes("setTimeout(()=>fallback(\"timeout\"),10_000)")
   &&nearby.includes("venueApi.nearby(")
   &&nearby.includes('testID="nearby-default-fallback"')
   &&nearby.includes('testID="nearby-selected-venue"')
-  &&nearby.includes("<VenueResultCard"),"Nearby must use foreground geolocation with 10-second saved-location fallback and display selected venues.");
+  &&nearby.includes("<VenueResultCard"),"Nearby must use safe browser geolocation or selected coordinates with 10-second saved-location fallback and display selected venues.");
 assert(map.includes("L.marker(")&&map.includes("L.tileLayer(")
   &&map.includes("bubble.appendChild(photo)")&&map.includes("label.textContent=venue.name")
   &&map.includes('send("select",venue.id)')&&map.includes("onSelect(data.id)")

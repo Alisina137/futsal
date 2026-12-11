@@ -713,9 +713,9 @@ function VenueDirectory(){
               {t("booking.mapPinCount",{count:Math.min(25,mappedVenues.length)})}
             </AppText>
           </View>
-          <Button variant="secondary" label={t("booking.tryLiveLocation")}
+          <Button variant="secondary" label={t(Platform.OS==="web"?"booking.tryLiveLocation":"booking.setDefaultLocation")}
             disabled={geo.state==="asking"||geo.state==="locating"}
-            onPress={geo.locate}/>
+            onPress={()=>{if(Platform.OS==="web")geo.locate();else router.push("/venues/nearby");}}/>
         </View>
         {(geo.state==="asking"||geo.state==="locating")?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <Ionicons name="navigate-circle-outline" size={21} color={colors.primary}/>
@@ -724,7 +724,7 @@ function VenueDirectory(){
 
         {geo.failure?<View style={[styles.mapNotice,{flexDirection:stackSearch?"column":isRTL?"row-reverse":"row"}]}>
           <AppText variant="caption" style={{color:colors.danger,flex:1}}>
-            {t(geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
+            {t(Platform.OS!=="web"?"booking.nearbySafeExplanation":geo.failure==="denied"?"booking.nearbyPermissionDenied":"booking.nearbyTimeout")}
           </AppText>
           <View style={{gap:spacing.xs}}>
             {geo.failure==="denied"&&Platform.OS!=="web"?<Button variant="secondary" label={t("booking.locationSettings")}

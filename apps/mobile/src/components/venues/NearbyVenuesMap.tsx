@@ -107,6 +107,8 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
       cacheEnabled
       onMessage={receive}
       onError={onFailed}
+      onRenderProcessGone={onFailed}
+      onContentProcessDidTerminate={onFailed}
       allowsBackForwardNavigationGestures={false}
       setSupportMultipleWindows={false}
     />
