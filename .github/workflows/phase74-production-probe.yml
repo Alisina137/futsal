@@ -1,4 +1,4 @@
-name: Phase 76 production HTTP probe
+name: Phase 77 production HTTP probe
 on:
   push:
     branches: [phase-74-neon-gated-candidate]
@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Verify Phase 76 deployed revision and readiness
+      - name: Verify Phase 77 deployed revision and readiness
         shell: bash
         run: |
           set -euo pipefail
           base=https://futsal-api-u8qu.onrender.com
-          expected=31b705ceb4e1
+          expected=11b97236e074
           for i in $(seq 1 24); do
             if curl --fail --silent --show-error --max-time 15 "$base/health" > health.json && python3 -c 'import json,sys; d=json.load(open("health.json")); assert d["status"]=="ok" and d["version"]==sys.argv[1], d' "$expected"; then
               break
@@ -30,7 +30,7 @@ jobs:
           for path, status in [('health.json','ok'),('ready.json','ready'),('release.json','ready')]:
               data=json.load(open(path))
               assert data['status']==status, (path,data)
-              assert data['version']=='31b705ceb4e1', (path,data)
+              assert data['version']=='11b97236e074', (path,data)
               print(path, data)
           PY
           curl --fail --silent --show-error --retry 2 --max-time 60 https://futsal-web-efbt.onrender.com/ > /dev/null
