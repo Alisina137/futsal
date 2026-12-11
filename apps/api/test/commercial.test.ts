@@ -1,3 +1,4 @@
+import {issueTestAccessToken,setTestAccessStatus} from "./scoped-test-tokens.js";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -292,7 +293,7 @@ function setup() {
 describe("Admin Phase 1 paged directories",()=>{
   it("returns server page metadata and query/sort params with strict bounds",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const header={Authorization:`Bearer ${admin.token}`};
     const users=await request(app).get("/api/v1/admin/users/page")
       .query({q:"abc",page:2,pageSize:25,sort:"oldest"}).set(header);
@@ -311,8 +312,8 @@ describe("Admin Phase 1 paged directories",()=>{
   });
   it("rejects invalid limits, invalid sort and non-admin access",async()=>{
     const {app,tokens}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
-    const ordinary=await tokens.createAccessToken("user",[]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
+    const ordinary=await issueTestAccessToken(tokens,"user",[]);
     for(const suffix of ["?page=0","?pageSize=1001","?sort=secret"]){
       const r=await request(app).get("/api/v1/admin/users/page"+suffix)
         .set("Authorization",`Bearer ${admin.token}`);
@@ -327,7 +328,7 @@ describe("Admin Phase 1 paged directories",()=>{
 describe("Admin Phase 2 aggregated analytics",()=>{
   it("serves period-limited typed metrics to platform admins only",async()=>{
     const {app,tokens}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const response=await request(app).get("/api/v1/admin/analytics?days=90")
       .set("Authorization",`Bearer ${admin.token}`);
     expect(response.status).toBe(200);
@@ -341,8 +342,8 @@ describe("Admin Phase 2 aggregated analytics",()=>{
   });
   it("rejects invalid horizon and non-admin requests",async()=>{
     const {app,tokens}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
-    const user=await tokens.createAccessToken("ordinary",[]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
+    const user=await issueTestAccessToken(tokens,"ordinary",[]);
     for(const days of ["0","31","366","all","-7"]){
       const response=await request(app).get("/api/v1/admin/analytics?days="+days)
         .set("Authorization",`Bearer ${admin.token}`);
@@ -357,7 +358,7 @@ describe("Admin Phase 2 aggregated analytics",()=>{
 describe("Phase 7 commercial SaaS API", () => {
   it("puts expired owners into continuity mode with payment/config visibility", async () => {
     const { app, tokens, repository } = setup();
-    const access = await tokens.createAccessToken(repository.venue.ownerUserId, ["VENUE_OWNER"]);
+    const access = await issueTestAccessToken(tokens,repository.venue.ownerUserId, ["VENUE_OWNER"]);
     const response = await request(app)
       .get("/api/v1/owner/subscription")
       .set("Authorization", `Bearer ${access.token}`);
@@ -371,7 +372,7 @@ describe("Phase 7 commercial SaaS API", () => {
 
   it("records a reactivation request without granting entitlement", async () => {
     const { app, tokens, repository } = setup();
-    const access = await tokens.createAccessToken(repository.venue.ownerUserId, ["VENUE_OWNER"]);
+    const access = await issueTestAccessToken(tokens,repository.venue.ownerUserId, ["VENUE_OWNER"]);
 
     const response = await request(app)
       .post("/api/v1/owner/subscription/reactivation-request")
@@ -406,14 +407,14 @@ describe("Phase 7 commercial SaaS API", () => {
 
   it("protects platform admin routes with PLATFORM_ADMIN role", async () => {
     const { app, tokens } = setup();
-    const player = await tokens.createAccessToken("33333333-3333-4333-8333-333333333333", ["PLAYER"]);
+    const player = await issueTestAccessToken(tokens,"33333333-3333-4333-8333-333333333333", ["PLAYER"]);
     const denied = await request(app)
       .get("/api/v1/admin/dashboard")
       .set("Authorization", `Bearer ${player.token}`);
     expect(denied.status).toBe(403);
     expect(denied.body.error.code).toBe("ROLE_REQUIRED");
 
-    const admin = await tokens.createAccessToken("44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
+    const admin = await issueTestAccessToken(tokens,"44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
     const allowed = await request(app)
       .get("/api/v1/admin/dashboard")
       .set("Authorization", `Bearer ${admin.token}`);
@@ -424,15 +425,15 @@ describe("Phase 7 commercial SaaS API", () => {
   it("blocks an already-issued access token as soon as the account is suspended", async () => {
     const { app, tokens } = setup();
     let accountStatus: "ACTIVE" | "SUSPENDED" = "ACTIVE";
-    tokens.setAccessValidator(async () => accountStatus);
+    setTestAccessStatus(tokens,accountStatus);
 
-    const admin = await tokens.createAccessToken("44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
+    const admin = await issueTestAccessToken(tokens,"44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
     const before = await request(app)
       .get("/api/v1/admin/dashboard")
       .set("Authorization", `Bearer ${admin.token}`);
     expect(before.status).toBe(200);
 
-    accountStatus = "SUSPENDED";
+    accountStatus = "SUSPENDED";setTestAccessStatus(tokens,accountStatus);
 
     const after = await request(app)
       .get("/api/v1/admin/dashboard")
@@ -443,7 +444,7 @@ describe("Phase 7 commercial SaaS API", () => {
 
   it("allows an admin to activate a venue subscription", async () => {
     const { app, tokens, repository } = setup();
-    const admin = await tokens.createAccessToken("44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
+    const admin = await issueTestAccessToken(tokens,"44444444-4444-4444-8444-444444444444", ["PLATFORM_ADMIN"]);
     const response = await request(app)
       .post(`/api/v1/admin/venues/${repository.venue.id}/subscription/activate`)
       .set("Authorization", `Bearer ${admin.token}`)
@@ -458,7 +459,7 @@ describe("Admin Phase 3 user directory and actions",()=>{
   const id="11111111-1111-4111-8111-111111111111";
   it("passes validated user filters to the repository",async()=>{
     const {app,tokens,repository}=setup();
-    const signed=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const signed=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const header={Authorization:"Bearer "+signed.token};
     const ok=await request(app).get("/api/v1/admin/users/page")
       .query({role:"REFEREE",status:"ACTIVE",city:"Kabul"}).set(header);
@@ -470,8 +471,8 @@ describe("Admin Phase 3 user directory and actions",()=>{
   });
   it("returns details only for authorized platform administrators",async()=>{
     const {app,tokens}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
-    const plain=await tokens.createAccessToken("plain",[]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
+    const plain=await issueTestAccessToken(tokens,"plain",[]);
     const details=await request(app).get("/api/v1/admin/users/"+id)
       .set({Authorization:"Bearer "+admin.token});
     expect(details.status).toBe(200);
@@ -482,7 +483,7 @@ describe("Admin Phase 3 user directory and actions",()=>{
   });
   it("rejects missing reason and delegates private note/session actions",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const header={Authorization:"Bearer "+admin.token};
     expect((await request(app).post("/api/v1/admin/users/"+id+"/revoke-sessions")
       .send({reason:"x"}).set(header)).status).toBe(400);
@@ -499,7 +500,7 @@ describe("Admin Phase 4 operations / investigations",()=>{
   const id="11111111-1111-4111-8111-111111111111";
   it("requires admin auth for cross-platform operational reads and writes",async()=>{
     const {app,tokens}=setup();
-    const normal=await tokens.createAccessToken("normal",[]);
+    const normal=await issueTestAccessToken(tokens,"normal",[]);
     const header={Authorization:"Bearer "+normal.token};
     for(const url of ["/api/v1/admin/operations/RESERVATION",
       "/api/v1/admin/operations/VENUE/"+id,
@@ -512,7 +513,7 @@ describe("Admin Phase 4 operations / investigations",()=>{
 
   it("validates directory filters and pages, and returns entity details",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const ok=await request(app).get("/api/v1/admin/operations/COMPETITION")
       .query({q:"League",status:"IN_PROGRESS",page:2,pageSize:25,from:"2026-10-01",to:"2026-10-11"}).set(h);
@@ -531,7 +532,7 @@ describe("Admin Phase 4 operations / investigations",()=>{
 
   it("uses separately audited cases, reason requirements, and immutable booking history",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const invalid=await request(app).post("/api/v1/admin/cases").set(h)
       .send({targetType:"RESERVATION",targetId:id,reason:"x",note:"suspected booking overlap"});
@@ -551,7 +552,7 @@ describe("Admin Phase 5 financial oversight",()=>{
   const id="11111111-1111-4111-8111-111111111111";
   it("rejects unauthenticated and non-admin financial queries and mutations",async()=>{
     const {app,tokens}=setup();
-    const ordinary=await tokens.createAccessToken("ordinary",[]);
+    const ordinary=await issueTestAccessToken(tokens,"ordinary",[]);
     const h={Authorization:"Bearer "+ordinary.token};
     for(const url of ["/api/v1/admin/billing/receipts",
       "/api/v1/admin/billing/summary"]){
@@ -562,7 +563,7 @@ describe("Admin Phase 5 financial oversight",()=>{
   });
   it("server-paginates receipts, validates period boundaries, and distinguishes manual totals",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const page=await request(app).get("/api/v1/admin/billing/receipts")
       .query({kind:"PAID_ROLE",status:"RECORDED",q:"ali",page:2,pageSize:25,
@@ -587,7 +588,7 @@ describe("Admin Phase 5 financial oversight",()=>{
   });
   it("requires a reason for financial void and validates subscription activation references",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const path="/api/v1/admin/billing/paid-receipts/"+id+"/void";
     expect((await request(app).post(path).send({reason:"x"}).set(h)).status).toBe(400);
@@ -607,8 +608,8 @@ describe("Admin Phase 5 financial oversight",()=>{
 describe("Admin Phase 7 governance and hardening",()=>{
   it("gates private audit paging, CSV and release diagnostics by PLATFORM_ADMIN",async()=>{
     const {app,tokens}=setup();
-    const player=await tokens.createAccessToken("player",[]);
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const player=await issueTestAccessToken(tokens,"player",[]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const routes=["/api/v1/admin/audit/page","/api/v1/admin/audit/export",
       "/api/v1/admin/diagnostics"];
     for(const route of routes){
@@ -623,7 +624,7 @@ describe("Admin Phase 7 governance and hardening",()=>{
   });
   it("validates bounded audit filtering, export type and pagination",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const page=await request(app).get("/api/v1/admin/audit/page")
       .query({page:2,pageSize:25,actorId:"44444444-4444-4444-8444-444444444444",
@@ -644,7 +645,7 @@ describe("Admin Phase 7 governance and hardening",()=>{
   });
   it("demands a reviewed version and meaningful reason for configuration changes",async()=>{
     const {app,tokens,repository}=setup();
-    const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+    const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
     const h={Authorization:"Bearer "+admin.token};
     const values={monthlyPriceAfn:1300,annualPriceAfn:12000,trialDurationHours:72,
       featureFlags:{},notificationTemplates:{}};

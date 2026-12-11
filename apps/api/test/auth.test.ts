@@ -8,7 +8,7 @@ import { FakeAuthRepository } from "./fake-auth-repository.js";
 function setup() {
   const repository = new FakeAuthRepository();
   const tokens = new TokenService("test-secret-that-is-longer-than-thirty-two-characters", "test", "test-mobile");
-  tokens.setSessionValidator((userId,id)=>repository.isSessionActive(userId,id));
+  tokens.setSnapshotValidator(async(userId,id)=>{const user=repository.users.get(userId),session=id?repository.sessions.get(id):undefined;return {status:user?.status??null,roles:user?.roles??[],revokedAt:null,sessionActive:id?await repository.isSessionActive(userId,id):false,clientPlatform:session?.clientPlatform??null};});
   const deliveredCodes = new Map<string, string>();
   const auth = new AuthService(repository, tokens, {
     passwordResetSecret: "test-password-reset-secret-that-is-longer-than-thirty-two-characters",
@@ -293,9 +293,9 @@ describe("Authentication identity and role model", () => {
       phone: "0791234599",
     });
     await repository.addRoles(adminRegistration.body.user.id, ["PLATFORM_ADMIN"]);
-    const adminSession = await request(app).post("/api/v1/auth/refresh").send({
-      refreshToken: adminRegistration.body.refreshToken,
-    });
+    const legacyRefresh = await request(app).post("/api/v1/auth/refresh").send({refreshToken:adminRegistration.body.refreshToken});
+    expect(legacyRefresh.status).toBe(403);
+    const adminSession = await request(app).post("/api/v1/auth/login").send({identifier:"admin01",password:baseRegistration.password,clientPlatform:"WEB"});
     expect(adminSession.status).toBe(200);
     expect(adminSession.body.user.roles).toContain("PLATFORM_ADMIN");
 

@@ -269,8 +269,8 @@ export class FakeAuthRepository implements AuthRepository {
     return next;
   }
 
-  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string }) {
-    const row: SessionRecord = { id: randomUUID(), userId: input.userId, refreshTokenHash: input.refreshTokenHash, expiresAt: input.expiresAt, revokedAt: null };
+  async createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; clientPlatform?: import("@leaguekick/contracts/platform-access").ClientPlatform }) {
+    const row: SessionRecord = { id: randomUUID(), userId: input.userId, refreshTokenHash: input.refreshTokenHash, expiresAt: input.expiresAt, revokedAt: null,clientPlatform:input.clientPlatform??null };
     this.sessions.set(row.id, row); return row;
   }
 

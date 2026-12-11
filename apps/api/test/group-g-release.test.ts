@@ -10,16 +10,14 @@ import {FakeAuthRepository} from "./fake-auth-repository.js";
 function setup(){
  const tokens=new TokenService("test-secret-that-is-longer-than-thirty-two-characters","test","test-mobile");
  const auth=new AuthService(new FakeAuthRepository(),tokens,{passwordResetSecret:"test-password-reset-secret-that-is-longer-than-thirty-two-characters"});
- const accounts=new Map<string,{roles:UserRole[];status:AccessAccountStatus;revoked:Date|null}>();
- tokens.setAccessValidator(async id=>accounts.get(id)?.status??null);
- tokens.setAdminRoleValidator(async id=>accounts.get(id)?.roles??[]);
- tokens.setSessionRevocationValidator(async id=>accounts.get(id)?.revoked??null);
+ const accounts=new Map<string,{roles:UserRole[];status:AccessAccountStatus;revoked:Date|null;sid:string;platform:"WEB"|null}>();
+ tokens.setSnapshotValidator(async(id,sid)=>{const a=accounts.get(id);return {status:a?.status??null,roles:a?.roles??[],revokedAt:a?.revoked??null,sessionActive:Boolean(a&&a.sid===sid),clientPlatform:a?.platform??null};});
  const calls=vi.fn(async()=>({ok:true}));
  const service=new Proxy({}, {get:()=>calls});
  const deps={authService:auth,tokenService:tokens,commercialService:service,adminTrustService:service,teamSlots:service,manualTeamService:service,teamService:service,competitionService:service,bookingService:service,notificationService:service,refereeService:service} as unknown as AppDependencies;
  async function issue(roles:UserRole[]){
-   const id=randomUUID();accounts.set(id,{roles,status:"ACTIVE",revoked:null});
-   return {id,header:"Bearer "+(await tokens.createAccessToken(id,roles)).token};
+   const id=randomUUID(),sid=randomUUID(),platform=roles.includes("PLATFORM_ADMIN")?"WEB" as const:null;accounts.set(id,{roles,status:"ACTIVE",revoked:null,sid,platform});
+   return {id,header:"Bearer "+(await tokens.createAccessToken(id,roles,sid,Date.now(),platform??undefined)).token};
  }
  return {tokens,accounts,issue,deps,calls};
 }
@@ -67,9 +65,9 @@ describe("Group G cross-role HTTP acceptance",()=>{
 it("Phase 66 verifies once per admin request, never reuses authorization across requests",async()=>{
  const {deps,tokens,calls}=setup(),id=randomUUID(),sid=randomUUID();
  let active=true;
- const validate=vi.fn(async()=>({status:"ACTIVE" as const,revokedAt:null,sessionActive:active,roles:["PLATFORM_ADMIN"] as UserRole[]}));
+ const validate=vi.fn(async()=>({status:"ACTIVE" as const,revokedAt:null,sessionActive:active,roles:["PLATFORM_ADMIN"] as UserRole[],clientPlatform:"WEB" as const}));
  tokens.setSnapshotValidator(validate);
- const header="Bearer "+(await tokens.createAccessToken(id,["PLATFORM_ADMIN"],sid)).token;
+ const header="Bearer "+(await tokens.createAccessToken(id,["PLATFORM_ADMIN"],sid,Date.now(),"WEB")).token;
  const app=createApp({authService:deps.authService,tokenService:tokens,commercialService:deps.commercialService!});
  expect((await request(app).get("/api/v1/admin/analytics?days=7").set("Authorization",header)).status).toBe(200);
  expect(validate).toHaveBeenCalledTimes(1);expect(calls).toHaveBeenCalledTimes(1);

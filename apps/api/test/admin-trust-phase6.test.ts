@@ -1,3 +1,4 @@
+import {issueTestAccessToken} from "./scoped-test-tokens.js";
 import {describe,it,expect} from "vitest";
 import request from "supertest";
 import {createApp} from "../src/app.js";
@@ -55,8 +56,8 @@ const bearer=(t:string)=>({Authorization:"Bearer "+t});
 describe("Admin Phase 6 request validation and privilege boundaries",()=>{
  it("only PLATFORM_ADMIN can browse and moderate sensitive content",async()=>{
    const {app,tokens,calls}=setup();
-   const user=await tokens.createAccessToken("user",[]);
-   const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+   const user=await issueTestAccessToken(tokens,"user",[]);
+   const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
    for(const endpoint of ["/api/v1/admin/moderation/inventory",
      "/api/v1/admin/reports","/api/v1/admin/support/tickets",
      "/api/v1/admin/announcements","/api/v1/admin/delivery-health"]){
@@ -75,7 +76,7 @@ describe("Admin Phase 6 request validation and privilege boundaries",()=>{
  });
  it("lets regular users submit validated reports and support tickets only as themselves",async()=>{
    const {app,tokens,calls}=setup();
-   const user=await tokens.createAccessToken("user",[]);
+   const user=await issueTestAccessToken(tokens,"user",[]);
    const h=bearer(user.token);
    expect((await request(app).post("/api/v1/trust/reports").set(h)
      .send({targetType:"VENUE",targetId:valid,category:"FRAUD",description:"suspected fake venue address"})).status).toBe(201);
@@ -117,7 +118,7 @@ describe("Admin Phase 6 request validation and privilege boundaries",()=>{
  });
  it("requires an audit reason for actions, supports validated transitions and schedules",async()=>{
    const {app,tokens,calls}=setup();
-   const admin=await tokens.createAccessToken("admin",["PLATFORM_ADMIN"]);
+   const admin=await issueTestAccessToken(tokens,"admin",["PLATFORM_ADMIN"]);
    const h=bearer(admin.token);
    expect((await request(app).post("/api/v1/admin/moderation/COMMENT/"+valid)
      .send({action:"HIDE",reason:"a"}).set(h)).status).toBe(400);

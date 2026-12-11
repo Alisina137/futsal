@@ -62,6 +62,12 @@ try{
      await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({refreshToken:w.refreshToken})});
    }
  }
+ // Phase 79: a valid password without platform scope cannot create an admin session.
+ for(const scope of [undefined,"MOBILE"] as const){
+  const denied=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp("admin")},body:JSON.stringify({identifier:actors.admin.username,password,clientPlatform:scope})});
+  assert.equal(denied.status,403,"admin unscoped/mobile login must fail");
+ }
+ console.log("Phase 79: unscoped and mobile admin sign-ins rejected.");
  const login=async(role:"normal"|"player")=>{
    const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role)},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:"MOBILE"})});
    assert.equal(r.status,200);return (await r.json() as {accessToken:string}).accessToken;

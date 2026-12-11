@@ -53,8 +53,14 @@ export async function verifyScopedAuthOnDisposableDatabase(db:ReturnType<typeof 
    await assert.rejects(tokens.verifyAccessToken(refreshed.accessToken),{code:"SESSION_REVOKED"});
   }
  }
+ const platformAdmin=fixtures.get("PLATFORM_ADMIN")!;
+ await assert.rejects(auth.login({identifier:platformAdmin.identifier,password}),{code:"PLATFORM_ROLE_DENIED"});
  const owner=fixtures.get("VENUE_OWNER")!;
+ const preGrantLegacy=await auth.login({identifier:owner.identifier,password});
  await pool.query("insert into user_roles(user_id,role) values($1,'PLATFORM_ADMIN')",[owner.id]);
+ await assert.rejects(auth.refresh(preGrantLegacy.refreshToken),{code:"PLATFORM_ROLE_DENIED"});
+ await assert.rejects(tokens.verifyAccessToken(preGrantLegacy.accessToken),{code:"PLATFORM_ROLE_DENIED"});
+ await assert.rejects(auth.login({identifier:owner.identifier,password}),{code:"PLATFORM_ROLE_DENIED"});
  const mobile=await auth.login({identifier:owner.identifier,password,clientPlatform:"MOBILE"});
  const web=await auth.login({identifier:owner.identifier,password,clientPlatform:"WEB"});
  assert.deepEqual(mobile.user.roles,["VENUE_OWNER"]);

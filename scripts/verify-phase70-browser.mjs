@@ -117,6 +117,7 @@ async function scenario(role,language,width){
       await navigate("/admin");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-venue-owner"));
     }else if(role==="admin"){
+      await visible(page.getByTestId("phase79-admin-web-workspace"));
       await visible(page.getByTestId("admin-nav-menu").or(page.getByTestId("admin-nav-group-overview")).first());
       await navigate("/owner/overview");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-platform-admin"));
