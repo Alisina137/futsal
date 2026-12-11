@@ -21,11 +21,11 @@ assert.deepEqual(availableDashboardRoles(["PLAYER","TEAM_MANAGER"]),
 assert.ok(options.includes('if(assignedRoles.includes("REFEREE"))return ["REFEREE"];'));
 assert.ok(!profile.includes('t("profile.title")')&&!profile.includes('t("profile.subtitle")'),
   "Remove the profile page heading and subtitle without deleting section titles.");
-assert.ok(profile.includes('const dashboardChoices=availableDashboardRoles(user?.roles??[]);')&&
+assert.ok(profile.includes('const dashboardChoices=availableDashboardRoles(user?.roles??[],Platform.OS!==\"web\"&&session?.clientPlatform===\"MOBILE\");')&&
   profile.includes("dashboardChoices.length>0?<>")&&
   profile.includes("dashboardChoices.map(choice=>"),
   "The complete role-dashboard section must be conditional on assigned roles.");
-assert.ok(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[]).length>0;')&&
+assert.ok(header.includes('const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!==\"web\"&&session?.clientPlatform===\"MOBILE\").length>0;')&&
   header.includes('...(hasDashboard?['),
   "Role-based hamburger Dashboard must be hidden from normal accounts.");
 assert.ok(dashboard.includes('if(preferred==="PLAYER"&&roles.includes("PLAYER"))')&&

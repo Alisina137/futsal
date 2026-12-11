@@ -1,3 +1,4 @@
+import {Redirect} from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type {
@@ -31,7 +32,7 @@ import { ConfigurationSection, SupportSection, ModerationSection, AuditSection }
 import { ManualTeamsAdminSection } from "../../../src/components/admin/ManualTeamsAdminSection";
 import {TeamSlotsAdminSection} from "../../../src/components/admin/TeamSlotsAdminSection";
 import {SafeAreaView} from "react-native-safe-area-context";
-import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 import { adminApi, ApiRequestError } from "../../../src/lib/api";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
@@ -43,6 +44,7 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 
 export default function AdminScreen(){
   const {session}=useAuth();
+  if(Platform.OS!=="web")return <Redirect href="/home"/>;
   return <SafeAreaView style={{flex:1,backgroundColor:colors.background}} edges={["top","left","right","bottom"]}><AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/></SafeAreaView>;
 }
 

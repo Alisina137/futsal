@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import {loginDestination} from "../../src/lib/login-destination";
 import { ApiRequestError } from "../../src/lib/api";
 import { AuthHero } from "../../src/components/auth/AuthHero";
@@ -18,7 +18,7 @@ export default function LoginScreen(){
   const {t,isRTL}=useLocale();
   const {signIn}=useAuth();
   const params=useLocalSearchParams<{reset?:string;next?:string}>();
-  const destination=loginDestination(params.next,process.env.EXPO_PUBLIC_ADMIN_MODE==="true");
+  const destination=loginDestination(params.next,process.env.EXPO_PUBLIC_ADMIN_MODE==="true",Platform.OS!=="web");
   const adminPortal=destination==="/admin";
   const identifierRef=useRef<TextInput>(null);
   const passwordRef=useRef<TextInput>(null);
@@ -63,6 +63,10 @@ export default function LoginScreen(){
         setInvalidPassword(true);
         setFormError(t("auth.invalidCredentials"));
         requestAnimationFrame(()=>identifierRef.current?.focus());
+      }else if(cause instanceof ApiRequestError&&cause.code==="PLATFORM_ROLE_DENIED"){
+        setFormError(t("auth.mobilePlatformDenied"));
+      }else if(cause instanceof ApiRequestError&&cause.code==="SESSION_PLATFORM_MISMATCH"){
+        setFormError(t("auth.mobileSessionInvalid"));
       }else{
         setFormError(t("auth.genericError"));
       }

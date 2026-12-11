@@ -3,7 +3,7 @@ import {colors,spacing} from "@leaguekick/design-tokens";
 import {Redirect,router} from "expo-router";
 import {useEffect,useState} from "react";
 import {readDashboardRole,type DashboardRole} from "../../src/lib/dashboard-role";
-import {View} from "react-native";
+import {Platform,View} from "react-native";
 import {AppText} from "../../src/components/ui/AppText";
 import {Button} from "../../src/components/ui/Button";
 import {Card} from "../../src/components/ui/Card";
@@ -38,10 +38,29 @@ export default function DashboardScreen(){
   if(preferred==="PLAYER"&&roles.includes("PLAYER"))return <PlayerDashboard/>;
   if(preferred==="VENUE_OWNER"&&roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;
   if(preferred==="TEAM_MANAGER"&&roles.includes("TEAM_MANAGER"))return <TeamManagerDashboard/>;
+  const nativeScoped=Platform.OS!=="web"&&session?.clientPlatform==="MOBILE";
+  if(nativeScoped&&preferred==="COMPETITION_ADMIN"&&roles.includes("COMPETITION_ADMIN"))return <AssignedRoleDashboard role="COMPETITION_ADMIN"/>;
+  if(nativeScoped&&preferred==="VENUE_STAFF"&&roles.includes("VENUE_STAFF"))return <AssignedRoleDashboard role="VENUE_STAFF"/>;
   if(roles.includes("VENUE_OWNER"))return <Redirect href="/owner/overview"/>;
+  if(nativeScoped&&roles.includes("COMPETITION_ADMIN"))return <AssignedRoleDashboard role="COMPETITION_ADMIN"/>;
+  if(nativeScoped&&roles.includes("VENUE_STAFF"))return <AssignedRoleDashboard role="VENUE_STAFF"/>;
   if(roles.includes("TEAM_MANAGER"))return <TeamManagerDashboard/>;
   if(roles.includes("PLAYER"))return <PlayerDashboard/>;
   // Base normal accounts do not have a role dashboard; stale local preference
   // cannot grant one. Continue to the regular social Home screen instead.
   return <Redirect href="/home"/>;
+}
+
+/** These are safe assigned-role entry points, not new resource permissions. */
+function AssignedRoleDashboard({role}:{role:"COMPETITION_ADMIN"|"VENUE_STAFF"}){
+  const {t}=useLocale();
+  return <Screen showHeader>
+    <Card style={{gap:spacing.md}}>
+      <AppText variant="title" weight="bold">{t(role==="COMPETITION_ADMIN"?"rf1.dashboardRole.COMPETITION_ADMIN":"rf1.dashboardRole.VENUE_STAFF")}</AppText>
+      <AppText muted>{t("phase75.assignmentScope")}</AppText>
+      <Button label={t(role==="COMPETITION_ADMIN"?"competition.title":"booking.venuesTitle")} onPress={()=>router.push(role==="COMPETITION_ADMIN"?"/competitions":"/venues")}/>
+      <Button label={t("profile.title")} variant="secondary" onPress={()=>router.push("/settings")}/>
+      <Button label={t("support.title")} variant="secondary" onPress={()=>router.push("/support")}/>
+    </Card>
+  </Screen>;
 }

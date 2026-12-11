@@ -1,6 +1,7 @@
 import type { AccountProfileUpdateRequest, AuthResponse, LoginRequest, RegisterRequest } from "@leaguekick/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
+import { isNativeSessionAllowed } from "../lib/mobile-platform-access";
 import { useNetwork } from "./NetworkProvider";
 import { accountCheckDelay } from "../lib/api-reachability";
 import { classifySessionFailure, createSingleFlight } from "../lib/session-recovery";
@@ -49,16 +50,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return pending;
   }, []);
 
-  const adopt = useCallback(async (next: AuthResponse) => {
-    currentSession.current = next;
-    setApiCacheUserScope(next.user.id,next.accessToken);
-    setSession(next);
-    setStatus("authenticated");
-    setAccessState("active");
-    await persist(() => writeStoredSession(next));
-    return next;
-  }, [persist]);
-
   const clearSession = useCallback(async () => {
     actorEpoch.current += 1;
     currentSession.current = null;
@@ -68,6 +59,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessState("active");
     await Promise.all([cacheCleanup, persist(clearStoredSession)]);
   }, [persist]);
+
+  const adopt = useCallback(async (next: AuthResponse) => {
+    if(Platform.OS!=="web"&&!isNativeSessionAllowed(next)){
+      await clearSession();
+      void authApi.logout(next.refreshToken,next.accessToken).catch(()=>undefined);
+      throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on the mobile app.",401);
+    }
+    currentSession.current = next;
+    setApiCacheUserScope(next.user.id,next.accessToken);
+    setSession(next);
+    setStatus("authenticated");
+    setAccessState("active");
+    await persist(() => writeStoredSession(next));
+    return next;
+  }, [persist, clearSession]);
+
 
   useEffect(() => {
     setAccountAccessListener((event, accessToken) => {
@@ -112,6 +119,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("anonymous");
         return;
       }
+      if(Platform.OS!=="web"&&!isNativeSessionAllowed(stored)){
+        // Existing Android installations sign in once to obtain an immutable
+        // MOBILE session. Do not relabel, reuse or display a legacy/admin token.
+        await clearSession();
+        void authApi.logout(stored.refreshToken,stored.accessToken).catch(()=>undefined);
+        return;
+      }
       setApiCacheUserScope(stored.user.id,stored.accessToken);
       currentSession.current = stored;
       setSession(stored);
@@ -120,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // and rotates only when required; avoid an unnecessary startup POST.
     })();
     return () => { active = false; };
-  }, []);
+  }, [clearSession]);
 
   const checkAccount = useCallback(async (): Promise<AccountCheckResult> => {
     const snapshot = currentSession.current;
@@ -153,7 +167,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error instanceof ApiRequestError && error.code === "INVALID_ACCESS_TOKEN") {
         return refreshSession();
       }
-      if (error instanceof ApiRequestError && (error.code === "ACCOUNT_UNAVAILABLE" || error.code === "SESSION_REVOKED" || error.code==="ADMIN_ACCESS_REVOKED")) {
+      if (error instanceof ApiRequestError && (error.code === "ACCOUNT_UNAVAILABLE" || error.code === "SESSION_REVOKED" || error.code==="ADMIN_ACCESS_REVOKED" || error.code==="SESSION_PLATFORM_MISMATCH" || error.code==="PLATFORM_ROLE_DENIED")) {
         await clearSession();
         return "signed_out";
       }
@@ -191,7 +205,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (epoch !== actorEpoch.current) throw new Error("Sign-in was superseded.");
     return adopt(next);
   }, [adopt]);
-  const register = useCallback(async (input: RegisterRequest) => authApi.register(input), []);
+  const register = useCallback(async (input: RegisterRequest) => {
+    const next=await authApi.register(input);
+    // Registration UI intentionally returns to login rather than adopting a session.
+    if(Platform.OS!=="web")void authApi.logout(next.refreshToken,next.accessToken).catch(()=>undefined);
+    return next;
+  }, []);
 
   const updateProfile = useCallback(async (input: AccountProfileUpdateRequest) => {
     if (!session) throw new Error("Authentication is required.");

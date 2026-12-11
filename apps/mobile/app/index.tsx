@@ -1,9 +1,9 @@
 import { colors } from "@leaguekick/design-tokens";
 import { Redirect } from "expo-router";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { useAuth } from "../src/providers/AuthProvider";
 
-const adminMode = process.env.EXPO_PUBLIC_ADMIN_MODE === "true";
+const adminMode = Platform.OS==="web" && process.env.EXPO_PUBLIC_ADMIN_MODE === "true";
 
 export default function Index() {
   const { status } = useAuth();

@@ -5,6 +5,8 @@ assert.equal(classifySessionFailure({isTransient:true,code:"TIMEOUT"}),"offline"
 assert.equal(classifySessionFailure({status:403,code:"ACCOUNT_SUSPENDED"}),"suspended");
 assert.equal(classifySessionFailure({status:401,code:"INVALID_REFRESH_TOKEN"}),"signed_out");
 assert.equal(classifySessionFailure({status:401,code:"SESSION_REVOKED"}),"signed_out");
+assert.equal(classifySessionFailure({status:401,code:"SESSION_PLATFORM_MISMATCH"}),"signed_out");
+assert.equal(classifySessionFailure({status:403,code:"PLATFORM_ROLE_DENIED"}),"signed_out");
 assert.equal(classifySessionFailure({status:401,code:"HTTP_ERROR"}),"unchanged");
 assert.equal(classifySessionFailure(new Error("storage failure")),"unchanged");
 const flight=createSingleFlight();

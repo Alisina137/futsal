@@ -3,7 +3,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import { router, usePathname } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Image, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Image, Modal, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { drawerMaxHeight } from "../../lib/responsive-layout";
 import {useReducedMotion} from "../../hooks/useReducedMotion";
@@ -27,7 +27,7 @@ export function AppHeader(){
   const user=session?.user;
   const isPlatformAdmin=user?.roles.includes("PLATFORM_ADMIN")??false;
   // Do not offer a role dashboard to basic users without an assigned role.
-  const hasDashboard=availableDashboardRoles(user?.roles??[]).length>0;
+  const hasDashboard=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE").length>0;
 
   const initials=useMemo(()=>{
     const words=(user?.displayName??"LK").trim().split(/\s+/).filter(Boolean);

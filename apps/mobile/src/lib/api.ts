@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import { platformAuthPayload, isNativeSessionAllowed } from "./mobile-platform-access";
 import type {
   AccountProfileUpdateRequest,
   AdminRoleSubscriptionActivationRequest,
@@ -165,7 +167,7 @@ export class ApiRequestError extends Error {
   get isTransient() { return this.isNetworkError || this.retryable; }
 }
 
-export type AccountAccessEvent = "ACCOUNT_SUSPENDED"|"ADMIN_ACCESS_REVOKED"|"SESSION_REVOKED"|"ACCOUNT_UNAVAILABLE";
+export type AccountAccessEvent = "ACCOUNT_SUSPENDED"|"ADMIN_ACCESS_REVOKED"|"SESSION_REVOKED"|"ACCOUNT_UNAVAILABLE"|"SESSION_PLATFORM_MISMATCH"|"PLATFORM_ROLE_DENIED";
 
 let accountAccessListener: ((event: AccountAccessEvent, accessToken?: string) => void) | null = null;
 
@@ -177,7 +179,7 @@ function ensureApiConfig(){if(!validBase)throw new ApiRequestError("API_CONFIG_I
 
 function notifyAccountError(error:ApiRequestError,accessToken?:string){
   if(error.code==="ACCOUNT_SUSPENDED")accountAccessListener?.("ACCOUNT_SUSPENDED", accessToken);
-  else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||(error.code==="ACCOUNT_UNAVAILABLE"&&error.status===401))accountAccessListener?.(error.code,accessToken);
+  else if(error.code==="ADMIN_ACCESS_REVOKED"||error.code==="SESSION_REVOKED"||error.code==="SESSION_PLATFORM_MISMATCH"||error.code==="PLATFORM_ROLE_DENIED"||(error.code==="ACCOUNT_UNAVAILABLE"&&error.status===401))accountAccessListener?.(error.code,accessToken);
 }
 function delay(ms: number) {
   return new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -451,9 +453,20 @@ export const privacyApi={
   revoke:(token:string,password:string)=>networkRequest<void>("/api/v1/trust/privacy/revoke-sessions",{method:"POST",body:JSON.stringify({password})},token),
 };
 
+async function platformAuthResponse<T extends {clientPlatform?:unknown}>(path:string,input:T){
+  const native=Platform.OS!=="web";
+  const result=await request<AuthResponse>(path,{method:"POST",body:JSON.stringify(platformAuthPayload(input,native))});
+  if(native&&!isNativeSessionAllowed(result)){
+    // Never adopt a legacy, web, or ineligible response on the installed app.
+    void request<void>("/api/v1/auth/logout",{method:"POST",body:JSON.stringify({refreshToken:result.refreshToken})},result.accessToken).catch(()=>undefined);
+    throw new ApiRequestError("SESSION_PLATFORM_MISMATCH","Sign in again on the mobile app.",401);
+  }
+  return result;
+}
+
 export const authApi = {
-  register: (input: RegisterRequest) => request<AuthResponse>("/api/v1/auth/register", { method: "POST", body: JSON.stringify(input) }),
-  login: (input: LoginRequest) => request<AuthResponse>("/api/v1/auth/login", { method: "POST", body: JSON.stringify(input) }),
+  register: (input: RegisterRequest) => platformAuthResponse("/api/v1/auth/register", input),
+  login: (input: LoginRequest) => platformAuthResponse("/api/v1/auth/login", input),
   requestEmailVerification: (token:string,input:{email:string;password:string}) =>
     request<import("@leaguekick/contracts").EmailVerificationRequestResponse>(
       "/api/v1/auth/email-verification/request",{method:"POST",body:JSON.stringify(input)},token),
@@ -467,7 +480,7 @@ export const authApi = {
     request<PasswordResetVerifyResponse>("/api/v1/auth/password-reset/verify", { method: "POST", body: JSON.stringify(input) }),
   completePasswordReset: (input: PasswordResetCompleteRequest) =>
     request<void>("/api/v1/auth/password-reset/complete", { method: "POST", body: JSON.stringify(input) }),
-  refresh: (refreshToken: string) => request<AuthResponse>("/api/v1/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) }),
+  refresh: (refreshToken: string) => platformAuthResponse("/api/v1/auth/refresh", { refreshToken, clientPlatform:undefined }),
   logout: (refreshToken: string,accessToken?:string) => request<void>("/api/v1/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) },accessToken),
   roleSubscriptions: (accessToken: string) =>
     request<{ offers: RoleSubscriptionOfferDto[] }>("/api/v1/auth/role-subscriptions", {}, accessToken),

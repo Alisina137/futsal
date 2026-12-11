@@ -9,7 +9,7 @@ import { router,useFocusEffect } from "expo-router";
 import {setDashboardRole,type DashboardRole} from "../../../src/lib/dashboard-role";
 import {availableDashboardRoles} from "../../../src/lib/dashboard-role-options";
 import { useCallback,useEffect,useMemo,useRef,useState } from "react";
-import { Alert, Image, Pressable, StyleSheet, View, ScrollView } from "react-native";
+import { Alert, Image, Platform, Pressable, StyleSheet, View, ScrollView } from "react-native";
 import { LanguagePicker } from "../../../src/components/LanguagePicker";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
@@ -25,6 +25,8 @@ const dashboardIcons:Record<DashboardRole,IconName>={
   REFEREE:"flag-outline",
   TEAM_MANAGER:"people-outline",
   VENUE_OWNER:"business-outline",
+  VENUE_STAFF:"people-outline",
+  COMPETITION_ADMIN:"trophy-outline",
 };
 
 
@@ -59,7 +61,7 @@ function ProfileExperience(){
   const emailVerified=user?.emailVerified===true;
   const canRequestTeamJoin=emailVerified&&(user?.roles.length??-1)===0;
   const refereeExclusive=user?.roles.includes("REFEREE")??false;
-  const dashboardChoices=availableDashboardRoles(user?.roles??[]);
+  const dashboardChoices=availableDashboardRoles(user?.roles??[],Platform.OS!=="web"&&session?.clientPlatform==="MOBILE");
 
   const initials=useMemo(()=>{
     const words=(user?.displayName??"LK").trim().split(/\s+/).filter(Boolean);

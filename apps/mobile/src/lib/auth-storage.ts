@@ -1,4 +1,5 @@
-import type { AuthResponse } from "@leaguekick/contracts";
+import { authResponseSchema, type AuthResponse } from "@leaguekick/contracts";
+import { isNativeSessionAllowed } from "./mobile-platform-access";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
@@ -21,7 +22,13 @@ export async function readStoredSession():Promise<AuthResponse|null>{
     if(isAdmin(session)){s.localStorage?.removeItem(SESSION_KEY);return null;}
     return session;
   }
-  const value=await SecureStore.getItemAsync(SESSION_KEY);return value?JSON.parse(value) as AuthResponse:null;
+  const value=await SecureStore.getItemAsync(SESSION_KEY);
+  if(!value)return null;
+  const parsed=authResponseSchema.safeParse(JSON.parse(value));
+  if(!parsed.success){await SecureStore.deleteItemAsync(SESSION_KEY);return null;}
+  // Return well-formed legacy sessions to the provider for safe cleanup;
+  // never restore them as authenticated native sessions.
+  return parsed.data;
  }catch{return null;}
 }
 export async function writeStoredSession(session:AuthResponse):Promise<void>{
@@ -32,6 +39,7 @@ export async function writeStoredSession(session:AuthResponse):Promise<void>{
    else{s.sessionStorage?.removeItem(SESSION_KEY);s.localStorage?.setItem(SESSION_KEY,value);}
    return;
  }
+ if(!isNativeSessionAllowed(session))throw new Error("Refusing to persist an unscoped native session.");
  await SecureStore.setItemAsync(SESSION_KEY,value,{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});
 }
 export async function clearStoredSession():Promise<void>{
