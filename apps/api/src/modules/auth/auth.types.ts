@@ -1,3 +1,5 @@
+import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
+import { scopedRoles } from "./platform-session.js";
 import type { AdminRoleSubscriptionDto, LanguageCode, PaidRole, RoleSubscriptionOfferDto, UserDto, UserRole } from "@leaguekick/contracts";
 
 export type AuthUserRecord = {
@@ -25,6 +27,7 @@ export type SessionRecord = {
   id: string;
   userId: string;
   refreshTokenHash: string;
+  clientPlatform?: ClientPlatform | null;
   expiresAt: Date;
   revokedAt: Date | null;
 };
@@ -127,7 +130,7 @@ export interface AuthRepository {
     credentialResetAt: Date;
     cooldownCutoff: Date;
   }): Promise<AuthUserRecord>;
-  createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date }): Promise<SessionRecord>;
+  createSession(input: { userId: string; refreshTokenHash: string; expiresAt: Date; deviceLabel?: string; expectedPasswordHash?: string; authenticatedAt?: Date; clientPlatform?: ClientPlatform }): Promise<SessionRecord>;
   findSessionByRefreshHash(refreshTokenHash: string): Promise<SessionRecord | null>;
   rotateSession(sessionId: string, currentHash: string, refreshTokenHash: string, expiresAt: Date): Promise<boolean>;
   isSessionActive(userId:string,sessionId:string):Promise<boolean>;
@@ -136,7 +139,7 @@ export interface AuthRepository {
   revokeAllSessionsForUser(userId: string): Promise<void>;
 }
 
-export function toUserDto(user: AuthUserRecord): UserDto {
+export function toUserDto(user: AuthUserRecord, clientPlatform?: ClientPlatform): UserDto {
   return {
     id: user.id,
     displayName: user.displayName,
@@ -151,7 +154,7 @@ export function toUserDto(user: AuthUserRecord): UserDto {
     defaultLatitude:user.defaultLatitude,
     defaultLongitude:user.defaultLongitude,
     preferredLanguage: user.preferredLanguage,
-    roles: user.roles,
+    roles: scopedRoles(user.roles, clientPlatform),
     status: user.status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE",
   };
 }
