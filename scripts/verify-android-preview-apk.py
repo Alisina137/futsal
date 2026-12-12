@@ -1,5 +1,6 @@
 """Validate actual signed APK; no credentials or native binaries are exposed in reports."""
 import sys, pathlib, re, json, zipfile, hashlib
+from android_preview_metadata import runtime_metadata
 root=pathlib.Path(sys.argv[1]); sha=sys.argv[2]
 old=root/"reference.apk"; new=root/"leaguekick-preview.apk"
 def cert(name):
@@ -19,7 +20,7 @@ manifest=(root/"candidate-manifest.txt").read_text()
 resources=(root/"candidate-resources.txt").read_text()
 assert "https://u.expo.dev/dd58e582-f44c-499d-b0a4-6ddeef88ba6c" in manifest, "Wrong update project URL"
 assert "UPDATES_CONFIGURATION_REQUEST_HEADERS_KEY" in manifest and "expo-channel-name" in manifest and "preview" in manifest, "Preview header missing"
-assert "EXPO_RUNTIME_VERSION" in manifest and "expo_runtime_version" in resources and "1.1.0" in resources, "Runtime metadata missing"
+runtime=runtime_metadata(manifest,resources)
 assert "ACCESS_FINE_LOCATION" in manifest and "ACCESS_COARSE_LOCATION" in manifest
 def libraries(z):
     return {x for x in z.namelist() if x.startswith("lib/") and x.endswith(".so")}
@@ -34,6 +35,6 @@ with zipfile.ZipFile(old) as a, zipfile.ZipFile(new) as b:
     native_bytes=sum(x.compress_size for x in b.infolist() if x.filename in libs)
     old_native_bytes=sum(x.compress_size for x in a.infolist() if x.filename in libraries(a))
 assert new.stat().st_size<old.stat().st_size, "ARM64 optimization did not reduce APK size"
-evidence={"commit":sha,"applicationId":pkg[1],"versionName":pkg[3],"versionCode":code,"runtime":"1.1.0","channel":"preview","abi":abis,"signingCertificateSha256":newcert[0],"sizeBytes":new.stat().st_size,"baselineBytes":old.stat().st_size,"nativeLibraryBytes":native_bytes,"baselineNativeLibraryBytes":old_native_bytes,"sha256":hashlib.sha256(new.read_bytes()).hexdigest(),"physicalDeviceVerified":False}
+evidence={"commit":sha,"applicationId":pkg[1],"versionName":pkg[3],"versionCode":code,"runtime":runtime,"channel":"preview","abi":abis,"signingCertificateSha256":newcert[0],"sizeBytes":new.stat().st_size,"baselineBytes":old.stat().st_size,"nativeLibraryBytes":native_bytes,"baselineNativeLibraryBytes":old_native_bytes,"sha256":hashlib.sha256(new.read_bytes()).hexdigest(),"physicalDeviceVerified":False}
 (root/"android-preview-evidence.json").write_text(json.dumps(evidence,indent=2)+"\n")
 print(json.dumps(evidence,indent=2))

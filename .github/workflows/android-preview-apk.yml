@@ -82,6 +82,14 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/reference.apk" > "$RUNNER_TEMP/reference-badging.txt"
           grep -F "name='com.leaguekick.app'" "$RUNNER_TEMP/reference-badging.txt"
           grep -F "versionName='1.1.0'" "$RUNNER_TEMP/reference-badging.txt"
+      - name: Test runtime verifier against the actual previous APK before compiling
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt" dump xmltree "$RUNNER_TEMP/reference.apk" AndroidManifest.xml > "$RUNNER_TEMP/reference-manifest.txt"
+          "$tools/aapt" dump --values resources "$RUNNER_TEMP/reference.apk" > "$RUNNER_TEMP/reference-resources.txt"
+          python3 scripts/test-android-preview-metadata.py
+          PYTHONPATH=scripts python3 -c 'import pathlib,os; from android_preview_metadata import runtime_metadata; p=pathlib.Path(os.environ["RUNNER_TEMP"]); print("Verified reference runtime:", runtime_metadata((p/"reference-manifest.txt").read_text(),(p/"reference-resources.txt").read_text()))'
       - uses: expo/expo-github-action@v8
         with:
           eas-version: 28.1.1
@@ -129,6 +137,16 @@ jobs:
           mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
           timeout --signal=TERM --kill-after=60s 60m eas build --local --platform android --profile preview-ci-arm64 --non-interactive --output "$RUNNER_TEMP/leaguekick-preview.apk"
           test -s "$RUNNER_TEMP/leaguekick-preview.apk"
+      # Save only the signed APK, never temporary credentials or build directories.
+      # This is an unverified recovery artifact, not a published release.
+      - name: Retain candidate for verification recovery
+        uses: actions/upload-artifact@v4
+        with:
+          name: unverified-android-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/leaguekick-preview.apk
+          retention-days: 2
+          if-no-files-found: error
+          compression-level: 0
       - name: Verify binary, embedded map, ABI, signing and runtime
         run: |
           set -euo pipefail
@@ -137,9 +155,21 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/candidate-certificate.txt"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
           "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/candidate-manifest.txt"
-          "$tools/aapt" dump resources "$apk" > "$RUNNER_TEMP/candidate-resources.txt"
+          "$tools/aapt" dump --values resources "$apk" > "$RUNNER_TEMP/candidate-resources.txt"
           "$tools/zipalign" -c -P 16 4 "$apk"
           python3 scripts/verify-android-preview-apk.py "$RUNNER_TEMP" "$GITHUB_SHA"
+      - name: Retain narrowly scoped verification diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-preview-diagnostics-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/candidate-manifest.txt
+            ${{ runner.temp }}/candidate-resources.txt
+            ${{ runner.temp }}/candidate-badging.txt
+            ${{ runner.temp }}/candidate-certificate.txt
+          retention-days: 2
+          if-no-files-found: ignore
       - name: Publish exact verified ARM64 APK as a versioned GitHub release
         run: |
           set -euo pipefail

@@ -6,3 +6,6 @@ The workflow is manually dispatchable from exact main or accepts an explicit rel
 
 ## Runner memory recovery
 The first actual Gradle compilation exhausted the default 512 MiB JVM Metaspace during AsyncStorage, MapLibre and Expo Modules Core release lint. The retry uses a runner-only isolated GRADLE_USER_HOME with 4 GiB heap, 1536 MiB Metaspace, two workers, disabled parallel execution, and caching enabled for the current build. Release lint remains enabled. A bounded shell timeout and step timeout prevent a failed JVM shutdown from holding the job indefinitely. Only explicit new release requests supersede an older active build. No native dependencies or OTA runtime change.
+
+## Runtime verification recovery
+The memory-corrected build completed Gradle and generated a reported 73.5 MB APK, but the old verifier inspected the resource table without requesting resolved string values. The verifier now checks the manifest runtime entry and its exact referenced compiled string, or an exact literal value. Negative tests and the real prior APK exercise the parser before compilation. A two-day unverified APK recovery artifact preserves build output without publishing it as a release; only the successfully verified binary is published. No credentials or temporary build directories are uploaded.
