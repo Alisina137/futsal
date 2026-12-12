@@ -231,7 +231,7 @@ function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
       <Button label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
       <Button
         label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
-        onPress={() => role==="COMPETITION_ADMIN"?router.replace("/competition-admin"):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
+        onPress={() => role==="COMPETITION_ADMIN"?router.navigate("/competition-admin"):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
       />
     </Card> : null}
 
