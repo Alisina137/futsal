@@ -13,7 +13,8 @@ permissions:
   contents: write
 concurrency:
   group: futsal-preview-android-apk
-  cancel-in-progress: false
+  # Explicit requests only: supersede a failed/hung earlier request.
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -95,18 +96,38 @@ jobs:
           eas build:list --platform android --status finished --limit 10 --json --non-interactive > "$RUNNER_TEMP/previous-builds.json"
           jq -e 'length>0' "$RUNNER_TEMP/previous-builds.json" >/dev/null
           echo "Remote build records retrieved; the preview profile reserves the next remote versionCode."
+      - name: Configure bounded Gradle JVM memory for native release lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          free -h
+          df -h "$RUNNER_TEMP"
+          # Gradle user-home properties override the generated Expo project defaults.
+          # Keep this runner-only; it does not change the native runtime or app config.
+          gradle_home="$RUNNER_TEMP/leaguekick-gradle-home"
+          mkdir -p "$gradle_home"
+          cat > "$gradle_home/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1536m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
+          org.gradle.workers.max=2
+          org.gradle.parallel=false
+          org.gradle.daemon=false
+          org.gradle.caching=true
+          EOF
+          cat "$gradle_home/gradle.properties"
       - name: Build locally on the GitHub runner (no Expo cloud job)
+        timeout-minutes: 65
         working-directory: apps/mobile
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/leaguekick-artifacts
           EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/leaguekick-local-build
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.1.12297006
+          GRADLE_USER_HOME: ${{ runner.temp }}/leaguekick-gradle-home
           GRADLE_OPTS: "-Dorg.gradle.daemon=false"
         run: |
           set -euo pipefail
           mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
-          eas build --local --platform android --profile preview-ci-arm64 --non-interactive --output "$RUNNER_TEMP/leaguekick-preview.apk"
+          timeout --signal=TERM --kill-after=60s 60m eas build --local --platform android --profile preview-ci-arm64 --non-interactive --output "$RUNNER_TEMP/leaguekick-preview.apk"
           test -s "$RUNNER_TEMP/leaguekick-preview.apk"
       - name: Verify binary, embedded map, ABI, signing and runtime
         run: |
@@ -136,4 +157,4 @@ jobs:
           gh release view "$tag" --json url,assets
       - name: Remove temporary build and signing material
         if: always()
-        run: rm -rf "$RUNNER_TEMP/leaguekick-local-build" "$RUNNER_TEMP/leaguekick-artifacts"
+        run: rm -rf "$RUNNER_TEMP/leaguekick-local-build" "$RUNNER_TEMP/leaguekick-artifacts" "$RUNNER_TEMP/leaguekick-gradle-home"
