@@ -358,6 +358,13 @@
       "when": 1797046400000,
       "tag": "0050_competition_admin_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1797068400000,
+      "tag": "0051_phase82_subscription_foundation",
+      "breakpoints": true
     }
   ]
 }

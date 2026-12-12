@@ -137,6 +137,7 @@ export const roleSubscriptions = pgTable(
     primaryKey({ columns: [table.userId, table.role] }),
     index("role_subscriptions_status_idx").on(table.status, table.requestedAt),
     index("role_subscriptions_active_until_idx").on(table.activeUntil),
+    check("role_subscriptions_paid_role_check", sql`${table.role} in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN')`),
   ],
 );
 
@@ -1409,4 +1410,34 @@ export const bookingAttendanceEvents=pgTable("booking_attendance_events",{
  check("attendance_valid_state",sql`${t.state} in ('UNKNOWN','CHECKED_IN','COMPLETED','NO_SHOW')`),
  check("attendance_changed_state",sql`${t.previous} <> ${t.state}`),
  check("attendance_required_reason",sql`${t.action} not in ('CORRECT','NO_SHOW') or (${t.reason} is not null and length(trim(${t.reason})) >= 3)`),
+]);
+
+/** Phase 82 storage only; live billing integration is introduced in Phase 83. */
+export const paidRolePrices = pgTable("paid_role_prices", {
+  role: userRoleEnum("role").primaryKey(),
+  monthlyPriceAfn: integer("monthly_price_afn").notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone:true}).notNull().defaultNow(),
+  updatedByUserId: uuid("updated_by_user_id").references(()=>users.id,{onDelete:"set null"}),
+}, table=>[
+  check("paid_role_prices_role_check",sql`${table.role} in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN')`),
+  check("paid_role_prices_amount_check",sql`${table.monthlyPriceAfn} between 1 and 1000000`),
+]);
+
+/** Pending memberships grant no access; authentication and permission enforcement follow in Phases 85–86. */
+export const venueStaffMemberships = pgTable("venue_staff_memberships", {
+  venueId: uuid("venue_id").notNull().references(()=>venues.id,{onDelete:"cascade"}),
+  userId: uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+  createdByUserId: uuid("created_by_user_id").references(()=>users.id,{onDelete:"set null"}),
+  status: varchar("status",{length:16,enum:["PENDING","ACTIVE","SUSPENDED"]}).notNull().default("PENDING"),
+  permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+  mustChangeCredentials: boolean("must_change_credentials").notNull().default(true),
+  credentialExpiresAt: timestamp("credential_expires_at",{withTimezone:true}),
+  credentialsChangedAt: timestamp("credentials_changed_at",{withTimezone:true}),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+}, table=>[
+  primaryKey({columns:[table.venueId,table.userId]}),
+  uniqueIndex("venue_staff_memberships_user_uq").on(table.userId),
+  check("venue_staff_memberships_status_check",sql`${table.status} in ('PENDING','ACTIVE','SUSPENDED')`),
+  check("venue_staff_memberships_permissions_check",sql`jsonb_typeof(${table.permissions}) = 'array'`),
 ]);
