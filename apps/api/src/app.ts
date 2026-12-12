@@ -14,6 +14,7 @@ import type { AuthService } from "./modules/auth/auth.service.js";
 import type { TokenService } from "./modules/auth/token.service.js";
 import { createOwnerScheduleRouter, createPlayerBookingRouter, createPublicVenueRouter } from "./modules/booking/booking.routes.js";
 import type { BookingService } from "./modules/booking/booking.service.js";
+import {createVenueStaffRouter,type VenueStaffService} from "./modules/owner/venue-staff.routes.js";
 import { createOwnerRouter } from "./modules/owner/owner.routes.js";
 import type { OwnerOnboardingService } from "./modules/owner/owner.service.js";
 import { createOwnerMarketingRouter, createPublicMarketingRouter } from "./modules/marketing/marketing.routes.js";
@@ -48,6 +49,7 @@ export type AppDependencies = {
   authService: AuthService;
   tokenService: TokenService;
   ownerService?: OwnerOnboardingService;
+  venueStaffService?:VenueStaffService;
   bookingService?: BookingService;
   marketingService?: MarketingService;
   notificationService?: NotificationService;
@@ -310,6 +312,7 @@ export function createApp(deps: AppDependencies) {
   app.get("/api/v1/admin/operations-health",(_request,response)=>{response.setHeader("Cache-Control","no-store");response.json({version:appVersion,scope:"PROCESS_LOCAL",http:telemetry.snapshot(),workers:deps.operationalSnapshot?.()??null});});
   app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService));
   app.use("/api/v1/admin", createRoleSubscriptionAdminRouter(deps.authService, deps.tokenService));
+  if(deps.venueStaffService)app.use("/api/v1/owner/staff",createVenueStaffRouter(deps.venueStaffService,deps.tokenService));
   if (deps.ownerService) app.use("/api/v1/owner", createOwnerRouter(deps.ownerService, deps.tokenService));
   if (deps.bookingService) {
     app.use("/api/v1/venues", createPublicVenueRouter(deps.bookingService));

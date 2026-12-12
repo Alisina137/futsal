@@ -2729,3 +2729,20 @@ export const ownerCustomerHistoryQuerySchema=z.object({page:z.coerce.number().in
 export type OwnerCustomerHistoryQuery=z.infer<typeof ownerCustomerHistoryQuerySchema>;
 export type OwnerCustomerHistoryItem={id:string;areaName:string;source:BookingSource;status:BookingStatus;startsAt:string;endsAt:string;priceAfn:number;attendance:"UNKNOWN"|"CHECKED_IN"|"COMPLETED"|"NO_SHOW"};
 export type OwnerCustomerDetail={venueId:string;generatedAt:string;customer:OwnerCustomerRow;history:OwnerCustomerHistoryItem[];page:number;pageSize:number;total:number;hasMore:boolean};
+
+/** Phase 85 — venue-scoped staff administration, not a permission grant. */
+export const venueStaffPermissionSchema=z.enum(["VIEW_RESERVATIONS","CREATE_RESERVATIONS","MANAGE_RESERVATIONS","MANAGE_SLOTS","CHECK_IN_CUSTOMERS","VIEW_PAYMENTS","RECORD_PAYMENTS","MANAGE_PROMOTIONS","VIEW_ANALYTICS"]);
+export type VenueStaffPermission=z.infer<typeof venueStaffPermissionSchema>;
+export const venueStaffPermissionsSchema=venueStaffPermissionSchema.array().max(9).refine(v=>new Set(v).size===v.length,"Duplicate permission");
+export const venueStaffCreateSchema=z.object({displayName:z.string().trim().min(2).max(80),permissions:venueStaffPermissionsSchema,preferredLanguage:languageCodeSchema.default("fa-AF")}).strict();
+export type VenueStaffCreate=z.input<typeof venueStaffCreateSchema>;
+export const venueStaffEditSchema=z.object({displayName:z.string().trim().min(2).max(80),permissions:venueStaffPermissionsSchema,expectedUpdatedAt:isoDateTimeSchema}).strict();
+export type VenueStaffEdit=z.infer<typeof venueStaffEditSchema>;
+export const venueStaffActionSchema=z.object({expectedUpdatedAt:isoDateTimeSchema}).strict();
+export type VenueStaffAction=z.infer<typeof venueStaffActionSchema>;
+export const venueStaffDtoSchema=z.object({userId:z.string().uuid(),displayName:z.string(),username:z.string().nullable(),status:z.enum(["PENDING","ACTIVE","SUSPENDED"]),permissions:venueStaffPermissionsSchema,mustChangeCredentials:z.boolean(),credentialExpiresAt:isoDateTimeSchema.nullable(),credentialsChangedAt:isoDateTimeSchema.nullable(),createdAt:isoDateTimeSchema,updatedAt:isoDateTimeSchema});
+export type VenueStaffDto=z.infer<typeof venueStaffDtoSchema>;
+export const venueStaffDirectorySchema=z.object({venueId:z.string().uuid(),staff:venueStaffDtoSchema.array(),canManage:z.boolean()});
+export type VenueStaffDirectory=z.infer<typeof venueStaffDirectorySchema>;
+export const venueStaffIssueSchema=z.object({staff:venueStaffDtoSchema,credentials:z.object({username:usernameSchema,password:passwordSchema,expiresAt:isoDateTimeSchema})});
+export type VenueStaffIssue=z.infer<typeof venueStaffIssueSchema>;

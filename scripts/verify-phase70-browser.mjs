@@ -112,6 +112,9 @@ async function scenario(role,language,width){
         await nav("profile","/owner/media-profile");await visible(page.getByTestId("owner-phase6-public-profile"));
         await nav("analytics","/owner/analytics");await visible(page.getByText(translate(language,"phase7.analytics.title"),{exact:true}));
         await nav("referees","/owner/referees");await visible(page.getByText(translate(language,"roles.venueRefereesTitle"),{exact:true}));
+        await nav("staff","/owner/staff");await visible(page.getByTestId("phase85-staff-screen"));await visible(page.getByText("QA85 Staff Edited",{exact:true}));
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"staff screen no overflow");
+        await page.screenshot({path:resolve(out,slug+"-phase85-staff.png")});
         await nav("settings","/owner/settings");await visible(page.getByText(translate(language,"venueSettings.title"),{exact:true}).last());
         await nav("overview","/owner/overview");await visible(page.getByTestId("owner-phase1-overview"));
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"no document overflow");

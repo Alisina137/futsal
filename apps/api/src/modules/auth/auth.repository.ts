@@ -28,10 +28,12 @@ export class DrizzleAuthRepository implements AuthRepository {
       sessionActive:sql<boolean>`exists(select 1 from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid and s.revoked_at is null and s.expires_at>${at})`,
       clientPlatform:sql<ClientPlatform|null>`(select s.client_platform from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid)`,
       grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
+      staffLocked:sql<boolean>`exists(select 1 from venue_staff_memberships m where m.user_id=${userId}::uuid and (m.status<>'ACTIVE' or m.must_change_credentials))`,
       referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${userId}::uuid)`,
       player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${userId}::uuid and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
     }).from(users).where(eq(users.id,userId)).limit(1);
     if(!row)return {status:null,revokedAt:null,sessionActive:false,clientPlatform:null,roles:[] as UserRole[]};
+    if(row.staffLocked)return {status:row.status==="DELETED"?"DELETED" as const:"SUSPENDED" as const,revokedAt:row.revokedAt,sessionActive:false,clientPlatform:row.clientPlatform,roles:[] as UserRole[]};
     const granted=[...row.grants];
     if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
     return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:rolesWithActiveTeamPlayer(granted,row.player)};
@@ -42,6 +44,7 @@ export class DrizzleAuthRepository implements AuthRepository {
   }
 
   private async hydrate(row: typeof users.$inferSelect): Promise<AuthUserRecord> {
+    const snapshot=await this.accessSnapshot(row.id);
     return {
       id: row.id,
       displayName: row.displayName,
@@ -59,8 +62,8 @@ export class DrizzleAuthRepository implements AuthRepository {
       lastCredentialResetAt: row.lastCredentialResetAt,
       passwordHash: row.passwordHash,
       preferredLanguage: row.preferredLanguage,
-      status: row.status,
-      roles: await this.rolesFor(row.id),
+      status: snapshot.status??row.status,
+      roles: snapshot.roles,
     };
   }
 

@@ -11,6 +11,7 @@ import { AuthService } from "./modules/auth/auth.service.js";
 import { TokenService } from "./modules/auth/token.service.js";
 import { DrizzleBookingRepository } from "./modules/booking/booking.repository.js";
 import { BookingService } from "./modules/booking/booking.service.js";
+import {VenueStaffService} from "./modules/owner/venue-staff.routes.js";
 import { DrizzleOwnerOnboardingRepository } from "./modules/owner/owner.repository.js";
 import { OwnerOnboardingService } from "./modules/owner/owner.service.js";
 import { DrizzleMarketingRepository } from "./modules/marketing/marketing.repository.js";
@@ -130,6 +131,7 @@ const app = createApp({
   authService: auth,
   tokenService: tokens,
   ownerService: owner,
+  venueStaffService:new VenueStaffService(db),
   bookingService: booking,
   marketingService: marketing,
   notificationService,

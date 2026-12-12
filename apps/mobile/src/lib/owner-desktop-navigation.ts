@@ -21,6 +21,7 @@ export const ownerDesktopGroups=[
  {key:"business",label:"phase77.business",items:[
   {key:"analytics",href:"/owner/analytics",label:"phase77.analytics",icon:"stats-chart-outline"},
   {key:"subscription",href:"/owner/subscription",label:"phase7.subscription.title",icon:"card-outline"},
+  {key:"staff",href:"/owner/staff",label:"phase85.title",icon:"people-outline"},
   {key:"referees",href:"/owner/referees",label:"venueSettings.manageReferees",icon:"shield-checkmark-outline"},
   {key:"settings",href:"/owner/settings",label:"owner.dashboardNav.settings",icon:"settings-outline"},
  ]},

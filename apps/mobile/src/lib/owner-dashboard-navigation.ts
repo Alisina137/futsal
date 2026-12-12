@@ -39,7 +39,7 @@ export function ownerSectionForPath(path:string):OwnerDashboardSection{
      inPath(path,"/owner/media-profile")||inPath(path,"/owner/media-reviews"))return "media";
   if(inPath(path,"/owner/analytics"))return "analysis";
   if(inPath(path,"/owner/settings")||inPath(path,"/owner/onboarding")||
-     inPath(path,"/owner/subscription")||inPath(path,"/owner/referees"))return "settings";
+     inPath(path,"/owner/subscription")||inPath(path,"/owner/referees")||inPath(path,"/owner/staff"))return "settings";
   return "overview";
 }
 

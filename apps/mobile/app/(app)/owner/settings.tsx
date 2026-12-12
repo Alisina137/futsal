@@ -499,6 +499,7 @@ function VenueSettingsContent(){
       </Card>
       <ManagementLink icon="card-outline" title={t("venueSettings.manageSubscription")} body={t("venueSettings.manageSubscriptionBody")} onPress={()=>router.push("/owner/subscription")}/>
       <ManagementLink icon="images-outline" title={t("venueSettings.managePage")} body={t("venueSettings.managePageBody")} onPress={()=>router.push("/owner/posts")}/>
+      <ManagementLink icon="people-outline" title={t("phase85.title")} body={t("phase85.body")} onPress={()=>router.push("/owner/staff")}/>
       <ManagementLink icon="people-outline" title={t("venueSettings.manageReferees")} body={t("venueSettings.manageRefereesBody")} onPress={()=>router.push("/owner/referees")}/>
       <ManagementLink icon="person-circle-outline" title={t("venueSettings.accountProfile")} body={t("venueSettings.accountProfileBody")} onPress={()=>router.push("/profile/account")}/>
       <Card style={styles.singleCourt}>

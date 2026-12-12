@@ -500,6 +500,11 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  staff:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").VenueStaffDirectory>("/api/v1/owner/staff",{cache:"no-store",signal},token),
+  createStaff:(token:string,input:import("@leaguekick/contracts").VenueStaffCreate)=>request<import("@leaguekick/contracts").VenueStaffIssue>("/api/v1/owner/staff",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  editStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffEdit)=>request<{staff:import("@leaguekick/contracts").VenueStaffDto}>("/api/v1/owner/staff/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(input),cache:"no-store"},token),
+  suspendStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffAction)=>request<{staff:import("@leaguekick/contracts").VenueStaffDto}>("/api/v1/owner/staff/"+encodeURIComponent(id)+"/suspend",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  resetStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffAction)=>request<import("@leaguekick/contracts").VenueStaffIssue>("/api/v1/owner/staff/"+encodeURIComponent(id)+"/reset",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
   customers:(token:string,query:import("@leaguekick/contracts").OwnerCustomerQuery)=>{
     const params=new URLSearchParams({page:String(query.page),pageSize:String(query.pageSize),q:query.q,sort:query.sort});
     if(query.segment)params.set("segment",query.segment);
