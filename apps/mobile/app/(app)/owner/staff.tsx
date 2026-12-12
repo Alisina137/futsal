@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useSmartBackGuard,useBackOverlay} from "../../../src/hooks/useSmartBackGuard";
 import {useCallback,useRef,useState} from "react";
 import {View} from "react-native";
 import {router,useFocusEffect} from "expo-router";
@@ -22,6 +24,8 @@ function StaffManagement(){
  const [confirm,setConfirm]=useState<{kind:"suspend"|"reset";staff:VenueStaffDto}|null>(null);
  const [issued,setIssued]=useState<VenueStaffIssue|null>(null);
  const [revision,setRevision]=useState(0);
+ useSmartBackGuard(!!issued||(editing?name!==editing.displayName||JSON.stringify(permissions)!==JSON.stringify(editing.permissions):!!name.trim()||permissions.length>0),busy);
+ useBackOverlay(!!confirm,()=>setConfirm(null));
  const generation=useRef(0),writeLock=useRef(false);
  useFocusEffect(useCallback(()=>{
   const g=++generation.current,controller=new AbortController();
@@ -94,6 +98,6 @@ function StaffManagement(){
     <Button label={t("phase85.suspend")} variant="danger" disabled={row.status==="SUSPENDED"||busy||!!issued||!!confirm} onPress={()=>setConfirm({kind:"suspend",staff:row})}/>
    </View>
   </Card>)}
-  <Button label={t("owner.back")} variant="ghost" disabled={busy} onPress={()=>router.replace("/owner/settings")}/>
+  <Button label={t("owner.back")} variant="ghost" disabled={busy} onPress={()=>smartBack()}/>
  </Screen>;
 }

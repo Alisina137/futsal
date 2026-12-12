@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { TeamPrivacy } from "@leaguekick/contracts";
 import { Redirect, router, useFocusEffect } from "expo-router";
@@ -26,6 +28,7 @@ export default function CreateTeamScreen(){
   const [loadingCapacity,setLoadingCapacity]=useState(true);
   const [paymentRef,setPaymentRef]=useState("");
   const [reload,setReload]=useState(0);
+  useDraftBackGuard([name,city,logoUrl,privacy,paymentRef],true,busy);
   useFocusEffect(useCallback(()=>{
     let active=true;
     if(!session?.accessToken){setLoadingCapacity(false);return ()=>{active=false;};}
@@ -88,7 +91,7 @@ export default function CreateTeamScreen(){
         <Button variant="secondary" label={t("tmBilling.renew")} disabled={busy}
           onPress={()=>void requestSlot(slot.id)}/>
       </Card>)}
-      <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+      <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
     </>:capacity?<>{/* A signed-in manager may create only when the backend confirms paid capacity. */}
     <TextField label={t("teams.name")} value={name} onChangeText={setName} placeholder={t("teams.name")}/>
     <TextField label={t("teams.city")} value={city} onChangeText={setCity} placeholder={t("teams.city")}/>
@@ -118,7 +121,7 @@ export default function CreateTeamScreen(){
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     <Button label={t("teams.createAction")} onPress={()=>void submit()} loading={busy}
       disabled={!capacity?.canCreate||name.trim().length<2||city.trim().length<2}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
     </>:null}
   </Screen>;
 }

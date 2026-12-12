@@ -1,3 +1,5 @@
+import {smartBack} from "../../../../src/lib/smart-back";
+import {useSmartBackGuard} from "../../../../src/hooks/useSmartBackGuard";
 import { colors, spacing } from "@leaguekick/design-tokens";
 import type { AvailabilitySlotDto } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
@@ -108,6 +110,7 @@ function PromotionContent(){
 
   const selectedLabel=useMemo(()=>selected?`${selected.priceAfn} AFN`:null,[selected]);
 
+  useSmartBackGuard(!!(selected||title.trim()||price.trim()||note.trim()||!notifyFollowers),busy);
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={500}/></Screen>;
 
   return <Screen embedded>
@@ -150,6 +153,6 @@ function PromotionContent(){
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     {selected&&live&&validPrice?<Card><AppText weight="bold">{c.review}</AppText><AppText>{c.original}: {selected.priceAfn} AFN</AppText><AppText>{c.final}: {discountedPrice} AFN</AppText><AppText>{c.discount}: {Math.round((1-discountedPrice/selected.priceAfn)*100)}%</AppText><AppText muted>{notifyFollowers?c.notify:c.noNotify}</AppText></Card>:null}
     <Button label={t("ownerMarketing.publishPromotion")} onPress={()=>{if(canSubmit&&selected)Alert.alert(c.review,`${title.trim()} · ${discountedPrice} AFN`,[{text:t("common.cancel"),style:"cancel"},{text:t("ownerMarketing.publishPromotion"),onPress:()=>void submit()}]);}} loading={busy} disabled={!canSubmit}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

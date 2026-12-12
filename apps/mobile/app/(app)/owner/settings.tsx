@@ -1,3 +1,4 @@
+import {useSmartBackGuard,useBackOverlay} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { OwnerVenueSettingsDto,VenueAmenity } from "@leaguekick/contracts";
@@ -103,6 +104,8 @@ function VenueSettingsContent(){
     amenities,houseRules,
   };
   const dirty=!!data&&ownerVenueSettingsDirty(data,draft);
+  useSmartBackGuard(dirty,saving);
+  useBackOverlay(confirmPause,()=>setConfirmPause(false));
   dirtyRef.current=dirty;
   draftSignature.current=JSON.stringify(draft);
 

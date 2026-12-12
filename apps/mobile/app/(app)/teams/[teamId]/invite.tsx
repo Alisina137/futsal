@@ -1,3 +1,4 @@
+import {smartBack} from "../../../../src/lib/smart-back";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { TeamMemberRole } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
@@ -39,7 +40,7 @@ export default function InviteTeamPlayerScreen(){
         role,
         shirtNumber:parsedShirt,
       });
-      router.back();
+      smartBack();
     }catch(cause){
       if(cause instanceof ApiRequestError){
         if(cause.code==="INVITEE_NOT_FOUND")setError(t("teams.inviteNotFound"));
@@ -98,6 +99,6 @@ export default function InviteTeamPlayerScreen(){
 
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     <Button label={t("teams.sendInvite")} onPress={()=>void submit()} loading={busy} disabled={identifier.trim().length<3}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

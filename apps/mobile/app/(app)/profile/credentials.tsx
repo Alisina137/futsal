@@ -1,3 +1,4 @@
+import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import {router} from "expo-router";
@@ -43,6 +44,7 @@ export default function AccountCredentialsScreen(){
   const [confirming,setConfirming]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  useSmartBackGuard(step!=="choose"&&(!!code||username!==currentUsername||!!password||!!confirmPassword),busy);
 
   useEffect(()=>{
     if(step!=="verify")return;

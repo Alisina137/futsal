@@ -1,3 +1,5 @@
+import {smartBack} from "../../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../../src/hooks/useSmartBackGuard";
 import {TimeOfDayPickerField} from "../../../../src/components/ui/TimeOfDayPickerField";
 import {formatCompetitionDateTime} from "../../../../src/lib/date-time";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -300,11 +302,12 @@ export default function TimetableEditorScreen(){
     finally{writeLock.current=false;setBusy(null);}
   }
 
+  useDraftBackGuard([name,effectiveFrom,effectiveUntil,duration,buffer,defaultPrice,days],!loading,!!busy,timetableId??"new");
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={560}/></Screen>;
 
   return <Screen embedded scrollRef={screenScrollRef}>
     <View style={styles.headerRow}>
-      <Pressable onPress={()=>router.back()} style={styles.back}>
+      <Pressable onPress={()=>smartBack()} style={styles.back}>
         <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={22} color={colors.primary}/>
       </Pressable>
       <View style={{flex:1}}>

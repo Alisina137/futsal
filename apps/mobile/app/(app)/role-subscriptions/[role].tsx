@@ -1,3 +1,4 @@
+import {smartBack} from "../../../src/lib/smart-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import {roleSubscriptionOfferDtoSchema,type PaidRole,type RoleSubscriptionOfferDto} from "@leaguekick/contracts";
@@ -231,7 +232,7 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
       <Button label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
       <Button
         label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
-        onPress={() => role==="COMPETITION_ADMIN"?(returnToCompetition&&router.canGoBack()?router.back():router.replace("/competition-admin")):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
+        onPress={() => role==="COMPETITION_ADMIN"?(returnToCompetition&&router.canGoBack()?smartBack():router.replace("/competition-admin")):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
       />
     </Card> : null}
 
@@ -244,7 +245,7 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
       </View>)}
     </Card>
 
-    <Button label={t("owner.back")} onPress={() => router.back()} variant="ghost"/>
+    <Button label={t("owner.back")} onPress={() => smartBack()} variant="ghost"/>
   </Screen>;
 }
 

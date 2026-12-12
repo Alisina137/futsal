@@ -1,3 +1,6 @@
+import {useFocusEffect,usePathname} from "expo-router";
+import {useAuth} from "../../providers/AuthProvider";
+import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
 import {useOwnerDesktopWorkspace} from "../owner/OwnerWorkspaceContext";
 import { colors, layout, spacing } from "@leaguekick/design-tokens";
 import {useCallback,useRef,useState,type Ref} from "react";
@@ -35,12 +38,30 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
     if(typeof scrollRef==="function")scrollRef(node);else if(scrollRef)scrollRef.current=node;
   },[scrollRef]);
   const desktop=useOwnerDesktopWorkspace()&&Platform.OS==="web";
+  const {session}=useAuth();const pathname=usePathname();
+  // Only directory/overview routes use shared scroll restoration. Form screens and explicit scroll refs retain their own behavior.
+  const restoreScroll=Platform.OS==="android"&&!scrollRef&&["/home","/venues","/bookings","/notifications","/search","/settings","/owner/overview","/owner/bookings","/owner/schedule"].includes(pathname);
+  const focusedScroll=useRef(false),pendingOffset=useRef<number|null>(null),contentHeight=useRef(0);
+  const actorScope=(session?.user.id??"anonymous")+":"+(session?.user.roles??[]).slice().sort().join(",");
+  const scrollKey=useRef("");
+  useFocusEffect(useCallback(()=>{
+    focusedScroll.current=restoreScroll;
+    scrollKey.current=navigationViewKey(actorScope,pathname,"screenScroll");
+    const y=restoreScroll?readNavigationView(scrollKey.current,0):0;
+    pendingOffset.current=y>0?y:null;
+    const frame=requestAnimationFrame(()=>{if(focusedScroll.current&&pendingOffset.current!==null&&contentHeight.current>=pendingOffset.current){const target=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y:target,animated:false});}});
+    return()=>{cancelAnimationFrame(frame);focusedScroll.current=false;pendingOffset.current=null;};
+  },[pathname,restoreScroll,actorScope]));
+
   const content = <>
     {!embedded && showHeader ? <AppHeader/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         ref={attachScroll}
+        scrollEventThrottle={32}
+        onScroll={event=>{if(focusedScroll.current&&pendingOffset.current===null)writeNavigationView(scrollKey.current,Math.max(0,event.nativeEvent.contentOffset.y));}}
+        onContentSizeChange={(_w,h)=>{contentHeight.current=h;if(focusedScroll.current&&pendingOffset.current!==null&&h>=pendingOffset.current){const y=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y,animated:false});}}}
         scrollEnabled={!interactionLocked}
         stickyHeaderIndices={stickyHeaderIndices}
         onScrollBeginDrag={onScrollBeginDrag}

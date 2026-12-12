@@ -3,7 +3,7 @@ import { useLocale } from "../../../src/providers/LocaleProvider";
 
 export default function TabsLayout(){
   const {t}=useLocale();
-  return <Tabs screenOptions={{
+  return <Tabs backBehavior="none" screenOptions={{
     headerShown:false,
     animation:"none",
     tabBarStyle:{display:"none"},

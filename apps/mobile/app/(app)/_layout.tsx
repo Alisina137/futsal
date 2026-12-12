@@ -29,7 +29,7 @@ export default function ProtectedLayout() {
     const destination=webProtectedDestination(pathname,session.user.roles);
     if(destination)return <Redirect href={destination}/>;
   }
-  return <Stack screenOptions={{ headerShown: false, animation: "none" }}>
+  return <Stack key={Platform.OS==="android"?session!.user.id+":"+[...session!.user.roles].sort().join(","):"web"} screenOptions={{ headerShown: false, animation: "none" }}>
     <Stack.Screen
       name="posts/[postId]/comments"
       options={{

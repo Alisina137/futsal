@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import * as DocumentPicker from "expo-document-picker";
@@ -35,6 +37,7 @@ export default function CreatePersonalPostScreen(){
   const image=resolveMediaImageUrl(user?.profileImageUrl);
   const avatarInitial=(user?.displayName??"F").slice(0,1).toUpperCase();
   const saving=uploading||publishing;
+  useSmartBackGuard(!!body.trim()||!!imageUrl||!!previewUri,saving);
 
   function explainError(cause:unknown){
     if(cause instanceof ApiRequestError){
@@ -96,7 +99,7 @@ export default function CreatePersonalPostScreen(){
   return <Screen style={styles.page}>
     <View style={[styles.topBar,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")}
-        onPress={()=>router.back()} style={styles.closeButton} disabled={saving}>
+        onPress={()=>smartBack()} style={styles.closeButton} disabled={saving}>
         <Ionicons name={isRTL?"arrow-forward":"arrow-back"} size={24} color={colors.text}/>
       </Pressable>
       <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("social.createPostTitle")}</AppText>

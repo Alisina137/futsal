@@ -1,3 +1,4 @@
+import {useNavigationViewState} from "../../src/hooks/useNavigationViewState";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {router} from "expo-router";
@@ -25,7 +26,7 @@ export default function SearchScreen(){
 }
 function SearchExperience({token,userId}:{token:string;userId:string}){
  const {t,language,isRTL}=useLocale(),copy=groupCText[language];
- const [query,setQuery]=useState(""),[submitted,setSubmitted]=useState("");
+ const [query,setQuery]=useNavigationViewState("/search","query",""),[submitted,setSubmitted]=useNavigationViewState("/search","submitted","");
  const [recent,setRecent]=useState<string[]>([]),[loading,setLoading]=useState(false);
  const [results,setResults]=useState<Partial<Record<Kind,Result[]>>>({});
  const [failed,setFailed]=useState<Kind[]>([]);
@@ -34,10 +35,10 @@ function SearchExperience({token,userId}:{token:string;userId:string}){
  const persist=(next:string[])=>{recentRef.current=next;setRecent(next);recentRevision.current++;const pending=writes.current.then(()=>AsyncStorage.setItem(recentSearchKey(userId),JSON.stringify(next)));writes.current=pending.catch(()=>undefined);};
  useEffect(()=>{let active=true;const revision=recentRevision.current;void AsyncStorage.getItem(recentSearchKey(userId)).then(raw=>{if(active&&revision===recentRevision.current){recentRef.current=recentSearches(raw);setRecent(recentRef.current);}}).catch(()=>undefined);return()=>{active=false;generation.current++;};},[userId]);
  const label=(kind:Kind)=>t(kind==="venues"?"booking.venuesTitle":kind==="teams"?"teams.title":"competition.title");
- async function run(input:string){
+ async function run(input:string,remember=true){
   const q=input.trim().slice(0,120);if(!q)return;
   const request=++generation.current;setQuery(q);setSubmitted(q);setLoading(true);setResults({});setFailed([]);
-  persist(rememberSearch(recentRef.current,q));
+  if(remember)persist(rememberSearch(recentRef.current,q));
   const jobs:Promise<Result[]>[]=[
    venueApi.list({q}).then(r=>r.venues.slice(0,12).map(x=>({id:x.id,name:x.name,detail:[x.city,x.province].filter(Boolean).join(" · ")}))),
    teamApi.discover(token,{q,province:"",city:"",district:"",sort:"recommended",scope:"all",page:1,limit:12}).then(r=>r.teams.map(x=>({id:x.id,name:x.name,detail:[x.city,x.province].filter(Boolean).join(" · ")}))),
@@ -48,6 +49,8 @@ function SearchExperience({token,userId}:{token:string;userId:string}){
   settled.forEach((item,i)=>{const kind=kinds[i];if(!kind)return;if(item.status==="fulfilled")next[kind]=item.value;else errors.push(kind);});
   setResults(next);setFailed(errors);setLoading(false);
  }
+ const initialSearch=useRef(submitted);
+ useEffect(()=>{if(initialSearch.current){const q=initialSearch.current;initialSearch.current="";void run(q,false);}},[]);
  function open(kind:Kind,id:string){
   if(kind==="venues")router.push({pathname:"/venues/[venueId]",params:{venueId:id}});
   else if(kind==="teams")router.push({pathname:"/teams/[teamId]",params:{teamId:id}});

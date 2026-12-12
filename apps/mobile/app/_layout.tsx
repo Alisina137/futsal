@@ -10,6 +10,7 @@ import { AccountSuspensionOverlay } from "../src/components/AccountSuspensionOve
 import { AppCrashBoundary } from "../src/components/AppCrashBoundary";
 import { ConnectivityBanner } from "../src/components/ConnectivityBanner";
 import {PushNotificationsBridge} from "../src/components/PushNotificationsBridge";
+import {SmartBackController} from "../src/providers/SmartBackController";
 import { AuthProvider } from "../src/providers/AuthProvider";
 import { LocaleProvider,useLocale } from "../src/providers/LocaleProvider";
 import { NetworkProvider } from "../src/providers/NetworkProvider";
@@ -33,7 +34,7 @@ function RootContent({fontsReady}:{fontsReady:boolean}){
   return <PushNotificationsBridgeAndStack/>;
 }
 function PushNotificationsBridgeAndStack(){
-  return <><PushNotificationsBridge/><StatusBar style="dark"/><ConnectivityBanner/><AccountSuspensionOverlay/><Stack screenOptions={{headerShown:false,animation:"none"}} /></>;
+  return <><PushNotificationsBridge/><StatusBar style="dark"/><ConnectivityBanner/><AccountSuspensionOverlay/><Stack screenOptions={{headerShown:false,animation:"none"}} /><SmartBackController/></>;
 }
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });

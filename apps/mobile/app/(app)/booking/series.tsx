@@ -1,3 +1,4 @@
+import {smartBack} from "../../../src/lib/smart-back";
 import {useCallback,useRef,useState} from "react";
 import {AppState,Modal,View,ScrollView,StyleSheet} from "react-native";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
@@ -110,7 +111,7 @@ function Content({embedded}:{embedded:boolean}){
    {future.length?<Button variant="danger" label={c.cancelSeries} disabled={!canWrite} onPress={()=>review("CANCEL",future.map(b=>b.id),true)}/>:<AppText muted>{c.noFuture}</AppText>}
   </Card>:null}
   {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
-  <Button variant="secondary" label={owner?c.back:t("booking.myBookings")} disabled={busy} onPress={()=>embedded?router.replace("/owner/bookings"):owner?router.back():router.replace("/bookings")}/>
+  <Button variant="secondary" label={owner?c.back:t("booking.myBookings")} disabled={busy} onPress={()=>embedded?router.replace("/owner/bookings"):owner?smartBack():router.replace("/bookings")}/>
   <Modal transparent visible={reviewVisible} onRequestClose={closeDecision} animationType="fade">
    <View style={styles.overlay}><Card style={styles.dialog}>
     <AppText variant="bodyLarge" weight="bold">{decision?.action==="APPROVE"?c.approveSelected:decision?.allFuture?c.cancelSeries:c.cancelSelected}</AppText>

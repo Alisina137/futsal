@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import {TimeOfDayPickerField} from "../../../src/components/ui/TimeOfDayPickerField";
 import { colors, spacing } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
@@ -96,6 +98,7 @@ export default function ManualBookingScreen(){
     }
   }
 
+  useDraftBackGuard([areaId,date,start,end,name,phone,price,note],!loading,busy);
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={500}/></Screen>;
 
   return <Screen embedded>
@@ -116,6 +119,6 @@ export default function ManualBookingScreen(){
       loading={busy}
       disabled={!areaId||name.trim().length<2}
     />
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

@@ -1,3 +1,4 @@
+import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {VenueMediaPageDto} from "@leaguekick/contracts";
@@ -73,6 +74,7 @@ export default function OwnerMediaProfileScreen(){
     }catch{if(request===generation.current)setError(t("media.pageSaveError"));}
     finally{setSavingToken(current=>current===token?null:current);}
   }
+  useDraftBackGuard([profileDraft,coverDraft,bioDraft],editing&&!loading,saving);
   if(loading&&!current)return <Screen embedded><DataLoadingState variant="dashboard" minHeight={500}/></Screen>;
   return <Screen embedded refreshing={loading&&!!current} onRefresh={()=>void load()}>
     <View testID="owner-phase6-public-profile" style={styles.heading}>

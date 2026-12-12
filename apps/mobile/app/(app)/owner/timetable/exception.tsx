@@ -1,3 +1,5 @@
+import {smartBack} from "../../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../../src/hooks/useSmartBackGuard";
 import {TimeOfDayPickerField} from "../../../../src/components/ui/TimeOfDayPickerField";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -187,12 +189,13 @@ export default function TimetableExceptionScreen(){
     }finally{lock.current=false;setBusy(false);}
   }
 
+  useDraftBackGuard([areaId,courtId,date,isClosed,periods,note],!loading,busy);
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={500}/></Screen>;
-  if(!token||loadedToken!==token)return <Screen embedded><Card><AppText>{error??t("schedule.loadTimetableError")}</AppText><Button label={t("common.cancel")} onPress={()=>router.back()} variant="secondary"/></Card></Screen>;
+  if(!token||loadedToken!==token)return <Screen embedded><Card><AppText>{error??t("schedule.loadTimetableError")}</AppText><Button label={t("common.cancel")} onPress={()=>smartBack()} variant="secondary"/></Card></Screen>;
 
   return <Screen embedded>
     <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Pressable onPress={()=>router.back()} style={styles.back}>
+      <Pressable onPress={()=>smartBack()} style={styles.back}>
         <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={22} color={colors.primary}/>
       </Pressable>
       <View style={{flex:1}}>

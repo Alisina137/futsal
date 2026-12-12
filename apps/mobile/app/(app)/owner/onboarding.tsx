@@ -1,3 +1,4 @@
+import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens";
 import type { OwnerOnboardingStatus, OwnerVenueSetupRequest, VenueOpeningHourInput } from "@leaguekick/contracts";
 import { router } from "expo-router";
@@ -153,6 +154,7 @@ export default function OwnerOnboardingScreen() {
     }
   }
 
+  useDraftBackGuard([name,publicPhone,whatsappPhone,province,city,address,areaName,duration,price,hours],!loading&&step<7,busy);
   if (loading) return <Screen embedded><DataLoadingState variant="form" minHeight={520}/></Screen>;
 
   return <Screen embedded>

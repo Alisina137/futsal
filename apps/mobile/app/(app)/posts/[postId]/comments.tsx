@@ -1,3 +1,4 @@
+import {smartBack} from "../../../../src/lib/smart-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { SocialFeedPostDto, SocialPostCommentDto } from "@leaguekick/contracts";
@@ -32,7 +33,7 @@ export default function PostCommentsScreen(){
     onMoveShouldSetPanResponder:(_event,gesture)=>
       gesture.dy>8 && Math.abs(gesture.dy)>Math.abs(gesture.dx),
     onPanResponderRelease:(_event,gesture)=>{
-      if(gesture.dy>80||gesture.vy>1.2)router.back();
+      if(gesture.dy>80||gesture.vy>1.2)smartBack();
     },
   })).current;
 
@@ -194,7 +195,7 @@ export default function PostCommentsScreen(){
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t("social.closeComments")}
-      onPress={()=>router.back()}
+      onPress={()=>smartBack()}
       style={styles.scrim}
     />
     <KeyboardAvoidingView
@@ -213,7 +214,7 @@ export default function PostCommentsScreen(){
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("social.closeComments")}
-            onPress={()=>router.back()}
+            onPress={()=>smartBack()}
             style={styles.closeButton}
           >
             <Ionicons name="close" size={22} color={colors.text}/>

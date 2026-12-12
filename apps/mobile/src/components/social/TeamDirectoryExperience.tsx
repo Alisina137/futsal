@@ -1,3 +1,7 @@
+import {Platform} from "react-native";
+import {useNavigationViewState} from "../../hooks/useNavigationViewState";
+import {useBackOverlay} from "../../hooks/useSmartBackGuard";
+import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDiscoveryItem,TeamDiscoveryQuery,TeamDiscoveryResponse} from "@leaguekick/contracts";
@@ -48,24 +52,30 @@ function DirectoryContent({mode}:{mode:Mode}){
   const [total,setTotal]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [currentPage,setCurrentPage]=useState(1);
+  const [rememberedPage,setRememberedPage]=useNavigationViewState("/teams/:"+mode,"page",1);
+  const pageRef=useRef(rememberedPage);
+  const restoring=useRef(false);
   const [loading,setLoading]=useState(true);
   const [loadingMore,setLoadingMore]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
   const [joiningId,setJoiningId]=useState<string|null>(null);
-  const [province,setProvince]=useState("");
-  const [sort,setSort]=useState<TeamDiscoveryQuery["sort"]>("recommended");
-  const [query,setQuery]=useState("");
-  const [search,setSearch]=useState("");
+  const [province,setProvince]=useNavigationViewState("/teams/:"+mode,"province","");
+  const [sort,setSort]=useNavigationViewState<TeamDiscoveryQuery["sort"]>("/teams/:"+mode,"sort","recommended");
+  const [query,setQuery]=useNavigationViewState("/teams/:"+mode,"query","");
+  const [search,setSearch]=useNavigationViewState("/teams/:"+mode,"search","");
   const [suggestions,setSuggestions]=useState<TeamDiscoveryItem[]>([]);
   const [suggestionsOpen,setSuggestionsOpen]=useState(false);
-  const applied=useRef<TeamDiscoveryQuery>({...defaults});
+  useBackOverlay(suggestionsOpen,()=>{setSuggestionsOpen(false);setSuggestions([]);});
+  const applied=useRef<TeamDiscoveryQuery>({...defaults,q:search,province,sort});
   const requestId=useRef(0);
   const resultsAbort=useRef<AbortController|null>(null),followAbort=useRef<AbortController|null>(null);
   const writeLock=useRef(false),active=useRef(false),pagingLock=useRef(false);
   const [railState,setRailState]=useState<"loading"|"ready"|"error">("loading");
   const [pageError,setPageError]=useState(false),[actionError,setActionError]=useState<string|null>(null);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const listRef=useRef<FlatList<TeamDiscoveryItem>>(null);
+
   const modeScope=mode==="popular"?"popular":mode==="following"?"following":
     mode==="mine"?"mine":"all";
   function clearTimer(){
@@ -87,7 +97,7 @@ function DirectoryContent({mode}:{mode:Mode}){
       if(requestId.current!==id)return;
       if(controller.signal.aborted||!validTeamPage(result,page,filters.limit))throw Error("DIRECTORY_PAGE_MISMATCH");
       setTeams(previous=>append?mergeTeamPage(previous,result.teams):result.teams);
-      setTotal(result.total);setHasMore(result.hasMore);setCurrentPage(page);
+      setTotal(result.total);setHasMore(result.hasMore);setCurrentPage(page);if(!restoring.current){pageRef.current=page;setRememberedPage(page);}
       setFacets(result.facets);
     }catch{
       if(requestId.current===id&&!controller.signal.aborted){if(append)setPageError(true);else setError(t("teams.directoryLoadError"));}
@@ -108,12 +118,15 @@ function DirectoryContent({mode}:{mode:Mode}){
     }catch{if(!controller.signal.aborted)setRailState("error");}
   },[token,isOnline,hasResolved]);
 
+  const [restoreVersion,setRestoreVersion]=useState(0);
+  const scrollState=useDirectoryBackScroll("/teams/:"+mode,listRef,restoreVersion,restoring);
   useFocusEffect(useCallback(()=>{
     active.current=true;
     const activeFilters=applied.current;
-    void load(activeFilters,1);
+    let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
+    void (async()=>{try{for(let p=1;p<=target&&live&&active.current;p++){await load(activeFilters,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
-    return()=>{active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
+    return()=>{live=false;restoring.current=false;active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
   },[load,loadFollowed,mode,retry,reconnectVersion,apiReconnectVersion]));
 
   useEffect(()=>()=>{
@@ -138,6 +151,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   },[mode,token,query,province,suggestionsOpen,isOnline,hasResolved]);
 
   function apply(next:TeamDiscoveryQuery){
+    pageRef.current=1;setRememberedPage(1);restoring.current=false;scrollState.reset();
     clearTimer();setSuggestionsOpen(false);setSuggestions([]);
     applied.current={...next,scope:"all",page:1};
     setSearch(next.q);
@@ -338,7 +352,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   </View>:null;
   return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
     <AppHeader/><PublicTopNavigation/>
-    <FlatList key={twoColumns?"two":"one"} testID="teams-results-grid"
+    <FlatList ref={listRef} onScroll={scrollState.onScroll} onContentSizeChange={scrollState.onContentSizeChange} scrollEventThrottle={32} key={twoColumns?"two":"one"} testID="teams-results-grid"
       data={isOnline&&hasResolved&&!loading&&!error?teams:[]} keyExtractor={team=>team.id} numColumns={twoColumns?2:1}
       renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
       contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(windowWidth)}]}
@@ -346,7 +360,7 @@ function DirectoryContent({mode}:{mode:Mode}){
       ItemSeparatorComponent={TeamListSeparator} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false} initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
       refreshing={loading&&teams.length>0} onRefresh={()=>setRetry(v=>v+1)}
-      onEndReached={()=>{if(!pageError)loadNext();}} onEndReachedThreshold={0.4}/>
+      onEndReached={()=>{if(!pageError&&!restoring.current)loadNext();}} onEndReachedThreshold={0.4}/>
   </SafeAreaView>;
 }
 function TeamListSeparator(){return <View style={{height:spacing.sm}}/>;}

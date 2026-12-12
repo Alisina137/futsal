@@ -1,3 +1,5 @@
+import {useNavigationViewState} from "../../../src/hooks/useNavigationViewState";
+import {useBackOverlay} from "../../../src/hooks/useSmartBackGuard";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {venueViewPreferenceKey,resolveVenueViewPreference,type VenueViewMode} from "../../../src/lib/venue-view-preference";
 import {useVenueRecentSearches} from "../../../src/lib/use-venue-recent-searches";
@@ -87,17 +89,18 @@ function VenueDirectory(){
   },[session?.user.defaultLatitude,session?.user.defaultLongitude]);
   const geo=useVenueMapLocation(defaultPoint);
   const activePoint=useRef<VenueMapPoint|null>(null);
-  const [query,setQuery]=useState("");
-  const draftSearch=useRef({query:"",province:DEFAULT_PROVINCE});
+  const [query,setQuery]=useNavigationViewState("/venues","query","");
   const history=useVenueRecentSearches(session?.user.id);
   const [suggestionStatus,setSuggestionStatus]=useState<"idle"|"loading"|"ready"|"error">("idle");
-  const [province,setProvince]=useState(DEFAULT_PROVINCE);
+  const [province,setProvince]=useNavigationViewState("/venues","province",DEFAULT_PROVINCE);
+  const draftSearch=useRef({query,province});
   const [provinceOptions,setProvinceOptions]=useState<string[]>([]);
   const discoveryAt=useRef(0);
   const [provincePickerOpen,setProvincePickerOpen]=useState(false);
   const [optionsError,setOptionsError]=useState(false);
   const [suggestions,setSuggestions]=useState<VenueSearchSuggestion[]>([]);
   const [suggestionsVisible,setSuggestionsVisible]=useState(false);
+  useBackOverlay(suggestionsVisible,()=>{setSuggestionsVisible(false);setSuggestions([]);});
   const [venues,setVenues]=useState<PublicVenueDto[]>([]);
   const [metrics,setMetrics]=useState<Record<string,VenueDirectoryResult>>({});
   const [searchSnapshotAt,setSearchSnapshotAt]=useState<string|undefined>();
@@ -113,7 +116,7 @@ function VenueDirectory(){
   const [followActionError,setFollowActionError]=useState<string|null>(null);
   const followMounted=useRef(true);
   useEffect(()=>{followMounted.current=true;return()=>{followMounted.current=false;};},[]);
-  const [filters,setFilters]=useState<VenueFilterDraft>(newVenueFilters);
+  const [filters,setFilters]=useNavigationViewState<VenueFilterDraft>("/venues","filters",newVenueFilters);
   const [filterError,setFilterError]=useState<string|null>(null);
   const filtersRef=useRef<VenueFilterDraft>(filters);
   // Venue/name/location edits wait exactly two seconds; select selections search
@@ -133,8 +136,8 @@ function VenueDirectory(){
   const snapshotKey=useRef<string|null>(null);
   const inFlight=useRef<{key:string;request:number;controller:AbortController}|null>(null);
   useEffect(()=>()=>{++latestRequest.current;inFlight.current?.controller.abort();inFlight.current=null;},[]);
-  const lastSearchRef=useRef({query:"",province:DEFAULT_PROVINCE,filters});
-  const [lastSearch,setLastSearch]=useState({query:"",province:DEFAULT_PROVINCE,filters});
+  const lastSearchRef=useRef({query,province,filters});
+  const [lastSearch,setLastSearch]=useState({query,province,filters});
 
   // Search requests can overlap when filters change quickly. Only the newest
   // response is allowed to replace the visible directory or its loading state.
@@ -235,7 +238,7 @@ function VenueDirectory(){
       filtersRef.current=next;setFilters(next);setQuery("");setProvince(DEFAULT_PROVINCE);draftSearch.current={query:"",province:DEFAULT_PROVINCE};
       setSuggestionsVisible(false);setSuggestions([]);void load("",DEFAULT_PROVINCE,next);return;
     }
-    if(initialFocus.current){initialFocus.current=false;void load("",DEFAULT_PROVINCE);return;}
+    if(initialFocus.current){initialFocus.current=false;const current=filtersRef.current;const fresh=current.date<venueToday()?{...current,date:venueToday()}:current;filtersRef.current=fresh;if(fresh!==current)setFilters(fresh);void load(draftSearch.current.query,draftSearch.current.province,fresh);return;}
     cancelScheduledSearch();
     const {query:activeQuery,province:activeProvince}=draftSearch.current;
     const applied=filtersRef.current;

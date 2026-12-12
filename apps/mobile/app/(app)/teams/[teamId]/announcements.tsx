@@ -1,3 +1,4 @@
+import {smartBack} from "../../../../src/lib/smart-back";
 import {colors,spacing} from "@leaguekick/design-tokens";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useState} from "react";
@@ -46,6 +47,6 @@ export default function PrivateTeamAnnouncements(){
         <AppText>{item.body}</AppText>
       </Card>)}
     </>}
-    <Button label={t("teams.backToTeams")} variant="ghost" onPress={()=>router.back()}/>
+    <Button label={t("teams.backToTeams")} variant="ghost" onPress={()=>smartBack()}/>
   </Screen>;
 }

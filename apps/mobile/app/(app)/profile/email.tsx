@@ -1,3 +1,4 @@
+import {smartBack} from "../../../src/lib/smart-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import { router } from "expo-router";
@@ -64,7 +65,7 @@ export default function SecureEmailScreen() {
         router.replace("/login");
       } else {
         await revalidate();
-        router.back();
+        smartBack();
       }
     }catch(cause){
       setError(cause instanceof ApiRequestError&&cause.code==="EMAIL_ALREADY_EXISTS"

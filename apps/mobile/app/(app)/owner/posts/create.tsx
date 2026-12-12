@@ -1,3 +1,5 @@
+import {smartBack} from "../../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type {
@@ -227,6 +229,7 @@ function ComposerContent(){
     }));
   }
 
+  useDraftBackGuard([body,imageUrl,postType,visibility,promotionId,competitionId,notifyFollowers,publishMode,publishAt,scheduleAction,scheduleAt],!loading,busy||scheduleBusy);
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={560}/></Screen>;
 
   const canSubmit=body.trim().length>0
@@ -237,7 +240,7 @@ function ComposerContent(){
 
   return <Screen embedded>
     <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <Pressable onPress={()=>router.back()} style={styles.backButton}>
+      <Pressable onPress={()=>smartBack()} style={styles.backButton}>
         <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={21} color={colors.primary}/>
       </Pressable>
       <View style={{flex:1,gap:2}}>
@@ -395,7 +398,7 @@ function ComposerContent(){
     </Card>
 
     <Button label={editing?t("media.saveChanges"):t("media.createPost")} onPress={()=>void submit()} loading={busy} disabled={!canSubmit}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }
 

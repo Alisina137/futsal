@@ -1,3 +1,7 @@
+import {Platform} from "react-native";
+import {useNavigationViewState} from "../../hooks/useNavigationViewState";
+import {useBackOverlay} from "../../hooks/useSmartBackGuard";
+import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,layout,typography} from "@leaguekick/design-tokens";
 import type {CompetitionDiscoveryItem,CompetitionDiscoveryQuery,CompetitionDiscoveryResponse,CompetitionParticipationDto} from "@leaguekick/contracts";
@@ -64,27 +68,31 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     kind:"accept"|"decline"|"withdraw";competitionId:string;teamId:string;
   }|null>(null);
   const [registrationMessage,setRegistrationMessage]=useState<string|null>(null);
-  const [myPhase,setMyPhase]=useState<"all"|"active"|"upcoming"|"history">("all");
+  const [myPhase,setMyPhase]=useNavigationViewState<"all"|"active"|"upcoming"|"history">("/competitions/:"+mode,"myPhase","all");
   const participationRequestId=useRef(0);
 
   const [facets,setFacets]=useState(emptyFacets);
   const [total,setTotal]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [currentPage,setCurrentPage]=useState(1);
+  const [rememberedPage,setRememberedPage]=useNavigationViewState("/competitions/:"+mode,"page",1);
+  const pageRef=useRef(rememberedPage);
+  const restoring=useRef(false);
   const [loading,setLoading]=useState(true);
   const [loadingMore,setLoadingMore]=useState(false);
   const [loadMoreError,setLoadMoreError]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [retry,setRetry]=useState(0);
-  const [query,setQuery]=useState("");
+  const [query,setQuery]=useNavigationViewState("/competitions/:"+mode,"query","");
   const [suggestions,setSuggestions]=useState<CompetitionDiscoveryItem[]>([]);
   const [suggestionsOpen,setSuggestionsOpen]=useState(false);
-  const [province,setProvince]=useState("");
-  const [status,setStatus]=useState<CompetitionDiscoveryQuery["status"]| "">("");
-  const [format,setFormat]=useState<CompetitionDiscoveryQuery["format"]| "">("");
-  const [fee,setFee]=useState<CompetitionDiscoveryQuery["fee"]>("any");
-  const [sort,setSort]=useState<CompetitionDiscoveryQuery["sort"]>("recommended");
-  const applied=useRef<CompetitionDiscoveryQuery>({...defaults});
+  useBackOverlay(suggestionsOpen,()=>{setSuggestionsOpen(false);setSuggestions([]);});
+  const [province,setProvince]=useNavigationViewState("/competitions/:"+mode,"province","");
+  const [status,setStatus]=useNavigationViewState<CompetitionDiscoveryQuery["status"]| "">("/competitions/:"+mode,"status","");
+  const [format,setFormat]=useNavigationViewState<CompetitionDiscoveryQuery["format"]| "">("/competitions/:"+mode,"format","");
+  const [fee,setFee]=useNavigationViewState<CompetitionDiscoveryQuery["fee"]>("/competitions/:"+mode,"fee","any");
+  const [sort,setSort]=useNavigationViewState<CompetitionDiscoveryQuery["sort"]>("/competitions/:"+mode,"sort","recommended");
+  const applied=useRef<CompetitionDiscoveryQuery>({...defaults,q:query,province,sort,fee,status:status||undefined,format:format||undefined});
   const requestId=useRef(0);
   const timer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const followedRequestId=useRef(0);
@@ -123,7 +131,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       if(requestId.current!==id||scopeRef.current!==scope)return;
       if(result.page!==page||result.limit!==filters.limit||new Set(result.competitions.map(x=>x.id)).size!==result.competitions.length)throw Error("COMPETITION_PAGE_MISMATCH");
       setItems(previous=>append?[...new Map([...previous,...result.competitions].map(x=>[x.id,x])).values()]:result.competitions);
-      setTotal(result.total);setCurrentPage(page);setHasMore(result.hasMore);
+      setTotal(result.total);setCurrentPage(page);if(!restoring.current){pageRef.current=page;setRememberedPage(page);}setHasMore(result.hasMore);
       setFacets(result.facets);setLoadedScope(scope);
     }catch{
       if(requestId.current===id&&scopeRef.current===scope){
@@ -194,14 +202,17 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     }finally{if(current()){mutationRef.current=false;setRegistrationBusy(false);}}
   }
 
+  const [restoreVersion,setRestoreVersion]=useState(0);
+  const scrollState=useDirectoryBackScroll("/competitions/:"+mode,listRef,restoreVersion,restoring);
   useFocusEffect(useCallback(()=>{
     focused.current=true;pagingLock.current=false;
     generation.current++;mutationRef.current=false;setRegistrationBusy(false);setRegistrationIntent(null);setRegistrationMessage(null);
     setParticipationScope(null);setFollowedScope(null);
-    void load(applied.current,1);
+    let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
+    void (async()=>{try{for(let p=1;p<=target&&live&&focused.current;p++){await load(applied.current,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
-    return()=>{focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
+    return()=>{live=false;restoring.current=false;focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
   },[load,loadFollowed,loadParticipations,mode,retry]));
 
   useEffect(()=>()=>{clearTimer();++requestId.current;++followedRequestId.current;},[]);
@@ -221,6 +232,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   },[mode,query,suggestionsOpen,province,status,format,fee]);
 
   function apply(next:CompetitionDiscoveryQuery){
+    pageRef.current=1;setRememberedPage(1);restoring.current=false;scrollState.reset();
     clearTimer();setSuggestionsOpen(false);setSuggestions([]);
     applied.current={...next,scope:"all",page:1};
     void load(applied.current,1);
@@ -497,7 +509,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   </View>:null;
   return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
     <AppHeader/><PublicTopNavigation/>
-    <FlatList ref={listRef} key={twoColumns?"two":"one"} testID="competitions-results-grid"
+    <FlatList ref={listRef} onScroll={scrollState.onScroll} onContentSizeChange={scrollState.onContentSizeChange} scrollEventThrottle={32} key={twoColumns?"two":"one"} testID="competitions-results-grid"
       data={!loading&&!error&&loadedScope===scope?items:[]} keyExtractor={item=>item.id} numColumns={twoColumns?2:1}
       renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
       contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(width)}]}
@@ -506,7 +518,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}
       initialNumToRender={6} maxToRenderPerBatch={6} windowSize={7}
       refreshing={loading&&items.length>0} onRefresh={()=>setRetry(n=>n+1)}
-      onEndReached={()=>{if(!loadMoreError)loadNext();}} onEndReachedThreshold={0.4}/>
+      onEndReached={()=>{if(!loadMoreError&&!restoring.current)loadNext();}} onEndReachedThreshold={0.4}/>
   </SafeAreaView>;
 }
 function CompetitionListSeparator(){return <View style={{height:spacing.sm}}/>;}

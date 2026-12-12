@@ -1,3 +1,5 @@
+import {smartBack} from "../../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../../src/hooks/useSmartBackGuard";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { CompetitionCreateRequest, CompetitionFormat } from "@leaguekick/contracts";
 import { router } from "expo-router";
@@ -42,6 +44,7 @@ export default function CreateCompetitionScreen(){
   const submitRef=useRef(false);
   const tokenRef=useRef(session?.accessToken);tokenRef.current=session?.accessToken;
   const [error,setError]=useState<string|null>(null);
+  useDraftBackGuard([name,description,format,maxTeams,fee,groupCount,qualifiers,registrationClosesAt,startsAt,endsAt,matchDuration,winPoints,drawPoints,lossPoints],true,busy);
 
   async function submit(){
     if(!session||submitRef.current)return;
@@ -177,6 +180,6 @@ export default function CreateCompetitionScreen(){
 
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     <Button label={t("competition.create")} onPress={()=>void submit()} loading={busy} disabled={!name.trim()}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

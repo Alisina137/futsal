@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import {TimeOfDayPickerField} from "../../../src/components/ui/TimeOfDayPickerField";
 import { colors, spacing } from "@leaguekick/design-tokens";
 import { router, useLocalSearchParams } from "expo-router";
@@ -63,6 +65,7 @@ export default function BlockTimeScreen(){
     else setError(t("schedule.blockError"));
   }finally{setBusy(false);}}
 
+  useDraftBackGuard([areaId,date,start,end,reason],!loading,busy);
   if(loading)return <Screen embedded><DataLoadingState variant="form" minHeight={500}/></Screen>;
 
   return <Screen embedded>
@@ -76,6 +79,6 @@ export default function BlockTimeScreen(){
     <TextField label={t("schedule.reasonOptional")} value={reason} onChangeText={setReason}/>
     {error?<AppText style={{color:colors.danger}}>{error}</AppText>:null}
     <Button label={t(blockId?"schedule.updateBlock":"schedule.createBlock")} onPress={()=>void submit()} loading={busy} disabled={!areaId||!valid||Boolean(error&&error===t("owner.loadError"))}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

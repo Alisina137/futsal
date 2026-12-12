@@ -1,3 +1,4 @@
+import {smartBack} from "../../../src/lib/smart-back";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { OwnPlayerProfileDto, PlayerPosition, ProfileVisibility } from "@leaguekick/contracts";
 import { router } from "expo-router";
@@ -55,7 +56,7 @@ export default function EditPlayerProfileScreen(){
         visibility,
       });
       setProfile(player);
-      router.back();
+      smartBack();
     }catch{
       setError(t("teams.profileSaveError"));
     }finally{setBusy(false);}
@@ -125,6 +126,6 @@ export default function EditPlayerProfileScreen(){
 
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText></Card>:null}
     <Button label={t("teams.saveProfile")} onPress={()=>void save()} loading={busy} disabled={name.trim().length<2}/>
-    <Button label={t("owner.back")} onPress={()=>router.back()} variant="secondary"/>
+    <Button label={t("owner.back")} onPress={()=>smartBack()} variant="secondary"/>
   </Screen>;
 }

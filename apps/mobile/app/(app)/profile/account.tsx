@@ -1,3 +1,4 @@
+import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import { useEffect, useState } from "react";
@@ -57,6 +58,7 @@ export default function AccountProfileScreen(){
     setDefaultLongitude(user.defaultLongitude==null?"":String(user.defaultLongitude));
   },[user?.id]);
 
+  useSmartBackGuard(!!user&&[displayName,age,phone,city,bio,defaultLatitude,defaultLongitude].join("\\0")!==[user.displayName===user.username?"":user.displayName,user.age?String(user.age):"",user.phone??"",user.city??"",user.bio??"",user.defaultLatitude==null?"":String(user.defaultLatitude),user.defaultLongitude==null?"":String(user.defaultLongitude)].join("\\0"),busy);
   const previewImage=resolveMediaImageUrl(user?.profileImageUrl);
 
   function clearFieldError(field:Field){

@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useSmartBackGuard,useCompletedBack} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
 import {router,useLocalSearchParams} from "expo-router";
@@ -35,6 +37,8 @@ export default function BookingConfirmScreen(){
   const [note,setNote]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
+  useSmartBackGuard(!receipt&&!uncertain&&!!note.trim(),busy);
+  useCompletedBack(receipt||uncertain?"/bookings":undefined);
   const submitting=useRef(false);
   // Retain one key across retries so network retries cannot duplicate the booking.
   const key=useRef(`booking-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -212,7 +216,7 @@ export default function BookingConfirmScreen(){
       </Pressable>
       {uncertain?<Button variant="secondary" label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")} disabled={busy}/>:null}
       {!uncertain&&!quoteChanged?<Button label={recurringText[language].title} variant="secondary" disabled={!canConfirm} onPress={()=>router.push({pathname:"/booking/recurring",params:{areaId:params.areaId,startsAt:params.startsAt,timeZone:params.timeZone,venueName:params.venueName}})}/>:null}
-      <Button label={t("booking.backToVenue")} onPress={()=>router.back()}
+      <Button label={t("booking.backToVenue")} onPress={()=>smartBack()}
         variant="secondary" disabled={busy}/>
     </View>
   </Screen>;

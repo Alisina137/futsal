@@ -1,3 +1,5 @@
+import {smartBack} from "../../../src/lib/smart-back";
+import {useDraftBackGuard,useCompletedBack} from "../../../src/hooks/useSmartBackGuard";
 import {useRef,useState} from "react";
 import {View} from "react-native";
 import {router,useLocalSearchParams} from "expo-router";
@@ -27,6 +29,7 @@ function Content(){
  const [endDate,setEndDate]=useState(()=>first?addDays(first.dayKey,7):"");
  const [note,setNote]=useState("");const [preview,setPreview]=useState<RecurringBookingPreview|null>(null);
  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [uncertain,setUncertain]=useState(false);
+ useDraftBackGuard([frequency,endDate,note],!uncertain,busy);useCompletedBack(uncertain?"/bookings":undefined);
  const lock=useRef(false);const pending=useRef<RecurringBookingCreate|null>(null);
  const actor=useRef(session?.user.id);actor.current=session?.user.id;
  const plan:RecurringBookingPlan={areaId:p.areaId,startsAt:p.startsAt,frequency,endDate};
@@ -72,6 +75,6 @@ function Content(){
   </Card>:null}
   {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
   {uncertain?<Button variant="secondary" label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")}/>:null}
-  <Button variant="secondary" label={c.back} disabled={busy} onPress={()=>router.back()}/>
+  <Button variant="secondary" label={c.back} disabled={busy} onPress={()=>smartBack()}/>
  </Screen>;
 }
