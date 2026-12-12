@@ -61,7 +61,7 @@ export default function LoginScreen(){
     try{
       const session=await signIn({identifier:identifier.trim(),password});
       if(web)router.replace(webLoginDestination(params.next,session.user.roles));
-      else router.replace(session.user.roles.includes("VENUE_STAFF")?"/dashboard":destination);
+      else router.replace(destination);
     }catch(cause){
       if(!web&&cause instanceof ApiRequestError&&cause.code==="STAFF_FIRST_LOGIN_REQUIRED"){
         setSetup(true);setChanged(false);setNewUsername("");setNewPassword("");setConfirmPassword("");
