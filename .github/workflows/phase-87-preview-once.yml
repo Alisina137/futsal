@@ -1,0 +1,61 @@
+name: Phase 87 Android preview OTA
+on:
+  push:
+    branches: [main]
+    paths: [.github/release-requests/phase-87-preview.json]
+permissions:
+  contents: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate exact one-time release request and compatible runtime
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=.github/release-requests/phase-87-preview.json
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n%s' "$marker" .github/workflows/phase-87-preview-once.yml)"
+          test "$(jq -er .candidate "$marker")" = "$(git rev-parse HEAD^)"
+          jq -e '.phase==87 and .runtime=="1.1.0" and .channel=="preview" and .platform=="android"' "$marker"
+          node -e 'const a=require("./apps/mobile/app.json").expo;if(a.version!=="1.1.0"||a.runtimeVersion.policy!=="appVersion")process.exit(1)'
+          node scripts/verify-eas-update-config.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact release candidate
+        run: pnpm verify
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify preview environment API URL
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-release-api-url.mjs" --non-interactive
+      - name: Verify exact live backend and main before publication
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+            if node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"; then exit 0; fi
+            if [ "$attempt" -lt 12 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: Publish Phase 87 Android preview
+        working-directory: apps/mobile
+        run: eas update --channel preview --platform android --environment preview --message "Phase 87 Staff operations and Group J final release ($GITHUB_SHA)" --non-interactive --json
