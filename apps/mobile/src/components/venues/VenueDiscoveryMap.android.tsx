@@ -11,6 +11,7 @@ import {NearbyVenuesMap as OnlineMap} from "./NearbyVenuesMap";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
+import {useMapScrollIsolation} from "../ui/ScrollInteractionContext";
 type Props={position:Point;venues:NearbyVenueDto[];onSelect:(id:string)=>void;onFailed:()=>void;onReady:()=>void;maxPins?:number;showOrigin?:boolean;};
 function styleFor(region:MapRegion){
  const fill=(id:string,layer:string,color:string,minzoom=0)=>({id,type:"fill",source:"local","source-layer":layer,minzoom,paint:{"fill-color":color}});
@@ -31,8 +32,10 @@ export function NearbyVenuesMap(props:Props){
  const [checked,setChecked]=useState(false);const [selectedGroup,setSelectedGroup]=useState<NearbyVenueDto[]>([]);
  useFocusEffect(useCallback(()=>{let live=true;void installedMaps().then(rows=>{if(live){setDownloads(rows);setChecked(true);}}).catch(()=>{if(live)setChecked(true);});return()=>{live=false;};},[]));
  const camera=useRef<CameraRef>(null);
+ const gesture=useMapScrollIsolation();
  const region=bestRegion(position,downloads);
  useEffect(()=>{if(region)camera.current?.jumpTo({center:[position.longitude,position.latitude],zoom:13});},[position.longitude,position.latitude,region?.id]);
+ useEffect(()=>{return gesture.release;},[region?.id,gesture.release]);
  const style=useMemo(()=>region?styleFor(region):null,[region?.id]);
  const groups=useMemo(()=>{const map=new globalThis.Map<string,NearbyVenueDto[]>();for(const v of venues.filter(validPoint).slice(0,Math.min(25,Math.max(1,maxPins)))){const key=v.latitude.toFixed(5)+":"+v.longitude.toFixed(5);const old=map.get(key)??[];old.push(v);map.set(key,old);}return [...map.values()];},[venues,maxPins]);
  if(!region||!style)return <View style={{gap:8}}>
@@ -42,8 +45,12 @@ export function NearbyVenuesMap(props:Props){
  </View>;
  return <View testID="nearby-venues-map" style={{gap:6}}>
    <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="checkmark-circle" size={18} color={colors.success}/><AppText variant="caption" weight="semibold" style={{flex:1}}>{regionName(region,language)} · {t("offlineMaps.localReady")}</AppText><Pressable accessibilityRole="button" onPress={()=>router.push("/venues/offline-maps")} style={styles.action}><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("offlineMaps.title")}</AppText></Pressable></View>
-   <View style={styles.frame}>
-    <NativeMap key={region.id} style={{flex:1}} mapStyle={style} onDidFinishLoadingStyle={onReady} onDidFailLoadingMap={onFailed}>
+   <View style={styles.frame} collapsable={false} {...gesture.touchHandlers}>
+    <NativeMap key={region.id} style={{flex:1}} mapStyle={style}
+      onRegionWillChange={event=>gesture.regionChanging(event.nativeEvent.userInteraction)}
+      onRegionIsChanging={event=>gesture.regionChanging(event.nativeEvent.userInteraction)}
+      onRegionDidChange={gesture.regionFinished}
+      onDidFinishLoadingStyle={onReady} onDidFailLoadingMap={()=>{gesture.release();onFailed();}}>
       <Camera ref={camera} initialViewState={{center:[position.longitude,position.latitude],zoom:13}}/>
       {showOrigin?<Marker id="origin" lngLat={[position.longitude,position.latitude]}><View style={styles.origin}/></Marker>:null}
       {groups.map(group=>{const v=group[0]!;return <Marker key={v.id} id={v.id} lngLat={[v.longitude,v.latitude]} anchor="bottom" onPress={()=>{if(group.length===1){setSelectedGroup([]);onSelect(v.id);}else setSelectedGroup(group);}}><View style={styles.pin}><Ionicons name="football-outline" color={colors.primary} size={17}/><AppText numberOfLines={2} variant="caption" weight="semibold" style={{maxWidth:100}}>{group.length>1?String(group.length):v.name}</AppText></View></Marker>;})}

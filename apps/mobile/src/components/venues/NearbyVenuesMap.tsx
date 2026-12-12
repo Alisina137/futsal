@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { resolveMediaImageUrl } from "../../lib/api";
+import {useMapScrollIsolation} from "../ui/ScrollInteractionContext";
 
 type Point={latitude:number;longitude:number};
 type Props={
@@ -81,6 +82,7 @@ function createNearbyMapHtml(position:Point,venues:NearbyVenueDto[],maxPins=10,s
 }
 
 export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPins=10,showOrigin=true}:Props){
+  const gesture=useMapScrollIsolation();
   const html=useMemo(()=>createNearbyMapHtml(position,venues,maxPins,showOrigin),
     [position.latitude,position.longitude,venues,maxPins,showOrigin]);
   const source=useMemo(()=>({html}),[html]);
@@ -90,11 +92,11 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
       if(!message||typeof message!=="object")return;
       const data=message as {type?:string;id?:string};
       if(data.type==="ready")onReady();
-      if(data.type==="error")onFailed();
+      if(data.type==="error"){gesture.release();onFailed();}
       if(data.type==="select"&&data.id&&venues.slice(0,Math.min(25,Math.max(1,maxPins))).some(venue=>venue.id===data.id))onSelect(data.id);
     }catch{}
   }
-  return <View testID="nearby-venues-map" style={styles.root}>
+  return <View testID="nearby-venues-map" style={styles.root} collapsable={false} {...gesture.touchHandlers}>
     <WebView
       style={styles.web}
       source={source}
@@ -105,10 +107,11 @@ export function NearbyVenuesMap({position,venues,onSelect,onFailed,onReady,maxPi
       javaScriptEnabled
       domStorageEnabled={false}
       cacheEnabled
+      nestedScrollEnabled
       onMessage={receive}
-      onError={onFailed}
-      onRenderProcessGone={onFailed}
-      onContentProcessDidTerminate={onFailed}
+      onError={()=>{gesture.release();onFailed();}}
+      onRenderProcessGone={()=>{gesture.release();onFailed();}}
+      onContentProcessDidTerminate={()=>{gesture.release();onFailed();}}
       allowsBackForwardNavigationGestures={false}
       setSupportMultipleWindows={false}
     />
