@@ -69,3 +69,30 @@ describe("Phase 88 Android smart Back",()=>{
   setNavigationViewScope("owner");expect(readNavigationView(a,"")).toBe("Kabul");setNavigationViewScope("staff");expect(readNavigationView(a,"")).toBe("");
  });
 });
+
+describe("Phase 89 navigation regression",()=>{
+ it("does not use an origin from a stale current-route snapshot",()=>{
+  expect(decide("/venues/a",[],{current:visit("c","/teams/a","p"),previous:visit("p","/notifications")})).toEqual(route("/venues"));
+ });
+ it("does not retain a stale origin after its native predecessor changes",()=>{
+  const map=new Map<string,BackVisit>();const a=rememberVisit(map,undefined,"a","/notifications");
+  const b=rememberVisit(map,a,"b","/venues/a","a");expect(b.origin).toBe("a");
+  const changed=rememberVisit(map,b,"b","/venues/a","other");expect(changed.origin).toBeUndefined();
+  const again=rememberVisit(map,changed,"b","/venues/a","a");expect(again.origin).toBeUndefined();
+  expect(decide("/venues/a",[],{current:again,previous:a})).toEqual(route("/venues"));
+ });
+ it("ignores a completion target that would navigate to the same screen",()=>{
+  expect(decide("/bookings",[],{completedTarget:"/bookings?created=1"})).toEqual(route("/home"));
+  expect(decide("/booking/confirm",[],{completedTarget:"/booking/confirm"})).toEqual(route("/venues"));
+ });
+ it("does not exit from the referee dashboard using stale signed-out roles",()=>{
+  expect(decide("/dashboard",["REFEREE"],{authenticated:false})).toEqual(route("/login"));
+ });
+ it("uses safe parents for notification and deep-link entry without history",()=>{
+  expect(decide("/notifications/preferences")).toEqual(route("/notifications"));
+  expect(decide("/posts/a/comments")).toEqual(route("/posts/a"));
+  expect(decide("/teams/a/manage",["TEAM_MANAGER"])).toEqual(route("/teams/a"));
+  expect(decide("/owner/staff",["PLAYER"])).toEqual(route("/home"));
+  expect(decide("/competition-admin/a",["COMPETITION_ADMIN"])).toEqual(route("/competition-admin"));
+ });
+});

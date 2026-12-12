@@ -59,12 +59,12 @@ export function decideBack(input:{path:string;roles:readonly UserRole[];authenti
  const {roles,authenticated,current,previous}=input;
  const fallback=defaultBackDestination(roles,authenticated),path=normalizeBackPath(input.path);
  if(!path)return {kind:"route",path:fallback};
- if(input.completedTarget&&allowed(input.completedTarget,roles,authenticated))return {kind:"route",path:input.completedTarget};
+ if(input.completedTarget&&normalizeBackPath(input.completedTarget)!==path&&allowed(input.completedTarget,roles,authenticated))return {kind:"route",path:input.completedTarget};
  if(authenticated&&authPaths.has(path))return {kind:"route",path:fallback};
- if(path===fallback||(path==="/dashboard"&&roles.includes("REFEREE")))return {kind:"exit"};
+ if(path===fallback||(authenticated&&path==="/dashboard"&&roles.includes("REFEREE")))return {kind:"exit"};
  if(isBackRoot(path))return {kind:"route",path:fallback};
  if(!allowed(path,roles,authenticated))return {kind:"route",path:fallback};
- if(previous&&current?.origin===previous.key&&previous.path!==path&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};
+ if(previous&&current?.path===path&&current.origin===previous.key&&previous.path!==path&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};
  const parent=semanticParent(path,roles,authenticated,input.venueId);
  return {kind:"route",path:parent!==path&&allowed(parent,roles,authenticated)?parent:fallback};
 }
@@ -84,7 +84,12 @@ export function rememberVisit(visits:Map<string,BackVisit>,last:BackVisit|undefi
  // Re-entering an existing native route can establish a fresh origin if the real
  // predecessor matches. Synthetic fallback transitions never establish one.
  const origin=!suppressOrigin&&last&&!last.completed&&last.key!==key&&last.key===previousKey&&last.path!==path?last.key:undefined;
- if(existing?.path===path&&!suppressOrigin&&!origin)return existing;
+ if(existing?.path===path&&!suppressOrigin&&!origin){
+  // A changed native predecessor invalidates the old origin, even if the
+  // route key is reused. Preserve completion until an actual new visit.
+  if(existing.origin&&existing.origin!==previousKey){const {origin:_stale,...rest}=existing;visits.set(key,rest);return rest;}
+  return existing;
+ }
  const next:BackVisit={key,path,...(origin?{origin}:{})};
  visits.set(key,next);
  if(visits.size>160){const oldest=visits.keys().next().value;if(oldest!==undefined)visits.delete(oldest);}
