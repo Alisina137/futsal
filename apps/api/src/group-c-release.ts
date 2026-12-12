@@ -15,7 +15,7 @@ const folder=new URL("../../../packages/database/drizzle/",import.meta.url);
 const latest="0045_recurring_bookings";
 const expected=()=>{
  const entries=JSON.parse(readFileSync(new URL("meta/_journal.json",folder),"utf8")).entries as Array<{tag:string;when:number}>;
- if(![46,47,48,49,50,51].includes(entries.length)||entries[45]?.tag!==latest||(entries.length>=47&&entries[46]?.tag!=="0046_booking_attendance")||(entries.length>=48&&entries[47]?.tag!=="0047_venue_review_reputation")||(entries.length>=49&&entries[48]?.tag!=="0048_push_session_binding")||(entries.length>=50&&entries[49]?.tag!=="0049_session_client_platform")||(entries.length===51&&entries[50]?.tag!=="0050_competition_admin_assignments"))throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
+ if(![46,47,48,49,50,51,52].includes(entries.length)||entries[45]?.tag!==latest||(entries.length>=47&&entries[46]?.tag!=="0046_booking_attendance")||(entries.length>=48&&entries[47]?.tag!=="0047_venue_review_reputation")||(entries.length>=49&&entries[48]?.tag!=="0048_push_session_binding")||(entries.length>=50&&entries[49]?.tag!=="0049_session_client_platform")||(entries.length>=51&&entries[50]?.tag!=="0050_competition_admin_assignments")||(entries.length===52&&entries[51]?.tag!=="0051_phase82_subscription_foundation"))throw new Error("GROUP_C_JOURNAL_UNEXPECTED");
  return entries.map((entry,index)=>{
    const bytes=readFileSync(new URL(entry.tag+".sql",folder));
    const hash=createHash("sha256").update(bytes).digest("hex");
@@ -45,7 +45,7 @@ async function checkIdentity(client:Client,target:Target){
 async function history(client:Client){
  const {rows}=await client.query("select created_at,hash from drizzle.__drizzle_migrations order by created_at,id");
  const wanted=expected();
- if(![45,46,47,48,49,50,51].includes(rows.length)||rows.length>wanted.length||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
+ if(![45,46,47,48,49,50,51,52].includes(rows.length)||rows.length>wanted.length||rows.some((r,i)=>String(r.created_at)!==String(wanted[i]?.when)||(r.hash!==wanted[i]?.hash&&r.hash!==wanted[i]?.windowsHash)))
    throw new Error("GROUP_C_HISTORY_MISMATCH");
  return {count:rows.length,last:wanted[45]!};
 }
@@ -283,7 +283,7 @@ export async function applyAssignmentMigration(pool:Pool,url:string,target=group
   const h=await history(client);if(h.count<50)throw Error("GROUP_I_PREVIOUS_MIGRATION_REQUIRED");
   requireSessionScope(await sessionScopeSchema(client));
   const before=await assignmentSchema(client);
-  if(h.count===51){requireAssignments(before);await client.query("commit");return "already_applied" as const;}
+  if(h.count>=51){requireAssignments(before);await client.query("commit");return "already_applied" as const;}
   if(Object.values(before).some(Boolean))throw Error("GROUP_I_ASSIGNMENT_SCHEMA_MISMATCH");
   const entry=expected()[50];if(!entry||entry.tag!==assignmentTag)throw Error("GROUP_I_HISTORY_MISMATCH");
   const migration=readFileSync(new URL(assignmentTag+".sql",folder),"utf8");
@@ -296,7 +296,7 @@ export async function applyAssignmentMigration(pool:Pool,url:string,target=group
 export async function verifyAssignmentRelease(pool:Pool,url:string,target=groupCNeonTarget){
  assertTarget(url,target);const client=await pool.connect();
  try{await client.query("begin read only");await client.query("set local statement_timeout='5s'");await checkIdentity(client,target);
- if((await history(client)).count!==51)throw Error("GROUP_I_ASSIGNMENT_MIGRATION_PENDING");
+ if((await history(client)).count<51)throw Error("GROUP_I_ASSIGNMENT_MIGRATION_PENDING");
  requireAssignments(await assignmentSchema(client));await client.query("commit");
  }catch(e){await client.query("rollback").catch(()=>undefined);throw e;}finally{client.release();}
 }

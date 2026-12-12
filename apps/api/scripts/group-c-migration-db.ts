@@ -23,6 +23,11 @@ try{
  await verifyAssignmentRelease(pool,url,target);
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await assert.rejects(applyAssignmentMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
+ // This destructive rehearsal is restricted to the disposable CI database by the guard above.
+ // Remove 0051 first so the exact historical prefix remains valid.
+ await pool.query("drop table public.venue_staff_memberships,public.paid_role_prices");
+ await pool.query("alter table public.role_subscriptions drop constraint role_subscriptions_paid_role_check, add constraint role_subscriptions_paid_role_check check(role in ('VENUE_OWNER','TEAM_MANAGER'))");
+ await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797068400000");
  await pool.query("drop table public.competition_admin_assignments");
  await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797046400000");
  await assert.rejects(verifyAssignmentRelease(pool,url,target),/GROUP_I_ASSIGNMENT_MIGRATION_PENDING/);
@@ -79,6 +84,16 @@ try{
  await verifySessionScopeRelease(pool,url,target);await verifyPushBindingRelease(pool,url,target);
  assert.equal(await applySessionScopeMigration(pool,url,target),"already_applied");
  assert.equal(await applyAssignmentMigration(pool,url,target),"applied");
+ await verifyAssignmentRelease(pool,url,target);
+ assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
+ const phase82Sql=readFileSync(new URL("../../../packages/database/drizzle/0051_phase82_subscription_foundation.sql",import.meta.url),"utf8");
+ const restore=await pool.connect();
+ try {
+   await restore.query("begin");
+   for(const statement of phase82Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
+   await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase82Sql).digest("hex"),1797068400000]);
+   await restore.query("commit");
+ } catch(error) {await restore.query("rollback");throw error;} finally{restore.release();}
  await verifyAssignmentRelease(pool,url,target);
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await verifyScopedAuthOnDisposableDatabase(db,pool,url);
