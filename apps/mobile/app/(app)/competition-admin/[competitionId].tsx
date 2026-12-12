@@ -1,3 +1,4 @@
+import {useDraftBackGuard,useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import {router,Redirect,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useRef,useState} from "react";
 import {Platform,View,useWindowDimensions} from "react-native";
@@ -59,6 +60,8 @@ function Workspace({token,id}:{token:string;id:string}){
    ask(t("phase78.saveResult"),()=>competitionAdminApi.result(token,id,match.id,Number(home),Number(away)));
   }
  }
+ useDraftBackGuard([area,referee,start,end,home,away],!!edit,busy,(edit?.match.id??"")+":"+(edit?.mode??""));
+ useBackInterceptor(40,()=>{if(!edit)return false;setEdit(null);return true;});
  const c=data?.competition,wide=Platform.OS==="web"&&width>=1000;
  const stateActions:CompetitionStateRequest["action"][]=c?.status==="DRAFT"?["OPEN_REGISTRATION"]:c?.status==="REGISTRATION_OPEN"?["CLOSE_REGISTRATION"]:c?.status==="REGISTRATION_CLOSED"?["OPEN_REGISTRATION","GENERATE_FIXTURES"]:c&&["SCHEDULED","IN_PROGRESS"].includes(c.status)?[...(c.format==="GROUP_KNOCKOUT"&&!c.matches.some(m=>m.stage==="KNOCKOUT")?["GENERATE_KNOCKOUT" as const]:[]),"COMPLETE"]: [];
  const row={flexDirection:isRTL?"row-reverse" as const:"row" as const,flexWrap:"wrap" as const,gap:spacing.sm};

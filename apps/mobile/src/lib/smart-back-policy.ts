@@ -79,11 +79,12 @@ export function focusedStackEntries(state:BackState|undefined):{current?:BackRou
  }
  return {...(current?{current}:{}),...(previous?{previous}:{})};
 }
-export function rememberVisit(visits:Map<string,BackVisit>,last:BackVisit|undefined,key:string,path:string,previousKey?:string):BackVisit{
+export function rememberVisit(visits:Map<string,BackVisit>,last:BackVisit|undefined,key:string,path:string,previousKey?:string,suppressOrigin=false):BackVisit{
  const existing=visits.get(key);
- if(existing?.path===path)return existing;
- // A push originates from the focused route only when native stack confirms it.
- const origin=last&&!last.completed&&last.key===previousKey&&last.path!==path?last.key:undefined;
+ // Re-entering an existing native route can establish a fresh origin if the real
+ // predecessor matches. Synthetic fallback transitions never establish one.
+ const origin=!suppressOrigin&&last&&!last.completed&&last.key!==key&&last.key===previousKey&&last.path!==path?last.key:undefined;
+ if(existing?.path===path&&!suppressOrigin&&!origin)return existing;
  const next:BackVisit={key,path,...(origin?{origin}:{})};
  visits.set(key,next);
  if(visits.size>160){const oldest=visits.keys().next().value;if(oldest!==undefined)visits.delete(oldest);}

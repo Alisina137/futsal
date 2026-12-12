@@ -124,7 +124,7 @@ function DirectoryContent({mode}:{mode:Mode}){
     active.current=true;
     const activeFilters=applied.current;
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
-    void (async()=>{try{for(let p=1;p<=target&&live&&active.current;p++){await load(activeFilters,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
+    void (async()=>{try{for(let p=1;p<=target&&live&&restoring.current&&active.current;p++){await load(activeFilters,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     return()=>{live=false;restoring.current=false;active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
   },[load,loadFollowed,mode,retry,reconnectVersion,apiReconnectVersion]));

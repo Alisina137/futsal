@@ -209,7 +209,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     generation.current++;mutationRef.current=false;setRegistrationBusy(false);setRegistrationIntent(null);setRegistrationMessage(null);
     setParticipationScope(null);setFollowedScope(null);
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
-    void (async()=>{try{for(let p=1;p<=target&&live&&focused.current;p++){await load(applied.current,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
+    void (async()=>{try{for(let p=1;p<=target&&live&&restoring.current&&focused.current;p++){await load(applied.current,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
     return()=>{live=false;restoring.current=false;focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};

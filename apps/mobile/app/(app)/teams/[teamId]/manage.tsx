@@ -1,3 +1,4 @@
+import {useSmartBackGuard,useBackOverlay} from "../../../../src/hooks/useSmartBackGuard";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { TeamDto, TeamInvitationDto, TeamJoinRequestDto, TeamPrivacy } from "@leaguekick/contracts";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,6 +31,8 @@ export default function ManageTeamScreen(){
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
+  useSmartBackGuard(!!team&&(name.trim()!==team.name||city.trim()!==team.city||logoUrl!==(team.logoUrl??"")||privacy!==team.privacy||team.members.some(member=>(shirtDrafts[member.userId]?.trim()??"")!==(member.shirtNumber===null?"":String(member.shirtNumber)))),!!busy);
+  useBackOverlay(!!(transferTarget||removeTarget),()=>{if(!busy){setTransferTarget(null);setRemoveTarget(null);}});
 
   const load=useCallback(async()=>{
     if(!session||!teamId)return;

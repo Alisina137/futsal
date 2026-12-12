@@ -1,3 +1,4 @@
+import {useDraftBackGuard,useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionListItemDto,ManualTeamDto} from "@leaguekick/contracts";
@@ -108,6 +109,8 @@ export default function OwnerManualTeamsScreen(){
     ||normalizeOfflineText(item.venueName).includes(normalizeOfflineText(competitionQuery))
   ),[eligibleCompetitions,competitionQuery]);
 
+  useDraftBackGuard([name,city],formOpen,busy,editingId??"new");
+  useBackInterceptor(40,()=>{if(formOpen){resetForm();return true;}if(registerTeam&&!registrationBusyToken){setRegisterTeam(null);return true;}return false;});
   function resetForm(){
     setFormOpen(false);setEditingId(null);setName("");setCity("");
   }

@@ -1,3 +1,4 @@
+import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import {smartBack} from "../../../src/lib/smart-back";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { OwnPlayerProfileDto, PlayerPosition, ProfileVisibility } from "@leaguekick/contracts";
@@ -27,6 +28,7 @@ export default function EditPlayerProfileScreen(){
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
+  useSmartBackGuard(!!profile&&(name.trim()!==profile.publicDisplayName||imageUrl!==(profile.imageUrl??"")||position!==profile.position||visibility!==profile.visibility),busy);
 
   const load=useCallback(async()=>{
     if(!session)return;
@@ -56,7 +58,8 @@ export default function EditPlayerProfileScreen(){
         visibility,
       });
       setProfile(player);
-      smartBack();
+      // Successful submission intentionally replaces the editor instead of invoking the dirty/busy guard.
+      router.replace("/dashboard/player");
     }catch{
       setError(t("teams.profileSaveError"));
     }finally{setBusy(false);}

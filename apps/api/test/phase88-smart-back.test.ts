@@ -59,6 +59,8 @@ describe("Phase 88 Android smart Back",()=>{
   const b=rememberVisit(map,a,"b","/venues/a","a");expect(b.origin).toBe("a");
   expect(rememberVisit(map,b,"c","/teams/a","x").origin).toBeUndefined();
   b.completed=true;expect(rememberVisit(map,b,"d","/venues","b").origin).toBeUndefined();
+  const fallback=rememberVisit(map,b,"a","/notifications","b",true);expect(fallback.origin).toBeUndefined();expect(fallback.completed).toBeUndefined();
+  const revisited=rememberVisit(map,fallback,"b","/venues/a","a");expect(revisited.origin).toBe("a");expect(revisited.completed).toBeUndefined();
   for(let n=0;n<200;n++)rememberVisit(map,undefined,String(n),"/home");expect(map.size).toBeLessThanOrEqual(160);
  });
  it("clears view preferences across account and role scope changes",()=>{

@@ -11,12 +11,16 @@ export function SmartBackController(){
  const roles=session?.user.roles??[];
  const scope=(session?.user.id??"anonymous")+":"+[...roles].sort().join(",")+":"+accessState;
  const history=useRef(new Map<string,BackVisit>()),last=useRef<BackVisit|undefined>(undefined),lastScope=useRef("");
- const action=useRef<()=>boolean>(()=>true),lastAction=useRef(0);
+ const action=useRef<()=>boolean>(()=>true),lastAction=useRef(0),fallbackFrom=useRef<string|null>(null);
  const {current,previous}=focusedStackEntries(state as unknown as BackState|undefined);
  useLayoutEffect(()=>{
-  if(lastScope.current!==scope){history.current.clear();last.current=undefined;lastScope.current=scope;lastAction.current=0;setNavigationViewScope(scope);}
+  if(lastScope.current!==scope){history.current.clear();last.current=undefined;lastScope.current=scope;lastAction.current=0;fallbackFrom.current=null;setNavigationViewScope(scope);}
   const path=normalizeBackPath(pathname);
-  if(current&&path){last.current=rememberVisit(history.current,last.current,current.key,path,previous?.key);}
+  if(current&&path){
+    const suppress=fallbackFrom.current!==null&&last.current?.key===fallbackFrom.current&&(current.key!==last.current.key||path!==last.current.path);
+    if(suppress)fallbackFrom.current=null;
+    last.current=rememberVisit(history.current,last.current,current.key,path,previous?.key,suppress);
+  }
  },[scope,current?.key,previous?.key,pathname]);
  action.current=()=>{
   if(status==="hydrating"||accessState==="suspended"||!state?.key)return true;
@@ -32,8 +36,8 @@ export function SmartBackController(){
   if(result.kind==="exit"){BackHandler.exitApp();return true;}
   lastAction.current=Date.now();
   if(result.kind==="pop"&&router.canGoBack()){router.back();return true;}
-  if(result.kind==="pop"){const safe=decideBack({path:pathname,roles,authenticated:status==="authenticated",...(typeof params.venueId==="string"?{venueId:params.venueId}:{})});if(safe.kind==="route"){if(visit)visit.completed=true;router.navigate(safe.path as never);}return true;}
-  if(result.kind==="route"){if(result.path!==pathname){if(visit)visit.completed=true;router.navigate(result.path as never);}return true;}
+  if(result.kind==="pop"){const safe=decideBack({path:pathname,roles,authenticated:status==="authenticated",...(typeof params.venueId==="string"?{venueId:params.venueId}:{})});if(safe.kind==="route"){fallbackFrom.current=visit?.key??null;router.navigate(safe.path as never);}return true;}
+  if(result.kind==="route"){if(result.path!==pathname){fallbackFrom.current=visit?.key??null;router.navigate(result.path as never);}return true;}
   return true;
  };
  // Register after the navigation container mounts; one listener for hardware and gesture.

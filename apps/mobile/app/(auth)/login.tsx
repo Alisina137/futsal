@@ -1,3 +1,4 @@
+import {useSmartBackGuard,useBackInterceptor} from "../../src/hooks/useSmartBackGuard";
 import {webLoginDestination} from "../../src/lib/web-platform-access";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing,touchTarget } from "@leaguekick/design-tokens";
@@ -102,6 +103,8 @@ export default function LoginScreen(){
       else setFormError(t("phase86.setupError"));
     }finally{lock.current=false;setBusy(false);}
   }
+  useSmartBackGuard(setup&&!!(newUsername||newPassword||confirmPassword),busy);
+  useBackInterceptor(40,()=>{if(!setup)return false;cancelSetup();return true;});
   if(setup&&!web)return <Screen style={styles.screen}><AuthHero/><Card style={styles.formCard}>
     <AppText variant="title" weight="bold">{t("phase86.firstLogin")}</AppText><AppText muted>{t("phase86.firstLoginBody")}</AppText>
     <TextField testID="phase86-new-username" label={t("phase86.newUsername")} value={newUsername} onChangeText={setNewUsername} autoCapitalize="none" autoCorrect={false} forceLtr maxLength={12} editable={!busy}/>

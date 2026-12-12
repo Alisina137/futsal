@@ -5,3 +5,5 @@
 - Restore venue/team/competition filters, global search query, selected mounted detail tabs and directory scroll. Team/competition directory re-fetches up to eight previously loaded pages on focus instead of persisting server records. Scroll restoration is best effort when data/row layout changes. No secrets or drafts cached. 
 - Dirty/busy guards added to major booking/profile/competition/venue/timetable/staff/post/credential forms; inline directory suggestions close before Back. Native modals keep existing onRequestClose. Explicit business actions retain their own safety checks. 
 - Automated policy tests cover role defaults, origins, nested parents, deep links, completed flows, authentication and state isolation. Physical Android Back button/gesture and UI restoration require device acceptance.
+
+Additional guards: managed team and player profile edits, Competition Admin inline match editor, offline team editor, staff first-login setup and staff dashboard detail/pending payment. Fallback navigation suppresses only the synthetic transition, so revisited tab routes can serve as valid future origins.

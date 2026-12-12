@@ -1,3 +1,4 @@
+import {useSmartBackGuard,useBackInterceptor} from "../../hooks/useSmartBackGuard";
 import {useCallback,useRef,useState} from "react";
 import {Alert,View} from "react-native";
 import {useFocusEffect} from "expo-router";
@@ -69,6 +70,9 @@ export function StaffWorkspace(){
   }catch{if(g===generation.current)setMessage(t("phase87.paymentFailed"));}
   finally{lock.current=false;setBusy(false);}
  }
+ useBackInterceptor(90,()=>{if(!pending)return false;Alert.alert(t("phase87.paymentFailed"));return true;});
+ useSmartBackGuard(!!(selected&&(reason.trim()||amount.trim())||slot&&(name.trim()||reason.trim()||price.trim()||title.trim())),busy);
+ useBackInterceptor(40,()=>{if(selected){generation.current++;clearDetail();return true;}if(slot){setSlot(null);setName("");setReason("");setPrice("");setTitle("");return true;}if(tab!=="reservations"&&access&&choices(access).includes("reservations")){void load("reservations",date);return true;}return false;});
  const format=(x:string)=>formatCompetitionDateTime(x,language);
  const rowStyle={flexDirection:isRTL?"row-reverse" as const:"row" as const,flexWrap:"wrap" as const,gap:spacing.sm};
  const ready=!!access&&!loading&&!busy&&isOnline&&!pending;
