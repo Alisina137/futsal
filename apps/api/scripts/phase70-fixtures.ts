@@ -146,15 +146,15 @@ try{
  const reset=await staffResult(await call(own.accessToken,staffPath+"/"+sid+"/reset","POST",{expectedUpdatedAt:suspended.staff.updatedAt}),200,"reset staff");
  assert.equal(reset.staff.status,"PENDING");assert.ok(reset.credentials.username!==issued.credentials.username);assert.ok(reset.credentials.password!==issued.credentials.password);
  await staffResult(await loginStaff(issued.credentials,"MOBILE"),401,"old credentials invalidated");
- await staffResult(await loginStaff(reset.credentials,"MOBILE"),403,"new pending credentials blocked until phase 86");
+ await staffResult(await loginStaff(reset.credentials,"MOBILE"),403,"new pending credentials require setup");
  const logs=await q("select action,metadata from audit_logs where target_type='VENUE_STAFF' and target_id=$1",[sid]);
  assert.equal(logs.rows.length,4);assert.equal(JSON.stringify(logs.rows).includes(reset.credentials.password),false);
  console.log("Phase 85: owner-scoped create, credential hashing, no secret in directory/audit, permission allowlist, stale revisions, cross-venue isolation, suspension, reset and pending sign-in gate passed.");
  // Phase 86: mandatory exchange, no tokens before completion, replay and live permission checks.
  const firstPath="/api/v1/auth/staff-first-login",workspace="/api/v1/staff";
  const temp=reset.credentials;
- const pending=await staffResult(await loginStaff(temp,"MOBILE"),403,"staff exchange required");
- assert.equal(pending.error.code,"STAFF_FIRST_LOGIN_REQUIRED");
+ const staffPending=await staffResult(await loginStaff(temp,"MOBILE"),403,"staff exchange required");
+ assert.equal(staffPending.error.code,"STAFF_FIRST_LOGIN_REQUIRED");
  assert.equal((await one("select count(*)::int n from sessions where user_id=$1",[sid])).n,0);
  const permanent={username:"qa86staff",password:"CiStaff86!New9"};
  const exchange={clientPlatform:"MOBILE",temporaryUsername:temp.username,temporaryPassword:temp.password,username:permanent.username,password:permanent.password,confirmPassword:permanent.password};
