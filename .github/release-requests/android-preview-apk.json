@@ -1,8 +1,8 @@
 {
-  "candidate": "a8b68e6526cfabd3de44ebc4eece4efe46bbbb56",
+  "candidate": "fdeccfaf320abc9082f4eebfed505a272cac09fc",
   "abi": "arm64-v8a",
   "runtime": "1.1.0",
   "channel": "preview",
   "provider": "github-local-gradle",
-  "reason": "Retry after obsolete Android SDK setup action failed before Gradle; no cloud build"
+  "reason": "Retry confirmed Gradle Metaspace failure with larger JVM memory and limited workers"
 }
