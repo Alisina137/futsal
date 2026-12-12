@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useRef,useState} from "react";
 import {Alert,View} from "react-native";
 import {useFocusEffect} from "expo-router";
 import {spacing} from "@leaguekick/design-tokens";
@@ -60,10 +60,10 @@ export function StaffWorkspace(){
   }catch{if(g===generation.current)setMessage(t("phase87.loadError"));}
  }
  async function record(){
-  if(!token||!selected||!has("RECORD_PAYMENTS")||lock.current||!isOnline)return;
+  if(!token||(!selected&&!pending)||!has("RECORD_PAYMENTS")||lock.current||!isOnline)return;
   const n=Number(normalizeLocalizedDigits(amount));if(!pending&&(!Number.isInteger(n)||n<=0||n>1000000)){setMessage(t("phase87.loadError"));return;}
   const g=generation.current;lock.current=true;setBusy(true);setMessage("");
-  try{let request=pending;if(!request){const key=await staffApi.paymentKey(token,selected.id);if(g!==generation.current)return;request={bookingId:selected.id,input:staffPaymentRequestSchema.parse({amountAfn:n,method,requestId:key.requestId})};setPending(request);}
+  try{let request=pending;if(!request){const key=await staffApi.paymentKey(token,selected!.id);if(g!==generation.current)return;request={bookingId:selected!.id,input:staffPaymentRequestSchema.parse({amountAfn:n,method,requestId:key.requestId})};setPending(request);}
    await staffApi.recordPayment(token,request.bookingId,request.input);
    if(g===generation.current){setPending(null);setAmount("");await load(tab,date);setMessage(t("phase87.saved"));}
   }catch{if(g===generation.current)setMessage(t("phase87.paymentFailed"));}
@@ -82,7 +82,7 @@ export function StaffWorkspace(){
   {loading?<DataLoadingState variant="list" minHeight={180}/>:null}
   {message?<Card><AppText accessibilityRole="alert">{message}</AppText></Card>:null}
   {!access&&!loading?<Card><AppText>{t("phase86.unavailable")}</AppText></Card>:null}
-  {access?<><View style={rowStyle}>{choices(access).map(v=><Button key={v} label={t(("phase87."+v) as never)} variant="secondary" selected={tab===v} disabled={!ready} onPress={()=>changeTab(v)}/>)}</View>
+  {access?<>{pending&&!selected?<Card><AppText accessibilityRole="alert">{t("phase87.paymentFailed")}</AppText><Button label={t("phase87.retrySame")} loading={busy} disabled={!isOnline||busy||!has("RECORD_PAYMENTS")} onPress={()=>void record()}/></Card>:null}<View style={rowStyle}>{choices(access).map(v=><Button key={v} label={t(("phase87."+v) as never)} variant="secondary" selected={tab===v} disabled={!ready} onPress={()=>changeTab(v)}/>)}</View>
    {!choices(access).length?<Card><AppText>{t("phase87.noAccess")}</AppText></Card>:null}
    {tab==="reservations"&&choices(access).includes("reservations")?<><Card><AppText weight="bold">{t("phase87.reservations")}</AppText>{!items.length?<AppText muted>{t("phase87.empty")}</AppText>:items.map(r=><Button key={r.id} label={r.areaName+" · "+format(r.startsAt)+" · "+r.status} selected={selected?.id===r.id} variant="secondary" disabled={!ready} onPress={()=>void select(r)}/>)}</Card>
     {selected?<Card><AppText weight="bold">{selected.areaName} · {format(selected.startsAt)}</AppText>

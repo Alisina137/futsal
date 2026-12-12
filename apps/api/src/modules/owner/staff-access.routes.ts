@@ -8,7 +8,7 @@ import {DrizzleMarketingRepository} from "../marketing/marketing.repository.js";
 import {MarketingService} from "../marketing/marketing.service.js";
 import type {NotificationPublisher} from "../notifications/notification.types.js";
 import {manualBookingRequestSchema,venueBlockRequestSchema,attendanceUpdateSchema,promotionCreateRequestSchema,staffPaymentRequestSchema,staffReservationActionSchema,dateOnlySchema,type ManualBookingRequest,type VenueBlockRequest,type AttendanceUpdate,type PromotionCreateRequest,type StaffPaymentRequest,type StaffReservationAction} from "@leaguekick/contracts";
-import {bookingPaymentReceipts,venueAreas} from "@leaguekick/database";
+import {bookingPaymentReceipts,venueAreas,bookingSeriesEntries,bookingSeries} from "@leaguekick/database";
 import {asc} from "drizzle-orm";
 import {Router} from "express";
 import {z} from "zod";
@@ -97,6 +97,8 @@ export class StaffAccessService{
  });}
  async reservationAction(actor:string,id:string,input:StaffReservationAction){
   const result=await this.withPermission(actor,"MANAGE_RESERVATIONS",async(tx,scope)=>{
+   const [series]=await tx.select({id:bookingSeries.id,areaId:bookingSeries.areaId}).from(bookingSeriesEntries).innerJoin(bookingSeries,eq(bookingSeriesEntries.seriesId,bookingSeries.id)).where(and(eq(bookingSeriesEntries.bookingId,id),eq(bookingSeries.venueId,scope.venueId))).for("update",{of:bookingSeries}).limit(1);
+   if(series)await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${series.areaId}))`);
    const [row]=await tx.select({status:bookings.status,startsAt:bookings.startsAt}).from(bookings).where(and(eq(bookings.id,id),eq(bookings.venueId,scope.venueId))).for("update").limit(1);
    if(!row)throw unavailable();
    if(row.status!==input.expectedStatus||row.startsAt<=new Date())throw errors.conflict("BOOKING_CHANGED","Review the current reservation before changing it.");
