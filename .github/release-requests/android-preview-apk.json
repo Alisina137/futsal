@@ -1,8 +1,8 @@
 {
-  "candidate": "fdeccfaf320abc9082f4eebfed505a272cac09fc",
+  "candidate": "68a23ef3ade17f85409d3bb16316942b02e1ab46",
   "abi": "arm64-v8a",
   "runtime": "1.1.0",
   "channel": "preview",
   "provider": "github-local-gradle",
-  "reason": "Retry confirmed Gradle Metaspace failure with larger JVM memory and limited workers"
+  "reason": "Retry successful Gradle compilation with corrected runtime resource verification and recovery artifact"
 }
