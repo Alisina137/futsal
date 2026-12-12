@@ -26,6 +26,16 @@
       },
       "channel": "production",
       "environment": "production"
+    },
+    "preview-ci-arm64": {
+      "extends": "preview",
+      "credentialsSource": "remote",
+      "android": {
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://futsal-api-u8qu.onrender.com"
+      }
     }
   },
   "submit": {

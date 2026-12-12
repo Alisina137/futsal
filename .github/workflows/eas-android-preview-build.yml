@@ -1,9 +1,15 @@
-name: Futsal Android Preview APK (GitHub upload)
+name: Futsal EAS CLOUD APK (explicit exception only)
 
 # Run manually: this avoids unreliable source-archive uploads from the user's PC.
 # This does NOT publish an OTA update or run on every code change.
 on:
   workflow_dispatch:
+    inputs:
+      approve_cloud_build:
+        description: Explicitly authorize consuming EAS cloud build quota
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -14,6 +20,7 @@ concurrency:
 
 jobs:
   submit-android-preview:
+    if: inputs.approve_cloud_build == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

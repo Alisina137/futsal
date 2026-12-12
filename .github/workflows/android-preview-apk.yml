@@ -1,0 +1,131 @@
+name: Android preview APK — GitHub runner (SDW v10)
+on:
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Exact main commit approved for the ARM64 preview APK
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths: [.github/release-requests/android-preview-apk.json]
+permissions:
+  contents: write
+concurrency:
+  group: futsal-preview-android-apk
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      EXPO_PUBLIC_API_URL: https://futsal-api-u8qu.onrender.com
+      FUTSAL_RELEASE_PREFLIGHT: "true"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate the explicit release request and current main
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+          EVENT: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$EVENT" = push ]; then
+            CANDIDATE=$(jq -er '.candidate' .github/release-requests/android-preview-apk.json)
+            test "$(git rev-parse HEAD^)" = "$CANDIDATE"
+            test "$(git diff --name-only HEAD^ HEAD)" = .github/release-requests/android-preview-apk.json
+            jq -e '.abi=="arm64-v8a" and .runtime=="1.1.0" and .channel=="preview" and .provider=="github-local-gradle"' .github/release-requests/android-preview-apk.json
+          else
+            test "$CANDIDATE" = "$(git rev-parse HEAD)"
+          fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/verify-eas-update-config.mjs
+          node scripts/verify-offline-maps.mjs
+          node scripts/verify-android-preview-pipeline.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK and NDK required by SDK 57
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Install locked dependencies and run full regression
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify
+      - name: Download and inspect the known working signing reference
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 'https://expo.dev/artifacts/eas/A8YVO9NzjVhWzG_-kpAuaruOANxZcD_Tbk-e9rULpvA.apk' -o "$RUNNER_TEMP/reference.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/reference.apk" > "$RUNNER_TEMP/reference-certificate.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$RUNNER_TEMP/reference.apk" > "$RUNNER_TEMP/reference-badging.txt"
+          grep -F "name='com.leaguekick.app'" "$RUNNER_TEMP/reference-badging.txt"
+          grep -F "versionName='1.1.0'" "$RUNNER_TEMP/reference-badging.txt"
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Confirm remote version and prepare signed local Gradle build
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          eas build:list --platform android --status finished --limit 10 --json --non-interactive > "$RUNNER_TEMP/previous-builds.json"
+          jq -e 'length>0' "$RUNNER_TEMP/previous-builds.json" >/dev/null
+          echo "Remote build records retrieved; the preview profile reserves the next remote versionCode."
+      - name: Build locally on the GitHub runner (no Expo cloud job)
+        working-directory: apps/mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_LOCAL_BUILD_ARTIFACTS_DIR: ${{ runner.temp }}/leaguekick-artifacts
+          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/leaguekick-local-build
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/27.1.12297006
+          GRADLE_OPTS: "-Dorg.gradle.daemon=false"
+        run: |
+          set -euo pipefail
+          mkdir -p "$EAS_LOCAL_BUILD_ARTIFACTS_DIR"
+          eas build --local --platform android --profile preview-ci-arm64 --non-interactive --output "$RUNNER_TEMP/leaguekick-preview.apk"
+          test -s "$RUNNER_TEMP/leaguekick-preview.apk"
+      - name: Verify binary, embedded map, ABI, signing and runtime
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="$RUNNER_TEMP/leaguekick-preview.apk"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/candidate-certificate.txt"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/candidate-badging.txt"
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/candidate-manifest.txt"
+          "$tools/aapt" dump resources "$apk" > "$RUNNER_TEMP/candidate-resources.txt"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          python3 scripts/verify-android-preview-apk.py "$RUNNER_TEMP" "$GITHUB_SHA"
+      - name: Publish exact verified ARM64 APK as a versioned GitHub release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          version=$(jq -er '.versionCode' "$RUNNER_TEMP/android-preview-evidence.json")
+          tag="android-preview-1.1.0-v${version}-arm64"
+          name="LeagueKick-1.1.0-v${version}-arm64-v8a.apk"
+          cp "$RUNNER_TEMP/leaguekick-preview.apk" "$RUNNER_TEMP/$name"
+          (cd "$RUNNER_TEMP" && sha256sum "$name" > "$name.sha256")
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::error::Release version already exists; refusing overwrite."
+            exit 1
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/$name" "$RUNNER_TEMP/$name.sha256" "$RUNNER_TEMP/android-preview-evidence.json" --target "$GITHUB_SHA" --title "LeagueKick Android preview 1.1.0 ($version, ARM64)" --notes "Signed ARM64 preview. Offline Kabul map included. Existing Expo runtime 1.1.0 and preview update channel. Physical Android upgrade and update receipt still require device confirmation." --latest=false
+          gh release view "$tag" --json url,assets
+      - name: Remove temporary build and signing material
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/leaguekick-local-build" "$RUNNER_TEMP/leaguekick-artifacts"
