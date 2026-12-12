@@ -109,7 +109,7 @@ export interface BookingRepository {
   listSeriesBookings(id:string):Promise<BookingDto[]>;
   listOwnerSeries?(venueId:string,query:import("@leaguekick/contracts").OwnerSeriesDirectoryQuery,now:Date):Promise<Omit<import("@leaguekick/contracts").OwnerSeriesDirectoryResponse,"generatedAt">>;
   createSeriesAtomic(input:CreateBookingSeriesInput,clock?:()=>Date):Promise<{series:BookingSeriesRecord;bookings:BookingDto[];created:boolean}>;
-  actOnSeriesOccurrencesAtomic?(input:{id:string;actor:string;owner:boolean;now:Date;request:import("@leaguekick/contracts").SeriesOccurrenceAction}):Promise<BookingDto[]>;
+  actOnSeriesOccurrencesAtomic?(input:{id:string;actor:string;recordedActor?:string;owner:boolean;now:Date;request:import("@leaguekick/contracts").SeriesOccurrenceAction}):Promise<BookingDto[]>;
   cancelSeriesAtomic(input:{id:string;actor:string;playerUserId?:string;venueId?:string;now:Date;reason:string|null}):Promise<BookingDto[]>;
   /** Private review ownership, used only by the authenticated player. */
   listReviewedBookingIds(userId:string,venueId:string):Promise<string[]>;

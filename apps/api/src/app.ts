@@ -314,7 +314,13 @@ export function createApp(deps: AppDependencies) {
   app.get("/api/v1/admin/operations-health",(_request,response)=>{response.setHeader("Cache-Control","no-store");response.json({version:appVersion,scope:"PROCESS_LOCAL",http:telemetry.snapshot(),workers:deps.operationalSnapshot?.()??null});});
   app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService,deps.staffAccessService));
   app.use("/api/v1/admin", createRoleSubscriptionAdminRouter(deps.authService, deps.tokenService));
-  if(deps.staffAccessService)app.use("/api/v1/staff",createStaffWorkspaceRouter(deps.staffAccessService,deps.tokenService));
+  if(deps.staffAccessService){
+    const staff=deps.staffAccessService;
+    app.use("/api/v1/staff",createStaffWorkspaceRouter(staff,deps.tokenService));
+    app.get("/api/v1/owner/bookings/:id/payments",requireAuth(deps.tokenService),requireRole("VENUE_OWNER"),async(req,res,next)=>{
+      try{res.set("Cache-Control","no-store, private").json(await staff.ownerPayments(req.auth!.userId,z.string().uuid().parse(req.params.id)));}catch(e){next(e);}
+    });
+  }
   if(deps.venueStaffService)app.use("/api/v1/owner/staff",createVenueStaffRouter(deps.venueStaffService,deps.tokenService));
   if (deps.ownerService) app.use("/api/v1/owner", createOwnerRouter(deps.ownerService, deps.tokenService));
   if (deps.bookingService) {

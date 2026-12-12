@@ -9,8 +9,7 @@ import {Button} from "../../src/components/ui/Button";
 import {Card} from "../../src/components/ui/Card";
 import {Screen} from "../../src/components/ui/Screen";
 import {DataLoadingState} from "../../src/components/ui/DataLoadingState";
-import {staffApi} from "../../src/lib/api";
-import {staffAccessSchema,type StaffAccess} from "@leaguekick/contracts";
+import {StaffWorkspace as StaffAccessDashboard} from "../../src/components/staff/StaffWorkspace";
 import {useAuth} from "../../src/providers/AuthProvider";
 import {useLocale} from "../../src/providers/LocaleProvider";
 import {TeamManagerDashboard} from "../../src/components/team-manager/TeamManagerDashboard";
@@ -72,21 +71,6 @@ function AssignedRoleDashboard({role}:{role:"COMPETITION_ADMIN"|"VENUE_STAFF"}){
   </Screen>;
 }
 
-function StaffAccessDashboard(){
- const {session,signOut,accessState}=useAuth(),{t}=useLocale();
- const [record,setRecord]=useState<StaffAccess|null>(null),[failed,setFailed]=useState(false),[reload,setReload]=useState(0);
- const token=session?.accessToken;
- useEffect(()=>{let active=true;const controller=new AbortController();setRecord(null);setFailed(false);
-  if(token&&accessState==="active")void staffApi.access(token,controller.signal).then(data=>{if(active)setRecord(staffAccessSchema.parse(data));}).catch(()=>{if(active)setFailed(true);});
-  return()=>{active=false;controller.abort();};
- },[token,reload,accessState]);
- return <Screen testID="phase86-staff-access"><Card style={{gap:spacing.md}}>
-  <AppText variant="title" weight="bold">{t("rf1.dashboardRole.VENUE_STAFF")}</AppText>
-  {accessState==="suspended"||failed?<AppText accessibilityRole="alert">{t("phase86.unavailable")}</AppText>:record?<><AppText weight="semibold">{record.venueName}</AppText><AppText muted>{t("phase86.workspaceBody")}</AppText><AppText weight="semibold">{t("phase85.permissions")}</AppText>{record.permissions.length?record.permissions.map(p=><AppText key={p}>{t(("phase85.permission."+p) as never)}</AppText>):<AppText muted>{t("phase86.noPermissions")}</AppText>}</>:<DataLoadingState variant="list" minHeight={180}/>}
-  <Button variant="secondary" label={t("common.retry")} onPress={()=>setReload(n=>n+1)}/>
-  <Button variant="secondary" label={t("common.signOut")} onPress={()=>void signOut()}/>
- </Card></Screen>;
-}
 function WebManagementDashboard(){
  const {session,signOut}=useAuth();const {t}=useLocale();
  const roles=session?.user.roles??[];

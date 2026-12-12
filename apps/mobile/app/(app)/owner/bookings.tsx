@@ -5,6 +5,7 @@ import type {BookingDto,OwnerBookingListResponse,BookingSource} from "@leaguekic
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AppState,Modal,Platform,Pressable,StyleSheet,View} from "react-native";
+import {OwnerReceiptPanel} from "../../../src/components/staff/OwnerReceiptPanel";
 import {AttendancePanel} from "../../../src/components/bookings/AttendancePanel";
 import {todayKabul} from "../../../src/lib/timetable-calendar";
 import {OwnerBookingDatePicker} from "../../../src/components/owner/OwnerBookingDatePicker";
@@ -228,7 +229,7 @@ export default function OwnerBookingsScreen(){
           booking={booking} nowMs={nowMs}
           onApprove={()=>{setDecisionReason("");setDecision({booking,kind:"approve"});}}
           onReject={()=>{setDecisionReason("");setDecision({booking,kind:"reject"});}}
-          onCancel={()=>{setDecisionReason("");setDecision({booking,kind:"cancel"});}}/></View>)}
+          onCancel={()=>{setDecisionReason("");setDecision({booking,kind:"cancel"});}}/><OwnerReceiptPanel key={booking.id} bookingId={booking.id}/></View>)}
         </View>
         {safeData&&safeData.total>0?<View style={styles.pager}>
           <AppText variant="caption" muted style={{textAlign:"center"}}>

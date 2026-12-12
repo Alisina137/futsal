@@ -285,7 +285,7 @@ export class BookingService {
   async removeVenueSlotWatch(userId:string,watchId:string){
     return {removed:await this.repository.removeVenueSlotWatch(userId,watchId)};
   }
-  private async announceReopenedSlot(booking:BookingDto){
+  async announceReopenedSlot(booking:BookingDto){
     if(!this.notifications||Date.parse(booking.startsAt)<=this.now().getTime())return;
     try{
       const watches=await this.repository.listVenueSlotWatches(booking.areaId,
@@ -522,11 +522,11 @@ export class BookingService {
     const {requestHash:_hash,idempotencyKey:_key,...safe}=series;
     return {series:safe,bookings:await this.repository.listSeriesBookings(id)};
   }
-  async actOnSeriesOccurrences(actor:string,id:string,owner:boolean,request:import("@leaguekick/contracts").SeriesOccurrenceAction){
+  async actOnSeriesOccurrences(actor:string,id:string,owner:boolean,request:import("@leaguekick/contracts").SeriesOccurrenceAction,recordedActor=actor){
     await this.authorizedSeries(actor,id,owner);
     if(request.action==="APPROVE"&&!owner)throw errors.forbidden("BOOKING_ACCESS_DENIED","Only the venue owner can approve reservations.");
     if(!this.repository.actOnSeriesOccurrencesAtomic)throw errors.badRequest("SERIES_NOT_READY","Selected occurrence actions are unavailable.");
-    const changed=await this.repository.actOnSeriesOccurrencesAtomic({id,actor,owner,request,now:this.now()});
+    const changed=await this.repository.actOnSeriesOccurrencesAtomic({id,actor,owner,request,now:this.now(),recordedActor});
     for(const item of changed){
       try{
         if(item.playerUserId){
@@ -538,9 +538,9 @@ export class BookingService {
     }
     return this.seriesDetail(actor,id,owner);
   }
-  private async actOnSingleSeriesOccurrence(actor:string,booking:BookingDto,owner:boolean,action:"APPROVE"|"CANCEL",reason?:string){
+  private async actOnSingleSeriesOccurrence(actor:string,booking:BookingDto,owner:boolean,action:"APPROVE"|"CANCEL",reason?:string,recordedActor=actor){
     if(!booking.seriesId||booking.status==="CANCELLED")throw errors.badRequest("BOOKING_NOT_PENDING","This booking cannot be changed.");
-    const result=await this.actOnSeriesOccurrences(actor,booking.seriesId,owner,{action,occurrences:[{id:booking.id,expectedStatus:booking.status}],...(reason?{reason}:{})});
+    const result=await this.actOnSeriesOccurrences(actor,booking.seriesId,owner,{action,occurrences:[{id:booking.id,expectedStatus:booking.status}],...(reason?{reason}:{})},recordedActor);
     const updated=result.bookings.find(item=>item.id===booking.id);
     if(!updated)throw errors.badRequest("BOOKING_NOT_FOUND","The booking was not found.");
     return updated;
@@ -705,7 +705,7 @@ export class BookingService {
     return { date, generatedAt: this.now().toISOString(), bookings, blocks };
   }
 
-  async createManualBooking(ownerUserId: string, input: ManualBookingRequest): Promise<BookingDto> {
+  async createManualBooking(ownerUserId: string, input: ManualBookingRequest,actorUserId=ownerUserId): Promise<BookingDto> {
     const now = this.now();
     const venue = await this.repository.getOwnerVenueRecord(ownerUserId);
     assertOwnerWritable(venue, now);
@@ -741,7 +741,7 @@ export class BookingService {
       venueId: venue.id,
       areaId: area.id,
       playerUserId: null,
-      createdByUserId: ownerUserId,
+      createdByUserId: actorUserId,
       source: "MANUAL",
       status: "CONFIRMED",
       startsAt,
@@ -755,7 +755,7 @@ export class BookingService {
     });
   }
 
-  async createBlock(ownerUserId: string, input: VenueBlockRequest) {
+  async createBlock(ownerUserId: string, input: VenueBlockRequest,actorUserId=ownerUserId) {
     const now = this.now();
     const venue = await this.repository.getOwnerVenueRecord(ownerUserId);
     assertOwnerWritable(venue, now);
@@ -780,7 +780,7 @@ export class BookingService {
     return this.repository.createBlockAtomic({
       venueId: venue.id,
       areaId: area.id,
-      ownerUserId,
+      ownerUserId:actorUserId,
       startsAt,
       endsAt,
       reason: input.reason?.trim() || null,
@@ -846,12 +846,12 @@ export class BookingService {
     const options=venue.status==="SUSPENDED"?{allowed:[],correctionTargets:[]}:attendanceOptions(booking,history,this.now());
     return {...attendanceSummary(bookingId,history),booking,history,...options};
   }
-  async updateOwnerAttendance(ownerUserId:string,bookingId:string,input:import("@leaguekick/contracts").AttendanceUpdate){
+  async updateOwnerAttendance(ownerUserId:string,bookingId:string,input:import("@leaguekick/contracts").AttendanceUpdate,actorUserId=ownerUserId){
     const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
     if(!venue)throw errors.forbidden("BOOKING_ACCESS_DENIED","You cannot manage this booking.");
     if(venue.status==="SUSPENDED")throw errors.forbidden("VENUE_SUSPENDED","This venue is suspended.");
     // Continuity: existing confirmed reservations may be serviced after subscription expiry.
-    await this.repository.recordAttendance({bookingId,venueId:venue.id,actorUserId:ownerUserId,input,now:this.now()});
+    await this.repository.recordAttendance({bookingId,venueId:venue.id,actorUserId,input,now:this.now()});
     return this.ownerAttendance(ownerUserId,bookingId);
   }
   async playerAttendance(playerUserId:string,bookingId:string){
@@ -861,7 +861,7 @@ export class BookingService {
     return attendanceSummary(bookingId,await this.repository.attendanceHistory(bookingId));
   }
 
-  async confirmOwnerBooking(ownerUserId:string,bookingId:string){
+  async confirmOwnerBooking(ownerUserId:string,bookingId:string,actorUserId=ownerUserId){
     const venue=await this.repository.getOwnerVenueRecord(ownerUserId);
     if(!venue)throw errors.badRequest("VENUE_REQUIRED","Complete venue setup first.");
     const booking=await this.repository.getBooking(bookingId);
@@ -871,7 +871,7 @@ export class BookingService {
     if(Date.parse(booking.startsAt)<=this.now().getTime()){
       throw errors.badRequest("BOOKING_ALREADY_STARTED","This booking can no longer be approved.");
     }
-    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"APPROVE");
+    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"APPROVE",undefined,actorUserId);
     const confirmed=await this.repository.confirmBooking(bookingId,this.now());
     if(confirmed.playerUserId){
       try{
@@ -888,16 +888,16 @@ export class BookingService {
     return confirmed;
   }
 
-  async cancelOwnerBooking(ownerUserId: string, bookingId: string, reason?: string) {
+  async cancelOwnerBooking(ownerUserId: string, bookingId: string, reason?: string,actorUserId=ownerUserId) {
     const venue = await this.repository.getOwnerVenueRecord(ownerUserId);
     if (!venue) throw errors.badRequest("VENUE_REQUIRED", "Complete venue setup first.");
     const booking = await this.repository.getBooking(bookingId);
     if (!booking || booking.venueId !== venue.id) throw errors.forbidden("BOOKING_ACCESS_DENIED", "You cannot manage this booking.");
     if (booking.status === "CANCELLED") return booking;
-    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"CANCEL",reason);
+    if(booking.seriesId)return this.actOnSingleSeriesOccurrence(ownerUserId,booking,true,"CANCEL",reason,actorUserId);
     const cancelled = await this.repository.cancelBooking({
       bookingId,
-      cancelledByUserId: ownerUserId,
+      cancelledByUserId: actorUserId,
       reason: reason?.trim() || null,
       cancelledAt: this.now(),
     });

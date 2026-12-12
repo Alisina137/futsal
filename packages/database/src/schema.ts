@@ -1441,3 +1441,18 @@ export const venueStaffMemberships = pgTable("venue_staff_memberships", {
   check("venue_staff_memberships_status_check",sql`${table.status} in ('PENDING','ACTIVE','SUSPENDED')`),
   check("venue_staff_memberships_permissions_check",sql`jsonb_typeof(${table.permissions}) = 'array'`),
 ]);
+
+export const bookingPaymentReceipts=pgTable("booking_payment_receipts",{
+ id:uuid("id").primaryKey().defaultRandom(),
+ bookingId:uuid("booking_id").notNull().references(()=>bookings.id,{onDelete:"restrict"}),
+ amountAfn:integer("amount_afn").notNull(),
+ method:varchar("method",{length:16}).$type<"CASH"|"TRANSFER">().notNull(),
+ requestId:uuid("request_id").notNull(),
+ recordedByUserId:uuid("recorded_by_user_id").references(()=>users.id,{onDelete:"set null"}),
+ recordedAt:timestamp("recorded_at",{withTimezone:true}).notNull().defaultNow(),
+},table=>[
+ uniqueIndex("booking_payment_receipts_request_uq").on(table.bookingId,table.requestId),
+ index("booking_payment_receipts_booking_idx").on(table.bookingId,table.recordedAt),
+ check("booking_payment_receipts_amount_check",sql`${table.amountAfn} between 1 and 1000000`),
+ check("booking_payment_receipts_method_check",sql`${table.method} in ('CASH','TRANSFER')`),
+]);

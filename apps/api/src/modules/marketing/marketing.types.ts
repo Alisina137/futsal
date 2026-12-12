@@ -57,13 +57,14 @@ export interface MarketingRepository {
     note: string | null;
     notifyFollowers: boolean;
     createdByUserId: string;
+    ownerUserId?:string;
     createdAt: Date;
   }): Promise<PromotionDto>;
   listOwnerPromotions(ownerUserId: string): Promise<PromotionDto[]>;
   listActivePromotions(venueIds?: string[]): Promise<PromotionDto[]>;
   getPromotion(promotionId: string): Promise<PromotionDto | null>;
   closePromotion(ownerUserId: string, promotionId: string, reason: string, closedAt: Date): Promise<PromotionDto | null>;
-  refreshPromotionStates(now: Date): Promise<void>;
+  refreshPromotionStates(now: Date,venueId?:string): Promise<void>;
 
   createPost(input: {
     venueId: string;

@@ -222,6 +222,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     note: string | null;
     notifyFollowers: boolean;
     createdByUserId: string;
+    ownerUserId?:string;
     createdAt: Date;
   }):Promise<PromotionDto> {
     try {
@@ -230,7 +231,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
         const db=tx as unknown as Database;
         const scope=new DrizzleMarketingRepository(db,true);
         const now=new Date(Math.max(input.createdAt.getTime(),Date.now()));
-        const venue=await scope.getOwnerVenue(input.createdByUserId);
+        const venue=await scope.getOwnerVenue(input.ownerUserId??input.createdByUserId);
         if(!venue||venue.id!==input.venueId||venue.status!=="ACTIVE"||!hasPremiumWriteAccess(venue.subscription,now))throw errors.forbidden("SUBSCRIPTION_REQUIRED","An active venue subscription is required.");
         const date=new Intl.DateTimeFormat("en-CA",{timeZone:venue.timezone,year:"numeric",month:"2-digit",day:"2-digit"}).format(input.startsAt);
         const booking=new BookingService(new DrizzleBookingRepository(db),()=>now,undefined,new TimetableService(new DrizzleTimetableRepository(db),()=>now));
@@ -309,7 +310,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     return this.getPromotion(promotionId);
   }
 
-  async refreshPromotionStates(now: Date) {
+  async refreshPromotionStates(now: Date,venueId?:string) {
     const activeRows = await this.db.select({
       id: venuePromotions.id,
       areaId: venuePromotions.areaId,
@@ -323,7 +324,7 @@ export class DrizzleMarketingRepository implements MarketingRepository {
     }).from(venuePromotions)
       .innerJoin(venues, eq(venuePromotions.venueId, venues.id))
       .leftJoin(venueSubscriptions, eq(venuePromotions.venueId, venueSubscriptions.venueId))
-      .where(eq(venuePromotions.status, "ACTIVE"));
+      .where(and(eq(venuePromotions.status, "ACTIVE"),venueId?eq(venuePromotions.venueId,venueId):undefined));
 
     for (const row of activeRows) {
       let nextStatus: "CLOSED" | "EXPIRED" | null = null;

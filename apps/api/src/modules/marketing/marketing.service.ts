@@ -210,9 +210,9 @@ export class MarketingService {
     return venue;
   }
 
-  async createPromotion(ownerUserId: string, input: PromotionCreateRequest): Promise<PromotionDto> {
-    await this.repository.refreshPromotionStates(this.now());
+  async createPromotion(ownerUserId: string, input: PromotionCreateRequest,actorUserId=ownerUserId): Promise<PromotionDto> {
     const venue = await this.ownerVenue(ownerUserId, true);
+    await this.repository.refreshPromotionStates(this.now(),venue.id);
     const startsAt = new Date(input.startsAt);
     if (startsAt.getTime() <= this.now().getTime()) {
       throw errors.badRequest("PROMOTION_IN_PAST", "Choose a future available slot.");
@@ -240,7 +240,8 @@ export class MarketingService {
       title: input.title.trim(),
       note: input.note?.trim() || null,
       notifyFollowers: input.notifyFollowers,
-      createdByUserId: ownerUserId,
+      createdByUserId: actorUserId,
+      ownerUserId,
       createdAt: this.now(),
     });
     if (input.notifyFollowers) {

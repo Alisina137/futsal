@@ -626,7 +626,7 @@ export class DrizzleBookingRepository implements BookingRepository {
     return {...result,bookings:await this.listSeriesBookings(result.series.id)};
   }
   /** All selected rows must still match the reviewed states. No partial writes. */
-  async actOnSeriesOccurrencesAtomic(input:{id:string;actor:string;owner:boolean;now:Date;request:import("@leaguekick/contracts").SeriesOccurrenceAction}){
+  async actOnSeriesOccurrencesAtomic(input:{id:string;actor:string;recordedActor?:string;owner:boolean;now:Date;request:import("@leaguekick/contracts").SeriesOccurrenceAction}){
     const changed=await this.db.transaction(async tx=>{
       const request=input.request;
       const ids=request.occurrences.map(row=>row.id);
@@ -654,7 +654,7 @@ export class DrizzleBookingRepository implements BookingRepository {
         (row.status!=="PENDING"&&row.status!=="CONFIRMED")||(request.action==="APPROVE"&&row.status!=="PENDING")))
         throw errors.conflict("SERIES_SELECTION_CHANGED","One or more selected reservations changed. Refresh and review the selection.");
       const patch=request.action==="APPROVE"?{status:"CONFIRMED" as const,updatedAt:at}:{
-        status:"CANCELLED" as const,cancelledAt:at,cancelledByUserId:input.actor,cancellationReason:request.reason?.trim()||null,updatedAt:at};
+        status:"CANCELLED" as const,cancelledAt:at,cancelledByUserId:input.recordedActor??input.actor,cancellationReason:request.reason?.trim()||null,updatedAt:at};
       return tx.update(bookings).set(patch).where(inArray(bookings.id,ids)).returning({id:bookings.id});
     });
     return Promise.all(changed.map(row=>this.projectBooking(row.id)));

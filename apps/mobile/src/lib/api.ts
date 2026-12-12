@@ -471,6 +471,22 @@ async function platformAuthResponse<T extends {clientPlatform?:unknown}>(path:st
 }
 
 export const staffApi={
+  workItems:(token:string)=>request<{items:import("@leaguekick/contracts").StaffWorkItem[]}>("/api/v1/staff/work-items",{cache:"no-store"},token),
+  availability:(token:string,date:string)=>request<VenueAvailabilityResponse>("/api/v1/staff/availability?date="+encodeURIComponent(date),{cache:"no-store"},token),
+  createReservation:(token:string,input:import("@leaguekick/contracts").ManualBookingRequest)=>request<{id:string}>("/api/v1/staff/reservations",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  reservationAction:(token:string,id:string,input:import("@leaguekick/contracts").StaffReservationAction)=>request<{id:string;status:string}>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/action",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  attendance:(token:string,id:string)=>request<import("@leaguekick/contracts").StaffAttendance>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/attendance",{cache:"no-store"},token),
+  changeAttendance:(token:string,id:string,input:import("@leaguekick/contracts").AttendanceUpdate)=>request<import("@leaguekick/contracts").StaffAttendance>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/attendance",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  blocks:(token:string)=>request<{blocks:import("@leaguekick/contracts").StaffBlock[]}>("/api/v1/staff/slots",{cache:"no-store"},token),
+  block:(token:string,input:import("@leaguekick/contracts").VenueBlockRequest)=>request<{id:string}>("/api/v1/staff/slots",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  unblock:(token:string,id:string)=>request<void>("/api/v1/staff/slots/"+encodeURIComponent(id),{method:"DELETE",cache:"no-store"},token),
+  promotions:(token:string)=>request<{promotions:import("@leaguekick/contracts").PromotionDto[]}>("/api/v1/staff/promotions",{cache:"no-store"},token),
+  createPromotion:(token:string,input:import("@leaguekick/contracts").PromotionCreateRequest)=>request<import("@leaguekick/contracts").PromotionDto>("/api/v1/staff/promotions",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  closePromotion:(token:string,id:string)=>request<import("@leaguekick/contracts").PromotionDto>("/api/v1/staff/promotions/"+encodeURIComponent(id)+"/close",{method:"POST",cache:"no-store"},token),
+  paymentKey:(token:string,id:string)=>request<{requestId:string}>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/payment-key",{cache:"no-store"},token),
+  payments:(token:string,id:string)=>request<import("@leaguekick/contracts").StaffPaymentSummary>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/payments",{cache:"no-store"},token),
+  recordPayment:(token:string,id:string,input:import("@leaguekick/contracts").StaffPaymentRequest)=>request<{id:string}>("/api/v1/staff/reservations/"+encodeURIComponent(id)+"/payments",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
+  analytics:(token:string)=>request<import("@leaguekick/contracts").StaffAnalytics>("/api/v1/staff/analytics",{cache:"no-store"},token),
   access:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").StaffAccess>("/api/v1/staff/access",{cache:"no-store",...(signal?{signal}:{})},token),
 };
 export const authApi = {
@@ -504,6 +520,7 @@ export const authApi = {
 };
 
 export const ownerApi = {
+  bookingReceipts:(token:string,id:string)=>request<import("@leaguekick/contracts").StaffPaymentSummary>("/api/v1/owner/bookings/"+encodeURIComponent(id)+"/payments",{cache:"no-store"},token),
   staff:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").VenueStaffDirectory>("/api/v1/owner/staff",{cache:"no-store",...(signal?{signal}:{})},token),
   createStaff:(token:string,input:import("@leaguekick/contracts").VenueStaffCreate)=>request<import("@leaguekick/contracts").VenueStaffIssue>("/api/v1/owner/staff",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
   editStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffEdit)=>request<{staff:import("@leaguekick/contracts").VenueStaffDto}>("/api/v1/owner/staff/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(input),cache:"no-store"},token),

@@ -2756,3 +2756,22 @@ export const staffFirstLoginSchema=z.object({clientPlatform:z.literal("MOBILE"),
 export type StaffFirstLogin=z.input<typeof staffFirstLoginSchema>;
 export const staffAccessSchema=z.object({venueId:z.string().uuid(),venueName:z.string(),permissions:venueStaffPermissionsSchema});
 export type StaffAccess=z.infer<typeof staffAccessSchema>;
+
+/** Phase 87 operational staff contracts. Booking receipts never represent subscription payments. */
+export const staffPaymentRequestSchema=z.object({amountAfn:z.number().int().min(1).max(1000000),method:z.enum(["CASH","TRANSFER"]),requestId:z.string().uuid()}).strict();
+export type StaffPaymentRequest=z.infer<typeof staffPaymentRequestSchema>;
+export const staffPaymentDtoSchema=z.object({id:z.string().uuid(),bookingId:z.string().uuid(),amountAfn:z.number().int().positive(),method:z.enum(["CASH","TRANSFER"]),recordedByUserId:z.string().uuid().nullable(),recordedAt:isoDateTimeSchema});
+export type StaffPaymentDto=z.infer<typeof staffPaymentDtoSchema>;
+export const staffPaymentSummarySchema=z.object({bookingId:z.string().uuid(),priceAfn:z.number().int().nonnegative(),receivedAfn:z.number().int().nonnegative(),receipts:staffPaymentDtoSchema.array()});
+export type StaffPaymentSummary=z.infer<typeof staffPaymentSummarySchema>;
+export const staffReservationActionSchema=z.object({action:z.enum(["APPROVE","CANCEL"]),expectedStatus:z.enum(["PENDING","CONFIRMED"]),reason:z.string().trim().max(240).optional()}).strict();
+export type StaffReservationAction=z.infer<typeof staffReservationActionSchema>;
+export const staffWorkItemSchema=z.object({id:z.string().uuid(),areaId:z.string().uuid(),areaName:z.string(),startsAt:isoDateTimeSchema,endsAt:isoDateTimeSchema,status:bookingStatusSchema});
+export type StaffWorkItem=z.infer<typeof staffWorkItemSchema>;
+
+export const staffAttendanceSchema=ownerAttendanceSchema.pick({state:true,revision:true,allowed:true,correctionTargets:true});
+export type StaffAttendance=z.infer<typeof staffAttendanceSchema>;
+export const staffBlockSchema=z.object({id:z.string().uuid(),areaId:z.string().uuid(),areaName:z.string(),startsAt:isoDateTimeSchema,endsAt:isoDateTimeSchema,reason:z.string().nullable()});
+export type StaffBlock=z.infer<typeof staffBlockSchema>;
+export const staffAnalyticsSchema=z.object({counts:z.array(z.object({status:bookingStatusSchema,count:z.number().int().nonnegative()}))});
+export type StaffAnalytics=z.infer<typeof staffAnalyticsSchema>;

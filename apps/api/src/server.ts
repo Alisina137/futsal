@@ -133,7 +133,7 @@ const app = createApp({
   tokenService: tokens,
   ownerService: owner,
   venueStaffService:new VenueStaffService(db),
-  staffAccessService:new StaffAccessService(db),
+  staffAccessService:new StaffAccessService(db,notificationService),
   bookingService: booking,
   marketingService: marketing,
   notificationService,
