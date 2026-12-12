@@ -1,0 +1,8 @@
+{
+  "candidate": "638befa2752b064646fa9e2e39cc0b0d6fcc3f77",
+  "abi": "arm64-v8a",
+  "runtime": "1.1.0",
+  "channel": "preview",
+  "provider": "github-local-gradle",
+  "reason": "Owner-requested smaller APK under SDW v10; retain universal baseline and existing signing"
+}
