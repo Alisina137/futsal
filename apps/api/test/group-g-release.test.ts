@@ -10,13 +10,13 @@ import {FakeAuthRepository} from "./fake-auth-repository.js";
 function setup(){
  const tokens=new TokenService("test-secret-that-is-longer-than-thirty-two-characters","test","test-mobile");
  const auth=new AuthService(new FakeAuthRepository(),tokens,{passwordResetSecret:"test-password-reset-secret-that-is-longer-than-thirty-two-characters"});
- const accounts=new Map<string,{roles:UserRole[];status:AccessAccountStatus;revoked:Date|null;sid:string;platform:"WEB"|null}>();
+ const accounts=new Map<string,{roles:UserRole[];status:AccessAccountStatus;revoked:Date|null;sid:string;platform:"WEB"|"MOBILE"|null}>();
  tokens.setSnapshotValidator(async(id,sid)=>{const a=accounts.get(id);return {status:a?.status??null,roles:a?.roles??[],revokedAt:a?.revoked??null,sessionActive:Boolean(a&&a.sid===sid),clientPlatform:a?.platform??null};});
  const calls=vi.fn(async()=>({ok:true}));
  const service=new Proxy({}, {get:()=>calls});
  const deps={authService:auth,tokenService:tokens,commercialService:service,adminTrustService:service,teamSlots:service,manualTeamService:service,teamService:service,competitionService:service,bookingService:service,notificationService:service,refereeService:service} as unknown as AppDependencies;
  async function issue(roles:UserRole[]){
-   const id=randomUUID(),sid=randomUUID(),platform=roles.includes("PLATFORM_ADMIN")?"WEB" as const:null;accounts.set(id,{roles,status:"ACTIVE",revoked:null,sid,platform});
+   const id=randomUUID(),sid=randomUUID(),platform=roles.includes("PLATFORM_ADMIN")?"WEB" as const:roles.includes("VENUE_STAFF")?"MOBILE" as const:null;accounts.set(id,{roles,status:"ACTIVE",revoked:null,sid,platform});
    return {id,header:"Bearer "+(await tokens.createAccessToken(id,roles,sid,Date.now(),platform??undefined)).token};
  }
  return {tokens,accounts,issue,deps,calls};

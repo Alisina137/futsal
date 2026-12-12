@@ -14,7 +14,8 @@ export function scopedRoles(roles: UserRole[], platform?: ClientPlatform):UserRo
 /** Phase 79: unscoped administrator sessions are no longer accepted.
  * Mixed-role accounts may still sign in on MOBILE with their non-admin roles. */
 export function requireExplicitAdminPlatform(roles:readonly UserRole[],platform?:ClientPlatform){
-  if(platform===undefined&&(roles.includes("PLATFORM_ADMIN")||roles.includes("VENUE_STAFF")))
+  if(platform===undefined&&roles.includes("VENUE_STAFF"))throw errors.forbidden("PLATFORM_ROLE_DENIED","Staff must sign in using the mobile app.");
+  if(platform===undefined&&roles.includes("PLATFORM_ADMIN"))
     throw errors.forbidden("PLATFORM_ROLE_DENIED","Platform administrators must sign in using the updated website or an eligible scoped non-admin mobile role.");
 }
 

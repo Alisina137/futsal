@@ -34,7 +34,9 @@ describe("Phase 75 mobile platform adoption",()=>{
    expect(mobileProtectedDestination("/%61dmin",["VENUE_OWNER"])).toBe("/home");
    expect(mobileProtectedDestination("/owner/overview",["VENUE_OWNER"])).toBeNull();
    expect(mobileProtectedDestination("/owner/competitions",["COMPETITION_ADMIN"])).toBe("/home");
-   expect(mobileProtectedDestination("/owner/schedule",["VENUE_STAFF"])).toBe("/home");
+   expect(mobileProtectedDestination("/owner/schedule",["VENUE_STAFF"])).toBe("/dashboard");
+   expect(mobileProtectedDestination("/home",["VENUE_STAFF"])).toBe("/dashboard");
+   expect(mobileProtectedDestination("/dashboard",["VENUE_STAFF"])).toBeNull();
    expect(mobileProtectedDestination("/dashboard/player",["REFEREE","PLAYER"])).toBe("/dashboard/referee");
    expect(mobileProtectedDestination("/dashboard/referee",["PLAYER"])).toBe("/dashboard");
    expect(mobileProtectedDestination("/profile/player",[])).toBe("/dashboard");
