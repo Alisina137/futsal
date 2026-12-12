@@ -28,12 +28,14 @@ export class DrizzleAuthRepository implements AuthRepository {
       sessionActive:sql<boolean>`exists(select 1 from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid and s.revoked_at is null and s.expires_at>${at})`,
       clientPlatform:sql<ClientPlatform|null>`(select s.client_platform from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid)`,
       grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
-      staffLocked:sql<boolean>`exists(select 1 from venue_staff_memberships m where m.user_id=${userId}::uuid and (m.status<>'ACTIVE' or m.must_change_credentials))`,
+      managedStaff:sql<boolean>`exists(select 1 from venue_staff_memberships m where m.user_id=${userId}::uuid)`,
+      staffLocked:sql<boolean>`exists(select 1 from venue_staff_memberships m where m.user_id=${userId}::uuid and (m.status<>'ACTIVE' or m.must_change_credentials or not exists(select 1 from venues v join users o on o.id=v.owner_user_id join user_roles ur on ur.user_id=o.id and ur.role='VENUE_OWNER' join role_subscriptions rs on rs.user_id=o.id and rs.role='VENUE_OWNER' join venue_subscriptions vs on vs.venue_id=v.id where v.id=m.venue_id and v.status='ACTIVE' and o.status='ACTIVE' and rs.status='ACTIVE' and rs.active_until>${at} and ((vs.status='ACTIVE' and (vs.active_until is null or vs.active_until>${at})) or (vs.status='TRIAL' and vs.trial_ends_at>${at}))) or not exists(select 1 from user_roles sr where sr.user_id=m.user_id and sr.role='VENUE_STAFF')))`,
       referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${userId}::uuid)`,
       player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${userId}::uuid and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
     }).from(users).where(eq(users.id,userId)).limit(1);
     if(!row)return {status:null,revokedAt:null,sessionActive:false,clientPlatform:null,roles:[] as UserRole[]};
     if(row.staffLocked)return {status:row.status==="DELETED"?"DELETED" as const:"SUSPENDED" as const,revokedAt:row.revokedAt,sessionActive:false,clientPlatform:row.clientPlatform,roles:[] as UserRole[]};
+    if(row.managedStaff)return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:["VENUE_STAFF"] as UserRole[]};
     const granted=[...row.grants];
     if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
     return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:rolesWithActiveTeamPlayer(granted,row.player)};

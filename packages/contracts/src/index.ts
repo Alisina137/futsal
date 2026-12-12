@@ -2746,3 +2746,13 @@ export const venueStaffDirectorySchema=z.object({venueId:z.string().uuid(),staff
 export type VenueStaffDirectory=z.infer<typeof venueStaffDirectorySchema>;
 export const venueStaffIssueSchema=z.object({staff:venueStaffDtoSchema,credentials:z.object({username:usernameSchema,password:passwordSchema,expiresAt:isoDateTimeSchema})});
 export type VenueStaffIssue=z.infer<typeof venueStaffIssueSchema>;
+
+/** Phase 86: temporary credential exchange is not a login session. */
+export const staffFirstLoginSchema=z.object({clientPlatform:z.literal("MOBILE"),temporaryUsername:usernameSchema,temporaryPassword:passwordSchema,username:usernameSchema,password:newPasswordSchema,confirmPassword:newPasswordSchema}).strict().superRefine((v,ctx)=>{
+ if(v.username.toLowerCase()===v.temporaryUsername.toLowerCase())ctx.addIssue({code:"custom",path:["username"],message:"Choose a different username."});
+ if(v.password===v.temporaryPassword)ctx.addIssue({code:"custom",path:["password"],message:"Choose a different password."});
+ if(v.password!==v.confirmPassword)ctx.addIssue({code:"custom",path:["confirmPassword"],message:"Passwords do not match."});
+});
+export type StaffFirstLogin=z.input<typeof staffFirstLoginSchema>;
+export const staffAccessSchema=z.object({venueId:z.string().uuid(),venueName:z.string(),permissions:venueStaffPermissionsSchema});
+export type StaffAccess=z.infer<typeof staffAccessSchema>;

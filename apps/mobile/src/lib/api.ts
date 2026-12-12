@@ -470,7 +470,11 @@ async function platformAuthResponse<T extends {clientPlatform?:unknown}>(path:st
   return result;
 }
 
+export const staffApi={
+  access:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").StaffAccess>("/api/v1/staff/access",{cache:"no-store",...(signal?{signal}:{})},token),
+};
 export const authApi = {
+  completeStaffFirstLogin:(input:import("@leaguekick/contracts").StaffFirstLogin)=>request<void>("/api/v1/auth/staff-first-login",{method:"POST",cache:"no-store",body:JSON.stringify(input)}),
   register: (input: RegisterRequest) => platformAuthResponse("/api/v1/auth/register", input),
   login: (input: LoginRequest) => platformAuthResponse("/api/v1/auth/login", input),
   requestEmailVerification: (token:string,input:{email:string;password:string}) =>

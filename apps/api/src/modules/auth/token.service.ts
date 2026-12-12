@@ -112,6 +112,8 @@ export class TokenService {
       roles=roles.filter(role=>eligible.includes(role));
       if(clientPlatform==="WEB"&&!roles.length) throw errors.forbidden("PLATFORM_ROLE_DENIED","This session no longer has web management access.");
     }
+    // A staff identity cannot fall back to an ordinary session if its role was removed from the signed token.
+    if(snapshot?.roles.includes("VENUE_STAFF")&&!roles.includes("VENUE_STAFF"))throw errors.forbidden("PLATFORM_ROLE_DENIED","Sign in again using the staff account.");
     return { userId, roles,...(sessionId?{sessionId}:{}),...(clientPlatform?{clientPlatform}:{}) };
   }
 

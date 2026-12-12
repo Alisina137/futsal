@@ -24,6 +24,7 @@ export function mobileProtectedDestination(pathname:string,roles:readonly UserRo
   try{path=decodeURIComponent(pathname.split(/[?#]/)[0]??"").toLowerCase().replace(/\/+$/,"");}catch{return "/home";}
   const within=(prefix:string)=>path===prefix||path.startsWith(prefix+"/");
   if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\")||path.split("/").some(p=>p==="."||p===".."))return "/home";
+  if(allowed.includes("VENUE_STAFF"))return path==="/dashboard"?null:"/dashboard";
   if(within("/admin"))return "/home";
   if(within("/competition-admin"))return allowed.includes("COMPETITION_ADMIN")?null:"/dashboard";
   if(within("/owner")||within("/schedule"))return allowed.includes("VENUE_OWNER")?null:"/home";

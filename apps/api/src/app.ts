@@ -14,6 +14,7 @@ import type { AuthService } from "./modules/auth/auth.service.js";
 import type { TokenService } from "./modules/auth/token.service.js";
 import { createOwnerScheduleRouter, createPlayerBookingRouter, createPublicVenueRouter } from "./modules/booking/booking.routes.js";
 import type { BookingService } from "./modules/booking/booking.service.js";
+import {createStaffWorkspaceRouter,type StaffAccessService} from "./modules/owner/staff-access.routes.js";
 import {createVenueStaffRouter,type VenueStaffService} from "./modules/owner/venue-staff.routes.js";
 import { createOwnerRouter } from "./modules/owner/owner.routes.js";
 import type { OwnerOnboardingService } from "./modules/owner/owner.service.js";
@@ -50,6 +51,7 @@ export type AppDependencies = {
   tokenService: TokenService;
   ownerService?: OwnerOnboardingService;
   venueStaffService?:VenueStaffService;
+  staffAccessService?:StaffAccessService;
   bookingService?: BookingService;
   marketingService?: MarketingService;
   notificationService?: NotificationService;
@@ -310,8 +312,9 @@ export function createApp(deps: AppDependencies) {
   // Defense in depth: all current and future admin routers inherit the same guard.
   app.use("/api/v1/admin",requireAuth(deps.tokenService),requireRole("PLATFORM_ADMIN"));
   app.get("/api/v1/admin/operations-health",(_request,response)=>{response.setHeader("Cache-Control","no-store");response.json({version:appVersion,scope:"PROCESS_LOCAL",http:telemetry.snapshot(),workers:deps.operationalSnapshot?.()??null});});
-  app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService));
+  app.use("/api/v1/auth", createAuthRouter(deps.authService, deps.tokenService,deps.staffAccessService));
   app.use("/api/v1/admin", createRoleSubscriptionAdminRouter(deps.authService, deps.tokenService));
+  if(deps.staffAccessService)app.use("/api/v1/staff",createStaffWorkspaceRouter(deps.staffAccessService,deps.tokenService));
   if(deps.venueStaffService)app.use("/api/v1/owner/staff",createVenueStaffRouter(deps.venueStaffService,deps.tokenService));
   if (deps.ownerService) app.use("/api/v1/owner", createOwnerRouter(deps.ownerService, deps.tokenService));
   if (deps.bookingService) {

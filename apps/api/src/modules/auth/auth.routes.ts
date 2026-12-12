@@ -1,8 +1,11 @@
+import type {StaffAccessService} from "../owner/staff-access.routes.js";
+import {errors} from "../../lib/errors.js";
 import { requireBrowserScope } from "./platform-session.js";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import {
   loginRequestSchema,
+  staffFirstLoginSchema,
   emailVerificationRequestSchema,
   emailVerificationConfirmSchema,
   logoutRequestSchema,
@@ -20,7 +23,7 @@ import { requireAuth, requireRole } from "../../middleware/auth.js";
 import type { TokenService } from "./token.service.js";
 import type { AuthService } from "./auth.service.js";
 
-export function createAuthRouter(auth: AuthService, tokens: TokenService) {
+export function createAuthRouter(auth: AuthService, tokens: TokenService,staff?:StaffAccessService) {
   const router = Router();
   const limiter = rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: "draft-8", legacyHeaders: false });
   const resetLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 8, standardHeaders: "draft-8", legacyHeaders: false });
@@ -49,10 +52,21 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
     } catch (error) { next(error); }
   });
 
+  router.post("/staff-first-login",resetLimiter,async(request,response,next)=>{
+    try{
+      response.set("Cache-Control","no-store, private");
+      if(!staff||request.get("origin")!==undefined)throw errors.forbidden("PLATFORM_ROLE_DENIED","Use the mobile app.");
+      const input=staffFirstLoginSchema.parse(request.body);
+      await staff.complete(input);
+      response.status(204).send();
+    }catch(error){next(error);}
+  });
+
   router.post("/login", async (request, response, next) => {
     try {
       const input = loginRequestSchema.parse(request.body);
       requireBrowserScope(input.clientPlatform,request.get("origin"));
+      await staff?.checkPending(input.identifier,input.password,input.clientPlatform);
       response.json(await auth.login(input, request.get("user-agent") ?? undefined));
     } catch (error) { next(error); }
   });

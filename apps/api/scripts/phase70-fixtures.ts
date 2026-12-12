@@ -150,6 +150,52 @@ try{
  const logs=await q("select action,metadata from audit_logs where target_type='VENUE_STAFF' and target_id=$1",[sid]);
  assert.equal(logs.rows.length,4);assert.equal(JSON.stringify(logs.rows).includes(reset.credentials.password),false);
  console.log("Phase 85: owner-scoped create, credential hashing, no secret in directory/audit, permission allowlist, stale revisions, cross-venue isolation, suspension, reset and pending sign-in gate passed.");
+ // Phase 86: mandatory exchange, no tokens before completion, replay and live permission checks.
+ const firstPath="/api/v1/auth/staff-first-login",workspace="/api/v1/staff";
+ const temp=reset.credentials;
+ const pending=await staffResult(await loginStaff(temp,"MOBILE"),403,"staff exchange required");
+ assert.equal(pending.error.code,"STAFF_FIRST_LOGIN_REQUIRED");
+ assert.equal((await one("select count(*)::int n from sessions where user_id=$1",[sid])).n,0);
+ const permanent={username:"qa86staff",password:"CiStaff86!New9"};
+ const exchange={clientPlatform:"MOBILE",temporaryUsername:temp.username,temporaryPassword:temp.password,username:permanent.username,password:permanent.password,confirmPassword:permanent.password};
+ const exchangeCall=(body:unknown,web=false)=>fetch(api+firstPath,{method:"POST",headers:{"content-type":"application/json","x-forwarded-for":"192.0.2.86",...(web?{origin:"https://phase70.invalid"}:{})},body:JSON.stringify(body)});
+ assert.equal((await exchangeCall(exchange,true)).status,403,"browser exchange denied");
+ assert.equal((await exchangeCall({...exchange,username:temp.username})).status,400,"temporary username must change");
+ assert.equal((await exchangeCall({...exchange,password:temp.password,confirmPassword:temp.password})).status,400,"temporary password must change");
+ assert.equal((await exchangeCall({...exchange,username:actors.owner.username})).status,409,"duplicate username rejected");
+ await q("update venue_staff_memberships set credential_expires_at=now()-interval '1 second' where user_id=$1",[sid]);
+ assert.equal((await exchangeCall(exchange)).status,403,"expired credentials denied");
+ await q("update venue_staff_memberships set credential_expires_at=now()+interval '1 day' where user_id=$1",[sid]);
+ assert.equal((await exchangeCall(exchange)).status,204,"atomic credential exchange");
+ assert.equal((await exchangeCall(exchange)).status,401,"replayed exchange denied");
+ assert.equal((await loginStaff(temp,"MOBILE")).status,401,"old credentials cannot authenticate");
+ assert.equal((await loginStaff(permanent,"WEB")).status,403,"staff cannot use web");
+ const active=await staffResult(await loginStaff(permanent,"MOBILE"),200,"staff mobile login");
+ assert.deepEqual(active.user.roles,["VENUE_STAFF"]);
+ const access=await staffResult(await call(active.accessToken,workspace+"/access","GET",undefined,false),200,"staff workspace scope");
+ assert.equal(access.venueId,venue);assert.deepEqual(access.permissions,edit.permissions);
+ const reservations=await staffResult(await call(active.accessToken,workspace+"/reservations","GET",undefined,false),200,"view assigned venue reservations");
+ assert.ok(reservations.reservations.some((r:{id:string})=>r.id===bookingId));
+ assert.ok(reservations.reservations.every((r:{areaId:string})=>r.areaId===area));
+ await staffResult(await call(active.accessToken,workspace+"/analytics","GET",undefined,false),403,"unassigned permission denied");
+ await staffResult(await call(active.accessToken,workspace+"/promotions","GET",undefined,false),403,"unassigned promotion permission denied");
+ await staffResult(await call(active.accessToken,staffPath,"GET",undefined,false),403,"staff cannot manage staff");
+ await staffResult(await call(active.accessToken,"/api/v1/auth/role-subscriptions","GET",undefined,false),403,"staff cannot purchase roles");
+ await staffResult(await call(active.accessToken,"/api/v1/users/me","PATCH",{displayName:"No"},false),403,"staff cannot alter profile through generic endpoint");
+ const current=(await staffResult(await call(own.accessToken,staffPath),200,"owner list active staff")).staff.find((r:{userId:string})=>r.userId===sid);
+ const changed=await staffResult(await call(own.accessToken,staffPath+"/"+sid,"PATCH",{displayName:current.displayName,permissions:["VIEW_ANALYTICS"],expectedUpdatedAt:current.updatedAt}),200,"change staff permissions");
+ await staffResult(await call(active.accessToken,workspace+"/reservations","GET",undefined,false),403,"permission revoked on existing token");
+ await staffResult(await call(active.accessToken,workspace+"/analytics","GET",undefined,false),200,"new permission applies immediately");
+ const venueEntitlement=(await one("select status,active_until,trial_ends_at from venue_subscriptions where venue_id=$1",[venue]));
+ try{
+  await q("update venue_subscriptions set status='EXPIRED' where venue_id=$1",[venue]);
+  await staffResult(await call(active.accessToken,workspace+"/access","GET",undefined,false),403,"expired venue blocks staff");
+ }finally{await q("update venue_subscriptions set status=$2,active_until=$3,trial_ends_at=$4 where venue_id=$1",[venue,venueEntitlement.status,venueEntitlement.active_until,venueEntitlement.trial_ends_at]);}
+ await staffResult(await call(own.accessToken,staffPath+"/"+sid+"/suspend","POST",{expectedUpdatedAt:changed.staff.updatedAt}),200,"suspend active staff");
+ await staffResult(await call(active.accessToken,workspace+"/access","GET",undefined,false),403,"suspended staff token denied");
+ assert.equal((await one("select count(*)::int n from sessions where user_id=$1 and revoked_at is null",[sid])).n,0);
+ console.log("Phase 86: mobile-only exchange, both credentials replaced, unique username, expiry, no pre-exchange sessions, replay denial, scope, permissions, live revocation and suspension passed.");
+
  await assertStatus(await call(other.accessToken,ownerPath(comp),"POST",{username:actors.competition.username}),403,"foreign owner cannot assign");
  await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.referee.username}),400,"referee cannot be assigned");
  await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.admin.username}),400,"platform admin cannot be assigned");

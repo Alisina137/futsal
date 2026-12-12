@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import {loginDestination} from "../../src/lib/login-destination";
-import { ApiRequestError } from "../../src/lib/api";
+import {staffFirstLoginSchema} from "@leaguekick/contracts";
+import { ApiRequestError,authApi } from "../../src/lib/api";
 import { AuthHero } from "../../src/components/auth/AuthHero";
 import { Button } from "../../src/components/ui/Button";
 import { AppText } from "../../src/components/ui/AppText";
@@ -30,6 +31,9 @@ export default function LoginScreen(){
   const [invalidPassword,setInvalidPassword]=useState(false);
   const [formError,setFormError]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
+  const [setup,setSetup]=useState(false),[newUsername,setNewUsername]=useState(""),[newPassword,setNewPassword]=useState(""),[confirmPassword,setConfirmPassword]=useState("");
+  const [changed,setChanged]=useState(false);
+  const lock=useRef(false);
 
   function clearErrors(){
     setInvalidIdentifier(false);
@@ -38,6 +42,7 @@ export default function LoginScreen(){
   }
 
   async function submit(){
+    if(lock.current)return;
     const missingIdentifier=!identifier.trim();
     const missingPassword=!password;
     if(missingIdentifier||missingPassword){
@@ -51,14 +56,18 @@ export default function LoginScreen(){
       return;
     }
 
-    setBusy(true);
+    lock.current=true;setBusy(true);
     clearErrors();
     try{
       const session=await signIn({identifier:identifier.trim(),password});
       if(web)router.replace(webLoginDestination(params.next,session.user.roles));
-      else router.replace(destination);
+      else router.replace(session.user.roles.includes("VENUE_STAFF")?"/dashboard":destination);
     }catch(cause){
-      if(cause instanceof ApiRequestError&&(
+      if(!web&&cause instanceof ApiRequestError&&cause.code==="STAFF_FIRST_LOGIN_REQUIRED"){
+        setSetup(true);setChanged(false);setNewUsername("");setNewPassword("");setConfirmPassword("");
+      }else if(cause instanceof ApiRequestError&&cause.code==="STAFF_CREDENTIALS_EXPIRED"){
+        setFormError(t("phase86.expired"));
+      }else if(cause instanceof ApiRequestError&&(
         cause.code==="INVALID_CREDENTIALS"||
         cause.code==="VALIDATION_ERROR"
       )){
@@ -74,9 +83,34 @@ export default function LoginScreen(){
         setFormError(t("auth.genericError"));
       }
     }finally{
-      setBusy(false);
+      lock.current=false;setBusy(false);
     }
   }
+  function cancelSetup(){setSetup(false);setPassword("");setNewUsername("");setNewPassword("");setConfirmPassword("");clearErrors();}
+  async function completeSetup(){
+    if(web||lock.current)return;
+    const parsed=staffFirstLoginSchema.safeParse({clientPlatform:"MOBILE",temporaryUsername:identifier.trim(),temporaryPassword:password,username:newUsername.trim(),password:newPassword,confirmPassword});
+    if(!parsed.success){setFormError(t("phase86.invalidNew"));return;}
+    lock.current=true;setBusy(true);setFormError(null);
+    try{
+      await authApi.completeStaffFirstLogin(parsed.data);
+      setIdentifier(parsed.data.username);cancelSetup();setChanged(true);
+    }catch(e){
+      if(e instanceof ApiRequestError&&e.code==="USERNAME_ALREADY_EXISTS")setFormError(t("phase86.usernameTaken"));
+      else if(e instanceof ApiRequestError&&e.code==="STAFF_CREDENTIALS_EXPIRED"){cancelSetup();setFormError(t("phase86.expired"));}
+      else if(e instanceof ApiRequestError&&e.code==="INVALID_CREDENTIALS"){cancelSetup();setFormError(t("auth.invalidCredentials"));}
+      else setFormError(t("phase86.setupError"));
+    }finally{lock.current=false;setBusy(false);}
+  }
+  if(setup&&!web)return <Screen style={styles.screen}><AuthHero/><Card style={styles.formCard}>
+    <AppText variant="title" weight="bold">{t("phase86.firstLogin")}</AppText><AppText muted>{t("phase86.firstLoginBody")}</AppText>
+    <TextField testID="phase86-new-username" label={t("phase86.newUsername")} value={newUsername} onChangeText={setNewUsername} autoCapitalize="none" autoCorrect={false} forceLtr maxLength={12} editable={!busy}/>
+    <TextField testID="phase86-new-password" label={t("phase86.newPassword")} value={newPassword} onChangeText={setNewPassword} secureTextEntry editable={!busy}/>
+    <TextField testID="phase86-confirm-password" label={t("phase86.confirmPassword")} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry editable={!busy}/>
+    {formError?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{formError}</AppText>:null}
+    <Button testID="phase86-complete" label={t("phase86.complete")} loading={busy} onPress={()=>void completeSetup()}/>
+    <Button label={t("phase85.cancel")} variant="secondary" disabled={busy} onPress={cancelSetup}/>
+  </Card></Screen>;
 
   return <Screen style={styles.screen}>
     <AuthHero/>
@@ -93,6 +127,7 @@ export default function LoginScreen(){
         <AppText muted>{t("auth.loginSubtitle")}</AppText>
       </View>}
 
+      {changed?<AppText accessibilityRole="alert" style={{color:colors.success}}>{t("phase86.changed")}</AppText>:null}
       {params.reset==="success"?<View accessibilityLiveRegion="polite" style={styles.successBox}>
         <Ionicons name="checkmark-circle-outline" size={19} color={colors.success}/>
         <AppText variant="caption" style={{flex:1,color:colors.success}}>{t("auth.resetSuccess")}</AppText>

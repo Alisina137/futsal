@@ -18,6 +18,7 @@ export function requireAuth(tokens: TokenService) {
       }
       requireBrowserScope(request.auth!.clientPlatform,request.get("origin"));
       enforceScopedRoute(request.auth!,request.originalUrl);
+      if(request.auth!.roles.includes("VENUE_STAFF")&&request.originalUrl.split("?")[0]!.replace(/\/+$/,"").toLowerCase()==="/api/v1/users/me"&&request.method!=="GET")throw errors.forbidden("STAFF_PROFILE_RESTRICTED","Staff credentials are managed through the staff account workflow.");
       next();
     } catch (error) {
       next(error);
