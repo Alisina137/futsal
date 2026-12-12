@@ -133,7 +133,8 @@ try{
  const catalog=await assertStatus(await call(platformAdmin.accessToken,pricingPath),200,"admin price catalog");
  assert.equal(catalog.prices.COMPETITION_ADMIN,500);
  await assertStatus(await call(platformAdmin.accessToken,pricePath,"PUT",{monthlyPriceAfn:0}),400,"invalid price rejected");
- const adjusted=await assertStatus(await call(platformAdmin.accessToken,pricePath,"PUT",{monthlyPriceAfn:550}),200,"admin price adjustment");
+ const adjusted=await assertStatus(await call(platformAdmin.accessToken,pricePath,"PUT",{monthlyPriceAfn:550,expectedMonthlyPriceAfn:500}),200,"admin price adjustment");
+ await assertStatus(await call(platformAdmin.accessToken,pricePath,"PUT",{monthlyPriceAfn:600,expectedMonthlyPriceAfn:500}),409,"stale admin edit rejected");
  assert.equal(adjusted.prices.COMPETITION_ADMIN,550);
  const changedOffers=await assertStatus(await call(payer.accessToken,"/api/v1/auth/role-subscriptions","GET",undefined,false),200,"updated catalog visible");
  assert.equal(changedOffers.offers.find((o:{role:string})=>o.role==="COMPETITION_ADMIN").monthlyPriceAfn,550);

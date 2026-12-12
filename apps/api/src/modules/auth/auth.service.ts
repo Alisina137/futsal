@@ -152,8 +152,8 @@ export class AuthService {
   }
 
   async adminPaidRolePrices(){return this.repository.getPaidRolePrices();}
-  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number){
-    await this.repository.updatePaidRolePrice(actorId,role,monthlyPriceAfn,new Date());
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,expectedMonthlyPriceAfn?:number){
+    await this.repository.updatePaidRolePrice(actorId,role,monthlyPriceAfn,new Date(),expectedMonthlyPriceAfn);
     return this.repository.getPaidRolePrices();
   }
 

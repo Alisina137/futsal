@@ -58,6 +58,7 @@ async function scenario(language,width,height){
   else if(url.pathname==="/api/v1/users/me")data={user:user(language)};
   else if(url.pathname==="/api/v1/admin/analytics")data=analytics;
   else if(url.pathname==="/api/v1/admin/billing/report")data=billing;
+  else if(url.pathname==="/api/v1/admin/role-subscription-prices")data={prices:{VENUE_OWNER:1000,TEAM_MANAGER:300,COMPETITION_ADMIN:500}};
   else if(url.pathname==="/api/v1/admin/subscriptions/directory"){const kind=url.searchParams.get("kind");data={items:[kind==="VENUE"?venue:kind==="PAID_ROLE"?role:slot],total:1,page:1,pageSize:20,hasMore:false};}
   else if(url.pathname==="/api/v1/notifications/unread-count")data={unreadCount:0};
   else return route.fulfill({status:404,headers:cors,json:{error:{code:"CI_FIXTURE_NOT_FOUND",message:"Synthetic endpoint not available"}}});
@@ -80,6 +81,16 @@ async function scenario(language,width,height){
   };
   await page.getByTestId("admin-nav-group-overview").or(menu).first().waitFor({state:"visible",timeout:30000});
   await nav("subscriptions");
+  const pricePanel=page.getByTestId("phase84-price-panel");
+  await check(pricePanel);
+  const priceInput=page.getByTestId("phase84-price-COMPETITION_ADMIN");
+  await priceInput.fill("0");
+  assert.equal(await page.getByTestId("phase84-save-COMPETITION_ADMIN").getAttribute("aria-disabled"),"true");
+  await priceInput.fill("550");
+  await page.getByTestId("phase84-save-COMPETITION_ADMIN").click();
+  await check(page.getByTestId("phase67-confirm-dialog"));
+  await page.getByTestId("phase67-confirm-cancel").click();
+  await page.screenshot({path:resolve(out,slug+"-price-panel.png")});
   const roleRow=page.getByTestId("phase67-role-"+ids.role);
   await check(roleRow);
   assert.ok(await roleRow.getByText(translate(language,"roles.subscription.PENDING"),{exact:true}).isVisible());

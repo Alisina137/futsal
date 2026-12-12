@@ -488,8 +488,8 @@ export const authApi = {
     request<void>("/api/v1/auth/password-reset/complete", { method: "POST", body: JSON.stringify(input) }),
   refresh: (refreshToken: string) => platformAuthResponse("/api/v1/auth/refresh", { refreshToken, clientPlatform:undefined }),
   logout: (refreshToken: string,accessToken?:string) => request<void>("/api/v1/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken }) },accessToken),
-  roleSubscriptions: (accessToken: string) =>
-    request<{ offers: RoleSubscriptionOfferDto[] }>("/api/v1/auth/role-subscriptions", {}, accessToken),
+  roleSubscriptions: (accessToken: string,signal?:AbortSignal) =>
+    request<{ offers: RoleSubscriptionOfferDto[] }>("/api/v1/auth/role-subscriptions", signal?{signal}:{}, accessToken),
   requestRoleSubscription: (accessToken: string, role: PaidRole, input: RoleSubscriptionRequest) =>
     request<{ offer: RoleSubscriptionOfferDto }>(`/api/v1/auth/role-subscriptions/${role}/request`, { method: "POST", body: JSON.stringify(input) }, accessToken),
   updateProfile: (accessToken: string, input: AccountProfileUpdateRequest) =>
@@ -1323,6 +1323,8 @@ export const adminApi = {
       {method:"POST",body:JSON.stringify({reason,note})},accessToken),
   setUserStatus: (accessToken: string, userId: string, input: AdminUserStatusRequest) =>
     request<{ updated: boolean }>(`/api/v1/admin/users/${userId}/status`, { method: "PATCH", body: JSON.stringify(input) }, accessToken),
+  paidRolePrices:(accessToken:string,signal?:AbortSignal)=>request<{prices:Record<PaidRole,number>}>("/api/v1/admin/role-subscription-prices",signal?{signal}:{},accessToken),
+  updatePaidRolePrice:(accessToken:string,role:PaidRole,input:import("@leaguekick/contracts").PaidRolePriceUpdate)=>request<{prices:Record<PaidRole,number>}>(`/api/v1/admin/role-subscription-prices/${role}`,{method:"PUT",body:JSON.stringify(input)},accessToken),
   roleSubscriptions: (accessToken: string) =>
     request<{ subscriptions: AdminRoleSubscriptionDto[] }>("/api/v1/admin/role-subscriptions", {}, accessToken),
   activateRoleSubscription: (accessToken: string, userId: string, role: PaidRole, input: AdminRoleSubscriptionActivationRequest) =>

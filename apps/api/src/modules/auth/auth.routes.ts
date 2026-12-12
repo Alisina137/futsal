@@ -37,7 +37,7 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
 
   router.get("/role-subscriptions", requireAuth(tokens), async (request, response, next) => {
     try {
-      response.json({ offers: await auth.roleSubscriptions(request.auth!.userId) });
+      response.set("Cache-Control","no-store").json({ offers: await auth.roleSubscriptions(request.auth!.userId) });
     } catch (error) { next(error); }
   });
 
@@ -125,7 +125,7 @@ export function createRoleSubscriptionAdminRouter(auth: AuthService, tokens: Tok
     try{
       const role=paidRoleSchema.parse(request.params.role);
       const input=paidRolePriceUpdateSchema.parse(request.body);
-      response.json({prices:await auth.updatePaidRolePrice(request.auth!.userId,role,input.monthlyPriceAfn)});
+      response.json({prices:await auth.updatePaidRolePrice(request.auth!.userId,role,input.monthlyPriceAfn,input.expectedMonthlyPriceAfn)});
     }catch(error){next(error);}
   });
 

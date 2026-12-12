@@ -151,12 +151,13 @@ export class DrizzleAuthRepository implements AuthRepository {
     return prices;
   }
 
-  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,now:Date){
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,now:Date,expectedMonthlyPriceAfn?:number){
     if(!Number.isSafeInteger(monthlyPriceAfn)||monthlyPriceAfn<1||monthlyPriceAfn>1000000)throw errors.badRequest("INVALID_SUBSCRIPTION_PRICE","Enter a valid monthly price.");
     await this.db.transaction(async tx=>{
       await lockBillingAccounts(tx,actorId);
       const [previous]=await tx.select().from(paidRolePrices).where(eq(paidRolePrices.role,role)).for("update").limit(1);
       if(!previous)throw errors.conflict("SUBSCRIPTION_PRICE_UNAVAILABLE","Subscription pricing is temporarily unavailable.");
+      if(expectedMonthlyPriceAfn!==undefined&&previous.monthlyPriceAfn!==expectedMonthlyPriceAfn)throw errors.conflict("SUBSCRIPTION_PRICE_CHANGED","The subscription price changed. Reload before editing.");
       if(previous.monthlyPriceAfn===monthlyPriceAfn)return;
       await tx.update(paidRolePrices).set({monthlyPriceAfn,updatedAt:now,updatedByUserId:actorId}).where(eq(paidRolePrices.role,role));
       await tx.insert(auditLogs).values({actorUserId:actorId,action:"PAID_ROLE_PRICE_UPDATED",targetType:"PLATFORM_SETTINGS",targetId:actorId,metadata:{role,previousMonthlyPriceAfn:previous.monthlyPriceAfn,monthlyPriceAfn},createdAt:now});

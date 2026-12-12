@@ -406,7 +406,7 @@ export const adminRoleSubscriptionDtoSchema = z.object({
 });
 export type AdminRoleSubscriptionDto = z.infer<typeof adminRoleSubscriptionDtoSchema>;
 
-export const paidRolePriceUpdateSchema = z.object({monthlyPriceAfn:z.number().int().min(1).max(1_000_000)});
+export const paidRolePriceUpdateSchema = z.object({monthlyPriceAfn:z.number().int().min(1).max(1_000_000),expectedMonthlyPriceAfn:z.number().int().min(1).max(1_000_000).optional()});
 export type PaidRolePriceUpdate = z.infer<typeof paidRolePriceUpdateSchema>;
 
 export const adminRoleSubscriptionActivationRequestSchema = z.object({

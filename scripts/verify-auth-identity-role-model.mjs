@@ -106,10 +106,9 @@ requireText(competitionService, '"VENUE_REFEREE_REQUIRED"', "Competition schedul
 for (const marker of [
   '{role:"VENUE_OWNER"',
   '{role:"TEAM_MANAGER"',
-  'price:1000',
-  'price:300',
+  'roleSubscriptionOfferDtoSchema.array().parse',
   '{role:"COMPETITION_ADMIN"',
-  'price:500',
+  'offer.monthlyPriceAfn',
   '"/role-subscriptions/competition-admin"',
   '"/role-subscriptions/venue-owner"',
   '"/role-subscriptions/team-owner"',

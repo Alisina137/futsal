@@ -54,7 +54,7 @@ export class FakeAuthRepository implements AuthRepository {
 
   prices:Record<PaidRole,number>={VENUE_OWNER:1000,TEAM_MANAGER:300,COMPETITION_ADMIN:500};
   async getPaidRolePrices(){return {...this.prices};}
-  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,_now:Date){if(!this.users.get(actorId)?.roles.includes("PLATFORM_ADMIN"))throw errors.forbidden("ROLE_REQUIRED","Platform admin required.");this.prices[role]=monthlyPriceAfn;}
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,_now:Date,expectedMonthlyPriceAfn?:number){if(!this.users.get(actorId)?.roles.includes("PLATFORM_ADMIN"))throw errors.forbidden("ROLE_REQUIRED","Platform admin required.");if(expectedMonthlyPriceAfn!==undefined&&this.prices[role]!==expectedMonthlyPriceAfn)throw errors.conflict("SUBSCRIPTION_PRICE_CHANGED","Reload price.");this.prices[role]=monthlyPriceAfn;}
   async getRoleSubscriptionOffers(userId: string, prices: Record<PaidRole, number>, now: Date): Promise<RoleSubscriptionOfferDto[]> {
     return (["VENUE_OWNER", "TEAM_MANAGER","COMPETITION_ADMIN"] as PaidRole[]).map((role) => {
       const row = this.roleSubscriptions.get(`${userId}:${role}`);

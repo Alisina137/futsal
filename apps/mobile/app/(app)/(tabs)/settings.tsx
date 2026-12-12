@@ -1,10 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {homeGuideKey} from "../../../src/components/home/HomeQuickActions";
 import {groupCText} from "../../../src/lib/group-c-text";
+import {formatLocalDateTimeParts} from "../../../src/lib/date-time";
 import { resolveMediaImageUrl, authApi } from "../../../src/lib/api";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { PaidRole } from "@leaguekick/contracts";
+import {roleSubscriptionOfferDtoSchema,type PaidRole,type RoleSubscriptionOfferDto} from "@leaguekick/contracts";
 import { router,useFocusEffect } from "expo-router";
 import {setDashboardRole,type DashboardRole} from "../../../src/lib/dashboard-role";
 import {availableDashboardRoles} from "../../../src/lib/dashboard-role-options";
@@ -56,8 +57,20 @@ function ProfileExperience(){
   const {isOnline,hasResolved}=useNetwork();
   const [refreshing,setRefreshing]=useState(false);
   const user=session?.user;
-  const [prices,setPrices]=useState<Partial<Record<PaidRole,number>>>({});
-  useEffect(()=>{if(!session?.accessToken)return;let live=true;void authApi.roleSubscriptions(session.accessToken).then(data=>{if(live)setPrices(Object.fromEntries(data.offers.map(o=>[o.role,o.monthlyPriceAfn])));}).catch(()=>{});return()=>{live=false;};},[session?.accessToken]);
+  const [offers,setOffers]=useState<RoleSubscriptionOfferDto[]|null>(null);
+  const [offersError,setOffersError]=useState(false);
+  const [offersRevision,setOffersRevision]=useState(0);
+  const token=session?.accessToken;
+  useFocusEffect(useCallback(()=>{
+    if(!token)return;
+    const controller=new AbortController();
+    setOffers(null);setOffersError(false);
+    void authApi.roleSubscriptions(token,controller.signal).then(data=>{
+      const parsed=roleSubscriptionOfferDtoSchema.array().parse(data.offers);
+      if(!controller.signal.aborted)setOffers(parsed);
+    }).catch(()=>{if(!controller.signal.aborted)setOffersError(true);});
+    return()=>controller.abort();
+  },[token,offersRevision]));
   const owner=user?.roles.includes("VENUE_OWNER")??false;
   const admin=user?.roles.includes("PLATFORM_ADMIN")??false;
   const emailVerified=user?.emailVerified===true;
@@ -163,22 +176,10 @@ function ProfileExperience(){
 
     <Card>
       <View style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:spacing.sm}}>
-        {([["account","settings.account"],["app","settings.app"],["preferences","settings.preferences"],["security","settings.security"],["roles","settings.roles"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} labelStyle={styles.sectionShortcutLabel} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
+        {([["account","settings.account"],["app","settings.app"],["preferences","settings.preferences"],["security","settings.security"],["roles","phase84.subscriptions"]] as const).map(([key,label])=><Button key={key} variant="secondary" label={t(label)} labelStyle={styles.sectionShortcutLabel} style={{flexGrow:1,flexBasis:120}} onPress={()=>{const y=sectionPositions.current[key];if(y!==undefined)scrollRef.current?.scrollTo({y,animated:true});}}/>)}
       </View>
     </Card>
-    <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} rtl={isRTL}/>
-    <Card style={styles.sectionCard}>
-      {hasConfiguredDisplayName?<><InfoRow icon="person-outline" label={t("auth.displayName")} value={user?.displayName??""} rtl={isRTL}/><Divider/></>:null}
-      {user?.username?<><InfoRow icon="at-outline" label={t("settings.username")} value={`@${user.username}`} rtl={isRTL} ltr/><Divider/></>:null}
-      {user?.phone?<><InfoRow icon="call-outline" label={t("auth.phone")} value={user.phone} rtl={isRTL} ltr/><Divider/></>:null}
-      {user?.email?<><InfoRow icon="mail-outline" label={t("profile.email")} value={user.email} rtl={isRTL} ltr/><Divider/></>:null}
-      <InfoRow icon="id-card-outline" label={t("home.accountRole")} value={roles} rtl={isRTL}/>
-      <Divider/>
-      <ActionRow icon="create-outline" title={t("profile.accountEditTitle")} subtitle={t("profile.accountEditSubtitle")} rtl={isRTL} onPress={()=>router.push("/profile/account")}/>
-    </Card>
-
-
-    <SectionHeader onLayout={y=>{sectionPositions.current.roles=y;}} icon="layers-outline" title={t("settings.roles")} rtl={isRTL}/>
+    <SectionHeader onLayout={y=>{sectionPositions.current.roles=y;}} icon="layers-outline" title={t("phase84.subscriptions")} rtl={isRTL}/>
     <Card style={styles.sectionCard}>
       {!emailVerified?<View testID="profile-roles-locked" style={styles.lockedRolesNotice}>
         <View style={[styles.roleRow,direction]}>
@@ -194,7 +195,11 @@ function ProfileExperience(){
       {refereeExclusive?<View style={styles.lockedRolesNotice}>
         <AppText variant="caption" muted>{t("profile.refereeRoleRestriction")}</AppText>
       </View>:null}
-      <RoleSelector activeRoles={user?.roles??[]} prices={prices}
+      <View style={styles.subscriptionSummary} testID="phase84-subscription-summary">
+        <AppText variant="bodyLarge" weight="bold">{offers?t("phase84.activeCount",{count:offers.filter(o=>o.status==="ACTIVE").length}):t(offersError?"phase84.priceUnavailable":"common.loading")}</AppText>
+        <Button variant="ghost" label={t(offersError?"common.retry":"roles.checkSubscription")} disabled={!offers&& !offersError} onPress={()=>setOffersRevision(r=>r+1)}/>
+      </View>
+      <RoleSelector activeRoles={user?.roles??[]} offers={offers} language={language}
         emailVerified={emailVerified}
         refereeExclusive={refereeExclusive}
         rtl={isRTL}
@@ -223,6 +228,18 @@ function ProfileExperience(){
         </View>
       </>:null}
     </Card>
+
+    <SectionHeader onLayout={y=>{sectionPositions.current.account=y;}} icon="person-circle-outline" title={t("settings.account")} rtl={isRTL}/>
+    <Card style={styles.sectionCard}>
+      {hasConfiguredDisplayName?<><InfoRow icon="person-outline" label={t("auth.displayName")} value={user?.displayName??""} rtl={isRTL}/><Divider/></>:null}
+      {user?.username?<><InfoRow icon="at-outline" label={t("settings.username")} value={`@${user.username}`} rtl={isRTL} ltr/><Divider/></>:null}
+      {user?.phone?<><InfoRow icon="call-outline" label={t("auth.phone")} value={user.phone} rtl={isRTL} ltr/><Divider/></>:null}
+      {user?.email?<><InfoRow icon="mail-outline" label={t("profile.email")} value={user.email} rtl={isRTL} ltr/><Divider/></>:null}
+      <InfoRow icon="id-card-outline" label={t("home.accountRole")} value={roles} rtl={isRTL}/>
+      <Divider/>
+      <ActionRow icon="create-outline" title={t("profile.accountEditTitle")} subtitle={t("profile.accountEditSubtitle")} rtl={isRTL} onPress={()=>router.push("/profile/account")}/>
+    </Card>
+
 
     {/* A base normal account has no role dashboard to select. */}
     {dashboardChoices.length>0?<>
@@ -356,7 +373,8 @@ function ProfileExperience(){
 
 function RoleSelector({
   activeRoles,
-  prices,
+  offers,
+  language,
   emailVerified,
   refereeExclusive,
   rtl,
@@ -364,24 +382,27 @@ function RoleSelector({
   onSelect,
 }:{
   activeRoles:string[];
-  prices:Partial<Record<PaidRole,number>>;
+  offers:RoleSubscriptionOfferDto[]|null;
+  language:import("@leaguekick/localization").LanguageCode;
   emailVerified:boolean;
   refereeExclusive:boolean;
   rtl:boolean;
   t:(key:any,params?:Record<string,string|number>)=>string;
   onSelect:(role:PaidRole)=>void;
 }){
-  const options:Array<{role:PaidRole;icon:IconName;body:any;price:number}>=[
-    {role:"VENUE_OWNER",icon:"business-outline",body:"roles.ownerPaidBody",price:1000},
-    {role:"TEAM_MANAGER",icon:"people-outline",body:"roles.teamOwnerPaidBody",price:300},
-    {role:"COMPETITION_ADMIN",icon:"trophy-outline",body:"roles.competitionAdminBody",price:500},
+  const options:Array<{role:PaidRole;icon:IconName;body:any}>=[
+    {role:"VENUE_OWNER",icon:"business-outline",body:"roles.ownerPaidBody"},
+    {role:"TEAM_MANAGER",icon:"people-outline",body:"roles.teamOwnerPaidBody"},
+    {role:"COMPETITION_ADMIN",icon:"trophy-outline",body:"roles.competitionAdminBody"},
   ];
 
   return <View style={styles.roleList}>
     {options.map((option,index)=>{
-      const active=activeRoles.includes(option.role);
-      const locked=!active&&(!emailVerified||refereeExclusive||(option.role==="COMPETITION_ADMIN"&&activeRoles.some(r=>r==="VENUE_STAFF"||r==="PLATFORM_ADMIN")));
-      return <View key={option.role} style={[styles.roleItem,locked&&styles.roleItemLocked]}>
+      const offer=offers?.find(o=>o.role===option.role);
+      const active=offer?.status==="ACTIVE";
+      const deadline=offer?.activeUntil?formatLocalDateTimeParts(offer.activeUntil,language):null;
+      const locked=!emailVerified||refereeExclusive||(option.role==="COMPETITION_ADMIN"&&activeRoles.some(r=>r==="VENUE_STAFF"||r==="PLATFORM_ADMIN"));
+      return <View key={option.role} testID={"phase84-plan-"+option.role} style={[styles.roleItem,locked&&styles.roleItemLocked]}>
         {index>0?<Divider/>:null}
         <View style={[styles.roleRow,{flexDirection:rtl?"row-reverse":"row"}]}>
           <IconBox name={option.icon} positive={active}/>
@@ -392,17 +413,17 @@ function RoleSelector({
                 <Ionicons name="lock-closed-outline" size={13} color={colors.textMuted}/>
                 <AppText variant="caption" weight="semibold" muted>{t("profile.subscriptionLocked")}</AppText>
               </View>:null}
-              {active?<View style={styles.activeRoleBadge}>
-                <Ionicons name="checkmark-circle" size={14} color={colors.success}/>
-                <AppText variant="caption" weight="semibold" style={{color:colors.success}}>{t("roles.active")}</AppText>
+              {offer?<View style={[styles.activeRoleBadge,{backgroundColor:active?"#E9F8EF":offer.status==="PENDING"?"#FFF3D8":colors.surfaceMuted}]}>
+                <AppText variant="caption" weight="semibold" style={{color:active?colors.success:offer.status==="PENDING"?colors.warning:offer.status==="EXPIRED"?colors.danger:colors.textMuted}}>{t("roles.subscription."+offer.status)}</AppText>
               </View>:null}
             </View>
             <AppText variant="caption" muted>{t(option.body)}</AppText>
-            <AppText variant="caption" weight="bold" style={{color:colors.primary}} forceLtr>{prices[option.role]??option.price} AFN / {t("roles.month")}</AppText>
+            <AppText variant="bodyLarge" weight="bold" style={{color:colors.primary}} forceLtr>{offer?offer.monthlyPriceAfn+" AFN / "+t("roles.month"):"—"}</AppText>
+            {deadline&&(active||offer?.status==="EXPIRED")?<AppText variant="caption" muted>{t(active?"phase84.validUntil":"phase84.expiredOn")} · {deadline.date} · {deadline.time}</AppText>:null}
           </View>
         </View>
         <Button
-          label={active?t("roles.manageSubscription"):t("roles.viewSubscription")}
+          label={t(active?"roles.manageSubscription":offer?.status==="PENDING"?"roles.checkSubscription":offer?.status==="EXPIRED"?"phase67.renew":"roles.viewSubscription")}
           onPress={()=>onSelect(option.role)}
           disabled={locked}
           variant={active?"secondary":"primary"}
@@ -475,7 +496,7 @@ const styles=StyleSheet.create({
     backgroundColor:colors.primary,
     borderRadius:radius.lg,
     padding:spacing.lg,
-    gap:spacing.lg,
+    gap:spacing.md,
     shadowColor:colors.primary,
     shadowOpacity:0.2,
     shadowRadius:16,
@@ -563,9 +584,8 @@ const styles=StyleSheet.create({
     gap:0,
     padding:spacing.md,
   },
-  roleList:{
-    gap:0,
-  },
+  subscriptionSummary:{gap:spacing.xs,padding:spacing.sm,backgroundColor:colors.surfaceMuted,borderRadius:radius.md},
+  roleList:{gap:0},
   roleItem:{
     gap:spacing.sm,
     paddingVertical:spacing.xs,

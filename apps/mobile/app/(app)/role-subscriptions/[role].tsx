@@ -1,8 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
-import type { PaidRole, RoleSubscriptionOfferDto } from "@leaguekick/contracts";
-import { router, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {roleSubscriptionOfferDtoSchema,type PaidRole,type RoleSubscriptionOfferDto} from "@leaguekick/contracts";
+import { router, useLocalSearchParams,useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef,useState } from "react";
 import { View } from "react-native";
 import { ApiRequestError, authApi } from "../../../src/lib/api";
 import { formatLocalDateTimeParts } from "../../../src/lib/date-time";
@@ -24,8 +24,12 @@ function roleFromSlug(slug: string | undefined): PaidRole | null {
   return null;
 }
 
-export default function PaidRoleSubscriptionScreen() {
-  const { role: rawRole } = useLocalSearchParams<{ role: RoleSlug }>();
+export default function PaidRoleSubscriptionScreen(){
+  const {role}=useLocalSearchParams<{role:RoleSlug}>();
+  const {session}=useAuth();
+  return <SubscriptionDetail key={(session?.user.id??"anonymous")+":"+role} rawRole={role}/>;
+}
+function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
   const role = roleFromSlug(rawRole);
   const { session, revalidate } = useAuth();
   const emailVerified=session?.user.emailVerified===true;
@@ -39,29 +43,24 @@ export default function PaidRoleSubscriptionScreen() {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!session || !role) return;
-    setLoading(true);
-    setMessage(null);
-    try {
-      const result = await authApi.roleSubscriptions(session.accessToken);
-      const next = result.offers.find((item) => item.role === role) ?? null;
-      setOffer(next);
-      if (next?.status === "ACTIVE") await revalidate();
-    } catch (error) {
-      setMessage(error instanceof ApiRequestError ? error.message : t("roles.subscriptionLoadError"));
-    } finally {
-      setLoading(false);
-    }
-  }, [revalidate, role, session, t]);
-
-  useEffect(() => {
-    if (!role) {
-      router.replace("/settings");
-      return;
-    }
-    void load();
-  }, [load, role]);
+  const token=session?.accessToken;
+  const [revision,setRevision]=useState(0);
+  const mounted=useRef(true);
+  const submitLock=useRef(false);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useFocusEffect(useCallback(()=>{
+    if(!token||!role)return;
+    const controller=new AbortController();
+    setLoading(true);setOffer(null);setMessage(null);
+    void authApi.roleSubscriptions(token,controller.signal).then(result=>{
+      const next=roleSubscriptionOfferDtoSchema.array().parse(result.offers).find(item=>item.role===role);
+      if(!next)throw Error("Missing subscription offer");
+      if(!controller.signal.aborted)setOffer(next);
+    }).catch(error=>{if(!controller.signal.aborted)setMessage(error instanceof ApiRequestError?error.message:t("roles.subscriptionLoadError"));})
+      .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    return()=>controller.abort();
+  },[token,role,revision,t]));
+  useEffect(()=>{if(!role)router.replace("/settings");},[role]);
 
   const capabilities = useMemo(() => {
     if(role==="COMPETITION_ADMIN")return ["roles.competitionCapabilityAssigned","roles.competitionCapabilityRegistrations","roles.competitionCapabilityFixtures","roles.competitionCapabilityResults"];
@@ -89,7 +88,7 @@ export default function PaidRoleSubscriptionScreen() {
   const title = t(role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":role === "VENUE_OWNER" ? "roles.venueOwner" : "roles.teamOwner");
   const active = offer?.status === "ACTIVE";
   const pending = offer?.status === "PENDING";
-  const price = offer?.monthlyPriceAfn ?? (role==="COMPETITION_ADMIN"?500:role === "VENUE_OWNER" ? 1000 : 300);
+  const price = offer?.monthlyPriceAfn??null;
   // The API sends UTC instants. Show an understandable Afghanistan-local deadline, never a raw timestamp.
   const validUntil = offer?.activeUntil && Number.isFinite(Date.parse(offer.activeUntil))
     ? formatLocalDateTimeParts(offer.activeUntil, language)
@@ -97,6 +96,8 @@ export default function PaidRoleSubscriptionScreen() {
 
   async function submit() {
     if(!session||!emailVerified||refereeExclusive||competitionIneligible||!offer)return;
+    if(submitLock.current)return;
+    submitLock.current=true;
     setRequesting(true);
     setMessage(null);
     try {
@@ -104,28 +105,33 @@ export default function PaidRoleSubscriptionScreen() {
         paymentReference: paymentReference.trim(),
         expectedMonthlyPriceAfn:offer.monthlyPriceAfn,
       });
-      setOffer(result.offer);
+      if(!mounted.current)return;
+      setOffer(roleSubscriptionOfferDtoSchema.parse(result.offer));
+      setPaymentReference("");
       setMessage(t("roles.paymentSubmitted"));
     } catch (error) {
-      setMessage(error instanceof ApiRequestError ? error.message : t("roles.subscriptionRequestError"));
+      if(mounted.current){
+        if(error instanceof ApiRequestError&&error.code==="SUBSCRIPTION_PRICE_CHANGED"){setOffer(null);setRevision(r=>r+1);}
+        setMessage(error instanceof ApiRequestError ? error.message : t("roles.subscriptionRequestError"));
+      }
     } finally {
-      setRequesting(false);
+      submitLock.current=false;if(mounted.current)setRequesting(false);
     }
   }
 
   async function checkStatus() {
     setChecking(true);
     try {
-      await load();
       await revalidate();
+      if(mounted.current)setRevision(r=>r+1);
     } finally {
-      setChecking(false);
+      if(mounted.current)setChecking(false);
     }
   }
 
   if(loading)return <Screen showHeader><DataLoadingState variant="detail" minHeight={500}/></Screen>;
 
-  return <Screen showHeader>
+  return <Screen showHeader testID="phase84-subscription-detail" style={{maxWidth:760}}>
     <View style={{ gap: spacing.xs }}>
       <AppText variant="title" weight="bold">{title}</AppText>
       <AppText muted>{t(role==="COMPETITION_ADMIN"?"roles.competitionAdminBody":role === "VENUE_OWNER" ? "roles.venueOwnerPageBody" : "roles.teamOwnerPageBody")}</AppText>
@@ -142,10 +148,11 @@ export default function PaidRoleSubscriptionScreen() {
         </View>
       </View>
       <View style={[styles.priceRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <AppText variant="title" weight="bold" style={{ color: colors.primary }} forceLtr>{price} AFN</AppText>
+        <AppText variant="title" weight="bold" style={{ color: colors.primary }} forceLtr>{price===null?"—":price+" AFN"}</AppText>
         <AppText muted>{t("roles.perMonth")}</AppText>
       </View>
-      {offer ? <View style={styles.statusLine}>
+      {!offer?<AppText muted>{t("phase84.priceUnavailable")}</AppText>:null}
+      {offer ? <View style={[styles.statusLine,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <AppText variant="caption" muted>{t("roles.subscriptionStatus")}</AppText>
         <AppText weight="bold" style={{ color: active ? colors.success : pending ? colors.warning : colors.text }}>
           {t(`roles.subscription.${offer.status}` as never)}
@@ -163,19 +170,11 @@ export default function PaidRoleSubscriptionScreen() {
       </View> : null}
     </Card>
 
-    <Card style={styles.capabilityCard}>
-      <AppText variant="bodyLarge" weight="bold">{t("roles.capabilitiesTitle")}</AppText>
-      <AppText muted>{t("roles.capabilitiesBody")}</AppText>
-      {capabilities.map((key) => <View key={key} style={[styles.capability, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <View style={styles.check}><Ionicons name="checkmark" size={16} color={colors.success}/></View>
-        <AppText style={{ flex: 1 }}>{t(key as never)}</AppText>
-      </View>)}
-    </Card>
-
     {message ? <Card style={styles.messageCard}>
       <AppText accessibilityRole="alert">{message}</AppText>
     </Card> : null}
 
+    {!offer?<Button label={t("common.retry")} onPress={()=>setRevision(r=>r+1)} variant="secondary"/>:null}
     {!emailVerified?<Card style={styles.lockedCard} testID="role-subscription-email-required">
       <View style={[styles.priceHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="lock-closed-outline" size={24} color={colors.warning}/>
@@ -192,19 +191,21 @@ export default function PaidRoleSubscriptionScreen() {
       <AppText muted>{t("profile.refereeRoleRestriction")}</AppText>
     </Card>:null}
     {competitionIneligible?<Card style={styles.lockedCard}><AppText muted>{t("roles.competitionAdminIneligible")}</AppText></Card>:null}
-    {!loading && offer && !active && !pending && emailVerified && !refereeExclusive && !competitionIneligible ? <Card style={styles.subscribeCard}>
+    {!loading && offer && price!==null && !active && !pending && emailVerified && !refereeExclusive && !competitionIneligible ? <Card style={styles.subscribeCard}>
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscribeTitle")}</AppText>
       <AppText muted>{t("roles.subscribeBody",{amount:price})}</AppText>
       <TextField
         label={t("roles.paymentReference")}
         value={paymentReference}
         onChangeText={setPaymentReference}
+        maxLength={120}
+        editable={!requesting}
         placeholder={t("roles.paymentReferencePlaceholder")}
         forceLtr
       />
       <AppText variant="caption" muted>{t("roles.manualPaymentNote")}</AppText>
       <Button
-        label={t("roles.subscribeAfterPayment")}
+        label={t(offer.status==="EXPIRED"?"phase84.renewRequest":"roles.subscribeAfterPayment")}
         onPress={() => void submit()}
         loading={requesting}
       />
@@ -221,22 +222,33 @@ export default function PaidRoleSubscriptionScreen() {
       <Ionicons name="checkmark-circle-outline" size={30} color={colors.success}/>
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscriptionActiveTitle")}</AppText>
       <AppText muted>{t("roles.subscriptionActiveBody")}</AppText>
+      <AppText muted>{t("phase84.manualRenewal")}</AppText>
+      <Button label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
       <Button
         label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
         onPress={() => role==="COMPETITION_ADMIN"?router.replace("/competition-admin"):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
       />
     </Card> : null}
 
+    <Card style={styles.capabilityCard}>
+      <AppText variant="bodyLarge" weight="bold">{t("roles.capabilitiesTitle")}</AppText>
+      <AppText muted>{t("roles.capabilitiesBody")}</AppText>
+      {capabilities.map((key) => <View key={key} style={[styles.capability, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
+        <View style={styles.check}><Ionicons name="checkmark" size={16} color={colors.success}/></View>
+        <AppText style={{ flex: 1 }}>{t(key as never)}</AppText>
+      </View>)}
+    </Card>
+
     <Button label={t("owner.back")} onPress={() => router.back()} variant="ghost"/>
   </Screen>;
 }
 
 const styles = {
-  priceCard: { gap: spacing.md, borderColor: colors.primary },
+  priceCard: { gap: spacing.md, borderColor: colors.primaryBorder },
   priceHeader: { alignItems: "center" as const, gap: spacing.md },
   priceIcon: { width: 54, height: 54, borderRadius: radius.md, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: colors.primarySoft },
   priceRow: { alignItems: "baseline" as const, gap: spacing.sm },
-  statusLine: { gap: 4 },
+  statusLine: { gap: spacing.sm, flexWrap:"wrap" as const,alignItems:"center" as const,justifyContent:"space-between" as const },
   validUntilCard: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.primarySoft },
   capabilityCard: { gap: spacing.md },
   capability: { alignItems: "center" as const, gap: spacing.sm },

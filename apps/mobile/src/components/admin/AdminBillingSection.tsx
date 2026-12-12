@@ -14,6 +14,7 @@ import { adminApi,ApiRequestError } from "../../lib/api";
 import type {AdminSubscriptionDirectoryFilter} from "@leaguekick/contracts";
 import { styles } from "./AdminStyles";
 import type { AdminAction } from "./admin-action";
+import { PaidRolePricePanel } from "./PaidRolePricePanel";
 import { SubscriptionPagination } from "./SubscriptionPagination";
 import { adminPageCount } from "../../lib/admin-pagination";
 
@@ -79,6 +80,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
   useEffect(()=>{setTarget("");setPaymentRef("");setReason("");setPaymentVenueId("");setPayments([]);},[q,status,rolePage,venuePage,revision,refreshVersion]);
   const date=(raw:string|null)=>raw?formatCompetitionDateTime(raw,language):"—";
   return <>
+    <PaidRolePricePanel key={token} token={token} busy={busy} action={action} refreshVersion={refreshVersion}/>
     <Card style={styles.panel} onLayout={e=>setPanelWidth(e.nativeEvent.layout.width)}><TextField label={copy.search} value={q} onChangeText={v=>{setQ(v);setRolePage(1);setVenuePage(1);}}/><View style={{flexDirection:dir,flexWrap:"wrap",gap:spacing.sm}}>{(["ALL","PENDING","ACTIVE","TRIAL","EXPIRED","CANCELLED","NOT_STARTED"] as const).map(v=><Button key={v} label={v==="ALL"?copy.all:statusLabel(v)} variant="secondary" selected={status===v} disabled={busy} onPress={()=>{setStatus(v);setRolePage(1);setVenuePage(1);}}/>)}</View><AppText muted>{copy.hint}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>setRevision(r=>r+1)} disabled={busy}/></Card>
     <Card style={styles.panel}>
       <View style={styles.tableHeader}>
