@@ -124,11 +124,46 @@ async function scenario(role,language,width){
     }else if(role==="admin"){
       await visible(page.getByTestId("phase79-admin-web-workspace"));
       await visible(page.getByTestId("admin-nav-menu").or(page.getByTestId("admin-nav-group-overview")).first());
+      if(width>=1024&&language==="en"){
+        const menu=page.getByTestId("admin-nav-menu");
+        if(await menu.isVisible())await menu.click();
+        if(!await page.getByTestId("admin-nav-subscriptions").isVisible())await page.getByTestId("admin-nav-group-commercial").click();
+        await page.getByTestId("admin-nav-subscriptions").click();
+        const input=page.getByTestId("phase84-price-COMPETITION_ADMIN"),save=page.getByTestId("phase84-save-COMPETITION_ADMIN");
+        await visible(input);
+        assert.equal(await input.inputValue(),"500");
+        async function changePrice(expected,next){
+          await input.fill(String(next));
+          await save.click();
+          await visible(page.getByTestId("phase67-confirm-dialog"));
+          const reply=page.waitForResponse(r=>r.url().includes("/api/v1/admin/role-subscription-prices/COMPETITION_ADMIN")&&r.request().method()==="PUT");
+          await page.getByTestId("phase67-confirm-submit").click();
+          const response=await reply;
+          assert.equal(response.status(),200);
+          assert.deepEqual(response.request().postDataJSON(),{monthlyPriceAfn:next,expectedMonthlyPriceAfn:expected});
+          assert.equal((await response.json()).prices.COMPETITION_ADMIN,next);
+          await page.getByTestId("phase67-confirm-dialog").waitFor({state:"hidden"});
+          await page.waitForFunction(v=>document.querySelector('[data-testid="phase84-price-COMPETITION_ADMIN"]')?.value===String(v),next);
+        }
+        await changePrice(500,550);
+        await changePrice(550,500);
+        await page.screenshot({path:resolve(out,slug+"-phase84-price-editor.png")});
+      }
       await navigate("/owner/overview");await page.waitForURL(/\/dashboard(?:[?#].*)?$/,{timeout:35000});
       await visible(page.getByTestId("phase76-platform-admin"));
     }else{
       await visible(page.getByTestId("phase76-competition-admin"));
       await page.getByTestId("phase76-competition-admin").click();
+      await page.waitForURL(/\/competition-admin$/,{timeout:35000});
+      await visible(page.getByTestId("phase78-open-"+fixture.competitionId));
+      await page.getByRole("button",{name:translate(language,"roles.manageSubscription"),exact:true}).click();
+      await page.waitForURL(/\/role-subscriptions\/competition-admin$/,{timeout:35000});
+      const detail=page.getByTestId("phase84-subscription-detail");
+      await visible(detail.getByText("500 AFN",{exact:true}));
+      await visible(detail.getByText(translate(language,"roles.subscription.ACTIVE"),{exact:true}));
+      await visible(detail.getByText(translate(language,"roles.accessEndsAt"),{exact:true}));
+      await page.screenshot({path:resolve(out,slug+"-phase84-subscription.png")});
+      await detail.getByRole("button",{name:translate(language,"phase78.workspace"),exact:true}).click();
       await page.waitForURL(/\/competition-admin$/,{timeout:35000});
       await visible(page.getByTestId("phase78-open-"+fixture.competitionId));
       assert.equal(await page.getByTestId("phase78-open-"+fixture.unassignedCompetitionId).count(),0);

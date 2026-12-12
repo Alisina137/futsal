@@ -47,6 +47,8 @@ function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
   const [revision,setRevision]=useState(0);
   const mounted=useRef(true);
   const submitLock=useRef(false);
+  const revalidateRef=useRef(revalidate);revalidateRef.current=revalidate;
+  const roleAccessRef=useRef(session?.user.roles);roleAccessRef.current=session?.user.roles;
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useFocusEffect(useCallback(()=>{
     if(!token||!role)return;
@@ -55,7 +57,10 @@ function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
     void authApi.roleSubscriptions(token,controller.signal).then(result=>{
       const next=roleSubscriptionOfferDtoSchema.array().parse(result.offers).find(item=>item.role===role);
       if(!next)throw Error("Missing subscription offer");
-      if(!controller.signal.aborted)setOffer(next);
+      if(!controller.signal.aborted){
+        setOffer(next);
+        if(next.status==="ACTIVE"&&!roleAccessRef.current?.includes(role))void revalidateRef.current();
+      }
     }).catch(error=>{if(!controller.signal.aborted)setMessage(error instanceof ApiRequestError?error.message:t("roles.subscriptionLoadError"));})
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return()=>controller.abort();

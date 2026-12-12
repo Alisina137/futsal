@@ -40,7 +40,11 @@ export function PaidRolePricePanel({token,busy,action,refreshVersion}:{token:str
       <TextField testID={"phase84-price-"+role} label={t("phase84.monthlyPrice")} value={value} onChangeText={v=>setDraft(prev=>({...prev,[role]:v}))} keyboardType="number-pad" forceLtr editable={!busy} error={next===null?t("phase84.invalidPrice"):undefined}/>
       <Button testID={"phase84-save-"+role} label={t("common.save")} variant="secondary" disabled={busy||next===null||next===old} onPress={()=>{
        if(next===null||next===old)return;
-       void action(()=>adminApi.updatePaidRolePrice(token,role,{monthlyPriceAfn:next,expectedMonthlyPriceAfn:old}),t("phase84.priceSaved"),true,t("phase84.priceChange",{role:label,old,next}));
+       void action(async()=>{
+        const result=await adminApi.updatePaidRolePrice(token,role,{monthlyPriceAfn:next,expectedMonthlyPriceAfn:old});
+        if(!isPaidRolePriceCatalog(result.prices))throw Error("Invalid price catalog response");
+        setCatalog(result.prices);setDraft(Object.fromEntries(roles.map(r=>[r,String(result.prices[r])])));
+       },t("phase84.priceSaved"),true,t("phase84.priceChange",{role:label,old,next}));
       }}/>
     </View>;
    }):null}
