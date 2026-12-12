@@ -1,8 +1,23 @@
 import * as FileSystem from "expo-file-system/legacy";
 import {catalog,MAP_RELEASE,type MapRegion} from "./offline-map-model";
+import {prepareFileArchive} from "./prepare-local-map";
 let busy=false;
 const root=()=>{if(!FileSystem.documentDirectory)throw Error("Local map storage unavailable");return FileSystem.documentDirectory+"offline-maps-v"+catalog.version+"/";};
-export const archiveUri=(r:MapRegion)=>r.id===catalog.bundled.id?"asset://kabul.pmtiles":root()+r.file;
+const bundledSource="asset://kabul.pmtiles";
+export const archiveUri=(r:MapRegion)=>root()+(r.id===catalog.bundled.id?"bundled-kabul-"+r.md5+".pmtiles":r.file);
+const preparations=new Map<string,Promise<string>>();
+export function prepareMapArchive(r:MapRegion):Promise<string>{
+ const existing=preparations.get(r.id);if(existing)return existing;
+ const pending=Promise.resolve().then(()=>prepareFileArchive({
+  info:async uri=>FileSystem.getInfoAsync(uri,{md5:true}),
+  copy:(from,to)=>FileSystem.copyAsync({from,to}),
+  move:(from,to)=>FileSystem.moveAsync({from,to}),
+  remove:uri=>FileSystem.deleteAsync(uri,{idempotent:true}),
+  mkdir:()=>FileSystem.makeDirectoryAsync(root(),{intermediates:true}),
+  free:()=>FileSystem.getFreeDiskStorageAsync(),
+ },archiveUri(r),r,r.id===catalog.bundled.id?bundledSource:undefined)).finally(()=>preparations.delete(r.id));
+ preparations.set(r.id,pending);return pending;
+}
 export async function installedMaps(){
  if(!FileSystem.documentDirectory)return [];
  const entries=await Promise.all(catalog.regions.map(async region=>{

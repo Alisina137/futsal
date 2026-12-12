@@ -5,18 +5,19 @@ import {useCallback,useMemo,useRef,useEffect,useState} from "react";
 import {StyleSheet,View,Pressable} from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors} from "@leaguekick/design-tokens";
-import {bestRegion,catalog,regionName,validPoint,type Point,type MapRegion} from "../../lib/offline-map-model";
-import {archiveUri,installedMaps} from "../../lib/offline-map-storage";
+import {bestRegion,regionName,validPoint,type Point,type MapRegion} from "../../lib/offline-map-model";
+import {prepareMapArchive,installedMaps} from "../../lib/offline-map-storage";
+import {localPmtilesUrl} from "../../lib/prepare-local-map";
 import {NearbyVenuesMap as OnlineMap} from "./NearbyVenuesMap";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {useMapScrollIsolation} from "../ui/ScrollInteractionContext";
 type Props={position:Point;venues:NearbyVenueDto[];onSelect:(id:string)=>void;onFailed:()=>void;onReady:()=>void;maxPins?:number;showOrigin?:boolean;};
-function styleFor(region:MapRegion){
+function styleFor(uri:string){
  const fill=(id:string,layer:string,color:string,minzoom=0)=>({id,type:"fill",source:"local","source-layer":layer,minzoom,paint:{"fill-color":color}});
  const line=(id:string,layer:string,color:string,width:unknown,minzoom=0)=>({id,type:"line",source:"local","source-layer":layer,minzoom,layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":color,"line-width":width}});
- return JSON.stringify({version:8,sources:{local:{type:"vector",url:"pmtiles://"+archiveUri(region),attribution:"© OpenStreetMap contributors · BBBike"}},layers:[
+ return JSON.stringify({version:8,sources:{local:{type:"vector",url:localPmtilesUrl(uri),attribution:"© OpenStreetMap contributors · BBBike"}},layers:[
  {id:"background",type:"background",paint:{"background-color":"#f2efe7"}},
  fill("land","land","#e7ebdb"),fill("landuse","land_use","#e1eadb"),fill("sites","sites","#e5e8e0"),
  fill("water","water_polygons","#a8d6ed"),line("streams","water_lines","#8ac7e4",1.5),
@@ -27,21 +28,36 @@ function styleFor(region:MapRegion){
  line("rail","railways","#9fa5a9",1,10),line("boundaries","boundaries","#aab0a4",.8)]});
 }
 export function NearbyVenuesMap(props:Props){
- const {position,venues,onSelect,onReady,onFailed,maxPins=10,showOrigin=true}=props;
+ const {position,venues,onSelect,onReady,maxPins=10,showOrigin=true}=props;
  const {t,language,isRTL}=useLocale();const [downloads,setDownloads]=useState<MapRegion[]>([]);
- const [checked,setChecked]=useState(false);const [selectedGroup,setSelectedGroup]=useState<NearbyVenueDto[]>([]);
- useFocusEffect(useCallback(()=>{let live=true;void installedMaps().then(rows=>{if(live){setDownloads(rows);setChecked(true);}}).catch(()=>{if(live)setChecked(true);});return()=>{live=false;};},[]));
+ const [checked,setChecked]=useState(false);const [focused,setFocused]=useState(false);const [selectedGroup,setSelectedGroup]=useState<NearbyVenueDto[]>([]);
+ useFocusEffect(useCallback(()=>{let live=true;setFocused(true);setChecked(false);void installedMaps().then(rows=>{if(live){setDownloads(rows);setChecked(true);}}).catch(()=>{if(live)setChecked(true);});return()=>{live=false;setFocused(false);};},[]));
  const camera=useRef<CameraRef>(null);
  const gesture=useMapScrollIsolation();
- const region=bestRegion(position,downloads);
- useEffect(()=>{if(region)camera.current?.jumpTo({center:[position.longitude,position.latitude],zoom:13});},[position.longitude,position.latitude,region?.id]);
- useEffect(()=>{return gesture.release;},[region?.id,gesture.release]);
- const style=useMemo(()=>region?styleFor(region):null,[region?.id]);
+ const region=checked&&focused?bestRegion(position,downloads):null;
+ const [prepared,setPrepared]=useState<{id:string;uri:string}|null>(null);
+ const [failedRegion,setFailedRegion]=useState<string|null>(null);
+ const [loaded,setLoaded]=useState(false);
+ const readyCallback=useRef(onReady);readyCallback.current=onReady;
+ const failNative=useCallback(()=>{gesture.release();if(region)setFailedRegion(region.id);},[region?.id,gesture.release]);
+ useEffect(()=>{
+  let active=true;setPrepared(null);setLoaded(false);setSelectedGroup([]);
+  if(region&&focused&&checked&&failedRegion!==region.id){
+   void prepareMapArchive(region).then(uri=>{if(active)setPrepared({id:region.id,uri});}).catch(()=>{if(active)setFailedRegion(region.id);});
+  }
+  return()=>{active=false;gesture.release();};
+ },[region?.id,focused,checked,failedRegion,gesture.release]);
+ const uri=prepared&&prepared.id===region?.id&&focused&&checked&&failedRegion!==region?.id?prepared.uri:null;
+ const style=useMemo(()=>uri?styleFor(uri):null,[uri]);
+ // Do not call the native camera before its style/viewport is ready.
+ useEffect(()=>{if(uri&&loaded&&validPoint(position))camera.current?.jumpTo({center:[position.longitude,position.latitude],zoom:13});},[position.longitude,position.latitude,uri,loaded]);
+ useEffect(()=>{if(!uri||loaded)return;const timeout=setTimeout(failNative,15000);return()=>clearTimeout(timeout);},[uri,loaded,failNative]);
  const groups=useMemo(()=>{const map=new globalThis.Map<string,NearbyVenueDto[]>();for(const v of venues.filter(validPoint).slice(0,Math.min(25,Math.max(1,maxPins)))){const key=v.latitude.toFixed(5)+":"+v.longitude.toFixed(5);const old=map.get(key)??[];old.push(v);map.set(key,old);}return [...map.values()];},[venues,maxPins]);
+ if(!focused||!checked||(region&&!style&&failedRegion!==region.id))return <View style={{gap:8}}><AppText variant="caption" muted>{t("offlineMaps.checking")}</AppText></View>;
  if(!region||!style)return <View style={{gap:8}}>
    <Button variant="secondary" label={t("offlineMaps.title")} onPress={()=>router.push("/venues/offline-maps")}/>
-   <AppText variant="caption" muted>{t(checked?"offlineMaps.onlineFallback":"offlineMaps.checking")}</AppText>
-   {checked?<OnlineMap {...props}/>:null}
+   <AppText variant="caption" muted>{t(region&&failedRegion===region.id?"offlineMaps.localFallback":"offlineMaps.onlineFallback")}</AppText>
+   <OnlineMap {...props}/>
  </View>;
  return <View testID="nearby-venues-map" style={{gap:6}}>
    <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="checkmark-circle" size={18} color={colors.success}/><AppText variant="caption" weight="semibold" style={{flex:1}}>{regionName(region,language)} · {t("offlineMaps.localReady")}</AppText><Pressable accessibilityRole="button" onPress={()=>router.push("/venues/offline-maps")} style={styles.action}><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{t("offlineMaps.title")}</AppText></Pressable></View>
@@ -50,7 +66,7 @@ export function NearbyVenuesMap(props:Props){
       onRegionWillChange={event=>gesture.regionChanging(event.nativeEvent.userInteraction)}
       onRegionIsChanging={event=>gesture.regionChanging(event.nativeEvent.userInteraction)}
       onRegionDidChange={gesture.regionFinished}
-      onDidFinishLoadingStyle={onReady} onDidFailLoadingMap={()=>{gesture.release();onFailed();}}>
+      onDidFinishLoadingStyle={()=>{setLoaded(true);readyCallback.current();}} onDidFailLoadingMap={failNative}>
       <Camera ref={camera} initialViewState={{center:[position.longitude,position.latitude],zoom:13}}/>
       {showOrigin?<Marker id="origin" lngLat={[position.longitude,position.latitude]}><View style={styles.origin}/></Marker>:null}
       {groups.map(group=>{const v=group[0]!;return <Marker key={v.id} id={v.id} lngLat={[v.longitude,v.latitude]} anchor="bottom" onPress={()=>{if(group.length===1){setSelectedGroup([]);onSelect(v.id);}else setSelectedGroup(group);}}><View style={styles.pin}><Ionicons name="football-outline" color={colors.primary} size={17}/><AppText numberOfLines={2} variant="caption" weight="semibold" style={{maxWidth:100}}>{group.length>1?String(group.length):v.name}</AppText></View></Marker>;})}

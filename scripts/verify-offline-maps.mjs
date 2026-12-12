@@ -3,12 +3,12 @@ const buf=fs.readFileSync(new URL("../"+root+"assets/maps/kabul.pmtiles",import.
 for(const r of catalog.regions){assert.ok(r.bytes>127&&/^[a-z0-9-]+\.pmtiles$/.test(r.file)&&/^[0-9a-f]{32}$/.test(r.md5));assert.ok(r.bounds[0]<r.bounds[2]&&r.bounds[1]<r.bounds[3]);}
 const storage=read(root+"src/lib/offline-map-storage.ts"),map=read(root+"src/components/venues/VenueDiscoveryMap.android.tsx"),cache=read(root+"src/lib/offline-venue-pins.ts"),gps=read(root+"src/components/venues/NearbyDeviceLocation.native.tsx");
 assert.ok(storage.includes("documentDirectory")&&storage.includes("info.md5!==r.md5")&&storage.includes("moveAsync")&&storage.includes("getFreeDiskStorageAsync"));
-assert.ok(map.includes('url:"pmtiles://"+archiveUri(region)')&&map.includes("showOrigin?")&&map.includes("onSelect(v.id)"));assert.ok(!gps.includes("react-native-maps")&&gps.includes("requestForegroundPermissionsAsync"));assert.ok(cache.includes("MAX_AGE=7*86400000")&&cache.includes("onlineBookingEnabled:false"));
+assert.ok(map.includes('url:localPmtilesUrl(uri)')&&map.includes("prepareMapArchive(region)")&&storage.includes('FileSystem.copyAsync({from,to})')&&storage.includes("bundled-kabul-")&&map.includes("showOrigin?")&&map.includes("onSelect(v.id)"));assert.ok(!gps.includes("react-native-maps")&&gps.includes("requestForegroundPermissionsAsync"));assert.ok(cache.includes("MAX_AGE=7*86400000")&&cache.includes("onlineBookingEnabled:false"));
 console.log("Offline map verified: actual bundled PMTiles, 35 download entries, integrity and local path, GPS separation, public cache.");
 
 const screen=read(root+"src/components/ui/Screen.tsx"),gesture=read(root+"src/components/ui/ScrollInteractionContext.ts"),online=read(root+"src/components/venues/NearbyVenuesMap.tsx");
 assert.ok(screen.includes("scrollEnabled={!interactionLocked}")&&screen.includes("enabled={!interactionLocked}"));
 assert.ok(gesture.includes("onTouchStart:start")&&gesture.includes("onTouchEnd:end")&&gesture.includes("onTouchCancel:release")&&gesture.includes("touches.current===0")&&gesture.includes("useFocusEffect")&&gesture.includes("subscription.remove();release()"));
 assert.ok(map.includes("{...gesture.touchHandlers}")&&map.includes("event.nativeEvent.userInteraction")&&map.includes("onRegionDidChange={gesture.regionFinished}"));
-assert.ok(online.includes("nestedScrollEnabled")&&online.includes("{...gesture.touchHandlers}"));
+assert.ok(map.includes('onDidFailLoadingMap={failNative}')&&map.includes('offlineMaps.localFallback')&&map.includes('if(uri&&loaded&&validPoint(position))'));assert.ok(online.includes("nestedScrollEnabled")&&online.includes("{...gesture.touchHandlers}"));
 console.log("Map gesture isolation verified: parent scrolling and refresh lock, final finger release, cancel/blur cleanup and native/online map coverage.");

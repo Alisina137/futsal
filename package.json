@@ -87,7 +87,7 @@
     "verify:notifications-phase1": "node scripts/verify-notifications-phase1.mjs",
     "verify:notifications-phase3": "node scripts/verify-notifications-phase3.mjs",
     "verify:venue-recommendations": "node scripts/verify-venue-recommendations.mjs",
-    "verify:default-location": "node scripts/verify-default-location.mjs && node scripts/verify-offline-maps.mjs && node --experimental-strip-types --test scripts/tests/map-scroll-interaction.test.mjs",
+    "verify:default-location": "node scripts/verify-default-location.mjs && node scripts/verify-offline-maps.mjs && node --experimental-strip-types --test scripts/tests/map-scroll-interaction.test.mjs scripts/tests/prepare-local-map.test.mjs",
     "verify:venue-discovery": "node scripts/verify-venue-discovery.mjs",
     "verify:venue-cards": "node scripts/verify-venue-result-cards.mjs",
     "verify:venues-phase1": "node scripts/verify-venues-phase1.mjs",
