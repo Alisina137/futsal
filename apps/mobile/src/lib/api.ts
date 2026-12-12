@@ -500,7 +500,7 @@ export const authApi = {
 };
 
 export const ownerApi = {
-  staff:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").VenueStaffDirectory>("/api/v1/owner/staff",{cache:"no-store",signal},token),
+  staff:(token:string,signal?:AbortSignal)=>request<import("@leaguekick/contracts").VenueStaffDirectory>("/api/v1/owner/staff",{cache:"no-store",...(signal?{signal}:{})},token),
   createStaff:(token:string,input:import("@leaguekick/contracts").VenueStaffCreate)=>request<import("@leaguekick/contracts").VenueStaffIssue>("/api/v1/owner/staff",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
   editStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffEdit)=>request<{staff:import("@leaguekick/contracts").VenueStaffDto}>("/api/v1/owner/staff/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify(input),cache:"no-store"},token),
   suspendStaff:(token:string,id:string,input:import("@leaguekick/contracts").VenueStaffAction)=>request<{staff:import("@leaguekick/contracts").VenueStaffDto}>("/api/v1/owner/staff/"+encodeURIComponent(id)+"/suspend",{method:"POST",body:JSON.stringify(input),cache:"no-store"},token),
