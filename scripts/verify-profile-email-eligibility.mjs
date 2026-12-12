@@ -29,7 +29,7 @@ for(const m of [
   "heroEdit",
 ])assert.ok(screen.includes(m),"Profile role/identity styling regression: "+m);
 
-assert.ok(subscriptions.includes("if(!session||!emailVerified||refereeExclusive)return")&&
+assert.ok(subscriptions.includes("if(!session||!emailVerified||refereeExclusive||competitionIneligible||!offer)return")&&
   subscriptions.includes("emailVerified && !refereeExclusive")&&
   subscriptions.includes('testID="role-subscription-email-required"')&&
   subscriptions.includes('router.push("/profile/email")'),

@@ -537,7 +537,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       const [actor]=await tx.select({id:users.id}).from(users).where(and(eq(users.id,actorId),eq(users.status,"ACTIVE"),isNotNull(users.emailVerifiedAt))).for("share").limit(1);
       if(!actor)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Your account cannot administer this competition.");
       await this.requireCompetitionSubscription(tx,actorId,now);
-      const [incompatible]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actorId),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN"]))).limit(1);
+      const [incompatible]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actorId),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN","VENUE_STAFF"]))).limit(1);
       const [referee]=await tx.select({id:venueReferees.userId}).from(venueReferees).where(eq(venueReferees.userId,actorId)).limit(1);
       if(incompatible||referee)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Your current role cannot administer this competition.");
       const [host]=await tx.select({venueId:competitions.venueId,ownerId:venues.ownerUserId}).from(competitions).innerJoin(venues,eq(venues.id,competitions.venueId)).where(eq(competitions.id,competitionId)).limit(1);
@@ -564,7 +564,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       await this.assertOrganizer(tx,competition.venueId,ownerId,now,competitionId);
       const [target]=await tx.select({id:users.id}).from(users).where(and(eq(users.usernameNormalized,username.trim().toLowerCase()),eq(users.status,"ACTIVE"),isNotNull(users.emailVerifiedAt))).limit(1);
       if(!target||target.id===ownerId)throw errors.badRequest("COMPETITION_ADMIN_INELIGIBLE","Choose another active verified account.");
-      const [blocked]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,target.id),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN"]))).limit(1);
+      const [blocked]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,target.id),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN","VENUE_STAFF"]))).limit(1);
       const [referee]=await tx.select({id:venueReferees.userId}).from(venueReferees).where(eq(venueReferees.userId,target.id)).limit(1);
       if(blocked||referee)throw errors.badRequest("COMPETITION_ADMIN_INELIGIBLE","Choose an eligible account.");
       await this.requireCompetitionSubscription(tx,target.id,now);

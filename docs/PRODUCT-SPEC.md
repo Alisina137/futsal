@@ -49,9 +49,9 @@ Futsal uses one account identity independently from product roles.
 - A normal authenticated account already has the free player experience and does not need to activate a global Player role.
 - Profile exposes only two self-service management subscriptions: **Venue Owner (1000 AFN/month)** and **Team Owner (300 AFN/month)**. Submitting a payment confirmation creates a pending request; only platform-admin payment confirmation activates the management role.
 - Player and Referee are not self-service global roles. A Team Owner grants **team-scoped Player** membership through team invitations. A Venue Owner grants **venue-scoped Referee** access for that owner’s venue, and only those granted referees may be assigned to that venue’s competition matches.
-- Privileged operational roles such as Venue Staff, Competition Admin, and Platform Admin remain controlled assignments.
+- Venue Staff and Platform Admin remain controlled assignments. Competition Admin requires a paid subscription and explicit competition assignment.
 - Activating Team Manager also enables Player capability because team participation is built on player identity; actual authority over a team remains object-scoped to that team's manager.
-- Venue Staff, Competition Admin, and Platform Admin are controlled roles and must be assigned through authorized operational workflows rather than self-service.
+- Venue Staff and Platform Admin must be assigned through authorized operational workflows. Competition Admin subscription requests are self-service at an initial 500 AFN per month, but activation requires verified payment recorded by Platform Admin. Assignment to a specific competition remains owner-controlled.
 - Roles are additive capabilities; they do not create a second login identity or change the user's username/phone credentials.
 
 ---

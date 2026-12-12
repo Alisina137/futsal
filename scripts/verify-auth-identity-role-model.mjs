@@ -43,7 +43,7 @@ for (const marker of [
   '.regex(/\\p{N}/u, "Password must include at least one number.")',
 ]) requireText(contracts, marker, "Auth identity contract invariant missing");
 
-requireText(contracts, 'z.enum(["VENUE_OWNER", "TEAM_MANAGER"])', "Only the two paid management roles may be self-service subscription choices");
+requireText(contracts, 'z.enum(["VENUE_OWNER", "TEAM_MANAGER", "COMPETITION_ADMIN"])', "Only the three paid management roles may be self-service subscription choices");
 rejectText(contracts, 'z.enum(["PLAYER", "VENUE_OWNER", "TEAM_MANAGER", "REFEREE"])', "Player and Referee must not be self-assignable");
 
 for (const marker of [
@@ -64,12 +64,13 @@ for (const marker of [
   "getRoleSubscriptionOffers",
   "requestRoleSubscription",
   "activateRoleSubscription",
-  "ur.role not in ('VENUE_OWNER','TEAM_MANAGER')",
+  "ur.role not in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN')",
+  "requireCurrentPrice",
 ]) requireText(authRepo, marker, "Paid role persistence/expiry invariant missing");
 
 for (const marker of [
-  "VENUE_OWNER: 1000",
-  "TEAM_MANAGER: 300",
+  "await this.repository.getPaidRolePrices()",
+  "SUBSCRIPTION_PRICE_CHANGED",
   "async roleSubscriptions",
   "async requestRoleSubscription",
   "async activatePaidRoleSubscription",
@@ -107,6 +108,9 @@ for (const marker of [
   '{role:"TEAM_MANAGER"',
   'price:1000',
   'price:300',
+  '{role:"COMPETITION_ADMIN"',
+  'price:500',
+  '"/role-subscriptions/competition-admin"',
   '"/role-subscriptions/venue-owner"',
   '"/role-subscriptions/team-owner"',
 ]) requireText(settings, marker, "Profile paid role choices missing");
@@ -171,4 +175,4 @@ for (const marker of [
   "team-scoped Player",
 ]) requireText(spec, marker, "Product specification paid/scoped role model missing");
 
-console.log("Auth/role model verified: base accounts book and participate for free; Venue Owner and Team Owner are payment-gated at 1000/300 AFN monthly; Player and Referee are scoped grants, not self-service global roles.");
+console.log("Auth/role model verified: base accounts book and participate for free; Venue Owner, Team Owner and Competition Admin use the database-backed 1000/300/500 AFN initial monthly catalog; Player and Referee are scoped grants, not self-service global roles.");

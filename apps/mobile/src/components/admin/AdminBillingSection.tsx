@@ -92,7 +92,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
         <View style={{flex:wide?1:undefined,minWidth:0,width:wide?undefined:"100%"}}>
           <AppText weight="bold">{subscription.displayName}</AppText>
           {subscription.username?<AppText variant="caption" muted forceLtr>@{subscription.username}</AppText>:null}
-          <AppText variant="caption" muted>{t(subscription.role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")} · {subscription.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
+          <AppText variant="caption" muted>{t(subscription.role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")} · {subscription.currentMonthlyPriceAfn??subscription.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
           <AppText variant="caption" muted>{copy.expires}: {date(subscription.activeUntil)}</AppText>
           {subscription.paymentReference?<AppText variant="caption" muted>{t("roles.paymentReference")}: <AppText variant="caption" forceLtr>{subscription.paymentReference}</AppText></AppText>:null}
         </View>

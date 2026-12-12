@@ -22,10 +22,10 @@ export class DrizzleAdminUsersRepository {
     const paid=(value:string)=>sql`(${explicit(value)} and exists (select 1 from role_subscriptions rs where rs.user_id="users"."id"
       and rs.role::text=${value} and rs.status='ACTIVE' and rs.active_until > now()))`;
     if(role==="NORMAL_USER")return sql`not (${player} or ${referee} or ${paid("VENUE_OWNER")} or ${paid("TEAM_MANAGER")}
-      or ${explicit("VENUE_STAFF")} or ${explicit("COMPETITION_ADMIN")} or ${explicit("PLATFORM_ADMIN")})`;
+      or ${explicit("VENUE_STAFF")} or ${paid("COMPETITION_ADMIN")} or ${explicit("PLATFORM_ADMIN")})`;
     if(role==="REFEREE")return referee;
     if(role==="PLAYER")return player;
-    if(role==="VENUE_OWNER"||role==="TEAM_MANAGER")return paid(role);
+    if(role==="VENUE_OWNER"||role==="TEAM_MANAGER"||role==="COMPETITION_ADMIN")return paid(role);
     return explicit(role??"");
   }
   private where(query:string|undefined,filters:AdminUserDirectoryFilter){
@@ -101,7 +101,7 @@ export class DrizzleAdminUsersRepository {
     const evaluationTime=now?new Date(now).getTime():Date.now();
     const activePaid=new Set(paid.filter(p=>p.status==="ACTIVE"&&!!p.activeUntil&&p.activeUntil.getTime()>evaluationTime).map(p=>p.role));
     const grantedRoles=stored.map(s=>s.role)
-      .filter(r=>(r!=="VENUE_OWNER"&&r!=="TEAM_MANAGER")||activePaid.has(r));
+      .filter(r=>(r!=="VENUE_OWNER"&&r!=="TEAM_MANAGER"&&r!=="COMPETITION_ADMIN")||activePaid.has(r));
     if(refs.length&&!grantedRoles.includes("REFEREE"))grantedRoles.push("REFEREE");
     const effectiveRoles=rolesWithActiveTeamPlayer(grantedRoles,activePlayers.length>0);
     const provenance=[
@@ -119,7 +119,7 @@ export class DrizzleAdminUsersRepository {
         conflicts.push("REFEREE_ACCOUNT_HAS_OTHER_ROLE_OR_PLAYER_TEAM_VENUE_ASSIGNMENT");
       if(!refs.length)conflicts.push("REFEREE_ROLE_WITHOUT_VENUE_ASSIGNMENT");
     }
-    for(const role of ["TEAM_MANAGER","VENUE_OWNER"] as const){
+    for(const role of ["TEAM_MANAGER","VENUE_OWNER","COMPETITION_ADMIN"] as const){
       if(stored.some(r=>r.role===role)&&!activePaid.has(role))
         conflicts.push(role+"_GRANT_WITHOUT_ACTIVE_PAID_SUBSCRIPTION");
     }
