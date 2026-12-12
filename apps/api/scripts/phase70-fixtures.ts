@@ -190,7 +190,8 @@ try{
  const sc=(path:string,method="GET",body?:unknown)=>call(active.accessToken,workspace+path,method,body,false);
  const work=await staffResult(await sc("/work-items"),200,"work items");
  assert.ok(work.items.some((r:{id:string})=>r.id===bookingId));
- const av=await staffResult(await sc("/availability?date="+day),200,"staff slot availability");
+ const staffDay=new Date(Date.now()+9*86400000).toISOString().slice(0,10);
+ const av=await staffResult(await sc("/availability?date="+staffDay),200,"staff slot availability");
  assert.equal(av.venue.id,venue);const phase87Free=av.slots.filter((r:{areaId:string})=>r.areaId===area);assert.ok(phase87Free.length>=4);
  const otherArea=(await one("select id from venue_areas where venue_id=$1",[secondVenue])).id;
  await staffResult(await sc("/reservations","POST",{areaId:otherArea,startsAt:phase87Free[0].startsAt,endsAt:phase87Free[0].endsAt,customerName:"Foreign"}),400,"foreign court denied");
