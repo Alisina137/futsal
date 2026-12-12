@@ -12,3 +12,5 @@ assert.ok(gesture.includes("onTouchStart:start")&&gesture.includes("onTouchEnd:e
 assert.ok(map.includes("{...gesture.touchHandlers}")&&map.includes("event.nativeEvent.userInteraction")&&map.includes("onRegionDidChange={gesture.regionFinished}"));
 assert.ok(map.includes('onDidFailLoadingMap={failNative}')&&map.includes('offlineMaps.localFallback')&&map.includes('if(uri&&loaded&&validPoint(position))'));assert.ok(online.includes("nestedScrollEnabled")&&online.includes("{...gesture.touchHandlers}"));
 console.log("Map gesture isolation verified: parent scrolling and refresh lock, final finger release, cancel/blur cleanup and native/online map coverage.");
+
+assert.ok(map.includes("nativeMapStartup.begin()")&&map.includes("onDidFinishRenderingMapFully={onRendered}")&&map.includes("nativeMapStartup.retry()"));console.log("Persisted native startup guard and explicit offline retry verified.");

@@ -1,6 +1,9 @@
 import * as FileSystem from "expo-file-system/legacy";
 import {catalog,MAP_RELEASE,type MapRegion} from "./offline-map-model";
-import {prepareFileArchive} from "./prepare-local-map";
+import {prepareFileArchive,createMapStartupGuard} from "./prepare-local-map";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+const startupKey="leaguekick:offline-map-startup-v2";
+export const nativeMapStartup=createMapStartupGuard({get:()=>AsyncStorage.getItem(startupKey),set:()=>AsyncStorage.setItem(startupKey,"pending"),clear:()=>AsyncStorage.removeItem(startupKey)});
 let busy=false;
 const root=()=>{if(!FileSystem.documentDirectory)throw Error("Local map storage unavailable");return FileSystem.documentDirectory+"offline-maps-v"+catalog.version+"/";};
 const bundledSource="asset://kabul.pmtiles";

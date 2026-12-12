@@ -1,0 +1,62 @@
+name: Android offline map crash fix — preview OTA
+on:
+  push:
+    branches: [main]
+    paths: [.github/release-requests/offline-map-crash-preview.json]
+permissions:
+  contents: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check exact release request and compatible runtime
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=.github/release-requests/offline-map-crash-preview.json
+          test "$(git diff --name-only HEAD^ HEAD)" = "$marker"
+          test "$(jq -er .candidate "$marker")" = "$(git rev-parse HEAD^)"
+          jq -e '.runtime=="1.1.0" and .channel=="preview" and .platform=="android"' "$marker"
+          node scripts/verify-eas-update-config.mjs
+          node --experimental-strip-types --test scripts/tests/prepare-local-map.test.mjs scripts/tests/map-scroll-interaction.test.mjs
+          node scripts/verify-offline-maps.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact release candidate
+        run: pnpm verify
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify preview environment API URL
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-release-api-url.mjs" --non-interactive
+      - name: Verify live backend and current main before OTA
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          for attempt in $(seq 1 12); do
+            if node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"; then exit 0; fi
+            if [ "$attempt" -lt 12 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: Publish Android map crash correction to existing runtime
+        working-directory: apps/mobile
+        run: eas update --channel preview --platform android --environment preview --message "Offline map startup crash correction ($GITHUB_SHA)" --non-interactive --json

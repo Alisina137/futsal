@@ -26,3 +26,29 @@ export function localPmtilesUrl(uri:string){
  if(!uri.startsWith("file:///")||!uri.endsWith(".pmtiles"))throw Error("Unsafe PMTiles source");
  return "pmtiles://"+uri;
 }
+
+/** A native fatal signal cannot be caught by React. Persist an in-flight startup
+ * marker before mounting; an interrupted start will fall back next launch.
+ * Only an explicit retry clears a marker left by a previous process.
+ */
+export function createMapStartupGuard(store:{get:()=>Promise<string|null>;set:()=>Promise<void>;clear:()=>Promise<void>}){
+ let active:symbol|null=null;
+ let queue:Promise<unknown>=Promise.resolve();
+ function serial<T>(action:()=>Promise<T>):Promise<T>{
+  const result=queue.then(action,action);queue=result.then(()=>undefined,()=>undefined);return result;
+ }
+ return {
+  begin:()=>serial(async()=>{
+   if(active||await store.get())return null;
+   await store.set();active=Symbol("map startup");return active;
+  }),
+  finish:(token:symbol)=>serial(async()=>{
+   if(active!==token)return;
+   try{await store.clear();}finally{active=null;}
+  }),
+  retry:()=>serial(async()=>{
+   if(active)return false;
+   await store.clear();return true;
+  }),
+ };
+}

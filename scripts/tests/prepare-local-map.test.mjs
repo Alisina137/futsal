@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {prepareFileArchive,localPmtilesUrl} from "../../apps/mobile/src/lib/prepare-local-map.ts";
+import {prepareFileArchive,localPmtilesUrl,createMapStartupGuard} from "../../apps/mobile/src/lib/prepare-local-map.ts";
 const target="file:///private/maps/bundled-kabul-hash.pmtiles",source="asset://kabul.pmtiles",expected={bytes:100,md5:"hash"};
 function fake(initial={},options={}){
  const files=new Map(Object.entries(initial)),events=[];
@@ -26,4 +26,17 @@ test("copy failure, insufficient storage and corrupt copy never reach native ren
 });
 test("downloaded file integrity required; asset scheme rejected",async()=>{
  const f=fake({[target]:{size:100,md5:"wrong"}});await assert.rejects(prepareFileArchive(f.io,target,expected),/missing or corrupt/);await assert.rejects(prepareFileArchive(f.io,source,expected),/absolute file/);
+});
+
+test("interrupted native startup falls back on next process until explicit retry",async()=>{
+ let marker=null;const store={get:async()=>marker,set:async()=>{marker="pending";},clear:async()=>{marker=null;}};
+ const first=createMapStartupGuard(store);const token=await first.begin();assert.equal(typeof token,"symbol");assert.equal(await first.begin(),null);
+ const restarted=createMapStartupGuard(store);assert.equal(await restarted.begin(),null);
+ assert.equal(await restarted.retry(),true);const next=await restarted.begin();assert.equal(typeof next,"symbol");await restarted.finish(next);
+ assert.equal(marker,null);assert.equal(typeof await restarted.begin(),"symbol");
+});
+test("normal completion or unmount clears only its own startup marker",async()=>{
+ let marker=null;const g=createMapStartupGuard({get:async()=>marker,set:async()=>{marker="pending";},clear:async()=>{marker=null;}});
+ const token=await g.begin();await g.finish(Symbol());assert.equal(marker,"pending");assert.equal(await g.retry(),false);
+ await g.finish(token);assert.equal(marker,null);
 });
