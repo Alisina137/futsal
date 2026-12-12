@@ -17,9 +17,10 @@ check(page.includes('testID="venue-province-select"')&&page.includes('venueApi.d
 check(page.includes('["",...provinceOptions]')&&page.includes('booking.allProvinces'),
   "Province selector must keep All as an available choice.");
 check(page.includes('const DEFAULT_PROVINCE="Kabul"')
-  &&page.includes('const [province,setProvince]=useState(DEFAULT_PROVINCE)')
-  &&page.includes('load("",DEFAULT_PROVINCE)'),
-  "Kabul must be selected on first render and applied to the initial venue query.");
+  &&page.includes('const [province,setProvince]=useNavigationViewState("/venues","province",DEFAULT_PROVINCE)')
+  &&page.includes('const draftSearch=useRef({query,province})')
+  &&page.includes('void load(draftSearch.current.query,draftSearch.current.province,fresh)'),
+  "Kabul is the fresh default; restored filters must be applied to the first query on return.");
 check(page.includes('onPress={()=>selectProvince(option)}')&&page.includes('applySearch(query,nextProvince)'),
   "Selecting a province should immediately filter venue results.");
 check(!page.includes('t("booking.cityFilter")'),
