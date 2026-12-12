@@ -25,11 +25,11 @@ function roleFromSlug(slug: string | undefined): PaidRole | null {
 }
 
 export default function PaidRoleSubscriptionScreen(){
-  const {role}=useLocalSearchParams<{role:RoleSlug}>();
+  const {role,returnTo}=useLocalSearchParams<{role:RoleSlug;returnTo?:string}>();
   const {session}=useAuth();
-  return <SubscriptionDetail key={(session?.user.id??"anonymous")+":"+role} rawRole={role}/>;
+  return <SubscriptionDetail key={(session?.user.id??"anonymous")+":"+role} rawRole={role} returnToCompetition={returnTo==="competition-admin"}/>;
 }
-function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
+function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|undefined;returnToCompetition:boolean}){
   const role = roleFromSlug(rawRole);
   const { session, revalidate } = useAuth();
   const emailVerified=session?.user.emailVerified===true;
@@ -231,7 +231,7 @@ function SubscriptionDetail({rawRole}:{rawRole:RoleSlug|undefined}){
       <Button label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
       <Button
         label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
-        onPress={() => role==="COMPETITION_ADMIN"?router.navigate("/competition-admin"):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
+        onPress={() => role==="COMPETITION_ADMIN"?(returnToCompetition&&router.canGoBack()?router.back():router.replace("/competition-admin")):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
       />
     </Card> : null}
 

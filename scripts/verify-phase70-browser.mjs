@@ -157,7 +157,7 @@ async function scenario(role,language,width){
       await page.waitForURL(/\/competition-admin$/,{timeout:35000});
       await visible(page.getByTestId("phase78-open-"+fixture.competitionId));
       await page.getByRole("button",{name:translate(language,"roles.manageSubscription"),exact:true}).click();
-      await page.waitForURL(/\/role-subscriptions\/competition-admin$/,{timeout:35000});
+      await page.waitForURL(/\/role-subscriptions\/competition-admin(?:[?#].*)?$/,{timeout:35000});
       const detail=page.getByTestId("phase84-subscription-detail");
       await visible(detail.getByText("500 AFN",{exact:true}));
       await visible(detail.getByText(translate(language,"roles.subscription.ACTIVE"),{exact:true}));
