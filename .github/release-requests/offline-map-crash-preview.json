@@ -1,0 +1,7 @@
+{
+  "candidate": "9da107194606349263bd0d293f64c8ffbdebb7e4",
+  "runtime": "1.1.0",
+  "channel": "preview",
+  "platform": "android",
+  "reason": "Owner-requested Android map fatal startup crash fix, compatible OTA"
+}
