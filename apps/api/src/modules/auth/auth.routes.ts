@@ -11,6 +11,7 @@ import {
   passwordResetVerifySchema,
   adminRoleSubscriptionActivationRequestSchema,
   paidRoleSchema,
+  paidRolePriceUpdateSchema,
   roleSubscriptionRequestSchema,
   refreshRequestSchema,
   registerRequestSchema,
@@ -116,6 +117,17 @@ export function createAuthRouter(auth: AuthService, tokens: TokenService) {
 export function createRoleSubscriptionAdminRouter(auth: AuthService, tokens: TokenService) {
   const router = Router();
   router.use(requireAuth(tokens), requireRole("PLATFORM_ADMIN"));
+
+  router.get("/role-subscription-prices",async(_request,response,next)=>{
+    try{response.set("Cache-Control","no-store").json({prices:await auth.adminPaidRolePrices()});}catch(error){next(error);}
+  });
+  router.put("/role-subscription-prices/:role",async(request,response,next)=>{
+    try{
+      const role=paidRoleSchema.parse(request.params.role);
+      const input=paidRolePriceUpdateSchema.parse(request.body);
+      response.json({prices:await auth.updatePaidRolePrice(request.auth!.userId,role,input.monthlyPriceAfn)});
+    }catch(error){next(error);}
+  });
 
   router.get("/role-subscriptions", async (_request, response, next) => {
     try {

@@ -52,8 +52,11 @@ export class FakeAuthRepository implements AuthRepository {
     return next;
   }
 
+  prices:Record<PaidRole,number>={VENUE_OWNER:1000,TEAM_MANAGER:300,COMPETITION_ADMIN:500};
+  async getPaidRolePrices(){return {...this.prices};}
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,_now:Date){if(!this.users.get(actorId)?.roles.includes("PLATFORM_ADMIN"))throw errors.forbidden("ROLE_REQUIRED","Platform admin required.");this.prices[role]=monthlyPriceAfn;}
   async getRoleSubscriptionOffers(userId: string, prices: Record<PaidRole, number>, now: Date): Promise<RoleSubscriptionOfferDto[]> {
-    return (["VENUE_OWNER", "TEAM_MANAGER"] as PaidRole[]).map((role) => {
+    return (["VENUE_OWNER", "TEAM_MANAGER","COMPETITION_ADMIN"] as PaidRole[]).map((role) => {
       const row = this.roleSubscriptions.get(`${userId}:${role}`);
       const status = row?.status === "ACTIVE" && (!row.activeUntil || row.activeUntil.getTime() <= now.getTime())
         ? "EXPIRED"

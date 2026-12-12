@@ -34,6 +34,7 @@ function Directory({token}:{token:string}){
   <Card style={{gap:spacing.sm}}>
    <AppText accessibilityRole="header" variant="title" weight="bold">{t("phase78.workspace")}</AppText>
    <AppText muted>{t("phase78.scope")}</AppText>
+   <Button variant="secondary" label={t("roles.manageSubscription")} onPress={()=>router.push("/role-subscriptions/competition-admin")}/>
    <AppText variant="bodyLarge" weight="bold">{items===null?"—":items.length} · {t("phase78.assigned")}</AppText>
    <TextField label={t("phase78.search")} value={search} onChangeText={setSearch}/>
    <Button variant="secondary" label={t("common.retry")} disabled={!isOnline} onPress={()=>void load()}/>

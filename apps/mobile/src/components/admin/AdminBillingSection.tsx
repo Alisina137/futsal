@@ -92,7 +92,7 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
         <View style={{flex:wide?1:undefined,minWidth:0,width:wide?undefined:"100%"}}>
           <AppText weight="bold">{subscription.displayName}</AppText>
           {subscription.username?<AppText variant="caption" muted forceLtr>@{subscription.username}</AppText>:null}
-          <AppText variant="caption" muted>{t(subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")} · {subscription.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
+          <AppText variant="caption" muted>{t(subscription.role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")} · {subscription.monthlyPriceAfn} AFN/{t("roles.month")}</AppText>
           <AppText variant="caption" muted>{copy.expires}: {date(subscription.activeUntil)}</AppText>
           {subscription.paymentReference?<AppText variant="caption" muted>{t("roles.paymentReference")}: <AppText variant="caption" forceLtr>{subscription.paymentReference}</AppText></AppText>:null}
         </View>
@@ -100,14 +100,15 @@ export function SubscriptionsSection({ payments, paymentVenueId, setPayments, se
           <AppText variant="caption" weight="bold" style={{color:subscription.status==="ACTIVE"?colors.success:colors.warning}}>{statusLabel(subscription.status)}</AppText>
         </View>
         <Button testID="phase67-select-role" label={target===subscription.userId+":"+subscription.role?t("phase67.selected"):subscription.status==="ACTIVE"?copy.renew:copy.select} variant="secondary" selected={target===subscription.userId+":"+subscription.role} disabled={busy||target===subscription.userId+":"+subscription.role} onPress={()=>select(subscription.userId+":"+subscription.role,subscription.status==="PENDING"?subscription.paymentReference??"":"")}/>
-        {target===subscription.userId+":"+subscription.role?<View testID="phase67-role-form" style={{gap:spacing.sm,width:"100%",minWidth:0}}><TextField testID="phase67-role-months" label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr/><TextField testID="phase67-role-reference" label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/><AppText weight="semibold" forceLtr>{Number.isInteger(Number(months))&&Number(months)>0&&Number(months)<=24?Number(months)*subscription.monthlyPriceAfn:0} AFN</AppText><Button
+        {target===subscription.userId+":"+subscription.role?<View testID="phase67-role-form" style={{gap:spacing.sm,width:"100%",minWidth:0}}><TextField testID="phase67-role-months" label={t("phase7.admin.months")} value={months} onChangeText={setMonths} keyboardType="number-pad" forceLtr/><TextField testID="phase67-role-reference" label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef} forceLtr/><AppText weight="semibold" forceLtr>{Number.isInteger(Number(months))&&Number(months)>0&&Number(months)<=24?Number(months)*(subscription.currentMonthlyPriceAfn??subscription.monthlyPriceAfn):0} AFN</AppText><Button
           testID="phase67-activate-role" label={subscription.status==="ACTIVE"?copy.renew:t("roles.confirmPaymentActivate")}
           onPress={()=>void action(
             ()=>adminApi.activateRoleSubscription(token,subscription.userId,subscription.role,{
               months:Number(months),
               paymentReference:paymentRef.trim(),
+              expectedMonthlyPriceAfn:subscription.currentMonthlyPriceAfn??subscription.monthlyPriceAfn,
             }),
-            t("phase7.admin.activated"),true,subscription.displayName+" · "+t(subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")+" · "+t("phase67.paymentSummary",{months,amount:Number(months)*subscription.monthlyPriceAfn})+" · "+paymentRef.trim(),
+            t("phase7.admin.activated"),true,subscription.displayName+" · "+t(subscription.role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":subscription.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")+" · "+t("phase67.paymentSummary",{months,amount:Number(months)*(subscription.currentMonthlyPriceAfn??subscription.monthlyPriceAfn)})+" · "+paymentRef.trim(),
           )}
           disabled={busy||paymentRef.trim().length<3||Number(months)<1||Number(months)>24||!Number.isInteger(Number(months))}
         /></View>:null}

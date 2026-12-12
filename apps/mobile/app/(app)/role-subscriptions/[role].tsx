@@ -15,11 +15,12 @@ import { TextField } from "../../../src/components/ui/TextField";
 import { useAuth } from "../../../src/providers/AuthProvider";
 import { useLocale } from "../../../src/providers/LocaleProvider";
 
-type RoleSlug = "venue-owner" | "team-owner";
+type RoleSlug = "venue-owner" | "team-owner" | "competition-admin";
 
 function roleFromSlug(slug: string | undefined): PaidRole | null {
   if (slug === "venue-owner") return "VENUE_OWNER";
   if (slug === "team-owner") return "TEAM_MANAGER";
+  if (slug === "competition-admin") return "COMPETITION_ADMIN";
   return null;
 }
 
@@ -29,6 +30,7 @@ export default function PaidRoleSubscriptionScreen() {
   const { session, revalidate } = useAuth();
   const emailVerified=session?.user.emailVerified===true;
   const refereeExclusive=session?.user.roles.includes("REFEREE")??false;
+  const competitionIneligible=role==="COMPETITION_ADMIN"&&(session?.user.roles.some(r=>r==="VENUE_STAFF"||r==="PLATFORM_ADMIN")??false);
   const { t, isRTL, language } = useLocale();
   const [offer, setOffer] = useState<RoleSubscriptionOfferDto | null>(null);
   const [paymentReference, setPaymentReference] = useState("");
@@ -62,6 +64,7 @@ export default function PaidRoleSubscriptionScreen() {
   }, [load, role]);
 
   const capabilities = useMemo(() => {
+    if(role==="COMPETITION_ADMIN")return ["roles.competitionCapabilityAssigned","roles.competitionCapabilityRegistrations","roles.competitionCapabilityFixtures","roles.competitionCapabilityResults"];
     if (role === "VENUE_OWNER") {
       return [
         "roles.venueCapabilityVenue",
@@ -83,22 +86,23 @@ export default function PaidRoleSubscriptionScreen() {
 
   if (!role) return null;
 
-  const title = t(role === "VENUE_OWNER" ? "roles.venueOwner" : "roles.teamOwner");
+  const title = t(role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":role === "VENUE_OWNER" ? "roles.venueOwner" : "roles.teamOwner");
   const active = offer?.status === "ACTIVE";
   const pending = offer?.status === "PENDING";
-  const price = offer?.monthlyPriceAfn ?? (role === "VENUE_OWNER" ? 1000 : 300);
+  const price = offer?.monthlyPriceAfn ?? (role==="COMPETITION_ADMIN"?500:role === "VENUE_OWNER" ? 1000 : 300);
   // The API sends UTC instants. Show an understandable Afghanistan-local deadline, never a raw timestamp.
   const validUntil = offer?.activeUntil && Number.isFinite(Date.parse(offer.activeUntil))
     ? formatLocalDateTimeParts(offer.activeUntil, language)
     : null;
 
   async function submit() {
-    if(!session||!emailVerified||refereeExclusive)return;
+    if(!session||!emailVerified||refereeExclusive||competitionIneligible||!offer)return;
     setRequesting(true);
     setMessage(null);
     try {
       const result = await authApi.requestRoleSubscription(session.accessToken, role!, {
         paymentReference: paymentReference.trim(),
+        expectedMonthlyPriceAfn:offer.monthlyPriceAfn,
       });
       setOffer(result.offer);
       setMessage(t("roles.paymentSubmitted"));
@@ -124,13 +128,13 @@ export default function PaidRoleSubscriptionScreen() {
   return <Screen showHeader>
     <View style={{ gap: spacing.xs }}>
       <AppText variant="title" weight="bold">{title}</AppText>
-      <AppText muted>{t(role === "VENUE_OWNER" ? "roles.venueOwnerPageBody" : "roles.teamOwnerPageBody")}</AppText>
+      <AppText muted>{t(role==="COMPETITION_ADMIN"?"roles.competitionAdminBody":role === "VENUE_OWNER" ? "roles.venueOwnerPageBody" : "roles.teamOwnerPageBody")}</AppText>
     </View>
 
     <Card style={styles.priceCard}>
       <View style={[styles.priceHeader, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
         <View style={styles.priceIcon}>
-          <Ionicons name={role === "VENUE_OWNER" ? "business-outline" : "people-outline"} size={28} color={colors.primary}/>
+          <Ionicons name={role==="COMPETITION_ADMIN"?"trophy-outline":role === "VENUE_OWNER" ? "business-outline" : "people-outline"} size={28} color={colors.primary}/>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="bodyLarge" weight="bold">{title}</AppText>
@@ -187,7 +191,8 @@ export default function PaidRoleSubscriptionScreen() {
       <Ionicons name="lock-closed-outline" size={24} color={colors.warning}/>
       <AppText muted>{t("profile.refereeRoleRestriction")}</AppText>
     </Card>:null}
-    {!loading && !active && !pending && emailVerified && !refereeExclusive ? <Card style={styles.subscribeCard}>
+    {competitionIneligible?<Card style={styles.lockedCard}><AppText muted>{t("roles.competitionAdminIneligible")}</AppText></Card>:null}
+    {!loading && offer && !active && !pending && emailVerified && !refereeExclusive && !competitionIneligible ? <Card style={styles.subscribeCard}>
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscribeTitle")}</AppText>
       <AppText muted>{t("roles.subscribeBody",{amount:price})}</AppText>
       <TextField
@@ -217,8 +222,8 @@ export default function PaidRoleSubscriptionScreen() {
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscriptionActiveTitle")}</AppText>
       <AppText muted>{t("roles.subscriptionActiveBody")}</AppText>
       <Button
-        label={t(role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
-        onPress={() => router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
+        label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
+        onPress={() => role==="COMPETITION_ADMIN"?router.replace("/competition-admin"):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
       />
     </Card> : null}
 

@@ -54,6 +54,10 @@ export function enforceScopedRoute(claims:AccessClaims,originalUrl:string){
     }
     return;
   }
+  if(path==="/api/v1/auth/role-subscriptions"||path==="/api/v1/auth/role-subscriptions/competition_admin/request"){
+    if(claims.roles.includes("COMPETITION_ADMIN")||claims.roles.includes("VENUE_OWNER"))return;
+    deny();
+  }
   if(path==="/api/v1/users/me"||path==="/api/v1/users/me/avatar"||path==="/api/v1/auth/email-verification/request"||path==="/api/v1/auth/email-verification/confirm")return;
   if(path==="/api/v1/admin"||path.startsWith("/api/v1/admin/")){
     if(!claims.roles.includes("PLATFORM_ADMIN"))deny();

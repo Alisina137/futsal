@@ -15,7 +15,7 @@ import {
   auditLogs,
   bookings,
   competitionGroups,
-  competitionAdminAssignments,userRoles,
+  competitionAdminAssignments,userRoles,roleSubscriptions,
   competitionMatches,
   competitions,
   competitionTeams,
@@ -514,8 +514,19 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
     return items.sort((a, b) => (a.startsAt ?? a.name).localeCompare(b.startsAt ?? b.name));
   }
 
+  private async requireCompetitionSubscription(db:Pick<Database,"select">,actorId:string,now:Date){
+    const [paid]=await db.select({userId:roleSubscriptions.userId}).from(roleSubscriptions)
+      .innerJoin(userRoles,and(eq(userRoles.userId,roleSubscriptions.userId),eq(userRoles.role,roleSubscriptions.role)))
+      .where(and(eq(roleSubscriptions.userId,actorId),eq(roleSubscriptions.role,"COMPETITION_ADMIN"),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))).for("share").limit(1);
+    if(!paid)throw errors.forbidden("COMPETITION_SUBSCRIPTION_REQUIRED","An active Competition Admin subscription is required.");
+  }
+
   async listAssignedCompetitions(actorId:string){
-    return this.listItems(exists(this.db.select({id:competitionAdminAssignments.competitionId}).from(competitionAdminAssignments).where(and(eq(competitionAdminAssignments.competitionId,competitions.id),eq(competitionAdminAssignments.userId,actorId)))));
+    const now=new Date();
+    return this.listItems(and(
+      exists(this.db.select({id:competitionAdminAssignments.competitionId}).from(competitionAdminAssignments).where(and(eq(competitionAdminAssignments.competitionId,competitions.id),eq(competitionAdminAssignments.userId,actorId)))),
+      exists(this.db.select({id:roleSubscriptions.userId}).from(roleSubscriptions).innerJoin(userRoles,and(eq(userRoles.userId,roleSubscriptions.userId),eq(userRoles.role,roleSubscriptions.role))).where(and(eq(roleSubscriptions.userId,actorId),eq(roleSubscriptions.role,"COMPETITION_ADMIN"),eq(roleSubscriptions.status,"ACTIVE"),gt(roleSubscriptions.activeUntil,now))))
+    )!);
   }
 
   async withAssignedCompetition<T>(actorId:string,competitionId:string,now:Date,work:(repository:CompetitionRepository,resources:import("./competition.types.js").AssignmentResources)=>Promise<T>):Promise<T>{
@@ -525,6 +536,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       if(!grant)throw errors.forbidden("COMPETITION_ACCESS_DENIED","You are not assigned to this competition.");
       const [actor]=await tx.select({id:users.id}).from(users).where(and(eq(users.id,actorId),eq(users.status,"ACTIVE"),isNotNull(users.emailVerifiedAt))).for("share").limit(1);
       if(!actor)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Your account cannot administer this competition.");
+      await this.requireCompetitionSubscription(tx,actorId,now);
       const [incompatible]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,actorId),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN"]))).limit(1);
       const [referee]=await tx.select({id:venueReferees.userId}).from(venueReferees).where(eq(venueReferees.userId,actorId)).limit(1);
       if(incompatible||referee)throw errors.forbidden("COMPETITION_ACCESS_DENIED","Your current role cannot administer this competition.");
@@ -555,6 +567,7 @@ export class DrizzleCompetitionRepository implements CompetitionRepository {
       const [blocked]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,target.id),inArray(userRoles.role,["REFEREE","PLATFORM_ADMIN"]))).limit(1);
       const [referee]=await tx.select({id:venueReferees.userId}).from(venueReferees).where(eq(venueReferees.userId,target.id)).limit(1);
       if(blocked||referee)throw errors.badRequest("COMPETITION_ADMIN_INELIGIBLE","Choose an eligible account.");
+      await this.requireCompetitionSubscription(tx,target.id,now);
       const inserted=await tx.insert(competitionAdminAssignments).values({competitionId,userId:target.id,assignedByUserId:ownerId,assignedAt:now}).onConflictDoNothing().returning({id:competitionAdminAssignments.userId});
       if(inserted.length)await tx.insert(auditLogs).values({actorUserId:ownerId,action:"COMPETITION_ADMIN_ASSIGNED",targetType:"COMPETITION",targetId:competitionId,metadata:{userId:target.id}});
     });

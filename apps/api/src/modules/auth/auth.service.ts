@@ -140,16 +140,28 @@ export class AuthService {
     return this.createAuthResponse(user, deviceLabel,new Date(),input.clientPlatform);
   }
 
-  private readonly paidRolePrices: Record<PaidRole, number> = {
-    VENUE_OWNER: 1000,
-    TEAM_MANAGER: 300,
-  };
+  private async paidRolePrice(role:PaidRole,expected?:number){
+    const price=(await this.repository.getPaidRolePrices())[role];
+    if(expected!==undefined&&expected!==price)throw errors.conflict("SUBSCRIPTION_PRICE_CHANGED","The subscription price changed. Refresh before submitting.");
+    return price;
+  }
+
+  private requireCompetitionRoleEligibility(user:AuthUserRecord,role:PaidRole){
+    if(role==="COMPETITION_ADMIN"&&user.roles.some(r=>r==="REFEREE"||r==="PLATFORM_ADMIN"||r==="VENUE_STAFF"))
+      throw errors.forbidden("COMPETITION_ADMIN_INELIGIBLE","This account cannot activate the Competition Admin role.");
+  }
+
+  async adminPaidRolePrices(){return this.repository.getPaidRolePrices();}
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number){
+    await this.repository.updatePaidRolePrice(actorId,role,monthlyPriceAfn,new Date());
+    return this.repository.getPaidRolePrices();
+  }
 
   async roleSubscriptions(userId: string): Promise<RoleSubscriptionOfferDto[]> {
     const user = await this.repository.getUserById(userId);
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
-    return this.repository.getRoleSubscriptionOffers(userId, this.paidRolePrices, new Date());
+    return this.repository.getRoleSubscriptionOffers(userId, await this.repository.getPaidRolePrices(), new Date());
   }
 
   async requestRoleSubscription(userId: string, role: PaidRole, input: RoleSubscriptionRequest): Promise<RoleSubscriptionOfferDto> {
@@ -157,10 +169,11 @@ export class AuthService {
     if (!user) throw errors.unauthorized("ACCOUNT_UNAVAILABLE", "This account is unavailable.");
     this.ensureActive(user);
     this.requireVerifiedEmail(user);
+    this.requireCompetitionRoleEligibility(user,role);
     return this.repository.requestRoleSubscription(
       userId,
       role,
-      this.paidRolePrices[role],
+      await this.paidRolePrice(role,input.expectedMonthlyPriceAfn),
       input.paymentReference?.trim() || null,
       new Date(),
     );
@@ -184,12 +197,13 @@ export class AuthService {
     if (!target) throw errors.badRequest("USER_NOT_FOUND", "User not found.");
     this.ensureActive(target);
     this.requireVerifiedEmail(target);
+    this.requireCompetitionRoleEligibility(target,role);
 
     return toUserDto(await this.repository.activateRoleSubscription({
       actorUserId,
       userId,
       role,
-      monthlyPriceAfn: this.paidRolePrices[role],
+      monthlyPriceAfn: await this.paidRolePrice(role,input.expectedMonthlyPriceAfn),
       months: input.months,
       paymentReference: input.paymentReference?.trim() || null,
       now: new Date(),

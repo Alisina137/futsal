@@ -1,5 +1,5 @@
 import type {Database} from "@leaguekick/database";
-import {venues,venueSubscriptions,roleSubscriptions,teamExtraSubscriptions,teams,users} from "@leaguekick/database";
+import {venues,venueSubscriptions,roleSubscriptions,paidRolePrices,teamExtraSubscriptions,teams,users} from "@leaguekick/database";
 import {and,asc,desc,eq,ilike,or,sql} from "drizzle-orm";
 import type {AdminSubscriptionDirectoryFilter,AdminVenueDto,AdminRoleSubscriptionDto} from "@leaguekick/contracts";
 import {evaluateVenueEntitlement} from "../billing/entitlement.js";
@@ -24,9 +24,9 @@ export class DrizzleSubscriptionDirectory{
    if(f.kind==="PAID_ROLE"){
     const state=sql`case when ${roleSubscriptions.status}='ACTIVE' and (${roleSubscriptions.activeUntil} is null or ${roleSubscriptions.activeUntil}<=${now}) then 'EXPIRED' else ${roleSubscriptions.status}::text end`;
     const where=and(f.status?sql`${state}=${f.status}`:undefined,f.q?or(ilike(users.displayName,q),ilike(users.username,q),sql`cast(${users.id} as text) ilike ${q}`,sql`${roleSubscriptions.role}::text ilike ${q}`):undefined);
-    const rows=await tx.select({s:roleSubscriptions,displayName:users.displayName,username:users.username}).from(roleSubscriptions).innerJoin(users,eq(users.id,roleSubscriptions.userId)).where(where).orderBy(desc(roleSubscriptions.requestedAt),asc(roleSubscriptions.userId),asc(roleSubscriptions.role)).limit(f.pageSize).offset(offset);
+    const rows=await tx.select({s:roleSubscriptions,displayName:users.displayName,username:users.username,currentMonthlyPriceAfn:paidRolePrices.monthlyPriceAfn}).from(roleSubscriptions).innerJoin(users,eq(users.id,roleSubscriptions.userId)).leftJoin(paidRolePrices,eq(paidRolePrices.role,roleSubscriptions.role)).where(where).orderBy(desc(roleSubscriptions.requestedAt),asc(roleSubscriptions.userId),asc(roleSubscriptions.role)).limit(f.pageSize).offset(offset);
     const [count]=await tx.select({total:sql<number>`count(*)::int`}).from(roleSubscriptions).innerJoin(users,eq(users.id,roleSubscriptions.userId)).where(where);
-    const items:AdminRoleSubscriptionDto[]=rows.map(({s,displayName,username})=>({userId:s.userId,displayName,username,role:s.role as AdminRoleSubscriptionDto["role"],monthlyPriceAfn:s.monthlyPriceAfn,status:paidState(s.status,s.activeUntil,now),requestedAt:s.requestedAt.toISOString(),activeUntil:iso(s.activeUntil),paymentReference:s.paymentReference}));
+    const items:AdminRoleSubscriptionDto[]=rows.map(({s,displayName,username,currentMonthlyPriceAfn})=>({userId:s.userId,displayName,username,role:s.role as AdminRoleSubscriptionDto["role"],monthlyPriceAfn:s.monthlyPriceAfn,...(currentMonthlyPriceAfn!==null?{currentMonthlyPriceAfn}:{}),status:paidState(s.status,s.activeUntil,now),requestedAt:s.requestedAt.toISOString(),activeUntil:iso(s.activeUntil),paymentReference:s.paymentReference}));
     return response(items,count?.total??0);
    }
    const state=sql`case when ${teamExtraSubscriptions.status}='ACTIVE' and (${teamExtraSubscriptions.activeUntil} is null or ${teamExtraSubscriptions.activeUntil}<=${now}) then 'EXPIRED' else ${teamExtraSubscriptions.status}::text end`;

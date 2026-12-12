@@ -93,6 +93,8 @@ export interface AuthRepository {
   getUserById(userId: string): Promise<AuthUserRecord | null>;
   createUser(input: CreateUserInput): Promise<AuthUserRecord>;
   addRoles(userId: string, roles: UserRole[]): Promise<AuthUserRecord>;
+  getPaidRolePrices():Promise<Record<PaidRole,number>>;
+  updatePaidRolePrice(actorUserId:string,role:PaidRole,monthlyPriceAfn:number,now:Date):Promise<void>;
   getRoleSubscriptionOffers(userId: string, prices: Record<PaidRole, number>, now: Date): Promise<RoleSubscriptionOfferDto[]>;
   requestRoleSubscription(userId: string, role: PaidRole, monthlyPriceAfn: number, paymentReference: string | null, now: Date): Promise<RoleSubscriptionOfferDto>;
   listAdminRoleSubscriptions(now: Date): Promise<AdminRoleSubscriptionDto[]>;

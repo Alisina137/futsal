@@ -57,7 +57,7 @@ export const registerRequestSchema = z.object({
 });
 export type RegisterRequest = z.infer<typeof registerRequestSchema>;
 
-export const paidRoleSchema = z.enum(["VENUE_OWNER", "TEAM_MANAGER"]);
+export const paidRoleSchema = z.enum(["VENUE_OWNER", "TEAM_MANAGER", "COMPETITION_ADMIN"]);
 export type PaidRole = z.infer<typeof paidRoleSchema>;
 
 export const selfAssignableRoleSchema = paidRoleSchema;
@@ -67,6 +67,7 @@ export const roleSubscriptionStatusSchema = z.enum(["NONE", "PENDING", "ACTIVE",
 export type RoleSubscriptionStatus = z.infer<typeof roleSubscriptionStatusSchema>;
 
 export const roleSubscriptionRequestSchema = z.object({
+  expectedMonthlyPriceAfn: z.number().int().positive().max(1_000_000).optional(),
   paymentReference: z.string().trim().max(120).optional().or(z.literal("")),
 });
 export type RoleSubscriptionRequest = z.infer<typeof roleSubscriptionRequestSchema>;
@@ -397,6 +398,7 @@ export const adminRoleSubscriptionDtoSchema = z.object({
   displayName: z.string(),
   role: paidRoleSchema,
   monthlyPriceAfn: z.number().int().positive(),
+  currentMonthlyPriceAfn:z.number().int().positive().optional(),
   status: roleSubscriptionStatusSchema,
   requestedAt: isoDateTimeSchema.nullable(),
   activeUntil: isoDateTimeSchema.nullable(),
@@ -404,7 +406,11 @@ export const adminRoleSubscriptionDtoSchema = z.object({
 });
 export type AdminRoleSubscriptionDto = z.infer<typeof adminRoleSubscriptionDtoSchema>;
 
+export const paidRolePriceUpdateSchema = z.object({monthlyPriceAfn:z.number().int().min(1).max(1_000_000)});
+export type PaidRolePriceUpdate = z.infer<typeof paidRolePriceUpdateSchema>;
+
 export const adminRoleSubscriptionActivationRequestSchema = z.object({
+  expectedMonthlyPriceAfn:z.number().int().positive().max(1_000_000).optional(),
   months: z.number().int().min(1).max(24).default(1),
   paymentReference: z.string().trim().min(3).max(120),
 });

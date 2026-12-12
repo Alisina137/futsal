@@ -26,7 +26,7 @@ try{
    await q("update users set display_name=$2,email_normalized=$3,email_verified_at=now() where id=$1",[body.user.id,"QA70 "+role,username+"@futsal.test"]);
  }
  for(const role of ["owner","manager","admin","staff","competition","owner2"] as const)await q("insert into user_roles(user_id,role) values($1,$2)",[actors[role].id,grants[role]]);
- for(const role of ["owner","manager","owner2"] as const)await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '365 days')",[actors[role].id,grants[role],role==="manager"?300:1000]);
+ for(const role of ["owner","manager","owner2","competition"] as const)await q("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '365 days')",[actors[role].id,grants[role],role==="manager"?300:role==="competition"?500:1000]);
  const venue=(await one("insert into venues(owner_user_id,name,public_phone,province,city,address,timezone,booking_mode,status,verification_status,setup_completed_at) values($1,'QA70 Arena','0000000000','Kabul','Kabul','Synthetic CI only','Asia/Kabul','INSTANT','ACTIVE','VERIFIED',now()) returning id",[actors.owner.id])).id;
  const area=(await one("insert into venue_areas(venue_id,name,default_session_duration_minutes,base_price_afn,active) values($1,'QA70 Court',60,1000,true) returning id",[venue])).id;
  await q("insert into venue_subscriptions(venue_id,status,active_until) values($1,'ACTIVE',now()+interval '365 days')",[venue]);
@@ -120,7 +120,27 @@ try{
  await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.referee.username}),400,"referee cannot be assigned");
  await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.admin.username}),400,"platform admin cannot be assigned");
  await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.competition.username}),200,"assign existing role");
- await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.delegate.username}),200,"assign verified normal account");
+ // Phase 83: an assignment must not create a free Competition Admin role.
+ await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.delegate.username}),403,"unsubscribed verified account cannot be assigned");
+ const payer=await assertStatus(await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp("delegate")},body:JSON.stringify({identifier:actors.delegate.username,password,clientPlatform:"MOBILE"})}),200,"payer login");
+ const platformAdmin=await assertStatus(await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp("admin"),origin:"https://phase70.invalid"},body:JSON.stringify({identifier:actors.admin.username,password,clientPlatform:"WEB"})}),200,"billing admin login");
+ const offers=await assertStatus(await call(payer.accessToken,"/api/v1/auth/role-subscriptions","GET",undefined,false),200,"competition subscription offers");
+ assert.equal(offers.offers.find((o:{role:string})=>o.role==="COMPETITION_ADMIN").monthlyPriceAfn,500);
+ const reqPath="/api/v1/auth/role-subscriptions/COMPETITION_ADMIN/request";
+ await assertStatus(await call(payer.accessToken,reqPath,"POST",{expectedMonthlyPriceAfn:499,paymentReference:"qa83-competition"},false),409,"stale price rejected");
+ const pending=await assertStatus(await call(payer.accessToken,reqPath,"POST",{expectedMonthlyPriceAfn:500,paymentReference:"qa83-competition"},false),202,"request competition subscription");
+ assert.equal(pending.offer.status,"PENDING");
+ await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.delegate.username}),403,"pending subscription cannot be assigned");
+ const activation="/api/v1/admin/role-subscriptions/"+actors.delegate.id+"/COMPETITION_ADMIN/activate";
+ await assertStatus(await call(payer.accessToken,activation,"POST",{months:1,paymentReference:"qa83-competition"},false),403,"no self activation");
+ const activated=await assertStatus(await call(platformAdmin.accessToken,activation,"POST",{months:1,paymentReference:"qa83-competition",expectedMonthlyPriceAfn:500}),200,"admin activates competition subscription");
+ assert.ok(activated.user.roles.includes("COMPETITION_ADMIN"));
+ await assertStatus(await call(platformAdmin.accessToken,activation,"POST",{months:1,paymentReference:"qa83-competition"},true),409,"duplicate receipt rejected");
+ const receipt=await one("select amount_afn,role from paid_entitlement_payments where provider_reference='qa83-competition'");
+ assert.deepEqual(receipt,{amount_afn:500,role:"COMPETITION_ADMIN"});
+ await assertStatus(await call(own.accessToken,ownerPath(comp),"POST",{username:actors.delegate.username}),200,"assign paid competition admin");
+ await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json",...fixtureIp("admin")},body:JSON.stringify({refreshToken:platformAdmin.refreshToken})});
+ await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json",...fixtureIp("delegate")},body:JSON.stringify({refreshToken:payer.refreshToken})});
  const loginDelegate=async(role:"competition"|"delegate",platform:"WEB"|"MOBILE")=>{
   const r=await fetch(api+"/api/v1/auth/login",{method:"POST",headers:{"content-type":"application/json",...fixtureIp(role),...(platform==="WEB"?{origin:"https://phase70.invalid"}:{})},body:JSON.stringify({identifier:actors[role].username,password,clientPlatform:platform})});
   return await assertStatus(r,200,"scoped assigned login "+platform) as {accessToken:string;refreshToken:string;user:{roles:string[]}};
@@ -140,6 +160,12 @@ try{
   await assertStatus(await call(actor.accessToken,"/api/v1/owner/competitions/"+comp,"GET",undefined,origin),403,"owner route denied");
   await assertStatus(await call(actor.accessToken,assignedPath(comp)+"/state","POST",{action:"CANCEL"},origin),403,"destructive lifecycle denied");
  }
+ const paidEnd=(await one("select active_until from role_subscriptions where user_id=$1 and role='COMPETITION_ADMIN'",[actors.delegate.id])).active_until;
+ try{
+  await q("update role_subscriptions set active_until=now()-interval '1 second' where user_id=$1 and role='COMPETITION_ADMIN'",[actors.delegate.id]);
+  await assertStatus(await call(delegate.accessToken,assignedPath(comp)),403,"expired web subscription denied");
+  await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp),"GET",undefined,false),403,"expired mobile subscription denied");
+ }finally{await q("update role_subscriptions set active_until=$2 where user_id=$1 and role='COMPETITION_ADMIN'",[actors.delegate.id,paidEnd]);}
  await assertStatus(await call(delegateMobile.accessToken,assignedPath(comp)+"/registrations/"+team,"PATCH",{status:"ACCEPTED"},false),200,"mobile approves registration");
  const afterMobile=await assertStatus(await call(delegate.accessToken,assignedPath(comp)),200,"web sees mobile registration");
  assert.equal(afterMobile.competition.teams.find((r:{teamId:string})=>r.teamId===team).status,"ACCEPTED");
@@ -168,6 +194,7 @@ try{
  assert.equal(remaining.competition.id,comp);
  assert.equal((await one("select count(*)::int n from competition_admin_assignments where user_id=$1",[actors.delegate.id])).n,0);
  assert.equal((await one("select count(*)::int n from audit_logs where target_id=$1 and action in ('COMPETITION_ADMIN_ASSIGNED','COMPETITION_ADMIN_REVOKED')",[comp])).n,3);
+ console.log("Phase 83: server price, request, admin-only activation, 500 AFN receipt, duplicate payment, assignment requirement and live expiry verified.");
  console.log("Phase 78: grant, actual scoped web/mobile role, registration, fixtures, referee schedule, result actor, same/cross-venue denial and revoke passed.");
  await verifyCrossPlatformJourneys(pool,{actors,password,venue,area,team,bookingId,competitionId:comp});
  for(const actor of [own,other])await fetch(api+"/api/v1/auth/logout",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({refreshToken:actor.refreshToken})});

@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {homeGuideKey} from "../../../src/components/home/HomeQuickActions";
 import {groupCText} from "../../../src/lib/group-c-text";
-import { resolveMediaImageUrl } from "../../../src/lib/api";
+import { resolveMediaImageUrl, authApi } from "../../../src/lib/api";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { PaidRole } from "@leaguekick/contracts";
@@ -56,6 +56,8 @@ function ProfileExperience(){
   const {isOnline,hasResolved}=useNetwork();
   const [refreshing,setRefreshing]=useState(false);
   const user=session?.user;
+  const [prices,setPrices]=useState<Partial<Record<PaidRole,number>>>({});
+  useEffect(()=>{if(!session?.accessToken)return;let live=true;void authApi.roleSubscriptions(session.accessToken).then(data=>{if(live)setPrices(Object.fromEntries(data.offers.map(o=>[o.role,o.monthlyPriceAfn])));}).catch(()=>{});return()=>{live=false;};},[session?.accessToken]);
   const owner=user?.roles.includes("VENUE_OWNER")??false;
   const admin=user?.roles.includes("PLATFORM_ADMIN")??false;
   const emailVerified=user?.emailVerified===true;
@@ -88,7 +90,7 @@ function ProfileExperience(){
 
   function selectRole(role:PaidRole){
     if(!emailVerified||refereeExclusive)return;
-    router.push(role==="VENUE_OWNER"?"/role-subscriptions/venue-owner":"/role-subscriptions/team-owner");
+    router.push(role==="COMPETITION_ADMIN"?"/role-subscriptions/competition-admin":role==="VENUE_OWNER"?"/role-subscriptions/venue-owner":"/role-subscriptions/team-owner");
   }
 
   const direction={flexDirection:isRTL?"row-reverse":"row"} as const;
@@ -192,7 +194,7 @@ function ProfileExperience(){
       {refereeExclusive?<View style={styles.lockedRolesNotice}>
         <AppText variant="caption" muted>{t("profile.refereeRoleRestriction")}</AppText>
       </View>:null}
-      <RoleSelector activeRoles={user?.roles??[]}
+      <RoleSelector activeRoles={user?.roles??[]} prices={prices}
         emailVerified={emailVerified}
         refereeExclusive={refereeExclusive}
         rtl={isRTL}
@@ -354,6 +356,7 @@ function ProfileExperience(){
 
 function RoleSelector({
   activeRoles,
+  prices,
   emailVerified,
   refereeExclusive,
   rtl,
@@ -361,6 +364,7 @@ function RoleSelector({
   onSelect,
 }:{
   activeRoles:string[];
+  prices:Partial<Record<PaidRole,number>>;
   emailVerified:boolean;
   refereeExclusive:boolean;
   rtl:boolean;
@@ -370,19 +374,20 @@ function RoleSelector({
   const options:Array<{role:PaidRole;icon:IconName;body:any;price:number}>=[
     {role:"VENUE_OWNER",icon:"business-outline",body:"roles.ownerPaidBody",price:1000},
     {role:"TEAM_MANAGER",icon:"people-outline",body:"roles.teamOwnerPaidBody",price:300},
+    {role:"COMPETITION_ADMIN",icon:"trophy-outline",body:"roles.competitionAdminBody",price:500},
   ];
 
   return <View style={styles.roleList}>
     {options.map((option,index)=>{
       const active=activeRoles.includes(option.role);
-      const locked=!active&&(!emailVerified||refereeExclusive);
+      const locked=!active&&(!emailVerified||refereeExclusive||(option.role==="COMPETITION_ADMIN"&&activeRoles.some(r=>r==="VENUE_STAFF"||r==="PLATFORM_ADMIN")));
       return <View key={option.role} style={[styles.roleItem,locked&&styles.roleItemLocked]}>
         {index>0?<Divider/>:null}
         <View style={[styles.roleRow,{flexDirection:rtl?"row-reverse":"row"}]}>
           <IconBox name={option.icon} positive={active}/>
           <View style={styles.roleCopy}>
             <View style={[styles.roleTitleRow,{flexDirection:rtl?"row-reverse":"row"}]}>
-              <AppText weight="semibold">{t(option.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")}</AppText>
+              <AppText weight="semibold">{t(option.role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":option.role==="VENUE_OWNER"?"roles.venueOwner":"roles.teamOwner")}</AppText>
               {locked?<View style={styles.lockedBadge}>
                 <Ionicons name="lock-closed-outline" size={13} color={colors.textMuted}/>
                 <AppText variant="caption" weight="semibold" muted>{t("profile.subscriptionLocked")}</AppText>
@@ -393,7 +398,7 @@ function RoleSelector({
               </View>:null}
             </View>
             <AppText variant="caption" muted>{t(option.body)}</AppText>
-            <AppText variant="caption" weight="bold" style={{color:colors.primary}} forceLtr>{option.price} AFN / {t("roles.month")}</AppText>
+            <AppText variant="caption" weight="bold" style={{color:colors.primary}} forceLtr>{prices[option.role]??option.price} AFN / {t("roles.month")}</AppText>
           </View>
         </View>
         <Button

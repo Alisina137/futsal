@@ -1,8 +1,8 @@
 import type { ClientPlatform } from "@leaguekick/contracts/platform-access";
 import type { AdminRoleSubscriptionDto, PaidRole, RoleSubscriptionOfferDto, UserRole } from "@leaguekick/contracts";
-import { normalizeAfghanistanPhone } from "@leaguekick/contracts";
+import { normalizeAfghanistanPhone, paidRoleSchema } from "@leaguekick/contracts";
 import type { Database } from "@leaguekick/database";
-import { accountProfileImages, auditLogs, paidEntitlementPayments, subscriptionPayments, passwordResetChallenges, emailVerificationChallenges, roleSubscriptions, sessions, userRoles, users, venueReferees, venueSubscriptions, venues, teams } from "@leaguekick/database";
+import { accountProfileImages, auditLogs, paidEntitlementPayments, paidRolePrices, subscriptionPayments, passwordResetChallenges, emailVerificationChallenges, roleSubscriptions, sessions, userRoles, users, venueReferees, venueSubscriptions, venues, teams } from "@leaguekick/database";
 import { and, desc, eq, gt, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import type { AuthRepository, AuthUserRecord, CreateUserInput, EmailVerificationChallengeRecord, PasswordResetChallengeRecord, SessionRecord, UpdateAccountProfileInput } from "./auth.types.js";
@@ -27,14 +27,12 @@ export class DrizzleAuthRepository implements AuthRepository {
       status:users.status,revokedAt:users.sessionsRevokedAt,
       sessionActive:sql<boolean>`exists(select 1 from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid and s.revoked_at is null and s.expires_at>${at})`,
       clientPlatform:sql<ClientPlatform|null>`(select s.client_platform from sessions s where s.user_id=${userId}::uuid and s.id=${sessionId??null}::uuid)`,
-      grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
-      assignedCompetition:sql<boolean>`exists(select 1 from competition_admin_assignments a where a.user_id=${userId}::uuid)`,
+      grants:sql<UserRole[]>`array(select ur.role::text from user_roles ur where ur.user_id=${userId}::uuid and (ur.role not in ('VENUE_OWNER','TEAM_MANAGER','COMPETITION_ADMIN') or exists(select 1 from role_subscriptions rs where rs.user_id=ur.user_id and rs.role::text=ur.role::text and rs.status='ACTIVE' and rs.active_until>${at})) order by ur.role::text)`,
       referee:sql<boolean>`exists(select 1 from venue_referees vr where vr.user_id=${userId}::uuid)`,
       player:sql<boolean>`exists(select 1 from team_memberships tm join teams t on t.id=tm.team_id where tm.user_id=${userId}::uuid and tm.status='ACTIVE' and tm.role in ('PLAYER','CAPTAIN') and t.status='ACTIVE' and (t.offline_venue_id is null or t.claimed_at is not null))`,
     }).from(users).where(eq(users.id,userId)).limit(1);
     if(!row)return {status:null,revokedAt:null,sessionActive:false,clientPlatform:null,roles:[] as UserRole[]};
     const granted=[...row.grants];
-    if(row.assignedCompetition&&!row.referee&&!granted.includes("REFEREE")&&!granted.includes("PLATFORM_ADMIN")&&!granted.includes("COMPETITION_ADMIN"))granted.push("COMPETITION_ADMIN");
     if(row.referee&&!granted.includes("REFEREE"))granted.push("REFEREE");
     return {status:row.status,revokedAt:row.revokedAt,sessionActive:row.sessionActive,clientPlatform:row.clientPlatform,roles:rolesWithActiveTeamPlayer(granted,row.player)};
   }
@@ -145,6 +143,37 @@ export class DrizzleAuthRepository implements AuthRepository {
     return user;
   }
 
+  async getPaidRolePrices():Promise<Record<PaidRole,number>>{
+    const rows=await this.db.select({role:paidRolePrices.role,price:paidRolePrices.monthlyPriceAfn}).from(paidRolePrices);
+    const prices={} as Record<PaidRole,number>;
+    for(const row of rows){const role=paidRoleSchema.parse(row.role);prices[role]=row.price;}
+    if(paidRoleSchema.options.some(role=>!Number.isSafeInteger(prices[role])||prices[role]<1))throw errors.conflict("SUBSCRIPTION_PRICE_UNAVAILABLE","Subscription pricing is temporarily unavailable.");
+    return prices;
+  }
+
+  async updatePaidRolePrice(actorId:string,role:PaidRole,monthlyPriceAfn:number,now:Date){
+    if(!Number.isSafeInteger(monthlyPriceAfn)||monthlyPriceAfn<1||monthlyPriceAfn>1000000)throw errors.badRequest("INVALID_SUBSCRIPTION_PRICE","Enter a valid monthly price.");
+    await this.db.transaction(async tx=>{
+      await lockBillingAccounts(tx,actorId);
+      const [previous]=await tx.select().from(paidRolePrices).where(eq(paidRolePrices.role,role)).for("update").limit(1);
+      if(!previous)throw errors.conflict("SUBSCRIPTION_PRICE_UNAVAILABLE","Subscription pricing is temporarily unavailable.");
+      if(previous.monthlyPriceAfn===monthlyPriceAfn)return;
+      await tx.update(paidRolePrices).set({monthlyPriceAfn,updatedAt:now,updatedByUserId:actorId}).where(eq(paidRolePrices.role,role));
+      await tx.insert(auditLogs).values({actorUserId:actorId,action:"PAID_ROLE_PRICE_UPDATED",targetType:"PLATFORM_SETTINGS",targetId:actorId,metadata:{role,previousMonthlyPriceAfn:previous.monthlyPriceAfn,monthlyPriceAfn},createdAt:now});
+    });
+  }
+
+  private async requireCurrentPrice(tx:Pick<Database,"select">,role:PaidRole,price:number){
+    const [row]=await tx.select({price:paidRolePrices.monthlyPriceAfn}).from(paidRolePrices).where(eq(paidRolePrices.role,role)).for("share").limit(1);
+    if(!row||row.price!==price)throw errors.conflict("SUBSCRIPTION_PRICE_CHANGED","The subscription price changed. Refresh before submitting.");
+  }
+
+  private async requireCompetitionEligibility(tx:Pick<Database,"select">,userId:string,role:PaidRole){
+    if(role!=="COMPETITION_ADMIN")return;
+    const [blocked]=await tx.select({role:userRoles.role}).from(userRoles).where(and(eq(userRoles.userId,userId),or(eq(userRoles.role,"REFEREE"),eq(userRoles.role,"PLATFORM_ADMIN"),eq(userRoles.role,"VENUE_STAFF")))).limit(1);
+    if(blocked)throw errors.forbidden("COMPETITION_ADMIN_INELIGIBLE","This account cannot activate the Competition Admin role.");
+  }
+
   private offerStatus(row: typeof roleSubscriptions.$inferSelect | undefined, now: Date) {
     if (!row) return "NONE" as const;
     if (row.status === "ACTIVE" && (!row.activeUntil || row.activeUntil.getTime() <= now.getTime())) return "EXPIRED" as const;
@@ -157,7 +186,7 @@ export class DrizzleAuthRepository implements AuthRepository {
     now: Date,
   ): Promise<RoleSubscriptionOfferDto[]> {
     const rows = await this.db.select().from(roleSubscriptions).where(eq(roleSubscriptions.userId, userId));
-    return (["VENUE_OWNER", "TEAM_MANAGER"] as PaidRole[]).map((role) => {
+    return paidRoleSchema.options.map((role) => {
       const row = rows.find((item) => item.role === role);
       return {
         role,
@@ -184,6 +213,8 @@ export class DrizzleAuthRepository implements AuthRepository {
       .from(venueReferees).where(eq(venueReferees.userId,userId)).limit(1);
     if(referee)throw errors.conflict("REFEREE_ROLE_EXCLUSIVE",
       "Referees cannot request a different role. Remove their referee assignment first.");
+    await this.requireCompetitionEligibility(tx,userId,role);
+    await this.requireCurrentPrice(tx,role,monthlyPriceAfn);
     const [current] = await tx.select().from(roleSubscriptions).where(and(
       eq(roleSubscriptions.userId, userId),
       eq(roleSubscriptions.role, role),
@@ -241,6 +272,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       role: roleSubscriptions.role,
       status: roleSubscriptions.status,
       monthlyPriceAfn: roleSubscriptions.monthlyPriceAfn,
+      currentMonthlyPriceAfn:paidRolePrices.monthlyPriceAfn,
       requestedAt: roleSubscriptions.requestedAt,
       activeUntil: roleSubscriptions.activeUntil,
       paymentReference: roleSubscriptions.paymentReference,
@@ -248,6 +280,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       displayName: users.displayName,
     }).from(roleSubscriptions)
       .innerJoin(users, eq(roleSubscriptions.userId, users.id))
+      .leftJoin(paidRolePrices,eq(paidRolePrices.role,roleSubscriptions.role))
       .orderBy(desc(roleSubscriptions.requestedAt));
 
     return rows.map((row) => ({
@@ -256,6 +289,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       displayName: row.displayName,
       role: row.role as PaidRole,
       monthlyPriceAfn: row.monthlyPriceAfn,
+      ...(row.currentMonthlyPriceAfn!==null?{currentMonthlyPriceAfn:row.currentMonthlyPriceAfn}:{}),
       status: row.status === "ACTIVE" && (!row.activeUntil || row.activeUntil.getTime() <= now.getTime())
         ? "EXPIRED"
         : row.status,
@@ -280,6 +314,8 @@ export class DrizzleAuthRepository implements AuthRepository {
     await this.db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.userId}))`);
       await lockBillingAccounts(tx,input.actorUserId,input.userId,true);
+      await this.requireCompetitionEligibility(tx,input.userId,input.role);
+      await this.requireCurrentPrice(tx,input.role,input.monthlyPriceAfn);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"billing:"+paymentReference}))`);
       const [oldVenue]=await tx.select({id:subscriptionPayments.id}).from(subscriptionPayments)
         .where(eq(subscriptionPayments.providerReference,paymentReference)).limit(1);

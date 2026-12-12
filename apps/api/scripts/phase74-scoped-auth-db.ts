@@ -24,8 +24,8 @@ export async function verifyScopedAuthOnDisposableDatabase(db:ReturnType<typeof 
   fixtures.set(role,{identifier:username,id:userId});
   if(role){
    await pool.query("insert into user_roles(user_id,role) values($1,$2)",[userId,role]);
-   if(role==="TEAM_MANAGER"||role==="VENUE_OWNER")
-    await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',300,now()+interval '1 day')",[userId,role]);
+   if(role==="TEAM_MANAGER"||role==="VENUE_OWNER"||role==="COMPETITION_ADMIN")
+    await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,$2,'ACTIVE',$3,now()+interval '1 day')",[userId,role,role==="COMPETITION_ADMIN"?500:role==="VENUE_OWNER"?1000:300]);
   }
  }
  const allowedWeb=new Set<UserRole|undefined>(["VENUE_OWNER","COMPETITION_ADMIN","PLATFORM_ADMIN"]);
@@ -79,6 +79,7 @@ export async function verifyScopedAuthOnDisposableDatabase(db:ReturnType<typeof 
  assert.deepEqual((await tokens.verifyAccessToken(mobile.accessToken)).roles,["VENUE_OWNER"]);
 
  // Mixed owner/competition roles: revocation must not discard legitimate owner privileges.
+ await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'COMPETITION_ADMIN','ACTIVE',500,now()+interval '1 day')",[owner.id]);
  await pool.query("insert into user_roles(user_id,role) values($1,'COMPETITION_ADMIN')",[owner.id]);
  const mixedMobile=await auth.login({identifier:owner.identifier,password,clientPlatform:"MOBILE"});
  const mixedWeb=await auth.login({identifier:owner.identifier,password,clientPlatform:"WEB"});
