@@ -4,11 +4,12 @@ import {z} from "zod";
 import {and,asc,desc,eq,inArray,isNotNull,isNull,or,sql,gte,exists} from "drizzle-orm";
 import type {Database} from "@leaguekick/database";
 import {competitions,competitionTeams,competitionMatches,playerMatchStats,teamActivities,teamActivityResponses,
-  playerDashboardPreferences,teamJoinRequests,teamManagerProfiles,teamMemberships,teams} from "@leaguekick/database";
+  playerDashboardPreferences,teamJoinRequests,teamManagerProfiles,teamMemberships,teams,venues,teamCompetitionRoster,teamMatchLineups} from "@leaguekick/database";
 import {errors} from "../../lib/errors.js";
 import {requireAuth} from "../../middleware/auth.js";
 import type {TokenService} from "../auth/token.service.js";
 import type {TeamService} from "./team.service.js";
+import {playerMatchSelection} from "./player-dashboard-phase2.routes.js";
 
 const uuid=z.string().uuid();
 export const preferencesSchema=z.object({
@@ -114,7 +115,7 @@ export class PlayerDashboardPhase1Service{
       this.ensureIdentity(userId),this.activeTeams(userId),this.preferences(userId),
       this.outgoingRequests(userId),this.teamsService.listMyInvitations(userId)]);
     return this.db.transaction(async tx=>{
-    const membership=await tx.select({id:teamMemberships.teamId}).from(teamMemberships)
+    const membership=await tx.select({id:teamMemberships.teamId,shirtNumber:teamMemberships.shirtNumber}).from(teamMemberships)
       .innerJoin(teams,eq(teams.id,teamMemberships.teamId))
       .where(and(eq(teamMemberships.userId,userId),eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),
         or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt))));
@@ -139,7 +140,7 @@ export class PlayerDashboardPhase1Service{
       ids.length?tx.select({id:competitionMatches.id,competitionId:competitionMatches.competitionId,
         homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
         status:competitionMatches.status,startsAt:competitionMatches.startsAt,
-        homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore})
+        homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore,competitionName:competitions.name,roundNumber:competitionMatches.roundNumber,stage:competitionMatches.stage,venueId:competitionMatches.venueId})
         .from(competitionMatches).innerJoin(competitions,eq(competitions.id,competitionMatches.competitionId))
         .where(and(eq(competitionMatches.status,"SCHEDULED"),gte(competitionMatches.startsAt,this.now()),
           eq(competitions.published,true),inArray(competitions.status,["REGISTRATION_OPEN","REGISTRATION_CLOSED","SCHEDULED","IN_PROGRESS"]),
@@ -147,7 +148,7 @@ export class PlayerDashboardPhase1Service{
             eq(competitionTeams.competitionId,competitionMatches.competitionId),eq(competitionTeams.status,"ACCEPTED"),
             inArray(competitionTeams.teamId,ids),or(eq(competitionTeams.teamId,competitionMatches.homeTeamId),eq(competitionTeams.teamId,competitionMatches.awayTeamId)))))))
         .orderBy(asc(competitionMatches.startsAt),asc(competitionMatches.id)).limit(1):[],
-      tx.select({matchId:playerMatchStats.matchId,goals:playerMatchStats.goals,
+      tx.select({matchId:playerMatchStats.matchId,competitionId:competitionMatches.competitionId,goals:playerMatchStats.goals,
         assists:playerMatchStats.assists,appeared:playerMatchStats.appeared,
         best:playerMatchStats.playerOfMatch,matchStatus:competitionMatches.status,
         startsAt:competitionMatches.startsAt,homeScore:competitionMatches.homeScore,
@@ -160,7 +161,7 @@ export class PlayerDashboardPhase1Service{
         .orderBy(sql`coalesce(${competitionMatches.startsAt},${playerMatchStats.updatedAt}) desc`,desc(competitionMatches.id)).limit(5),
       ids.length?tx.select({id:teamActivities.id,teamId:teamActivities.teamId,kind:teamActivities.kind,
         title:teamActivities.title,location:teamActivities.location,startsAt:teamActivities.startsAt,
-        endsAt:teamActivities.endsAt,availability:teamActivityResponses.availability})
+        endsAt:teamActivities.endsAt,updatedAt:teamActivities.updatedAt,availability:teamActivityResponses.availability})
         .from(teamActivities).leftJoin(teamActivityResponses,and(
           eq(teamActivityResponses.activityId,teamActivities.id),eq(teamActivityResponses.userId,userId)))
         .where(and(inArray(teamActivities.teamId,ids),sql`${teamActivities.endsAt} >= ${this.now()}`))
@@ -178,20 +179,28 @@ export class PlayerDashboardPhase1Service{
     const next=fixtures.filter(x=>x.startsAt&&x.startsAt>=now&&
       x.status==="SCHEDULED")
       .sort((a,b)=>a.startsAt!.getTime()-b.startsAt!.getTime())[0]??null;
-    const matchTeams=next?[next.homeTeamId,next.awayTeamId].filter((id):id is string=>Boolean(id)):[];
-    const opponents=matchTeams.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
+    const matchTeams=[...new Set([...(next?[next.homeTeamId,next.awayTeamId]:[]),...official.flatMap(m=>[m.homeTeamId,m.awayTeamId])].filter((id):id is string=>Boolean(id)))];
+    const opponents=matchTeams.length?await tx.select({id:teams.id,name:teams.name,logoUrl:teams.logoUrl}).from(teams)
       .where(inArray(teams.id,matchTeams)):[];
     const names=new Map(opponents.map(x=>[x.id,x.name]));
+    const logos=new Map(opponents.map(x=>[x.id,x.logoUrl]));
     const nextRegistrations=next?await tx.select({teamId:competitionTeams.teamId}).from(competitionTeams).where(and(eq(competitionTeams.competitionId,next.competitionId),eq(competitionTeams.status,"ACCEPTED"),inArray(competitionTeams.teamId,ids),or(eq(competitionTeams.teamId,next.homeTeamId!),eq(competitionTeams.teamId,next.awayTeamId!)))):[];
     const nextTeamIds=new Set(nextRegistrations.map(r=>r.teamId));
+    const nextTeamId=chosen&&nextTeamIds.has(chosen)?chosen:ids.find(id=>nextTeamIds.has(id))??null;
+    const [venue,roster,lineup]=next&&nextTeamId?await Promise.all([
+      next.venueId?tx.select({name:venues.name}).from(venues).where(eq(venues.id,next.venueId)).limit(1):[],
+      tx.select({userId:teamCompetitionRoster.userId}).from(teamCompetitionRoster).where(and(eq(teamCompetitionRoster.competitionId,next.competitionId),eq(teamCompetitionRoster.teamId,nextTeamId),eq(teamCompetitionRoster.userId,userId))).limit(1),
+      tx.select({starters:teamMatchLineups.starters,substitutes:teamMatchLineups.substitutes}).from(teamMatchLineups).where(and(eq(teamMatchLineups.matchId,next.id),eq(teamMatchLineups.teamId,nextTeamId))).limit(1),
+    ]):[[],[],[]];
+    const lineupStatus=roster.length?playerMatchSelection(lineup[0],userId):"NOT_SELECTED" as const;
     const nextMatch=next?{id:next.id,competitionId:next.competitionId,startsAt:date(next.startsAt),
       homeTeamName:names.get(next.homeTeamId??"")??"",awayTeamName:names.get(next.awayTeamId??"")??"",
-      teamId:chosen&&nextTeamIds.has(chosen)?chosen:ids.find(id=>nextTeamIds.has(id))??null}:null;
+      teamId:nextTeamId,competitionName:next.competitionName,roundNumber:next.roundNumber,stage:next.stage,venueName:venue[0]?.name??null,homeLogoUrl:logos.get(next.homeTeamId??"")??null,awayLogoUrl:logos.get(next.awayTeamId??"")??null,lineupStatus}:null;
     return {profile:{...profile,teams:profile.teams.filter(t=>allowed.has(t.id))},teams:myTeams,selectedTeamId:chosen,whatsappGroups,preferences:prefs,
       requests:requests.requests,invitations:invites.invitations,
-      stats:aggregates,nextMatch,
-      activities:activities.map(x=>({...x,startsAt:x.startsAt.toISOString(),endsAt:x.endsAt.toISOString()})),
-      recentMatches:official.slice(0,5).map(x=>({...x,startsAt:date(x.startsAt)}))};
+      stats:aggregates,nextMatch,selectedShirtNumber:membership.find(m=>m.id===chosen)?.shirtNumber??null,
+      activities:activities.map(x=>({...x,startsAt:x.startsAt.toISOString(),endsAt:x.endsAt.toISOString(),updatedAt:x.updatedAt.toISOString()})),
+      recentMatches:official.slice(0,5).map(x=>({...x,startsAt:date(x.startsAt),opponentName:names.get((x.teamId===x.homeTeamId?x.awayTeamId:x.homeTeamId)??"")??null}))};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
 
