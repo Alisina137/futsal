@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import type {PlayerDashboardOverview,RefereeOverview} from "./api";
 import {CACHE_LIMITS,cacheAge,canonicalReadPath,estimateCacheBytes,rememberBounded,touchCacheEntry,type ReadCacheEntry} from "./api-cache-core";
 
 type CachePolicy = {
@@ -272,6 +273,20 @@ export function dashboardSnapshotAfterAccess<T,P>(token:string,key:string,proofK
  const entry=touchCacheEntry(memoryCache,id) as CacheEntry<T>|undefined;
  return entry&&cacheAge(entry,Date.now())<=DASHBOARD_TTL_MS?entry.value:null;
 }
+function retainedOwn<T>(token:string|undefined,key:string):T|null{
+ if(!token)return null;const id=dashboardKey(token,key);if(!id)return null;
+ const e=memoryCache.get(id) as CacheEntry<T>|undefined;
+ return e&&cacheAge(e,Date.now())<=DASHBOARD_TTL_MS?e.value:null;
+}
+// Own summary only: no team membership, assignments, private messages or booking data.
+export function getPlayerOverviewPreview(token:string|undefined):PlayerDashboardOverview|null{
+ const v=retainedOwn<PlayerDashboardOverview>(token,"player-overview");if(!v)return null;
+ return {...v,profile:{...v.profile,teams:[]},teams:[],selectedTeamId:null,selectedShirtNumber:null,whatsappGroups:{},requests:[],invitations:[],nextMatch:null,activities:[],recentMatches:[],preferences:{...v.preferences,defaultTeamId:null}};
+}
+export function getRefereeOwnPreview(token:string|undefined):{id:string;name:string;completed:number}|null{
+ const v=retainedOwn<RefereeOverview>(token,"referee-overview");return v?{id:v.person.id,name:v.person.name,completed:v.stats.completed}:null;
+}
+export function hasRetainedDashboard(token:string,key:string):boolean{return retainedOwn(token,key)!==null;}
 export function dashboardSameData<T>(previous:T,next:T):T{
  if(previous===next)return previous;
  try{return JSON.stringify(previous)===JSON.stringify(next)?previous:next;}catch{return next;}

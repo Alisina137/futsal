@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,getPlayerOverviewPreview} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -129,7 +129,9 @@ export function PlayerDashboard(){
   const [storedData,setData]=useState<PlayerDashboardOverview|null>(null);
   const [loadedActor,setLoadedActor]=useState<string|null>(null);
   const [loadedToken,setLoadedToken]=useState<string|null>(null);
-  const data=loadedActor===session?.user.id&&loadedToken===token?storedData:null;
+  const liveData=loadedActor===session?.user.id&&loadedToken===token?storedData:null;
+  const preview=getPlayerOverviewPreview(token);
+  const data=liveData??preview;
   const [preferences,setPreferences]=useState<PlayerDashboardPreferences>(emptyPreferences);
   const [savedPreferences,setSavedPreferences]=useState<PlayerDashboardPreferences>(emptyPreferences);
   const preferencesDirtyRef=useRef(false);
@@ -319,7 +321,7 @@ export function PlayerDashboard(){
       }
     }finally{if(actorIdRef.current===actorId&&tokenRef.current===token){actionRef.current=false;setBusy(null);}}
   }
-  const teams=loading?[]:data?.teams??[];
+  const teams=loading||!liveData?[]:liveData.teams;
   const selected=teams.find(x=>x.id===data?.selectedTeamId)??teams[0]??null;
   const selectedRole=data?.profile.teams.find(x=>x.id===selected?.id)?.role??null;
   const pendingInvites=(data?.invitations??[])
@@ -422,9 +424,9 @@ export function PlayerDashboard(){
     {/* Keep the outer ScrollView from clamping upward when switching between
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
-    {loading&&!data?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
+    {loading&&!data?<DataLoadingState variant="dashboard" minHeight={440}/>:data&&(liveData||loading)?<>
       {loading&&(tab==="teams"||tab==="settings")?<DataLoadingState variant="list" minHeight={120}/>:null}
-      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={loading}
+      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={loading||!liveData}
         onSchedule={()=>{setActivityTab("schedule");choose("activity");}}
         onMatches={()=>{setActivityTab("matches");choose("activity");}}
         onStats={()=>{setCareerTab("statistics");choose("career");}}
@@ -438,7 +440,7 @@ export function PlayerDashboard(){
         onActivity={teamId=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId}})}
         onRsvp={(a,value)=>{if(token&&a.updatedAt&&Date.parse(a.startsAt)>Date.now()&&teams.some(team=>team.id===a.teamId))void perform(a.id,()=>teamOperationsApi.rsvp(token,a.teamId,a.id,value,a.updatedAt));}}/>:null}
 
-      {tab==="teams"&&!loading?<>
+      {tab==="teams"&&!loading&&liveData?<>
         {teamPanel==="MINE"?<>
           {teams.length>0?<TextField label={tr("filterMyTeams")} value={memberQuery} onChangeText={setMemberQuery}/>:null}
           {teams.length>0&&memberTeams.length===0?<Card>
@@ -628,7 +630,7 @@ export function PlayerDashboard(){
         </>:null}
       </>:null}
 
-      {tab==="settings"&&!loading?<View testID="player-settings-panel" style={styles.settingsPanel}>
+      {tab==="settings"&&!loading&&liveData?<View testID="player-settings-panel" style={styles.settingsPanel}>
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="person-circle-outline" label={tr("playerProfile")}/>
           <SettingRow icon="person-outline" label={tr("editProfile")} onPress={()=>router.push("/profile/player")}/>

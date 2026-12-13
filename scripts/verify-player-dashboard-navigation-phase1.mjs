@@ -24,7 +24,7 @@ for(const marker of [
   '<PlayerCareerTabs tab={careerTab}',
   'const [activityTab,setActivityTab]=useState<ActivityTab>("schedule")',
   'const [careerTab,setCareerTab]=useState<CareerTab>("statistics")',
-  'setLoadedActor(null);setData(null);setDirectory([])',
+  'setLoadedActor(null);setLoadedToken(null);setData(null);setDirectory([])',
   'const data=loadedActor===session?.user.id?storedData:null',
 ])assert.ok(dash.includes(marker),"Player Phase 1 navigation/scope missing "+marker);
 assert.ok(!dash.includes('const moreTabs:')&&!dash.includes('tab==="more"'),
@@ -35,8 +35,8 @@ for(const marker of [
   'playerCareerApi.mine(token)',
 ])assert.ok(career.includes(marker),"Player Career feature inaccessible: "+marker);
 for(const marker of [
-  'void playerActivityApi.list(token).then(items=>',
-  'void bookingApi.mine(token).then(result=>',
+  'void dashboardLiveRead(token,"player-activity",()=>playerActivityApi.list(token)).then(items=>',
+  'void dashboardLiveRead(token,"player-bookings",()=>bookingApi.mine(token),false).then(result=>',
   'setActivityError(','setBookingError(',
   'activityActor===token?storedData:null',
   'bookingActor===token?storedBookings:[]',

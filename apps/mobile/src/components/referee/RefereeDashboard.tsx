@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,getRefereeOwnPreview} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -67,6 +67,7 @@ export function RefereeDashboard(){
   const [sub,setSub]=useState<Record<string,string>>({assignments:"pending",center:"upcoming",stats:"overview",settings:"profile"});
   const [storedData,setData]=useState<RefereeOverview|null>(null);
   const data=storedData?.person.id===userId?storedData:null;
+  const preview=getRefereeOwnPreview(token);
   const [draft,setDraft]=useState<RefereeProfile|null>(null);
   const currentDraft=useRef<RefereeProfile|null>(null),savedProfile=useRef<RefereeProfile|null>(null);
   const settingsDirty=Boolean(draft&&data&&refereeSettingsChanged(data.profile,draft));
@@ -430,7 +431,7 @@ export function RefereeDashboard(){
     </Card>:null}
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={tr("retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/></Card>:null}
-    {loading?<DataLoadingState variant="dashboard" minHeight={460}/>:data?<>
+    {loading?(preview?.id===userId?<Card testID="referee-warm-own-summary"><AppText weight="semibold">{preview.name}</AppText><RefStat value={preview.completed} label={tr("stat.completed")}/><AppText variant="caption" muted>{tr("overview.refresh")}</AppText></Card>:<DataLoadingState variant="dashboard" minHeight={460}/>):data?<>
       {main==="overview"?<>
         <Card testID="referee-overview-identity">
           <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>

@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../../src/lib/api-cache";
+import {dashboardLiveRead,dashboardSnapshotAfterAccess,hasRetainedDashboard,invalidateApiCacheAfterMutation} from "../../../src/lib/api-cache";
 import {useDraftBackGuard,useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import {router,Redirect,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useRef,useState} from "react";
@@ -27,23 +27,36 @@ export default function AssignedCompetition(){
 function Workspace({token,id}:{token:string;id:string}){
  const {t,isRTL,language}=useLocale(),{isOnline}=useNetwork(),{width}=useWindowDimensions();
  const [data,setData]=useState<AssignedCompetitionDetail|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[tab,setTab]=useState<Tab>("overview");
+ const [loading,setLoading]=useState(true);
  const [edit,setEdit]=useState<{match:CompetitionMatchDto;mode:"schedule"|"result"}|null>(null);
  const [area,setArea]=useState(""),[referee,setReferee]=useState<string|null>(null),[start,setStart]=useState(""),[end,setEnd]=useState(""),[home,setHome]=useState(""),[away,setAway]=useState("");
  const active=useRef(false),lock=useRef(false),generation=useRef(0);
- const load=useCallback(async()=>{const g=++generation.current;setData(null);setEdit(null);setError("");
-  if(!isOnline){setError("offline");return;}
-  try{const result=await dashboardLiveRead(token,"assigned-competition:"+id,()=>competitionAdminApi.detail(token,id));if(result.competition.id!==id)throw Error("scope");if(active.current&&g===generation.current)setData(result);}
-  catch{if(active.current&&g===generation.current)setError("load");}
+ const load=useCallback(async(allowWarm=true)=>{const g=++generation.current;setLoading(true);setData(null);setEdit(null);setError("");
+  if(!isOnline){setError("offline");setLoading(false);return;}
+  try{
+   if(allowWarm&&hasRetainedDashboard(token,"assigned-competition:"+id)){
+    const proof=await dashboardLiveRead(token,"assigned-competitions",()=>competitionAdminApi.list(token));
+    if(!active.current||g!==generation.current)return;
+    const authorize=(v:typeof proof)=>v.competitions.some(c=>c.id===id);
+    if(!authorize(proof))throw Error("scope");
+    const cached=dashboardSnapshotAfterAccess<AssignedCompetitionDetail,typeof proof>(token,"assigned-competition:"+id,"assigned-competitions",proof,authorize);
+    if(cached?.competition.id===id)setData(cached);
+   }
+   const result=await dashboardLiveRead(token,"assigned-competition:"+id,()=>competitionAdminApi.detail(token,id));
+   if(result.competition.id!==id)throw Error("scope");
+   if(active.current&&g===generation.current)setData(result);
+  }catch{if(active.current&&g===generation.current){setData(null);setError("load");}}
+  finally{if(active.current&&g===generation.current)setLoading(false);}
  },[token,id,isOnline]);
  useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++;};},[load]));
  async function mutate(action:()=>Promise<unknown>){
-  if(!data||!isOnline||!active.current||lock.current)return;
+  if(!data||loading||!isOnline||!active.current||lock.current)return;
   lock.current=true;setBusy(true);setError("");
-  try{await action();if(active.current)await load();}
-  catch{if(active.current){await load();setError("write");}}
+  try{await action();await invalidateApiCacheAfterMutation("/api/v1/competitions",token);if(active.current)await load(false);}
+  catch{if(active.current){await load(false);setError("write");}}
   finally{lock.current=false;if(active.current)setBusy(false);}
  }
- const canWrite=Boolean(data)&&!busy&&isOnline;
+ const canWrite=Boolean(data)&&!loading&&!busy&&isOnline;
  const ask=(label:string,action:()=>Promise<unknown>)=>{if(!canWrite)return;const g=generation.current;ownerConfirm(label,t("phase78.confirmBody"),[{text:t("common.cancel"),style:"cancel"},{text:label,onPress:()=>{if(g===generation.current)void mutate(action);}}]);};
  function openMatch(match:CompetitionMatchDto,mode:"schedule"|"result"){
   setEdit({match,mode});setArea(match.areaId??data?.areas[0]?.id??"");setReferee(match.refereeUserId);

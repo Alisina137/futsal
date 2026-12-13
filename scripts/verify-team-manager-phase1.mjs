@@ -19,7 +19,7 @@ check(dash.includes('t("tm1.partialData")'),
   "Partial team data failure must preserve workspace with a specific warning.");
 // Phase 1 dashboard resilience: a failed optional lookup cannot blank the team.
 for(const guard of [
-  'void teamApi.mine(token).then(mine=>',
+  'void dashboardLiveRead(token,"manager-teams",()=>teamApi.mine(token)).then(mine=>',
   'authApi.roleSubscriptions(token)',
   'teamApi.capacity(token)',
   'Promise.allSettled([',
