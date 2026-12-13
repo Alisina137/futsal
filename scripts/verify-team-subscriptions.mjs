@@ -17,7 +17,7 @@ for(const id of ["players","competitions","matches","schedule"])
 chk(!dash.includes('id:"team",icon:'),"Team subtab must be removed.");
 chk(dash.includes('tab==="settings"')&&dash.includes("<TeamProfileSettings")&&rd("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('t("tm1.teamIdentity")'),
   "Team identity/create-time fields must live inside Settings.");
-chk(dash.includes('t("tmBilling.subscriptionPerTeam")')&&dash.includes("teamApi.requestSlot"),
+chk(dash.includes("<TeamManagementSettings")&&rd("apps/mobile/src/components/team-manager/TeamManagementSettings.tsx").includes('t("tmBilling.subscriptionPerTeam")')&&dash.includes("teamApi.requestSlot"),
   "Settings must show per-team subscription and renewal controls.");
 chk(schema.includes('export const teamExtraSubscriptions')&&migration.includes('CREATE TABLE "team_extra_subscriptions"'),
   "Database migration for paid additional-team slots missing.");
