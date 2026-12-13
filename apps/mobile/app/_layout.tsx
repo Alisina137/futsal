@@ -12,6 +12,7 @@ import { ConnectivityBanner } from "../src/components/ConnectivityBanner";
 import {PushNotificationsBridge} from "../src/components/PushNotificationsBridge";
 import {SmartBackController} from "../src/providers/SmartBackController";
 import { AuthProvider } from "../src/providers/AuthProvider";
+import {ConfirmationToastProvider} from "../src/providers/ConfirmationToastProvider";
 import { LocaleProvider,useLocale } from "../src/providers/LocaleProvider";
 import { NetworkProvider } from "../src/providers/NetworkProvider";
 
@@ -38,5 +39,5 @@ function PushNotificationsBridgeAndStack(){
 }
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Vazirmatn_400Regular, Vazirmatn_500Medium, Vazirmatn_600SemiBold, Vazirmatn_700Bold });
-  return <SafeAreaProvider><LocaleProvider><AppCrashBoundary><NetworkProvider><AuthProvider><RootContent fontsReady={fontsLoaded||Boolean(fontError)}/></AuthProvider></NetworkProvider></AppCrashBoundary></LocaleProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><LocaleProvider><AppCrashBoundary><NetworkProvider><AuthProvider><ConfirmationToastProvider><RootContent fontsReady={fontsLoaded||Boolean(fontError)}/></ConfirmationToastProvider></AuthProvider></NetworkProvider></AppCrashBoundary></LocaleProvider></SafeAreaProvider>;
 }
