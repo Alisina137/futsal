@@ -1,5 +1,6 @@
 import type {UserRole} from "@leaguekick/contracts";
 import {mobileProtectedDestination} from "./mobile-platform-access";
+import {managerOverviewInboxOrigin} from "./team-manager-overview-destinations";
 export type BackState={index?:number;type?:string;routes:readonly BackRoute[]};
 export type BackRoute={key:string;name:string;state?:BackState;params?:unknown};
 export type BackDestination="/home"|"/dashboard"|"/dashboard/referee"|"/owner/overview"|"/competition-admin"|"/login";
@@ -63,7 +64,7 @@ export function decideBack(input:{path:string;roles:readonly UserRole[];authenti
  if(authenticated&&authPaths.has(path))return {kind:"route",path:fallback};
  if(path===fallback||(authenticated&&path==="/dashboard"&&roles.includes("REFEREE")))return {kind:"exit"};
  // A dashboard-opened inbox is a secondary destination, not a public tab switch.
- if(path==="/notifications"&&roles.includes("TEAM_MANAGER")&&previous?.path==="/dashboard"&&current?.path===path&&current.origin===previous.key&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};
+ if(previous&&managerOverviewInboxOrigin(path,roles,current,previous)&&allowed(previous.path,roles,authenticated))return {kind:"pop"};
  if(isBackRoot(path))return {kind:"route",path:fallback};
  if(!allowed(path,roles,authenticated))return {kind:"route",path:fallback};
  if(previous&&current?.path===path&&current.origin===previous.key&&previous.path!==path&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};

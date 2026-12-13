@@ -3,6 +3,7 @@ import {colors,radius,spacing,layout} from "@leaguekick/design-tokens";
 import type {NotificationDto,NotificationListFilter} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {smartBack} from "../../src/lib/smart-back";
+import {overviewInboxInitialFilter} from "../../src/lib/team-manager-overview-destinations";
 import {useCallback,useMemo,useRef,useState} from "react";
 import {Alert,AppState,Modal,Pressable,ScrollView,SectionList,StyleSheet,View,useWindowDimensions} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -96,9 +97,9 @@ export default function NotificationsScreen(){
   const {session}=useAuth();
   const {returnTo,unread}=useLocalSearchParams<{returnTo?:string;unread?:string}>();
   const managerContext=returnTo==="team-overview"&&!!session?.user.roles.includes("TEAM_MANAGER");
-  const initialFilter:NotificationListFilter=managerContext&&unread==="1"?"UNREAD":"ALL";
+  const initialFilter:NotificationListFilter=overviewInboxInitialFilter(managerContext,unread);
   // A changed session or entry context mounts a fresh inbox, never exposing the previous account.
-  return <NotificationInbox key={(session?.accessToken??"signed-out")+":"+managerContext+":"+initialFilter} token={session?.accessToken} managerContext={managerContext} initialFilter={initialFilter}/>;
+  return <NotificationInbox key={session?.accessToken?session.accessToken+":"+managerContext+":"+initialFilter:"signed-out:"+managerContext+":"+initialFilter} token={session?.accessToken} managerContext={managerContext} initialFilter={initialFilter}/>;
 }
 function NotificationInbox({token,managerContext,initialFilter}:{token:string|undefined;managerContext:boolean;initialFilter:NotificationListFilter}){
   const {t,isRTL,language}=useLocale();

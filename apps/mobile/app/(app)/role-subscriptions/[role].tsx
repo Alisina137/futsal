@@ -11,6 +11,7 @@ import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
 import {CompactActionHeader,CompactActionButton} from "../../../src/components/ui/CompactActionEditor";
 import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
+import {selectedTeamBillingScope} from "../../../src/lib/team-manager-overview-destinations";
 import { Card } from "../../../src/components/ui/Card";
 import { DataLoadingState } from "../../../src/components/ui/DataLoadingState";
 import { Screen } from "../../../src/components/ui/Screen";
@@ -45,9 +46,9 @@ function TeamScope({teamId}:{teamId:string}){
    if(!token||!permitted){setLoading(false);setError(t("tm94.managerOnly"));return()=>{active=false;};}
    void Promise.all([teamApi.mine(token),teamApi.capacity(token)]).then(([mine,capacity])=>{
      if(!active)return;
-     const owned=mine.teams.find(team=>team.id===teamId&&team.managerUserId===userId);
-     if(!owned){setError(t("tm94.managerOnly"));return;}
-     setScope({name:owned.name,slot:capacity.slots.find(slot=>slot.teamId===owned.id&&slot.userId===userId)??null});
+     const selected=selectedTeamBillingScope(userId,teamId,mine.teams,capacity.slots);
+     if(!selected){setError(t("tm94.managerOnly"));return;}
+     setScope(selected);
    }).catch(()=>{if(active)setError(t("roles.subscriptionLoadError"));}).finally(()=>{if(active)setLoading(false);});
    return()=>{active=false;};
  },[token,userId,teamId,permitted,retry,t]));

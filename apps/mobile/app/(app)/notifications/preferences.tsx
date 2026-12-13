@@ -43,7 +43,7 @@ export default function NotificationPreferencesScreen(){
   const {session}=useAuth();
   const {returnTo}=useLocalSearchParams<{returnTo?:string}>();
   const managerContext=returnTo==="team-overview"&&!!session?.user.roles.includes("TEAM_MANAGER");
-  return <PreferencesContent key={(session?.accessToken??"signed-out")+":"+managerContext} token={session?.accessToken} managerContext={managerContext}/>;
+  return <PreferencesContent key={session?.accessToken?session.accessToken+":"+managerContext:"signed-out:"+managerContext} token={session?.accessToken} managerContext={managerContext}/>;
 }
 function PreferencesContent({token,managerContext}:{token:string|undefined;managerContext:boolean}){
   const {t,isRTL}=useLocale();

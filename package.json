@@ -251,7 +251,7 @@
     "verify:team-manager-phase93b": "node --experimental-strip-types --test scripts/tests/team-manager-phase93b.test.mjs && node scripts/verify-team-manager-phase93b.mjs",
     "verify:team-manager-phase93c": "node --experimental-strip-types --test scripts/tests/team-manager-phase93c.test.mjs && node scripts/verify-team-manager-phase93c.mjs",
     "verify:team-manager-phase94a": "node --experimental-strip-types --test scripts/tests/team-manager-phase94a.test.mjs && node scripts/verify-team-manager-phase94a.mjs",
-    "verify:team-manager-phase94c": "node scripts/verify-team-manager-phase94c.mjs",
+    "verify:team-manager-phase94c": "node --experimental-strip-types --test scripts/tests/team-manager-phase94c.test.mjs && node scripts/verify-team-manager-phase94c.mjs",
     "verify:team-manager-phase94b": "node --experimental-strip-types --test scripts/tests/team-manager-phase94b.test.mjs && node scripts/verify-team-manager-phase94b.mjs"
   },
   "devDependencies": {

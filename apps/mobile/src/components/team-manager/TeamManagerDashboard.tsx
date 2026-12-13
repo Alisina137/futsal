@@ -704,8 +704,8 @@ export function TeamManagerDashboard(){
         pendingRequests={attentionReady&&attentionLoaded.requests?pending.length:null}
         pendingInvites={attentionReady&&attentionLoaded.invitations?outstanding.length:null}
         unreadNotifications={attentionReady&&attentionLoaded.notifications?unread:null}
-        canWrite={canWrite} subscriptionStatus={offer?.status??null}
-        subscriptionUntil={capacity?.slots.find(slot=>slot.teamId===team.id)?.activeUntil??offer?.activeUntil??null}
+        canWrite={canWrite} subscriptionStatus={selectedLicense?selectedLicense.status:offer?.status??null}
+        subscriptionUntil={selectedLicense?selectedLicense.activeUntil:offer?.activeUntil??null}
         onOpen={chooseTab}
         onPlayersSection={openPlayerSection}
         onCompetitionSection={openCompetitionSection}
