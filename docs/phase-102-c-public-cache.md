@@ -11,3 +11,10 @@
 - Home, updates and search remount on token change to prevent cross-session view leakage.
 - Abortable directory and player requests, notification writes and booking/inventory reads stay independent and live.
 - Remaining: broader UI restoration and verification; live visibility-sensitive data deliberately does not get a warm private snapshot.
+
+## Further integration
+- Search restores the fresh exact-query public venue section immediately; private team results are cleared before each live search. Other sections only display after live completion.
+- Non-abortable team discovery shares simultaneous exact-token queries. Existing abortable searches retain independent cancellation.
+- Venue detail rechecks freshness on focus, using the existing public policy; manual retry forces a read.
+- Home's existing account-isolation regression now explicitly requires the stronger session-token key and token guard.
+- Protected profile/roster, private feeds and notifications remain live. No persisted private content, no booking inventory TTL. UI-wide navigation optimization remains Group E; cross-device invalidation Group D.

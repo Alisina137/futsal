@@ -1186,13 +1186,15 @@ export const teamApi = {
     request<{ player: OwnPlayerProfileDto }>("/api/v1/players/me", { method: "PATCH", body: JSON.stringify(input) }, accessToken),
   publicPlayer: (playerId: string, signal?:AbortSignal) =>
     request<{ player: PublicPlayerProfileDto }>(`/api/v1/players/${playerId}`,{cache:"no-store",...(signal?{signal}:{})}),
-  discover:(token:string,input:import("@leaguekick/contracts").TeamDiscoveryQuery,signal?:AbortSignal)=>
-    networkRequest<import("@leaguekick/contracts").TeamDiscoveryResponse>(
-      "/api/v1/teams/discover?"+new URLSearchParams({
+  discover:(token:string,input:import("@leaguekick/contracts").TeamDiscoveryQuery,signal?:AbortSignal)=>{
+    const path="/api/v1/teams/discover?"+new URLSearchParams({
         q:input.q,province:input.province,city:input.city,district:input.district,
         ...(input.searchBy?{searchBy:input.searchBy}:{}),
         sort:input.sort,scope:input.scope,page:String(input.page),limit:String(input.limit),
-      }).toString(),{cache:"no-store",...(signal?{signal}:{})},token),
+      }).toString();
+    const load=()=>networkRequest<import("@leaguekick/contracts").TeamDiscoveryResponse>(path,{cache:"no-store",...(signal?{signal}:{})},token);
+    return signal?load():coalescedScopedLiveRead(path,token,load);
+  },
   directory: (accessToken: string) =>
     request<{ teams: TeamDirectoryItemDto[] }>("/api/v1/teams", {cache:"no-store"}, accessToken),
   mine: (accessToken: string) =>

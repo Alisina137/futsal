@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {FollowStateDto,PublicVenueDto} from "@leaguekick/contracts";
-import {useLocalSearchParams} from "expo-router";
+import {useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Linking,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {marketingApi,resolveMediaImageUrl,venueApi} from "../../../src/lib/api";
@@ -59,7 +59,7 @@ export default function VenueDetailScreen(){
     setLoading(true);setError(null);setVenue(freshVenue(targetId));
     try{
       if(!targetId)throw new Error("Missing venue");
-      const result=await venueApi.get(targetId,force);
+      const result=await (force?venueApi.get(targetId,true):venueApi.get(targetId));
       if(requestId!==venueLoadSequence.current)return;
       // Old or mis-scoped responses must never replace the newly selected venue.
       if(result.venue.id!==targetId)throw new Error("Venue response mismatch");
@@ -70,10 +70,10 @@ export default function VenueDetailScreen(){
       if(requestId===venueLoadSequence.current)setLoading(false);
     }
   },[targetId,t]);
-  useEffect(()=>{
+  useFocusEffect(useCallback(()=>{
     void loadVenue();
     return()=>{venueLoadSequence.current+=1;};
-  },[loadVenue]);
+  },[loadVenue]));
   useEffect(()=>{
     if(initialVenue.current!==targetId){
       initialVenue.current=targetId;
