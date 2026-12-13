@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {analyticsSeasons,rankTeamPlayers,scopedTeamAnalytics}
+import {analyticsSeasons,rankTeamPlayers,scopedTeamAnalytics,rankedPlayerMetrics,playerMetricValue,teamSideSummary,playerBreakdown}
   from "../apps/mobile/src/lib/team-manager-analytics.ts";
 const home="11111111-1111-4111-8111-111111111111";
 const away="22222222-2222-4222-8222-222222222222";
@@ -59,3 +59,17 @@ assert.equal(rankTeamPlayers(players,"GOALS")[0].userId,"a");
 assert.equal(rankTeamPlayers(players,"ASSISTS")[0].userId,"b");
 assert.equal(rankTeamPlayers(players,"APPEARANCES")[0].userId,"a");
 console.log("Team Manager Phase 7 analytics passed: verified-only, corrected results, team and competition/year/date scoping, Kabul years, dated form and metric rankings.");
+
+const ranking=rankedPlayerMetrics([...players,{...players[0],userId:"c",displayName:"Charlie"}],"GOALS");
+assert.deepEqual(ranking.map(p=>p.rank),[1,1,3]);
+assert.equal(ranking.filter(x=>x.player.userId==="b")[0].rank,3);
+assert.equal(playerMetricValue(players[1],"CONTRIBUTIONS"),9);
+assert.equal(playerMetricValue({...players[0],matches:0},"GOALS_RATE"),null);
+assert.equal(playerMetricValue(players[0],"GOALS_RATE"),2/3);
+assert.deepEqual(teamSideSummary(total.matches,home,"HOME"),{played:4,wins:2,draws:1,losses:1,scored:6,conceded:4});
+assert.equal(teamSideSummary(total.matches,home,"AWAY").played,0);
+const alex=playerBreakdown(total.playerRows,"alex");
+assert.deepEqual(alex.competitions,[{id:"compA",matches:2,goals:2,assists:1}]);
+assert.equal(alex.matches.length,2);
+assert.equal(playerBreakdown(competition.playerRows,"ben").matches.length,0);
+console.log("Phase 98 AB: stable tied ranking, scoped player breakdown, rates, contributions and side splits passed.");
