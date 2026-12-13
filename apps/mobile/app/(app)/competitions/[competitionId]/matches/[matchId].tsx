@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
-import type {CompetitionDto,CompetitionMatchDto,CompetitionPublicMatchPlayer} from "@leaguekick/contracts";
+import type {CompetitionDto,CompetitionMatchDto,CompetitionPublicMatchPlayer,TeamDto} from "@leaguekick/contracts";
+import {TeamCompetitionOps} from "../../../../../src/components/team-manager/TeamCompetitionOps";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {AppState,Image,Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
@@ -12,7 +13,7 @@ import {Card} from "../../../../../src/components/ui/Card";
 import {DataLoadingState} from "../../../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../../../src/components/ui/Screen";
 import {smartBack} from "../../../../../src/lib/smart-back";
-import {stageManagerLineup} from "../../../../../src/lib/team-manager-lineup";
+
 import {CompactActionHeader,CompactActionButton} from "../../../../../src/components/ui/CompactActionEditor";
 import {useAuth} from "../../../../../src/providers/AuthProvider";
 import {useLocale} from "../../../../../src/providers/LocaleProvider";
@@ -88,8 +89,9 @@ function Players({rows,match,competition}:{
 export default function MatchDetailScreen(){
   const {competitionId,matchId,managerTeamId}=useLocalSearchParams<{competitionId:string;matchId:string;managerTeamId?:string}>();
   const {session}=useAuth();const {fontScale}=useWindowDimensions();
-  const [managed,setManaged]=useState<{scope:string;fixture:TeamOpsMatch;canWrite:boolean;members:Array<{id:string;name:string;number:number|null}>}|null>(null);
-  const managedScope=(session?.user.id??"")+":"+managerTeamId+":"+matchId;
+  const [managed,setManaged]=useState<{scope:string;fixture:TeamOpsMatch;canWrite:boolean;team:TeamDto;members:Array<{id:string;name:string;number:number|null}>}|null>(null);
+  const [lineupOpen,setLineupOpen]=useState(false),[managerRetry,setManagerRetry]=useState(0);
+  const managedScope=(session?.user.id??"")+":"+session?.accessToken+":"+managerTeamId+":"+competitionId+":"+matchId;
   const {t,isRTL,language}=useLocale();
   const [competition,setCompetition]=useState<CompetitionDto|null>(null);
   const [match,setMatch]=useState<CompetitionMatchDto|null>(null);
@@ -137,16 +139,16 @@ export default function MatchDetailScreen(){
     return()=>{active=false;generation.current++;pendingRef.current=false;clearInterval(timer);resume.remove();};
   },[load,retry]));
 
-  useEffect(()=>{
-    let active=true;setManaged(null);
-    if(!session||!managerTeamId||!session.user.roles.includes("TEAM_MANAGER")||!match||match.id!==matchId||![match.homeTeamId,match.awayTeamId].includes(managerTeamId)||match.status!=="SCHEDULED")return;
+  useFocusEffect(useCallback(()=>{
+    let active=true;setManaged(null);setLineupOpen(false);
+    if(!session||!managerTeamId||!session.user.roles.includes("TEAM_MANAGER")||!match||match.id!==matchId||![match.homeTeamId,match.awayTeamId].includes(managerTeamId))return;
     void teamApi.mine(session.accessToken).then(async mine=>{
       const team=mine.teams.find(v=>v.id===managerTeamId&&v.managerUserId===session.user.id);if(!team||!active)return;
       const [data,roster,overview]=await Promise.all([teamOperationsApi.list(session.accessToken,managerTeamId),teamApi.roster(session.accessToken,managerTeamId),teamManagerApi.overview(session.accessToken,managerTeamId)]);const fixture=data.matches.find(v=>v.id===matchId&&v.competitionId===competitionId);
-      if(active&&fixture&&roster.team.managerUserId===session.user.id)setManaged({scope:managedScope,fixture,canWrite:overview.canWrite,members:roster.team.members.map(p=>({id:p.userId,name:p.publicDisplayName,number:p.shirtNumber}))});
+      if(active&&fixture&&roster.team.id===managerTeamId&&roster.team.managerUserId===session.user.id)setManaged({scope:managedScope,fixture,canWrite:overview.canWrite,team:roster.team,members:roster.team.members.map(p=>({id:p.userId,name:p.publicDisplayName,number:p.shirtNumber}))});
     }).catch(()=>{});return()=>{active=false;};
-  },[session?.accessToken,session?.user.id,managerTeamId,match?.id,match?.status,matchId,competitionId,managedScope]);
-  const managerMatch=managed?.scope===managedScope&&match?.status==="SCHEDULED"?managed:null;
+  },[session?.accessToken,session?.user.id,managerTeamId,match?.id,match?.status,matchId,competitionId,managedScope,managerRetry]));
+  const managerMatch=managed?.scope===managedScope?managed:null;
   const home=competition?.teams.find(team=>team.teamId===match?.homeTeamId);
   const away=competition?.teams.find(team=>team.teamId===match?.awayTeamId);
   const scored=match?.homeScore!==null&&match?.homeScore!==undefined&&
@@ -215,13 +217,13 @@ export default function MatchDetailScreen(){
         <InfoRow icon="layers-outline" label={t("competition.matchDetail.round")}
           value={String(match.roundNumber)}/>
       </Card>
-      {managerMatch?<Card style={styles.stack}><View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:6}}><AppText weight="semibold" style={{flex:1,fontSize:14}}>{t("tm2.lineup")}</AppText><AppText variant="caption" muted>{managerMatch.fixture.lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText></View><AppText variant="caption" muted>{managerMatch.fixture.lineup?.starters.length??0}/5 · {t("tm2.substitutes")}: {managerMatch.fixture.lineup?.substitutes.length??0}</AppText>{managerMatch.canWrite&&!managerMatch.fixture.lineupLocked&&managerMatch.fixture.startsAt&&Date.parse(managerMatch.fixture.startsAt)>Date.now()?<CompactActionButton label={t("tm2.lineup")} onPress={()=>{if(session&&managerTeamId){stageManagerLineup(session.user.id,managerTeamId,matchId);router.replace("/dashboard");}}}/>:null}</Card>:null}
+      {managerMatch?<Card style={styles.stack}><View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:6}}><AppText weight="semibold" style={{flex:1,fontSize:14}}>{t("tm2.lineup")}</AppText><AppText variant="caption" muted>{managerMatch.fixture.lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText></View><AppText variant="caption" muted>{managerMatch.fixture.lineup?.starters.length??0}/5 · {t("tm2.substitutes")}: {managerMatch.fixture.lineup?.substitutes.length??0}</AppText>{managerMatch.fixture.lineup||managerMatch.fixture.status==="SCHEDULED"?<CompactActionButton variant="secondary" label={t(managerMatch.canWrite&&managerMatch.fixture.lineupLocked===false&&managerMatch.fixture.startsAt&&Date.parse(managerMatch.fixture.startsAt)>Date.now()?"tm95c.editLineup":"tm95c.viewLineup")} onPress={()=>setLineupOpen(true)}/>:null}</Card>:null}
       <Card style={styles.stack}>
         <AppText weight="semibold" style={{fontSize:14,lineHeight:19}}>{t("competition.matchDetail.highlights")}</AppText>
         <AppText muted>{t("competition.matchDetail.highlightsUnavailable")}</AppText>
       </Card>
     </View>:null}
-    {activeTab==="PLAYERS"?managerMatch?.fixture.lineup?<Card style={styles.stack}><AppText weight="semibold" style={{fontSize:14}}>{t("tm2.lineup")}</AppText>{([["START",managerMatch.fixture.lineup.starters],["SUB",managerMatch.fixture.lineup.substitutes]] as const).map(([kind,ids])=><View key={kind} style={{gap:4}}><AppText variant="caption" muted>{t(("tm2.lineup."+kind) as never)}</AppText>{ids.map(id=>{const p=managerMatch.members.find(v=>v.id===id);return p?<View key={id} style={[styles.infoRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{p.number??"—"}</AppText><AppText style={{flex:1,fontSize:13}}>{p.name}</AppText></View>:null;})}</View>)}</Card>:<Players match={match} competition={competition} rows={playerStats}/>:null}
+    {activeTab==="PLAYERS"?<>{managerMatch?.fixture.lineup?<Card style={styles.stack}><AppText weight="semibold" style={{fontSize:14}}>{t("tm2.lineup")}</AppText>{([["START",managerMatch.fixture.lineup.starters],["SUB",managerMatch.fixture.lineup.substitutes]] as const).map(([kind,ids])=><View key={kind} style={{gap:4}}><AppText variant="caption" muted>{t(("tm2.lineup."+kind) as never)}</AppText>{ids.map(id=>{const p=managerMatch.members.find(v=>v.id===id);return p?<View key={id} style={[styles.infoRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{p.number??"—"}</AppText><AppText style={{flex:1,fontSize:13}}>{p.name}</AppText></View>:null;})}</View>)}</Card>:null}<Players match={match} competition={competition} rows={playerStats}/></>:null}
     {activeTab==="STANDINGS"?<Card style={styles.stack}>
       <AppText weight="semibold" style={{fontSize:14,lineHeight:19}}>{t("competition.standings")}</AppText>
       <View style={[styles.standingRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{width:24}}>#</AppText><AppText variant="caption" muted style={{flex:1}}>{t("tm1.teamIdentity")}</AppText><AppText variant="caption" muted style={{width:30,textAlign:"center"}}>P</AppText><AppText variant="caption" muted style={{width:30,textAlign:"center"}}>GD</AppText><AppText variant="caption" muted style={{width:32,textAlign:"center"}}>Pts</AppText></View>
@@ -231,7 +233,7 @@ export default function MatchDetailScreen(){
           disabled={competition.teams.some(team=>team.teamId===row.teamId&&team.offline)}
           onPress={()=>router.push({
             pathname:"/teams/[teamId]",params:{teamId:row.teamId},
-          })} style={[styles.standingRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          })} style={[styles.standingRow,{flexDirection:isRTL?"row-reverse":"row"},managerMatch&&row.teamId===managerTeamId&&{backgroundColor:colors.primarySoft,borderRadius:4}]}>
           <AppText weight="semibold" style={{width:24}}>{row.position}</AppText>
           <AppText weight="semibold" style={{flex:1}} numberOfLines={2}>{row.teamName}</AppText>
           <AppText variant="caption" muted style={{width:30,textAlign:"center"}}>{row.played}</AppText><AppText variant="caption" muted style={{width:30,textAlign:"center"}}>{row.goalDifference}</AppText><AppText weight="bold" style={{width:32,textAlign:"center",color:colors.primary,fontSize:13}}>{row.points}</AppText>
@@ -243,6 +245,7 @@ export default function MatchDetailScreen(){
         onPress={()=>router.push({pathname:"/competitions/[competitionId]",
           params:{competitionId,tab:"STANDINGS"}})}/>
     </Card>:null}
+    {lineupOpen&&managerMatch&&session?.accessToken?<TeamCompetitionOps key={managedScope} tab="matches" team={managerMatch.team} token={session.accessToken} canWrite={managerMatch.canWrite} matchSection="LINEUPS" onMatchSectionChange={()=>{}} onSelectTab={()=>{}} focusMatchId={matchId} onConsumedFocus={()=>{}} onOverviewLineupDone={()=>{setLineupOpen(false);setManagerRetry(v=>v+1);}} embeddedLineup/>:null}
   </Screen>;
 }
 
@@ -252,7 +255,7 @@ const styles=StyleSheet.create({
   back:{width:44,height:44,borderRadius:22,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   hero:{alignItems:"center",gap:6,padding:10,borderRadius:8},
-  badge:{paddingHorizontal:spacing.md,paddingVertical:7,borderRadius:radius.pill,
+  badge:{paddingHorizontal:8,paddingVertical:4,borderRadius:radius.pill,
     flexDirection:"row",alignItems:"center",gap:5},
   liveDot:{width:8,height:8,borderRadius:4,backgroundColor:"#D74646"},
   scoreboard:{width:"100%",alignItems:"center",gap:spacing.xs},
@@ -269,8 +272,8 @@ const styles=StyleSheet.create({
   tab:{flex:1,alignItems:"center",justifyContent:"center",minWidth:0,minHeight:44,padding:3},
   tabActive:{backgroundColor:colors.primarySoft,borderBottomWidth:3,borderBottomColor:colors.primary},
   stack:{gap:6,padding:8,borderRadius:8},
-  infoRow:{alignItems:"center",gap:spacing.sm,borderTopWidth:1,
-    borderTopColor:colors.border,paddingTop:spacing.sm},
+  infoRow:{alignItems:"center",gap:6,borderTopWidth:StyleSheet.hairlineWidth,
+    borderTopColor:colors.border,paddingTop:6,minHeight:32},
   empty:{alignItems:"center",gap:spacing.md},
   playerRow:{gap:6,alignItems:"center",minHeight:44,
     borderTopWidth:1,borderTopColor:colors.border,paddingTop:spacing.sm},

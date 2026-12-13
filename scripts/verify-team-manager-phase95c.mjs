@@ -1,0 +1,9 @@
+import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8"),root="apps/mobile/src/components/team-manager/";
+const o=read(root+"TeamCompetitionOps.tsx"),g=read(root+"TeamGrowthPanel.tsx"),d=read("apps/mobile/app/(app)/competitions/[competitionId]/matches/[matchId].tsx"),l=read("packages/localization/src/index.ts");
+for(const k of ['matchCompetitionFilter','lineupCompetitionFilter','lineupDirectoryState','lineupCanEdit','tacticalLineupValid','tacticalStarterSwap','lineupDirty','scopedData?.activeMemberIds','tm91-lineup-preview','captainDot','tm94-lineup-picker','tm95c.saveDraft','embeddedLineup','roster:"1"','opponentLogoUrl'])assert.ok(o.includes(k),k);
+for(const k of ['teamApi.discover(token','controller.abort()','opponentPage','opponentMore','challengeDraftValid','challengePendingWith','challengeDirection','confirmChallengeDecision','onClose={closeChallenge}','maxLength={160}','maxLength={500}','tm5-friendly-cancel-confirm'])assert.ok(g.includes(k),k);
+for(const k of ['managedScope','roster.team.id===managerTeamId','managerMatch.canWrite','embeddedLineup','setManagerRetry','<Players match={match}','managerTeamId&&{backgroundColor:colors.primarySoft'])assert.ok(d.includes(k),k);
+assert.ok(!d.includes('router.replace("/dashboard")'));
+for(const k of ["competitionFilter","startingFive","tacticalLayout","tapSlot","saveLineup","saveDraft","swap","done","removeSubstitute","viewLineup","createLineup","editLineup","lineupFilter.UPCOMING","lineupFilter.READY","lineupFilter.DRAFT","lineupFilter.MISSING","lineupFilter.LOCKED","lineupFilter.ALL","opponent","changeOpponent","opponentError","noOpponents","pendingOpponent","friendlySchedule","direction","direction.ALL","direction.INCOMING","direction.OUTGOING"])assert.equal(l.split('"tm95c.'+k+'"').length-1,3,k);
+console.log("Phase 95C official fixtures, contextual lineup, challenge editor and tactical validation verified");

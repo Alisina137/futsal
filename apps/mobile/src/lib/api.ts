@@ -862,7 +862,7 @@ export type TeamOpsCompetition={
 };
 export type TeamOpsMatch={
   id:string;competitionId:string;homeTeamId:string|null;awayTeamId:string|null;
-  competitionName:string;opponentName:string|null;status:string;stage:string;round:number;
+  competitionName:string;opponentName:string|null;opponentLogoUrl?:string|null;venueName?:string|null;status:string;stage:string;round:number;
   startsAt:string|null;endsAt:string|null;homeScore:number|null;awayScore:number|null;
   lineup:{matchId:string;starters:string[];substitutes:string[];captainUserId:string|null}|null;
   lineupLocked?:boolean;lineupReady?:boolean;

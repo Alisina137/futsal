@@ -148,8 +148,10 @@ export class TeamManagerPhase2Service{
         .where(eq(teamActivities.teamId,teamId)),
     ]);
     const rivalIds=[...new Set(fixtures.flatMap(f=>[f.homeTeamId,f.awayTeamId]).filter((v):v is string=>Boolean(v)&&v!==teamId))];
-    const rivals=rivalIds.length?await tx.select({id:teams.id,name:teams.name}).from(teams).where(inArray(teams.id,rivalIds)):[];
+    const rivals=rivalIds.length?await tx.select({id:teams.id,name:teams.name,logoUrl:teams.logoUrl}).from(teams).where(inArray(teams.id,rivalIds)):[];
     const rivalsById=new Map(rivals.map(r=>[r.id,r.name]));
+    const rivalLogos=new Map(rivals.map(r=>[r.id,r.logoUrl]));
+    const venuesByCompetition=new Map(participations.map(c=>[c.id,c.venueName]));
     const compById=new Map(participations.map(c=>[c.id,c.name]));
     const accepted=new Map(participations.map(c=>[c.id,c]));
     const eligibleByCompetition=new Map(participations.map(c=>[c.id,new Set(rosters.filter(r=>r.competitionId===c.id&&active.has(r.userId)).map(r=>r.userId))]));
@@ -166,6 +168,7 @@ export class TeamManagerPhase2Service{
       matches:fixtures.map(f=>({...f,
         competitionName:compById.get(f.competitionId)??"",
         opponentName:rivalsById.get((f.homeTeamId===teamId?f.awayTeamId:f.homeTeamId)??"")??null,
+        opponentLogoUrl:rivalLogos.get((f.homeTeamId===teamId?f.awayTeamId:f.homeTeamId)??"")??null,venueName:venuesByCompetition.get(f.competitionId)??null,
         startsAt:f.startsAt?.toISOString()??null,endsAt:f.endsAt?.toISOString()??null,
         lineup:lineups.find(l=>l.matchId===f.id)??null,
         lineupLocked:(()=>{const c=accepted.get(f.competitionId);if(!c)return true;
