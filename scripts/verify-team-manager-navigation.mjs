@@ -35,6 +35,6 @@ for(const key of ['tab==="overview"','tab==="players"',
   'tab==="media"','tab==="statistics"','tab==="settings"'])
   expect(dash.includes(key),"Existing section no longer reachable: "+key);
 expect(!sub.includes('id:"team"'),"Team creation/editing must be removed from About Team navigation.");
-expect(dash.includes('tab==="settings"')&&dash.includes('t("tm1.teamIdentity")'),
+expect(dash.includes('tab==="settings"')&&dash.includes("<TeamProfileSettings")&&read("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('t("tm1.teamIdentity")'),
   "All team base information must be editable inside Settings.");
 console.log("Team Manager navigation verified: four About Team subtabs, last-subtab restoration, scoped account navigation and team identity inside Settings.");
