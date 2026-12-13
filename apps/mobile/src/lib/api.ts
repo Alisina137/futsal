@@ -934,7 +934,9 @@ export type AnnouncementPriority="NORMAL"|"IMPORTANT"|"URGENT";
 export type AnnouncementStatus="DRAFT"|"SCHEDULED"|"SENT"|"ARCHIVED";
 export type AnnouncementAudience="ALL"|"PLAYERS"|"CAPTAINS"|"SELECTED";
 export type AnnouncementInput={title:string;body:string;category?:AnnouncementCategory;priority?:AnnouncementPriority;status?:AnnouncementStatus;pinned?:boolean;notifyMembers?:boolean;requireAcknowledgment?:boolean;audience?:AnnouncementAudience;selectedRecipientIds?:string[];scheduledAt?:string|null};
-export type TeamGrowthAnnouncement={id:string;teamId:string;authorId:string;title:string;body:string;createdAt:string;updatedAt:string;
+export type AnnouncementAttachment={filename:string;mimeType:string;sizeBytes:number};
+export type LocalAnnouncementAttachment={uri:string;filename:string;mimeType:string;size?:number|null};
+export type TeamGrowthAnnouncement={id:string;teamId:string;authorId:string;title:string;body:string;createdAt:string;updatedAt:string;attachment?:AnnouncementAttachment|null;
   category?:AnnouncementCategory;priority?:AnnouncementPriority;status?:AnnouncementStatus;pinned?:boolean;notifyMembers?:boolean;requireAcknowledgment?:boolean;audience?:AnnouncementAudience;selectedRecipientIds?:string[];
   scheduledAt?:string|null;publishedAt?:string|null;recipientTotal?:number|null;readCount?:number|null;acknowledgedCount?:number|null;readAt?:string|null;acknowledgedAt?:string|null;lastRemindedAt?:string|null};
 export type AnnouncementRecipient={userId:string;displayName:string;readAt:string|null;acknowledgedAt:string|null};
@@ -965,6 +967,23 @@ export type TeamGrowthData={
      * analytics or scoped metrics exist until this verified detail is supplied. */
     analytics?:TeamAnalyticsDetails};
 };
+async function uploadAnnouncementAttachment(token:string,teamId:string,id:string,source:LocalAnnouncementAttachment){
+  ensureApiConfig();const supported=["image/jpeg","image/png","application/pdf"];
+  const mimeType=source.mimeType.toLowerCase().split(";")[0]??"";
+  if(!supported.includes(mimeType))throw new ApiRequestError("ANNOUNCEMENT_ATTACHMENT_INVALID","Choose a JPG, PNG or PDF up to 2 MB.",400);
+  let file:File;
+  try{file=new File(source.uri);if(!file.exists||!file.size||file.size>2*1024*1024)throw Error("Invalid file");}catch{throw new ApiRequestError("ANNOUNCEMENT_ATTACHMENT_INVALID","Choose an accessible JPG, PNG or PDF up to 2 MB.",400);}
+  const destination=`/api/v1/teams/${teamId}/manager/announcements/${id}/attachment`;
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),30000);
+  try{
+    const response=await expoFetch(baseUrl+destination,{method:"POST",headers:{Authorization:`Bearer ${token}`,"Content-Type":mimeType,"X-Attachment-Name":encodeURIComponent(source.filename),Accept:"application/json"},body:file,signal:controller.signal});
+    const value=await response.json().catch(()=>null) as {attachment:AnnouncementAttachment}|ApiErrorBody|null;
+    if(!response.ok){const err=value as ApiErrorBody|null;const e=new ApiRequestError(err?.error?.code??"HTTP_ERROR",err?.error?.message??"Attachment upload failed.",response.status);notifyAccountError(e,token);throw e;}
+    if(!value||!("attachment" in value))throw new ApiRequestError("INVALID_UPLOAD_RESPONSE","Invalid attachment response.",response.status);
+    return value;
+  }catch(e){if(e instanceof ApiRequestError)throw e;throw new ApiRequestError("NETWORK_ERROR","Attachment upload failed. Try again.",null,null,true);}
+  finally{clearTimeout(timeout);}
+}
 export const teamGrowthApi={
   list:(token:string,teamId:string)=>request<TeamGrowthData>(`/api/v1/teams/${teamId}/manager/growth`,{cache:"no-store"},token),
   createPost:(token:string,teamId:string,input:{body:string;imageUrl:string|null})=>
@@ -982,6 +1001,11 @@ export const teamGrowthApi={
     request<{updated:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}`,{method:"PUT",body:JSON.stringify(input)},token),
   openAnnouncement:(token:string,teamId:string,id:string,acknowledge=false)=>
     request<{announcement:TeamGrowthAnnouncement}>(`/api/v1/teams/${teamId}/announcements/${id}/${acknowledge?"acknowledge":"open"}`,{method:"POST",cache:"no-store"},token),
+  uploadAnnouncementAttachment,
+  downloadAnnouncementAttachment:(token:string,teamId:string,id:string)=>
+    request<{attachment:AnnouncementAttachment&{contentBase64:string}}>(`/api/v1/teams/${teamId}/announcements/${id}/attachment`,{cache:"no-store"},token),
+  deleteAnnouncementAttachment:(token:string,teamId:string,id:string)=>
+    request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}/attachment`,{method:"DELETE"},token),
   announcementRoster:(token:string,teamId:string)=>
     request<{members:AnnouncementRosterMember[]}>(`/api/v1/teams/${teamId}/manager/announcement-roster`,{cache:"no-store"},token),
   announcementReceipts:(token:string,teamId:string,id:string)=>
