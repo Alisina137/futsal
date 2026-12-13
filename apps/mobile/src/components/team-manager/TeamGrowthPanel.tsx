@@ -26,6 +26,9 @@ import {OptionSelect} from "../ui/OptionSelect";
 import {useSmartBackGuard} from "../../hooks/useSmartBackGuard";
 import {TextField} from "../ui/TextField";
 import {managerRingSegments,managerChartPage} from "../../lib/team-manager-mobile-layout";
+import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
+import {challengeDirection,challengeDraftValid,challengePendingWith} from "../../lib/team-manager-matches";
+import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
 
 type Tab="media"|"statistics"|"matches";
 function Button(props:ComponentProps<typeof BaseButton>){return <BaseButton {...props} style={{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6,borderWidth:1,...props.style}} labelStyle={{fontSize:13,lineHeight:18,...props.labelStyle}}/>;}
@@ -85,6 +88,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [announcementTitle,setAnnouncementTitle]=useState("");
   const [announcementBody,setAnnouncementBody]=useState("");
   const [challengeTarget,setChallengeTarget]=useState("");
+  const [challengeOpponent,setChallengeOpponent]=useState<TeamDirectoryItemDto|null>(null);
+  const [opponentPage,setOpponentPage]=useState(1),[opponentMore,setOpponentMore]=useState(false),[opponentLoading,setOpponentLoading]=useState(false),[opponentError,setOpponentError]=useState(false),[opponentRetry,setOpponentRetry]=useState(0);
+  const [opponentQuery,setOpponentQuery]=useState("");
+  const friendlyViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","friendlies:"+team.id);
+  const [direction,setDirection]=useState<"ALL"|"INCOMING"|"OUTGOING">("ALL");
   const [challengeSearch,setChallengeSearch]=useState("");
   const [challengeTime,setChallengeTime]=useState("");
   const [challengeVenue,setChallengeVenue]=useState("");
@@ -92,10 +100,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [showChallengeForm,setShowChallengeForm]=useState(false);
   const closeChallenge=()=>{
     if(busy)return;
-    const discard=()=>{setChallengeTarget("");setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);setError(null);};
+    const discard=()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);setError(null);};
     if(challengeTarget||challengeSearch.trim()||challengeTime||challengeVenue.trim()||challengeMessage.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();
   };
-  const [challengeFilter,setChallengeFilter]=useState<"PENDING"|"ACCEPTED"|"HISTORY"|"ALL">("PENDING");
+  const [challengeFilter,setChallengeFilter]=useState<"PENDING"|"ACCEPTED"|"HISTORY"|"ALL">(()=>readNavigationView(friendlyViewKey,"PENDING"));
   const [cancelChallengeId,setCancelChallengeId]=useState<string|null>(null);
   const [mediaSection,setMediaSection]=useState<"POSTS"|"PHOTOS"|"ANNOUNCEMENTS">("POSTS");
   const [deleteCandidate,setDeleteCandidate]=useState<string|null>(null);
@@ -117,8 +125,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setComposerOpen(false);setDraftAvailable(false);setDraftBusy(false);
     setPostFilter("ALL");setPostQuery("");setAnnouncementOpen(false);setAnnouncementToDelete(null);
     setAnnouncementTitle("");setAnnouncementBody("");setUploading(false);setMediaSection("POSTS");
-    setChallengeTarget("");setChallengeSearch("");setChallengeTime("");setChallengeVenue("");
-    setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter("PENDING");
+    setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setOpponentPage(1);setOpponentQuery("");setOpponentMore(false);setOpponentError(false);setDirection("ALL");
+    setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter(readNavigationView(friendlyViewKey,"PENDING"));
     setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
     mutationRef.current=false;uploadRef.current=false;
     setData(null);setLoadedDataKey(null);
@@ -142,12 +150,14 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
       .finally(()=>{if(current)setLoading(false);});
     return()=>{current=false;};
   },[token,team.id,draftKey,refresh,t]);
+  useEffect(()=>{if(!showChallengeForm)return;const timer=setTimeout(()=>{setOpponentQuery(challengeSearch.trim());setOpponentPage(1);setOpponentRetry(v=>v+1);},300);return()=>clearTimeout(timer);},[challengeSearch,showChallengeForm]);
   useEffect(()=>{
-    if(tab!=="matches")return;
-    let current=true;
-    void teamApi.directory(token).then(v=>{if(current)setTeams(v.teams);}).catch(()=>{});
-    return()=>{current=false;};
-  },[tab,token,team.id]);
+    if(tab!=="matches"||!showChallengeForm||opponentQuery!==challengeSearch.trim())return;
+    let current=true;const controller=new AbortController();setOpponentLoading(true);setOpponentError(false);
+    void teamApi.discover(token,{q:opponentQuery,province:"",city:"",district:"",sort:"alphabetical",scope:"all",page:opponentPage,limit:20},controller.signal).then(v=>{if(current){setTeams(old=>opponentPage===1?v.teams:[...old.filter(p=>!v.teams.some(n=>n.id===p.id)),...v.teams]);setOpponentMore(v.hasMore);}}).catch(()=>{if(current&&!controller.signal.aborted)setOpponentError(true);}).finally(()=>{if(current)setOpponentLoading(false);});
+    return()=>{current=false;controller.abort();};
+  },[tab,token,team.id,showChallengeForm,opponentQuery,challengeSearch,opponentPage,opponentRetry]);
+  useEffect(()=>{if(tab==="matches"&&loadedDataKey===draftKey&&!loading)writeNavigationView(friendlyViewKey,challengeFilter);},[tab,loadedDataKey,draftKey,loading,friendlyViewKey,challengeFilter]);
 
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
     if(busy||mutationRef.current||!canWrite||loading||loadedDataKey!==draftKey)return;
@@ -271,10 +281,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
       !!scoped?.matchingCompetitionIds.has(c.id)));
   const filteredChallenges=data?.challenges.map(c=>({...c,status:c.status==="PENDING"&&Date.parse(c.proposedAt)<=clock?"EXPIRED":c.status})).filter(c=>challengeFilter==="ALL"||
     challengeFilter==="HISTORY"&&(["DECLINED","CANCELLED","EXPIRED"].includes(c.status)||(c.status==="ACCEPTED"&&Date.parse(c.proposedAt)<=clock))||
-    c.status===challengeFilter&&(c.status!=="ACCEPTED"||Date.parse(c.proposedAt)>clock))??[];
-  const discovery=teams.filter(item=>item.id!==team.id&&item.status==="ACTIVE"&&
-    (!challengeSearch||item.name.toLowerCase().includes(challengeSearch.toLowerCase())||
-      item.city.toLowerCase().includes(challengeSearch.toLowerCase()))).slice(0,30);
+    c.status===challengeFilter&&(c.status!=="ACCEPTED"||Date.parse(c.proposedAt)>clock)).filter(c=>direction==="ALL"||challengeDirection(c,team.id)===direction).sort((a,b)=>challengeFilter==="HISTORY"?Date.parse(b.proposedAt)-Date.parse(a.proposedAt):Date.parse(a.proposedAt)-Date.parse(b.proposedAt))??[];
+  const discovery=teams.filter(item=>item.id!==team.id&&item.status==="ACTIVE");
+  const opponentPending=!!challengeOpponent&&challengePendingWith(data?.challenges??[],team.id,challengeOpponent.id,clock);
+  const validChallenge=challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage},clock)&&challengeTarget===challengeOpponent?.id&&!opponentPending;
+  const confirmChallengeDecision=(c:{id:string;opponentName:string},decision:"ACCEPTED"|"DECLINED")=>{const title=tr(decision==="ACCEPTED"?"accept":"decline");Alert.alert(title,c.opponentName,[{text:t("common.cancel"),style:"cancel"},{text:title,style:decision==="DECLINED"?"destructive":"default",onPress:()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,decision))}]);};
 
   const renderGoalsChart=()=>monthly.length?<View testID="tm91-monthly-goals" style={{gap:spacing.sm}}>
             <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{color:colors.primary}}>{tr("goalsFor")}</AppText><AppText muted>{tr("goalsAgainst")}</AppText></View>
@@ -571,42 +582,41 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
 
       {tab==="matches"?<>
         <Card style={styles.friendlyCard}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("friendlyChallenges")}</AppText><Button label={tr("newChallenge")} variant="ghost" style={styles.friendlyAction} labelStyle={styles.friendlyLabel} disabled={!canWrite||busy} onPress={()=>{setError(null);setShowChallengeForm(true);}}/></View>
-          {showChallengeForm?<Modal visible animationType="slide" onRequestClose={closeChallenge}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("newChallenge")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeChallenge} style={styles.menuButton}><Ionicons name="close" size={20} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8,padding:10}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("friendlyHelp")}</AppText>
-            <TextField compact label={tr("findOpponent")} value={challengeSearch} onChangeText={setChallengeSearch}/>
-            <OptionSelect compact label={tr("findOpponent")} options={discovery.map(c=>({value:c.id,label:c.name+" · "+c.city}))} value={challengeTarget} onChange={setChallengeTarget}/>
-            {challengeTarget?<AppText variant="caption" muted>{tr("chosen")}: {teams.find(x=>x.id===challengeTarget)?.name}</AppText>:null}
-            <DateTimePickerField label={tr("proposedTime")} value={challengeTime} minimumDate={new Date(Date.now()+30*60_000)}
-              onChange={setChallengeTime}/>
-            <TextField compact label={tr("venueName")} value={challengeVenue} onChangeText={setChallengeVenue}/>
-            <TextField compact label={tr("challengeMessage")} value={challengeMessage} multiline onChangeText={setChallengeMessage}/>
-            <Button label={tr("sendChallenge")} loading={busy} disabled={!canWrite||busy||!challengeTarget||
-              !challengeTime||Date.parse(challengeTime)<Date.now()+30*60_000}
-              onPress={()=>void execute(()=>teamGrowthApi.challenge(token,team.id,{
-                toTeamId:challengeTarget,proposedAt:challengeTime,
-                venueName:challengeVenue.trim()||null,message:challengeMessage.trim()||null,
-              }),()=>{setChallengeTarget("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setChallengeSearch("");setShowChallengeForm(false);})}/>
-            <Button label={t("common.cancel")} variant="ghost" onPress={closeChallenge} disabled={busy}/>
-          </ScrollView></SafeAreaView></Modal>:null}
-          <OptionSelect compact label={t("tm5.friendlyPending")} hideLabel options={[
-            {value:"PENDING",label:t("tm5.friendlyPending")},
-            {value:"ACCEPTED",label:t("tm5.friendlyAccepted")},
-            {value:"HISTORY",label:t("tm5.friendlyHistory")},
-            {value:"ALL",label:t("tm5.matchStatus.ALL")},
-          ]} value={challengeFilter} onChange={v=>setChallengeFilter(v as typeof challengeFilter)}/>
+          {showChallengeForm?<CompactActionEditor title={tr("newChallenge")} busy={busy} error={error} onClose={closeChallenge} footer={<CompactActionButton label={tr("sendChallenge")} loading={busy} disabled={!canWrite||busy||!validChallenge} onPress={()=>{if(!challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage})||challengeTarget!==challengeOpponent?.id||challengePendingWith(data?.challenges??[],team.id,challengeTarget))return;void execute(()=>teamGrowthApi.challenge(token,team.id,{toTeamId:challengeTarget,proposedAt:challengeTime,venueName:challengeVenue.trim()||null,message:challengeMessage.trim()||null}),()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setChallengeSearch("");setShowChallengeForm(false);});}}/>}>
+            <Card style={styles.compactCard}><AppText weight="semibold" style={{fontSize:14}}>{t("tm95c.opponent")}</AppText>
+              {challengeOpponent?<View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>{resolveMediaImageUrl(challengeOpponent.logoUrl)?<Image source={{uri:resolveMediaImageUrl(challengeOpponent.logoUrl)!}} style={styles.postLogo}/>:<Ionicons name="shield-outline" size={19} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="medium" style={styles.friendlyLabel}>{challengeOpponent.name}</AppText><AppText variant="caption" muted>{challengeOpponent.city}</AppText></View><CompactActionButton variant="ghost" label={t("tm95c.changeOpponent")} disabled={busy} onPress={()=>{setChallengeTarget("");setChallengeOpponent(null);}}/></View>:<>
+               <TextField compact hideLabel label={tr("findOpponent")} placeholder={tr("findOpponent")} value={challengeSearch} onChangeText={value=>{setChallengeSearch(value);setOpponentPage(1);setTeams([]);setOpponentMore(false);}} maxLength={120} editable={!busy}/>
+               {opponentError?<><AppText variant="caption" style={{color:colors.danger}}>{t("tm95c.opponentError")}</AppText><CompactActionButton variant="secondary" label={t("common.retry")} onPress={()=>setOpponentRetry(v=>v+1)}/></>:null}
+               {(opponentLoading||opponentQuery!==challengeSearch.trim())&&opponentPage===1?<DataLoadingState variant="list" minHeight={130}/>:null}
+               {!opponentLoading&&!opponentError&&opponentQuery===challengeSearch.trim()&&!discovery.length?<AppText variant="caption" muted>{t("tm95c.noOpponents")}</AppText>:null}
+               {discovery.map(p=>{const pending=challengePendingWith(data?.challenges??[],team.id,p.id,clock),logo=resolveMediaImageUrl(p.logoUrl);return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name} disabled={busy||pending} onPress={()=>{setChallengeTarget(p.id);setChallengeOpponent(p);}} style={[styles.opponentRow,{flexDirection:isRTL?"row-reverse":"row",opacity:pending?0.55:1}]}>{logo?<Image source={{uri:logo}} style={styles.postLogo}/>:<Ionicons name="shield-outline" size={19} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="medium" style={styles.friendlyLabel}>{p.name}</AppText><AppText variant="caption" muted>{p.city}{pending?" · "+t("tm95c.pendingOpponent"):""}</AppText></View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.textMuted}/></Pressable>;})}
+               {opponentMore?<CompactActionButton variant="secondary" label={t("tm4.showMore")} disabled={opponentLoading} loading={opponentLoading} onPress={()=>setOpponentPage(v=>v+1)}/>:null}
+              </>}
+              {opponentPending?<AppText variant="caption" style={{color:colors.warning}}>{t("tm95c.pendingOpponent")}</AppText>:null}
+            </Card>
+            <Card style={styles.compactCard}><AppText weight="semibold" style={{fontSize:14}}>{t("tm95c.friendlySchedule")}</AppText>
+              <DateTimePickerField compact disabled={busy} label={tr("proposedTime")} value={challengeTime} minimumDate={new Date(clock+30*60_000)} onChange={setChallengeTime}/>
+              <TextField compact label={tr("venueName")} value={challengeVenue} onChangeText={setChallengeVenue} maxLength={160} editable={!busy}/>
+              <TextField compact label={tr("challengeMessage")} value={challengeMessage} multiline onChangeText={setChallengeMessage} maxLength={500} editable={!busy}/>
+            </Card>
+            <AppText variant="caption" muted>{tr("friendlyHelp")}</AppText>
+          </CompactActionEditor>:null}
+          <View accessibilityRole="tablist" style={{flexDirection:isRTL?"row-reverse":"row",gap:3,flexWrap:fontScale>1.25?"wrap":"nowrap"}}>{(["PENDING","ACCEPTED","HISTORY","ALL"] as const).map(v=><Pressable key={v} accessibilityRole="tab" accessibilityState={{selected:challengeFilter===v}} onPress={()=>setChallengeFilter(v)} style={[styles.friendlyTab,challengeFilter===v&&{backgroundColor:colors.primarySoft},fontScale>1.25&&{flexBasis:"45%"}]}><AppText variant="caption" weight="medium" style={{textAlign:"center",color:challengeFilter===v?colors.primary:colors.textMuted}}>{t(v==="PENDING"?"tm5.friendlyPending":v==="ACCEPTED"?"tm5.friendlyAccepted":v==="HISTORY"?"tm5.friendlyHistory":"tm5.matchStatus.ALL")}</AppText></Pressable>)}</View>
+          <OptionSelect compact hideLabel label={t("tm95c.direction")} value={direction} onChange={setDirection} options={["ALL","INCOMING","OUTGOING"].map(v=>({value:v as typeof direction,label:t(`tm95c.direction.${v}` as never)}))}/>
           {!filteredChallenges.length?<AppText muted>{tr("noChallenges")}</AppText>:null}
           {filteredChallenges.map(c=><View key={c.id} style={styles.friendlyItem}>
-            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-outline" size={20} color={colors.primary}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.friendlyLabel}>{c.opponentName}</AppText><AppText variant="caption" muted>{date(c.proposedAt)}</AppText></View><AppText variant="caption" style={{flexShrink:1,color:c.status==="ACCEPTED"?colors.success:c.status==="PENDING"?colors.warning:colors.textMuted}}>{tr("status."+c.status)}</AppText></View>
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-outline" size={20} color={colors.primary}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.friendlyLabel}>{c.opponentName}</AppText><AppText variant="caption" muted>{date(c.proposedAt)} · {t(`tm95c.direction.${challengeDirection(c,team.id)??"ALL"}` as never)}</AppText></View><AppText variant="caption" style={{flexShrink:1,color:c.status==="ACCEPTED"?colors.success:c.status==="PENDING"?colors.warning:colors.textMuted}}>{tr("status."+c.status)}</AppText></View>
             {c.venueName?<AppText variant="caption">{c.venueName}</AppText>:null}
-            {c.message?<AppText>{c.message}</AppText>:null}
+            {c.message?<AppText style={{fontSize:13,lineHeight:18}}>{c.message}</AppText>:null}
             {c.status==="ACCEPTED"?<AppText variant="caption" muted>{t("tm5.friendlyAcceptedHint")}</AppText>:null}
             {c.status==="EXPIRED"?
               <AppText variant="caption" style={{color:colors.warning}}>{t("tm5.friendlyExpired")}</AppText>:null}
             {c.toTeamId===team.id&&c.status==="PENDING"&&Date.parse(c.proposedAt)>Date.now()?
               <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <Button label={tr("accept")} disabled={!canWrite||busy} loading={busy}
-                onPress={()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,"ACCEPTED"))}/>
+                onPress={()=>confirmChallengeDecision(c,"ACCEPTED")}/>
               <Button label={tr("decline")} variant="secondary" disabled={!canWrite||busy}
-                onPress={()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,"DECLINED"))}/>
+                onPress={()=>confirmChallengeDecision(c,"DECLINED")}/>
             </View>:null}
             {Date.parse(c.proposedAt)>clock&&(c.status==="ACCEPTED"||c.fromTeamId===team.id&&c.status==="PENDING")?<>
               <Button label={tr("cancelChallenge")} variant="secondary" disabled={!canWrite||busy}
@@ -638,6 +648,8 @@ const styles=StyleSheet.create({
   ringSegment:{position:"absolute",top:0,left:0,width:100,height:100,alignItems:"center"},
   ringCenter:{width:70,height:70,alignItems:"center",justifyContent:"center"},
   friendlyCard:{padding:10,gap:6,borderRadius:8},
+  friendlyTab:{flex:1,minWidth:0,minHeight:44,padding:3,alignItems:"center",justifyContent:"center",borderRadius:6,backgroundColor:colors.surfaceMuted},
+  opponentRow:{minHeight:48,alignItems:"center",gap:8,paddingVertical:4,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
   friendlyItem:{borderWidth:1,borderColor:colors.border,borderRadius:8,padding:8,gap:5},
   friendlyLabel:{fontSize:13,lineHeight:18},
   friendlyAction:{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6},
