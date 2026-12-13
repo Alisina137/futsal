@@ -263,12 +263,21 @@ export function getDashboardSnapshot<T>(token:string|undefined,key:string):T|nul
  const entry=touchCacheEntry(memoryCache,id) as CacheEntry<T>|undefined;
  return entry&&cacheAge(entry,Date.now())<=DASHBOARD_TTL_MS?entry.value:null;
 }
+/** Restore a private read-only view only immediately after a current live access check. */
+export function dashboardSnapshotAfterAccess<T,P>(token:string,key:string,proofKey:string,proof:P,authorized:(value:P)=>boolean):T|null{
+ const id=dashboardKey(token,key),proofId=dashboardKey(token,proofKey);
+ if(!id||!proofId)return null;
+ const gate=memoryCache.get(proofId) as CacheEntry<P>|undefined;
+ if(!gate||gate.value!==proof||cacheAge(gate,Date.now())>5000||!authorized(gate.value))return null;
+ const entry=touchCacheEntry(memoryCache,id) as CacheEntry<T>|undefined;
+ return entry&&cacheAge(entry,Date.now())<=DASHBOARD_TTL_MS?entry.value:null;
+}
 export function dashboardSameData<T>(previous:T,next:T):T{
  if(previous===next)return previous;
  try{return JSON.stringify(previous)===JSON.stringify(next)?previous:next;}catch{return next;}
 }
 /** Always performs live authorization for protected workspaces; only simultaneous identical reads coalesce. */
-export async function dashboardLiveRead<T>(token:string,key:string,loader:()=>Promise<T>):Promise<T>{
+export async function dashboardLiveRead<T>(token:string,key:string,loader:()=>Promise<T>,retain=true):Promise<T>{
  const id=dashboardKey(token,key);if(!id)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
  const epoch=cacheEpoch,current=()=>cacheEpoch===epoch&&dashboardKey(token,key)===id;
  const existing=inFlightReads.get(id) as Promise<T>|undefined;if(existing)return existing;
@@ -279,7 +288,7 @@ export async function dashboardLiveRead<T>(token:string,key:string,loader:()=>Pr
    if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
    const old=memoryCache.get(id) as CacheEntry<T>|undefined;
    const value=old?dashboardSameData(old.value,next):next;
-   remember(id,{value,cachedAt:Date.now()});return value;
+   if(retain)remember(id,{value,cachedAt:Date.now()});else memoryCache.delete(id);return value;
   }catch(error){if(current())memoryCache.delete(id);throw error;}
   finally{if(inFlightRequestIds.get(id)===requestId){inFlightRequestIds.delete(id);inFlightReads.delete(id);}}
  })();
