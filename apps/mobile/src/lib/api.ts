@@ -1126,15 +1126,15 @@ export type PlayerDashboardPreferences={
 export type PlayerDashboardRequest={id:string;teamId:string;teamName:string;status:"PENDING"|"ACCEPTED"|"REJECTED"|"CANCELLED";
   createdAt:string;respondedAt:string|null};
 export type PlayerDashboardActivity={id:string;teamId:string;kind:string;title:string;location:string|null;
-  startsAt:string;endsAt:string;availability:string|null};
+  startsAt:string;endsAt:string;availability:string|null;updatedAt?:string};
 export type PlayerDashboardOverview={
   profile:OwnPlayerProfileDto;teams:TeamListItemDto[];selectedTeamId:string|null;
-  whatsappGroups:Record<string,string>;
+  whatsappGroups:Record<string,string>;selectedShirtNumber?:number|null;
   preferences:PlayerDashboardPreferences;requests:PlayerDashboardRequest[];invitations:TeamInvitationDto[];
   stats:{matches:number;goals:number;assists:number;awards:number};
-  nextMatch:null|{id:string;competitionId:string;startsAt:string|null;homeTeamName:string;awayTeamName:string;teamId:string|null};
+  nextMatch:null|{id:string;competitionId:string;startsAt:string|null;homeTeamName:string;awayTeamName:string;teamId:string|null;competitionName?:string;roundNumber?:number;stage?:string;venueName?:string|null;homeLogoUrl?:string|null;awayLogoUrl?:string|null;lineupStatus?:"STARTER"|"SUBSTITUTE"|"NOT_SELECTED"|"NOT_PUBLISHED"};
   activities:PlayerDashboardActivity[];
-  recentMatches:Array<{matchId:string;teamId:string;goals:number;assists:number;
+  recentMatches:Array<{matchId:string;teamId:string;competitionId?:string;opponentName?:string|null;goals:number;assists:number;
     appeared:boolean;best:boolean;startsAt:string|null;homeScore:number|null;awayScore:number|null;
     homeTeamId:string|null;awayTeamId:string|null;matchStatus:string}>;
 };
