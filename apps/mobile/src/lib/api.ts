@@ -985,6 +985,8 @@ async function uploadAnnouncementAttachment(token:string,teamId:string,id:string
   finally{clearTimeout(timeout);}
 }
 export const teamGrowthApi={
+  mediaPosts:(token:string,teamId:string,query:{offset:number;filter:"ALL"|"PHOTOS"|"TEXT";q:string;oldest:boolean})=>
+    request<{posts:TeamGrowthPost[];total:number;postTotal:number;photoTotal:number;hasMore:boolean}>(`/api/v1/teams/${teamId}/manager/media-posts?offset=${query.offset}&limit=24&filter=${query.filter}&q=${encodeURIComponent(query.q)}&oldest=${query.oldest}`,{cache:"no-store"},token),
   list:(token:string,teamId:string)=>request<TeamGrowthData>(`/api/v1/teams/${teamId}/manager/growth`,{cache:"no-store"},token),
   createPost:(token:string,teamId:string,input:{body:string;imageUrl:string|null})=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/posts`,{method:"POST",body:JSON.stringify(input)},token),
