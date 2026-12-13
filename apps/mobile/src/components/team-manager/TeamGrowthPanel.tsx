@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import * as ImagePicker from "expo-image-picker";
@@ -74,7 +75,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [teams,setTeams]=useState<TeamDirectoryItemDto[]>([]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
-  const [error,setError]=useState<string|null>(null),[message,setMessage]=useState<string|null>(null);
+  const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
   const [refresh,setRefresh]=useState(0);
   const [postBody,setPostBody]=useState("");
   const [imageUrl,setImageUrl]=useState<string|null>(null);
