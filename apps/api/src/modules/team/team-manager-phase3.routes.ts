@@ -5,7 +5,7 @@ import { and,count,desc,eq,inArray,isNull,or,sql,lte,gt } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitions,competitionMatches,competitionTeams,playerMatchStats,playerProfiles,roleSubscriptions,
-  socialPosts,socialPostLikes,socialPostComments,socialUserPostImages,teamAnnouncements,teamFriendlyChallenges,
+  socialPosts,socialPostLikes,socialPostComments,socialUserPostImages,teamAnnouncements,teamAnnouncementRecipients,teamFriendlyChallenges,
   teamMemberships,teams,users,teamActivities,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
@@ -17,7 +17,30 @@ import type { NotificationPublisher } from "../notifications/notification.types.
 const uuid=z.string().uuid();
 const postInput=z.object({body:z.string().trim().max(2000),imageUrl:z.string().max(300).nullable()})
   .refine(x=>!!x.body||!!x.imageUrl,{message:"Add text or an image."});
-const announcementInput=z.object({title:z.string().trim().min(2).max(120),body:z.string().trim().min(2).max(2000)});
+const announcementInput=z.object({title:z.string().trim().min(2).max(120),body:z.string().trim().min(2).max(2000),
+  category:z.enum(["GENERAL","TRAINING","MATCH","MEETING","FINANCIAL","ADMINISTRATIVE","EMERGENCY"]).optional(),
+  priority:z.enum(["NORMAL","IMPORTANT","URGENT"]).optional(),
+  status:z.enum(["DRAFT","SCHEDULED","SENT","ARCHIVED"]).optional(),
+  pinned:z.boolean().optional(),notifyMembers:z.boolean().optional(),requireAcknowledgment:z.boolean().optional(),
+  audience:z.enum(["ALL","PLAYERS","CAPTAINS","SELECTED"]).optional(),selectedRecipientIds:z.array(uuid).max(200).optional(),
+  scheduledAt:z.string().datetime({offset:true}).nullable().optional(),
+});
+type AnnouncementInput=z.infer<typeof announcementInput>;
+type AnnouncementRow=typeof teamAnnouncements.$inferSelect;
+type AnnouncementDb=Pick<Database,"select"|"insert"|"update"|"execute">;
+export function announcementRecipientIds(rows:ReadonlyArray<{userId:string;role:string}>,audience:string,selected:readonly string[],actor:string){
+  const target=new Set(selected);
+  return [...new Set(rows.filter(r=>r.userId!==actor&&(audience==="ALL"||audience==="PLAYERS"&&["PLAYER","CAPTAIN"].includes(r.role)||audience==="CAPTAINS"&&r.role==="CAPTAIN"||audience==="SELECTED"&&target.has(r.userId))).map(r=>r.userId))];
+}
+export function announcementPublication(status:string,scheduledAt:Date|null,now:Date){
+  if(status==="SCHEDULED"&&(!scheduledAt||scheduledAt.getTime()<=now.getTime()))throw errors.badRequest("ANNOUNCEMENT_SCHEDULE_INVALID","Choose a future publication time.");
+  return status==="SCHEDULED"?scheduledAt:null;
+}
+function announcementDto(a:AnnouncementRow){
+  return {id:a.id,teamId:a.teamId,authorId:a.authorId,title:a.title,body:a.body,category:a.category,priority:a.priority,status:a.status,pinned:a.pinned,
+    requireAcknowledgment:a.requireAcknowledgment,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString(),
+    scheduledAt:a.scheduledAt?.toISOString()??null,publishedAt:a.publishedAt?.toISOString()??(a.status==="SENT"?a.createdAt.toISOString():null)};
+}
 const challengeInput=z.object({toTeamId:uuid,proposedAt:z.string().datetime({offset:true}),
   venueName:z.string().trim().max(160).nullable(),message:z.string().trim().max(500).nullable()});
 const challengeDecision=z.object({decision:z.enum(["ACCEPTED","DECLINED"])});
@@ -95,19 +118,6 @@ export class TeamManagerPhase3Service{
       await requireTeamLicense(db,userId,teamId,this.now());
     }
     return record;
-  }
-  private async announceToMembers(actorId:string,teamId:string,title:string,kind:"announcement"|"challenge",
-    recordId:string){
-    if(!this.notifications)return;
-    try{
-      const [team]=await this.db.select({name:teams.name}).from(teams).where(eq(teams.id,teamId)).limit(1);
-      const members=await this.db.select({userId:teamMemberships.userId}).from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
-        .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE")));
-      const userIds=members.map(v=>v.userId).filter(id=>id!==actorId);
-      if(kind==="announcement")await this.notifications.teamAnnouncement({
-        teamId,announcementId:recordId,teamName:team?.name??"Team",title,userIds,
-      });
-    }catch{/* Notifications never invalidate a committed announcement. */}
   }
   private async notifyChallenge(teamId:string,challengeId:string,actorId:string,title:string){
     if(!this.notifications)return;
@@ -206,10 +216,19 @@ export class TeamManagerPhase3Service{
     ]):[[],[]];
     const likeCounts=new Map(likes.map(v=>[v.postId,v.total]));
     const commentCounts=new Map(comments.map(v=>[v.postId,v.total]));
+    const announcementCounts=announcements.length?await tx.select({id:teamAnnouncementRecipients.announcementId,total:count(),
+      read:sql<number>`count(*) filter (where ${teamAnnouncementRecipients.readAt} is not null)`.mapWith(Number),
+      acknowledged:sql<number>`count(*) filter (where ${teamAnnouncementRecipients.acknowledgedAt} is not null)`.mapWith(Number)})
+      .from(teamAnnouncementRecipients).where(inArray(teamAnnouncementRecipients.announcementId,announcements.map(a=>a.id)))
+      .groupBy(teamAnnouncementRecipients.announcementId):[];
+    const countsById=new Map(announcementCounts.map(a=>[a.id,a]));
     return {
       posts:posts.map(p=>({...p,publishedAt:p.publishedAt.toISOString(),
         likeCount:likeCounts.get(p.id)??0,commentCount:commentCounts.get(p.id)??0})),
-      announcements:announcements.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()})),
+      announcements:announcements.map(a=>({...announcementDto(a),audience:a.audience,selectedRecipientIds:a.selectedRecipientIds,
+        notifyMembers:a.notifyMembers,recipientTotal:a.recipientSnapshot?(countsById.get(a.id)?.total??0):null,
+        readCount:a.recipientSnapshot?(countsById.get(a.id)?.read??0):null,acknowledgedCount:a.recipientSnapshot?(countsById.get(a.id)?.acknowledged??0):null,
+        lastRemindedAt:a.lastRemindedAt?.toISOString()??null})),
       challenges:challenges.map(c=>({...c,status:(c.status==="PENDING"&&c.proposedAt<=this.now()||c.status==="CANCELLED"&&c.respondedAt!==null&&c.respondedAt>=c.proposedAt)?"EXPIRED":c.status,opponentName:byId.get(c.fromTeamId===teamId?c.toTeamId:c.fromTeamId)??"",
         proposedAt:c.proposedAt.toISOString(),respondedAt:c.respondedAt?.toISOString()??null,
         createdAt:c.createdAt.toISOString()})),
@@ -389,35 +408,158 @@ export class TeamManagerPhase3Service{
       return {deleted:true};
     });
   }
+  private async announcementRoster(db:Pick<Database,"select">,teamId:string){
+    return db.select({userId:teamMemberships.userId,role:teamMemberships.role,displayName:users.displayName})
+      .from(teamMemberships).innerJoin(users,eq(users.id,teamMemberships.userId))
+      .where(and(eq(teamMemberships.teamId,teamId),eq(teamMemberships.status,"ACTIVE"),eq(users.status,"ACTIVE")));
+  }
+  async managerAnnouncementRoster(userId:string,teamId:string){
+    return this.db.transaction(async tx=>{await this.access(userId,teamId,"MANAGER",tx);return {members:await this.announcementRoster(tx,teamId)};},{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  private async announcementRecord(db:Pick<Database,"select">,teamId:string,id:string){
+    const [a]=await db.select().from(teamAnnouncements).where(and(eq(teamAnnouncements.teamId,teamId),eq(teamAnnouncements.id,id))).limit(1);
+    if(!a)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
+    return a;
+  }
+  private async snapshotAnnouncement(db:AnnouncementDb,a:AnnouncementRow,requireRecipients=true){
+    const members=await this.announcementRoster(db,a.teamId);
+    const ids=announcementRecipientIds(members,a.audience,a.selectedRecipientIds,a.authorId);
+    if(!ids.length&&requireRecipients)throw errors.badRequest("ANNOUNCEMENT_RECIPIENTS_REQUIRED","No active members match this audience.");
+    if(ids.length)await db.insert(teamAnnouncementRecipients).values(ids.map(userId=>({announcementId:a.id,userId}))).onConflictDoNothing();
+    return ids.length;
+  }
+  private async validateAnnouncementAudience(db:Pick<Database,"select">,teamId:string,actor:string,audience:string,selected:string[]){
+    if(audience!=="SELECTED")return [];
+    const unique=[...new Set(selected)];
+    const members=await this.announcementRoster(db,teamId);
+    const allowed=new Set(members.filter(m=>m.userId!==actor).map(m=>m.userId));
+    if(!unique.length||unique.some(id=>!allowed.has(id)))throw errors.badRequest("ANNOUNCEMENT_RECIPIENTS_INVALID","Choose active team members.");
+    return unique;
+  }
   async memberAnnouncements(userId:string,teamId:string){
     return this.db.transaction(async tx=>{
-      await this.access(userId,teamId,"MEMBER",tx);
-      const list=await tx.select().from(teamAnnouncements).where(eq(teamAnnouncements.teamId,teamId))
-        .orderBy(desc(teamAnnouncements.createdAt),desc(teamAnnouncements.id)).limit(70);
-      return {announcements:list.map(a=>({...a,createdAt:a.createdAt.toISOString(),updatedAt:a.updatedAt.toISOString()}))};
+      const team=await this.access(userId,teamId,"MEMBER",tx);
+      const manager=team.managerUserId===userId;
+      const list=await tx.select({a:teamAnnouncements,readAt:teamAnnouncementRecipients.readAt,acknowledgedAt:teamAnnouncementRecipients.acknowledgedAt})
+        .from(teamAnnouncements).leftJoin(teamAnnouncementRecipients,and(eq(teamAnnouncementRecipients.announcementId,teamAnnouncements.id),eq(teamAnnouncementRecipients.userId,userId)))
+        .where(and(eq(teamAnnouncements.teamId,teamId),eq(teamAnnouncements.status,"SENT"),
+          manager?undefined:or(eq(teamAnnouncements.recipientSnapshot,false),eq(teamAnnouncementRecipients.userId,userId))))
+        .orderBy(desc(teamAnnouncements.pinned),desc(teamAnnouncements.createdAt),desc(teamAnnouncements.id)).limit(70);
+      return {announcements:list.map(({a,readAt,acknowledgedAt})=>({...announcementDto(a),readAt:readAt?.toISOString()??null,acknowledgedAt:acknowledgedAt?.toISOString()??null}))};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
-  async createAnnouncement(userId:string,teamId:string,input:z.infer<typeof announcementInput>){
+  async openAnnouncement(userId:string,teamId:string,id:string,acknowledge=false){
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);const team=await this.access(userId,teamId,"MEMBER",tx);
+      const a=await this.announcementRecord(tx,teamId,id);
+      if(a.status!=="SENT")throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
+      const [recipient]=await tx.select().from(teamAnnouncementRecipients).where(and(eq(teamAnnouncementRecipients.announcementId,id),eq(teamAnnouncementRecipients.userId,userId))).limit(1);
+      if(a.recipientSnapshot&&!recipient&&team.managerUserId!==userId)throw errors.forbidden("TEAM_ANNOUNCEMENT_RECIPIENT_REQUIRED","This announcement is not addressed to you.");
+      if(acknowledge&&!a.requireAcknowledgment)throw errors.badRequest("ANNOUNCEMENT_ACK_NOT_REQUIRED","Acknowledgment is not required.");
+      if(team.managerUserId===userId&&!recipient)return {announcement:{...announcementDto(a),readAt:null,acknowledgedAt:null}};
+      const now=this.now();
+      const [receipt]=await tx.insert(teamAnnouncementRecipients).values({announcementId:id,userId,readAt:now,acknowledgedAt:acknowledge?now:null})
+        .onConflictDoUpdate({target:[teamAnnouncementRecipients.announcementId,teamAnnouncementRecipients.userId],set:{readAt:recipient?.readAt??now,acknowledgedAt:recipient?.acknowledgedAt??(acknowledge?now:null)}}).returning();
+      return {announcement:{...announcementDto(a),readAt:receipt?.readAt?.toISOString()??null,acknowledgedAt:receipt?.acknowledgedAt?.toISOString()??null}};
+    });
+  }
+  async announcementReceipts(userId:string,teamId:string,id:string){
+    return this.db.transaction(async tx=>{
+      await this.access(userId,teamId,"MANAGER",tx);const a=await this.announcementRecord(tx,teamId,id);
+      if(!a.recipientSnapshot)return {tracked:false,recipients:[]};
+      const rows=await tx.select({userId:teamAnnouncementRecipients.userId,displayName:users.displayName,readAt:teamAnnouncementRecipients.readAt,acknowledgedAt:teamAnnouncementRecipients.acknowledgedAt})
+        .from(teamAnnouncementRecipients).innerJoin(users,eq(users.id,teamAnnouncementRecipients.userId)).where(eq(teamAnnouncementRecipients.announcementId,id));
+      return {tracked:true,recipients:rows.map(r=>({...r,readAt:r.readAt?.toISOString()??null,acknowledgedAt:r.acknowledgedAt?.toISOString()??null}))};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
+  async createAnnouncement(userId:string,teamId:string,input:AnnouncementInput){
     input=announcementInput.parse(input);
     const id=await this.db.transaction(async tx=>{
       await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
-      const [row]=await tx.insert(teamAnnouncements).values({teamId,authorId:userId,...input})
-        .returning({id:teamAnnouncements.id});
+      const status=input.status??"SENT",audience=input.audience??"ALL";
+      if(status==="ARCHIVED")throw errors.badRequest("ANNOUNCEMENT_STATUS_INVALID","Cannot create an archived announcement.");
+      const scheduledAt=announcementPublication(status,input.scheduledAt?new Date(input.scheduledAt):null,this.now());
+      const selectedRecipientIds=await this.validateAnnouncementAudience(tx,teamId,userId,audience,input.selectedRecipientIds??[]);
+      const [row]=await tx.insert(teamAnnouncements).values({teamId,authorId:userId,title:input.title,body:input.body,
+        category:input.category??"GENERAL",priority:input.priority??"NORMAL",status,pinned:input.pinned??false,
+        requireAcknowledgment:input.requireAcknowledgment??false,notifyMembers:input.notifyMembers??true,audience,selectedRecipientIds,
+        recipientSnapshot:true,scheduledAt,publishedAt:status==="SENT"?this.now():null,notificationPending:status==="SENT"&&(input.notifyMembers??true)}).returning();
+      if(status==="SENT")await this.snapshotAnnouncement(tx,row!,audience!=="ALL");
       return row!.id;
     });
-    await this.announceToMembers(userId,teamId,input.title,"announcement",id);
+    // A committed outbox flag remains for the worker if this immediate attempt fails.
+    await this.dispatchAnnouncementNotifications(id).catch(()=>{});
     return {id};
   }
-  async updateAnnouncement(userId:string,teamId:string,id:string,input:z.infer<typeof announcementInput>){
+  async updateAnnouncement(userId:string,teamId:string,id:string,input:AnnouncementInput){
     input=announcementInput.parse(input);
-    return this.db.transaction(async tx=>{
+    await this.db.transaction(async tx=>{
       await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
-      const [row]=await tx.update(teamAnnouncements).set({...input,updatedAt:this.now()})
-        .where(and(eq(teamAnnouncements.id,id),eq(teamAnnouncements.teamId,teamId)))
-        .returning({id:teamAnnouncements.id});
-      if(!row)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
-      return {updated:true};
+      const a=await this.announcementRecord(tx,teamId,id);
+      const status=input.status??a.status,alreadySent=a.status==="SENT"||a.status==="ARCHIVED";
+      const audience=input.audience??a.audience;
+      if(alreadySent&&(!["SENT","ARCHIVED"].includes(status)||audience!==a.audience||
+        input.selectedRecipientIds&&JSON.stringify([...input.selectedRecipientIds].sort())!==JSON.stringify([...a.selectedRecipientIds].sort())))
+        throw errors.badRequest("ANNOUNCEMENT_STATUS_INVALID","Published recipients cannot change. Duplicate to send to another audience.");
+      if(!alreadySent&&status==="ARCHIVED")throw errors.badRequest("ANNOUNCEMENT_STATUS_INVALID","Only published announcements can be archived.");
+      const selectedRecipientIds=alreadySent?a.selectedRecipientIds:await this.validateAnnouncementAudience(tx,teamId,userId,audience,input.selectedRecipientIds??a.selectedRecipientIds);
+      const scheduledAt=announcementPublication(status,input.scheduledAt?new Date(input.scheduledAt):a.scheduledAt,this.now());
+      const newlySent=!alreadySent&&status==="SENT";
+      const [row]=await tx.update(teamAnnouncements).set({title:input.title,body:input.body,category:input.category??a.category,
+        priority:input.priority??a.priority,status,pinned:input.pinned??a.pinned,requireAcknowledgment:input.requireAcknowledgment??a.requireAcknowledgment,
+        notifyMembers:input.notifyMembers??a.notifyMembers,audience,selectedRecipientIds,scheduledAt,
+        publishedAt:newlySent?this.now():a.publishedAt,notificationPending:status==="SENT"&&(newlySent?(input.notifyMembers??a.notifyMembers):a.notificationPending),
+        updatedAt:this.now()}).where(and(eq(teamAnnouncements.id,id),eq(teamAnnouncements.teamId,teamId))).returning();
+      if(newlySent)await this.snapshotAnnouncement(tx,row!,audience!=="ALL");
+      else if(alreadySent&&(a.title!==input.title||a.body!==input.body||input.requireAcknowledgment!==undefined&&input.requireAcknowledgment!==a.requireAcknowledgment))
+        await tx.update(teamAnnouncementRecipients).set({readAt:null,acknowledgedAt:null}).where(eq(teamAnnouncementRecipients.announcementId,id));
     });
+    await this.dispatchAnnouncementNotifications(id).catch(()=>{});
+    return {updated:true};
+  }
+  async dispatchDueAnnouncements(){
+    const due=await this.db.select({id:teamAnnouncements.id,teamId:teamAnnouncements.teamId}).from(teamAnnouncements)
+      .where(and(eq(teamAnnouncements.status,"SCHEDULED"),lte(teamAnnouncements.scheduledAt,this.now()))).limit(30);
+    for(const item of due){
+      try{await this.db.transaction(async tx=>{
+        await this.lockTeams(tx,[item.teamId]);const a=await this.announcementRecord(tx,item.teamId,item.id);
+        if(a.status!=="SCHEDULED"||!a.scheduledAt||a.scheduledAt>this.now())return;
+        await this.access(a.authorId,a.teamId,"WRITE",tx);
+        const total=await this.snapshotAnnouncement(tx,a,false);
+        if(!total&&a.audience!=="ALL"){await tx.update(teamAnnouncements).set({status:"DRAFT",scheduledAt:null,updatedAt:this.now()}).where(eq(teamAnnouncements.id,a.id));return;}
+        await tx.update(teamAnnouncements).set({status:"SENT",publishedAt:this.now(),scheduledAt:null,notificationPending:a.notifyMembers,updatedAt:this.now()}).where(eq(teamAnnouncements.id,a.id));
+      });}catch{/* Preserve the scheduled record for retry; authorization failures never publish. */}
+    }
+    await this.dispatchAnnouncementNotifications();
+  }
+  private async dispatchAnnouncementNotifications(id?:string){
+    if(!this.notifications)return;
+    const pending=await this.db.select().from(teamAnnouncements).where(and(eq(teamAnnouncements.status,"SENT"),eq(teamAnnouncements.notificationPending,true),id?eq(teamAnnouncements.id,id):undefined)).limit(30);
+    for(const a of pending){
+      const [team]=await this.db.select({name:teams.name}).from(teams).where(eq(teams.id,a.teamId)).limit(1);
+      if(!team)continue;
+      const active=new Set((await this.announcementRoster(this.db,a.teamId)).map(m=>m.userId));
+      const rows=await this.db.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients).where(eq(teamAnnouncementRecipients.announcementId,a.id));
+      await this.notifications.teamAnnouncement({teamId:a.teamId,announcementId:a.id,teamName:team.name,title:"New private team announcement",userIds:rows.map(r=>r.userId).filter(uid=>active.has(uid))});
+      await this.db.update(teamAnnouncements).set({notificationPending:false}).where(and(eq(teamAnnouncements.id,a.id),eq(teamAnnouncements.status,"SENT")));
+    }
+  }
+  async remindAnnouncement(userId:string,teamId:string,id:string){
+    const result=await this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);const team=await this.access(userId,teamId,"WRITE",tx);const a=await this.announcementRecord(tx,teamId,id);
+      if(!a.recipientSnapshot||a.status!=="SENT")throw errors.badRequest("ANNOUNCEMENT_REMINDER_INVALID","Only tracked sent announcements can be reminded.");
+      const now=this.now();
+      if(a.lastRemindedAt&&now.getTime()-a.lastRemindedAt.getTime()<6*3600_000)throw errors.badRequest("ANNOUNCEMENT_REMINDER_LIMIT","Wait six hours before reminding again.");
+      const members=new Set((await this.announcementRoster(tx,teamId)).map(m=>m.userId));
+      const rows=await tx.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients)
+        .where(and(eq(teamAnnouncementRecipients.announcementId,id),isNull(teamAnnouncementRecipients.readAt)));
+      const ids=rows.map(r=>r.userId).filter(uid=>members.has(uid));
+      if(!ids.length)return {ids,teamName:team.name,now};
+      await tx.update(teamAnnouncements).set({lastRemindedAt:now}).where(eq(teamAnnouncements.id,id));
+      return {ids,teamName:team.name,now};
+    });
+    if(result.ids.length&&this.notifications)await this.notifications.teamAnnouncement({teamId,announcementId:id,teamName:result.teamName,title:"Private team announcement reminder",userIds:result.ids,reminderKey:result.now.toISOString()});
+    return {recipientCount:result.ids.length};
   }
   async deleteAnnouncement(userId:string,teamId:string,id:string){
     return this.db.transaction(async tx=>{
@@ -534,6 +676,11 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
   router.delete("/teams/:teamId/manager/posts/:id",auth,limit,
     respond((u,t,r)=>service.deletePost(u,t,uuid.parse(r.params.id))));
   router.get("/teams/:teamId/announcements",auth,respond((u,t)=>service.memberAnnouncements(u,t)));
+  router.post("/teams/:teamId/announcements/:id/open",auth,limit,respond((u,t,r)=>service.openAnnouncement(u,t,uuid.parse(r.params.id),false)));
+  router.post("/teams/:teamId/announcements/:id/acknowledge",auth,limit,respond((u,t,r)=>service.openAnnouncement(u,t,uuid.parse(r.params.id),true)));
+  router.get("/teams/:teamId/manager/announcement-roster",auth,respond((u,t)=>service.managerAnnouncementRoster(u,t)));
+  router.get("/teams/:teamId/manager/announcements/:id/receipts",auth,respond((u,t,r)=>service.announcementReceipts(u,t,uuid.parse(r.params.id))));
+  router.post("/teams/:teamId/manager/announcements/:id/remind",auth,limit,respond((u,t,r)=>service.remindAnnouncement(u,t,uuid.parse(r.params.id))));
   router.post("/teams/:teamId/manager/announcements",auth,limit,
     respond((u,t,r)=>service.createAnnouncement(u,t,announcementInput.parse(r.body)),201));
   router.put("/teams/:teamId/manager/announcements/:id",auth,limit,
