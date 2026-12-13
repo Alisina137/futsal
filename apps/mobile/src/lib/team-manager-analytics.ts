@@ -4,7 +4,7 @@ import {kabulDay} from "./team-manager-schedule.ts";
 
 export type AnalyticsFixture={
   id:string;competitionId:string;startsAt:string|null;status:string;
-  homeTeamId:string|null;awayTeamId:string|null;homeScore:number;awayScore:number;opponentName?:string|null;
+  homeTeamId:string|null;awayTeamId:string|null;homeScore:number;awayScore:number;opponentName?:string|null;stage?:string;roundNumber?:number;winnerTeamId?:string|null;
 };
 export type AnalyticsPlayerRow={
   matchId:string;competitionId:string;startsAt:string|null;userId:string;
