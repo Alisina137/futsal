@@ -1,7 +1,7 @@
 {
   "phase": "confirmation-toast",
   "group": "HOTFIX",
-  "candidate": "feb949cd76868c69dcc50819c0a85f5c69728de5",
+  "candidate": "46bd3029ddf71b01e101f900311bb6197f97dbab",
   "runtime": "1.1.0",
   "channel": "preview",
   "platform": "android"
