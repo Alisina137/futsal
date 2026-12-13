@@ -478,6 +478,7 @@ export function TeamManagerDashboard(){
     ]);
   }
   const closeSettings=()=>guardSettingsExit(()=>setSettingsSection(null));
+  const navigateFromSettings=(next:()=>void)=>{if(tab==="settings")guardSettingsExit(next);else next();};
   const changeSettingsTab=(next:"PROFILE"|"MANAGEMENT")=>{
     if(next===settingsTab)return;
     guardSettingsExit(()=>{setSettingsTab(next);setProfileField(null);setSettingsSection(null);setMessage(null);setError(null);});
@@ -500,7 +501,7 @@ export function TeamManagerDashboard(){
   async function chooseCover(){
     if(!token||!selectedId||!canWrite||coverBusy)return;
     const teamIdAtStart=selectedId,actorAtStart=userId;
-    setCoverBusy(true);setError(null);
+    setCoverBusy(true);setError(null);setMessage(null);
     try{
       const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();
       if(!permission.granted){if(actorRef.current===actorAtStart)setError(t("teams.phase3.coverPermission"));return;}
@@ -610,7 +611,7 @@ export function TeamManagerDashboard(){
             ...(picked.assets[0].size!==undefined?{size:picked.assets[0].size}:{})};
       }
       if(!asset||selectedTeamRef.current!==target||actorRef.current!==actorAtStart)return;
-      setLogoBusy(true);setError(null);
+      setLogoBusy(true);setError(null);setMessage(null);
       const image=await marketingApi.uploadUserPostImage(token,{
         uri:asset.uri,mimeType:asset.mimeType??"image/jpeg",
         ...(asset.size!==undefined?{size:asset.size}:{}),
@@ -639,8 +640,8 @@ export function TeamManagerDashboard(){
           <AppText variant="caption" weight="medium" style={{fontSize:11,lineHeight:15,color:overview.canWrite?colors.success:colors.warning}}>{overview.canWrite?t("tmOverview.active"):t("tmOverview.readOnly")}</AppText>
         </View>:null}
       </View>
-      {team&&team.id===selectedId&&loadedTeamKey===teamKey?<Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}><Ionicons name="open-outline" size={17} color={colors.primary}/></Pressable>:null}
-      <Pressable accessibilityRole="button" accessibilityLabel={t("tm1.notifications")} style={styles.teamHeaderAction} onPress={()=>router.push("/notifications")}><Ionicons name="notifications-outline" size={18} color={colors.primary}/></Pressable>
+      {team&&team.id===selectedId&&loadedTeamKey===teamKey?<Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}}))}><Ionicons name="open-outline" size={17} color={colors.primary}/></Pressable>:null}
+      <Pressable accessibilityRole="button" accessibilityLabel={t("tm1.notifications")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push("/notifications"))}><Ionicons name="notifications-outline" size={18} color={colors.primary}/></Pressable>
     </View>:null}
     <View testID="tm93-main-tabs" accessibilityRole="tablist" accessibilityLabel={t("tmnav.mainNavigation")} style={[styles.nav,{flexDirection:isRTL?"row-reverse":"row",flexWrap:compactNav?"nowrap":"wrap"}]}>
       {mainTabs.map(item=><Pressable key={item.id} accessibilityRole="tab"
@@ -869,7 +870,7 @@ export function TeamManagerDashboard(){
         <TeamGrowthPanel tab={tab} team={team} token={token} canWrite={canWrite}/>:null}
 
       {tab==="settings"?<View testID="tm8-settings" style={styles.settingsRoot}>
-        <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.settingsIdentityLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{team.name}</AppText><AppText variant="caption" muted>{team.city}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}><Ionicons name="open-outline" size={16} color={colors.primary}/></Pressable></View>
+        <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.settingsIdentityLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{team.name}</AppText><AppText variant="caption" muted>{team.city}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}}))}><Ionicons name="open-outline" size={16} color={colors.primary}/></Pressable></View>
         <View testID="tm99-settings-tabs" accessibilityRole="tablist" style={[styles.subNav,{flexDirection:isRTL?"row-reverse":"row"}]}>
           {(["PROFILE","MANAGEMENT"] as const).map(id=><Pressable key={id} accessibilityRole="tab" accessibilityState={{selected:settingsTab===id}} onPress={()=>changeSettingsTab(id)} style={[styles.subItem,settingsTab===id&&styles.subActive]}><AppText weight="medium" style={{fontSize:13,color:settingsTab===id?colors.primary:colors.textMuted}}>{id==="PROFILE"?(language==="fa-AF"?"پروفایل تیم":language==="ps-AF"?"د لوبډلې پروفایل":"Team Profile"):(language==="fa-AF"?"مدیریت":language==="ps-AF"?"مدیریت":"Management")}</AppText></Pressable>)}
         </View>
