@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const root="apps/mobile/src/components/team-manager/",d=read(root+"TeamManagerDashboard.tsx"),c=read(root+"TeamCompetitionOps.tsx"),f=read(root+"InvitePlayerFields.tsx"),i=read("apps/mobile/app/(app)/teams/[teamId]/invite.tsx"),e=read("apps/mobile/src/components/ui/CompactActionEditor.tsx"),dt=read("apps/mobile/src/components/ui/DateTimePickerField.tsx"),l=read("packages/localization/src/index.ts");
+for(const k of ['<InvitePlayerFields','shirtNumber:inviteNumber','inviteNumber===undefined','onClose={closePlayerEditor}','onOverviewActivityDone={()=>{chooseTab("overview");setRefresh'])assert.ok(d.includes(k),k);
+assert.ok(d.includes('setError(null);setPlayerEditor("INVITE");')&&!d.includes('chooseTab("players");setPlayerEditor("INVITE")'));
+for(const k of ['<InvitePlayerFields','inviteShirtNumber(shirtNumber)','shirtNumber:parsedShirt','inFlight.current','useBackInterceptor'])assert.ok(i.includes(k),k);
+for(const k of ['<OptionSelect<InviteRole>','tm94.optionalShirt','tm1.consentHint'])assert.ok(f.includes(k),k);
+for(const k of ['testID="tm94-activity-editor"','mode="date"','mode="time"','activityOnDay','separateEndDate','overviewActivity.current=true','finishActivity','saveConflicts.length>0','attendanceReset','teamOperationsApi.updateActivity','teamOperationsApi.createActivity'])assert.ok(c.includes(k),k);
+for(const k of ['mode="datetime"','mode!=="time"','mode!=="date"','minimumDate','compactDay'])assert.ok(dt.includes(k),k);
+assert.ok(e.includes('onRequestClose={onClose}')&&e.includes('minHeight:44')&&e.includes('styles.footer'));
+for(const key of ["optionalShirt","activityDate","separateEndDate","endDate"])assert.equal(l.split('"tm94.'+key+'"').length-1,3);
+console.log("Phase 94 Overview Group A: unified invites, compact editors, date/time modes, safe activity return and existing server validation.");

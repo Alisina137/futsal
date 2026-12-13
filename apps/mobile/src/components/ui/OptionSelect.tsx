@@ -8,13 +8,13 @@ import {AppText} from "./AppText";
 
 export type SelectOption<T extends string>={value:T;label:string;testID?:string};
 type Props<T extends string>={
-  label:string;hideLabel?:boolean;compact?:boolean;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
+  label:string;hideLabel?:boolean;compact?:boolean;disabled?:boolean;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
   testID?:string;displayValue?:string;inlineLabel?:boolean;leadingIcon?:keyof typeof Ionicons.glyphMap;containerStyle?:StyleProp<ViewStyle>;
 };
 
 /** A controlled select. Only choosing an option changes the value. Dismissal
  * via backdrop, close button or Android back leaves the selection unchanged. */
-export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle,hideLabel=false,compact=false}:Props<T>){
+export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle,hideLabel=false,compact=false,disabled=false}:Props<T>){
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
   const {height}=useWindowDimensions();
@@ -25,9 +25,9 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
   return <View style={[styles.wrapper,inlineLabel&&styles.inline,inlineLabel&&{flexDirection:direction},containerStyle]}>
     {!hideLabel?<AppText weight="medium" style={inlineLabel?styles.inlineLabel:undefined}>{label}</AppText>:null}
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
-      accessibilityValue={{text:current}} accessibilityState={{expanded:open}}
+      accessibilityValue={{text:current}} accessibilityState={{expanded:open,disabled}} disabled={disabled}
       onPress={()=>setOpen(true)}
-      style={({pressed})=>[styles.field,compact&&styles.compactField,{flexDirection:direction},inlineLabel&&styles.inlineField,pressed&&styles.pressed]}>
+      style={({pressed})=>[styles.field,compact&&styles.compactField,{flexDirection:direction},inlineLabel&&styles.inlineField,disabled&&{opacity:.55},pressed&&styles.pressed]}>
       {leadingIcon?<Ionicons name={leadingIcon} size={compact?16:19} color={colors.textMuted}/>:null}
       <AppText weight="medium" numberOfLines={2} style={[styles.value,compact&&styles.compactValue]}>{current}</AppText>
       <Ionicons name="chevron-down" size={compact?14:18} color={colors.textMuted}/>

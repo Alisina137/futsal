@@ -4,7 +4,7 @@ import { colors, radius, spacing, touchTarget } from "@leaguekick/design-tokens"
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {orderedWeekdays,weekStartsOn} from "../../lib/timetable-calendar";
-import { AFGHANISTAN_TIME_ZONE,formatLocalDateTime } from "../../lib/date-time";
+import { AFGHANISTAN_TIME_ZONE,formatLocalDateTime,formatLocalDateTimeParts } from "../../lib/date-time";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "./AppText";
 import { Button } from "./Button";
@@ -25,6 +25,10 @@ type Props = {
   hint?:string|undefined;
   error?:string|null|undefined;
   disabled?:boolean;
+  compact?:boolean;
+  mode?:"datetime"|"date"|"time";
+  anchorDate?:string;
+  allowClear?:boolean;
 };
 
 const KABUL_OFFSET_MS = 270 * 60_000;
@@ -73,7 +77,7 @@ function sameDay(a:DateParts,b:DateParts){
 }
 
 export function DateTimePickerField({
-  label,value,onChange,minimumDate,hint,error,disabled=false,
+  label,value,onChange,minimumDate,hint,error,disabled=false,compact=false,mode="datetime",anchorDate,allowClear=true,
 }:Props){
   const {language,isRTL,t}=useLocale();
   const insets=useSafeAreaInsets();
@@ -81,16 +85,16 @@ export function DateTimePickerField({
   const [open,setOpen]=useState(false);
   const initial=useMemo(()=>{
     const minimum=minimumDate&&Number.isFinite(minimumDate.getTime())?minimumDate:new Date();
-    const source=value&&Number.isFinite(Date.parse(value))?new Date(value):roundUpFiveMinutes(minimum);
-    return partsFromDate(source.getTime()<minimum.getTime()?roundUpFiveMinutes(minimum):source);
-  },[minimumDate,value]);
+    const source=value&&Number.isFinite(Date.parse(value))?new Date(value):anchorDate&&Number.isFinite(Date.parse(anchorDate))?new Date(anchorDate):roundUpFiveMinutes(minimum);
+    return partsFromDate(mode==="datetime"&&source.getTime()<minimum.getTime()?roundUpFiveMinutes(minimum):source);
+  },[minimumDate,value,mode,anchorDate]);
   const [draft,setDraft]=useState<DateParts>(initial);
   const [cursor,setCursor]=useState({year:initial.year,month:initial.month});
 
   function show(){
     const minimum=minimumDate&&Number.isFinite(minimumDate.getTime())?minimumDate:new Date();
-    const source=value&&Number.isFinite(Date.parse(value))?new Date(value):roundUpFiveMinutes(minimum);
-    const next=partsFromDate(source.getTime()<minimum.getTime()?roundUpFiveMinutes(minimum):source);
+    const source=value&&Number.isFinite(Date.parse(value))?new Date(value):anchorDate&&Number.isFinite(Date.parse(anchorDate))?new Date(anchorDate):roundUpFiveMinutes(minimum);
+    const next=partsFromDate(mode==="datetime"&&source.getTime()<minimum.getTime()?roundUpFiveMinutes(minimum):source);
     setDraft(next);
     setCursor({year:next.year,month:next.month});
     setOpen(true);
@@ -119,7 +123,7 @@ export function DateTimePickerField({
 
   const selectedDate=partsToDate(draft);
   const minimumTime=minimumDate?.getTime()??Number.NEGATIVE_INFINITY;
-  const belowMinimum=selectedDate.getTime()<minimumTime;
+  const belowMinimum=(mode==="date"?partsToDate({...draft,hour:23,minute:59}).getTime():selectedDate.getTime())<minimumTime;
   const firstWeekday=(new Date(Date.UTC(cursor.year,cursor.month-1,1)).getUTCDay()-weekStartsOn(language)+7)%7;
   const count=daysInMonth(cursor.year,cursor.month);
   const calendarCells=Array.from({length:42},(_,index)=>{
@@ -137,13 +141,13 @@ export function DateTimePickerField({
       .format(new Date(Date.UTC(2026,7,2+index))),
   );
   const display=value&&Number.isFinite(Date.parse(value))
-    ?formatLocalDateTime(value,language)
+    ?(mode==="datetime"?formatLocalDateTime(value,language):formatLocalDateTimeParts(value,language)[mode])
     :t("dateTime.select");
   const minimumDisplay=minimumDate&&Number.isFinite(minimumDate.getTime())
     ?formatLocalDateTime(minimumDate,language)
     :null;
 
-  return <View style={styles.wrapper}>
+  return <View style={[styles.wrapper,compact&&{gap:4}]}>
     <AppText weight="medium" style={error?styles.errorText:undefined}>{label}</AppText>
     <Pressable
       accessibilityRole="button"
@@ -153,22 +157,23 @@ export function DateTimePickerField({
       onPress={show}
       style={({pressed})=>[
         styles.field,
+        compact&&styles.compactField,
         error&&styles.fieldError,
         disabled&&styles.fieldDisabled,
         pressed&&!disabled&&styles.fieldPressed,
         {flexDirection:isRTL?"row-reverse":"row"},
       ]}
     >
-      <View style={styles.iconShell}>
-        <Ionicons name="calendar-outline" size={21} color={error?colors.danger:colors.primary}/>
+      <View style={[styles.iconShell,compact&&styles.compactIcon]}>
+        <Ionicons name={mode==="time"?"time-outline":"calendar-outline"} size={compact?16:21} color={error?colors.danger:colors.primary}/>
       </View>
       <View style={[styles.fieldText,{alignItems:isRTL?"flex-end":"flex-start"}]}>
-        <AppText weight={value?"semibold":"regular"} muted={!value} style={{textAlign:isRTL?"right":"left"}}>
+        <AppText weight={value?"semibold":"regular"} muted={!value} style={{textAlign:isRTL?"right":"left",...(compact?{fontSize:13,lineHeight:18}:{})}}>
           {display}
         </AppText>
 
       </View>
-      <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={19} color={colors.textMuted}/>
+      <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={compact?14:19} color={colors.textMuted}/>
     </Pressable>
     {error?<AppText variant="caption" style={styles.errorText}>{error}</AppText>
       :hint?<AppText variant="caption" muted>{hint}</AppText>:null}
@@ -177,18 +182,18 @@ export function DateTimePickerField({
       <View style={[styles.modalRoot,{paddingTop:insets.top+spacing.sm}]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setOpen(false)}/>
         <View style={styles.sheet}>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.sheetContent,{paddingBottom:insets.bottom+spacing.lg}]}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.sheetContent,compact&&{padding:10,gap:8},{paddingBottom:insets.bottom+(compact?10:spacing.lg)}]}>
             <View style={[styles.sheetHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <View style={{flex:1,alignItems:isRTL?"flex-end":"flex-start"}}>
-                <AppText variant="bodyLarge" weight="bold">{label}</AppText>
-                <AppText variant="caption" muted>{t("dateTime.chooseDateTime")}</AppText>
+                <AppText variant="bodyLarge" weight="bold" style={compact?{fontSize:15,lineHeight:20}:undefined}>{label}</AppText>
+                {!compact?<AppText variant="caption" muted>{t("dateTime.chooseDateTime")}</AppText>:null}
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>setOpen(false)} style={styles.closeButton}>
                 <Ionicons name="close" size={22} color={colors.text}/>
               </Pressable>
             </View>
 
-            <View style={styles.calendarCard}>
+            {mode!=="time"?<View style={[styles.calendarCard,compact&&{padding:4,gap:4,borderRadius:8}]}>
               <View style={[styles.monthHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 <Pressable accessibilityRole="button" accessibilityLabel={t(isRTL?"accessibility.nextMonth":"accessibility.previousMonth")} onPress={()=>moveMonth(isRTL?1:-1)} style={styles.monthButton}>
                   <Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={20} color={colors.primary}/>
@@ -221,6 +226,7 @@ export function DateTimePickerField({
                       onPress={()=>setDay(day)}
                       style={[
                         styles.dayButton,
+                        compact&&styles.compactDay,
                         selected&&styles.dayButtonSelected,
                         disabledDay&&styles.dayButtonDisabled,
                       ]}
@@ -236,9 +242,9 @@ export function DateTimePickerField({
                   </View>;
                 })}
               </View>
-            </View>
+            </View>:null}
 
-            <View style={styles.timeCard}>
+            {mode!=="date"?<View style={[styles.timeCard,compact&&{padding:8,gap:6,borderRadius:8}]}>
               <View style={[styles.timeHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 <Ionicons name="time-outline" size={20} color={colors.primary}/>
                 <AppText weight="bold">{t("dateTime.time")}</AppText>
@@ -250,7 +256,7 @@ export function DateTimePickerField({
                   onMinus={()=>adjustHour(-1)}
                   onPlus={()=>adjustHour(1)}
                   locale={locale}
-                  twoDigits
+                  twoDigits compact={compact}
                 />
                 <AppText variant="title" weight="bold">:</AppText>
                 <TimeStepper
@@ -259,7 +265,7 @@ export function DateTimePickerField({
                   onMinus={()=>adjustMinute(-5)}
                   onPlus={()=>adjustMinute(5)}
                   locale={locale}
-                  twoDigits
+                  twoDigits compact={compact}
                 />
                 <Pressable testID="datetime-period-toggle" accessibilityRole="button"
                   accessibilityLabel={draft.hour>=12?"PM":"AM"}
@@ -271,7 +277,7 @@ export function DateTimePickerField({
                   </AppText>
                 </Pressable>
               </View>
-            </View>
+            </View>:null}
 
             {minimumDisplay?<View style={[styles.minimumNotice,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <Ionicons name="information-circle-outline" size={19} color={belowMinimum?colors.danger:colors.primary}/>
@@ -292,7 +298,7 @@ export function DateTimePickerField({
                 style={{flex:1}}
               />
             </View>
-            {value?<Button label={t("dateTime.clear")} onPress={()=>{onChange("");setOpen(false);}} variant="ghost"/>:null}
+            {value&&allowClear?<Button label={t("dateTime.clear")} onPress={()=>{onChange("");setOpen(false);}} variant="ghost"/>:null}
           </ScrollView>
         </View>
       </View>
@@ -301,7 +307,7 @@ export function DateTimePickerField({
 }
 
 function TimeStepper({
-  label,value,onMinus,onPlus,locale,twoDigits=false,
+  label,value,onMinus,onPlus,locale,twoDigits=false,compact=false,
 }:{
   label:string;
   value:number;
@@ -309,6 +315,7 @@ function TimeStepper({
   onPlus:()=>void;
   locale:string;
   twoDigits?:boolean;
+  compact?:boolean;
 }){
   const {t}=useLocale();
   const formatted=new Intl.NumberFormat(locale,{
@@ -318,11 +325,11 @@ function TimeStepper({
   return <View style={styles.stepper}>
     <AppText variant="caption" muted>{label}</AppText>
     <View style={styles.stepperRow}>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.decrease",{label})} onPress={onMinus} style={styles.stepperButton}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.decrease",{label})} onPress={onMinus} style={[styles.stepperButton,compact&&{width:44,height:44,borderRadius:8}]}>
         <Ionicons name="remove" size={20} color={colors.primary}/>
       </Pressable>
       <View style={styles.stepperValue}><AppText variant="bodyLarge" weight="bold">{formatted}</AppText></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.increase",{label})} onPress={onPlus} style={styles.stepperButton}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("accessibility.increase",{label})} onPress={onPlus} style={[styles.stepperButton,compact&&{width:44,height:44,borderRadius:8}]}>
         <Ionicons name="add" size={20} color={colors.primary}/>
       </Pressable>
     </View>
@@ -330,6 +337,9 @@ function TimeStepper({
 }
 
 const styles=StyleSheet.create({
+  compactField:{minHeight:44,paddingHorizontal:6,paddingVertical:4,gap:4,borderRadius:8},
+  compactIcon:{width:24,height:24,borderRadius:6,backgroundColor:"transparent"},
+  compactDay:{width:"100%",height:44,borderRadius:6},
   wrapper:{gap:spacing.sm},
   field:{
     minHeight:touchTarget+8,

@@ -21,6 +21,9 @@ import {useBackInterceptor,useSmartBackGuard} from "../../hooks/useSmartBackGuar
 import {teamManagerMobileLayout} from "../../lib/team-manager-mobile-layout";
 import {SafeAreaView} from "react-native-safe-area-context";
 import { TextField } from "../ui/TextField";
+import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
+import {InvitePlayerFields} from "./InvitePlayerFields";
+import {inviteShirtNumber} from "../../lib/team-manager-overview-editors";
 import { TeamCompetitionOps } from "./TeamCompetitionOps";
 import { TeamGrowthPanel } from "./TeamGrowthPanel";
 import {TeamManagerOverviewPanel} from "./TeamManagerOverviewPanel";
@@ -158,6 +161,8 @@ export function TeamManagerDashboard(){
   selectedTeamRef.current=selectedId;
   const [inviteIdentifier,setInviteIdentifier]=useState("");
   const [inviteRole,setInviteRole]=useState<"PLAYER"|"CAPTAIN">("PLAYER");
+  const [inviteJersey,setInviteJersey]=useState("");
+  const inviteNumber=inviteShirtNumber(inviteJersey);
   const [guestName,setGuestName]=useState("");
   const [guestPosition,setGuestPosition]=useState<Position>("UNSPECIFIED");
   const [guestJersey,setGuestJersey]=useState("");
@@ -243,7 +248,7 @@ export function TeamManagerDashboard(){
     setAttentionLoaded({requests:false,invitations:false,notifications:false});
     setAttentionError(false);setAttentionKey(null);setDetailsError(null);
     setJoinAction(null);setJoinActionError(null);
-    setInviteIdentifier("");setInviteRole("PLAYER");
+    setInviteIdentifier("");setInviteRole("PLAYER");setInviteJersey("");
     setCoverPreview(null);setShowVenues(false);setVenueSearch("");setVenues([]);
     setLogoBusy(false);setRemoveLogoConfirm(false);setSettingsSection(null);
     setPendingTeamSwitch(null);
@@ -416,12 +421,12 @@ export function TeamManagerDashboard(){
   const resetGuest=()=>{setGuestName("");setGuestPosition("UNSPECIFIED");setGuestJersey("");setEditingGuest(null);};
   const editGuest=(guest:TeamGuestPlayer)=>{setEditingGuest(guest.id);setGuestName(guest.name);
     setGuestPosition(guest.position as Position);setGuestJersey(guest.shirtNumber===null?"":String(guest.shirtNumber));};
-  const startInvite=()=>{setInviteIdentifier("");setInviteRole("PLAYER");setError(null);setPlayerSection("INVITATIONS");chooseTab("players");setPlayerEditor("INVITE");};
+  const startInvite=()=>{setInviteIdentifier("");setInviteRole("PLAYER");setInviteJersey("");setError(null);setPlayerEditor("INVITE");};
   const startGuest=(guest?:TeamGuestPlayer)=>{resetGuest();if(guest)editGuest(guest);setGuestMenu(null);setError(null);setPlayerEditor("GUEST");};
   const closePlayerEditor=()=>{
     if(busy)return;
-    const discard=()=>{setPlayerEditor(null);setInviteIdentifier("");setInviteRole("PLAYER");resetGuest();setError(null);};
-    if(playerEditor==="INVITE"?!!inviteIdentifier.trim()||inviteRole!=="PLAYER":!!guestName.trim()||!!guestJersey||guestPosition!=="UNSPECIFIED"||!!editingGuest){
+    const discard=()=>{setPlayerEditor(null);setInviteIdentifier("");setInviteRole("PLAYER");setInviteJersey("");resetGuest();setError(null);};
+    if(playerEditor==="INVITE"?!!inviteIdentifier.trim()||inviteRole!=="PLAYER"||!!inviteJersey.trim():!!guestName.trim()||!!guestJersey||guestPosition!=="UNSPECIFIED"||!!editingGuest){
       Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);
     }else discard();
   };
@@ -830,37 +835,33 @@ export function TeamManagerDashboard(){
             </View>:null}
           </View>)}
         </Card>:null}
-        {playerEditor?<Modal visible animationType="slide" onRequestClose={closePlayerEditor}>
+        {playerEditor==="GUEST"?<Modal visible animationType="slide" onRequestClose={closePlayerEditor}>
           <SafeAreaView style={styles.editorScreen}>
             <View style={[styles.editorHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{playerEditor==="INVITE"?t("tm1.invitePlayer"):editingGuest?t("tmPlayers.editGuest"):t("tm1.addGuest")}</AppText>
+              <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{editingGuest?t("tmPlayers.editGuest"):t("tm1.addGuest")}</AppText>
               <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closePlayerEditor} style={styles.teamHeaderAction}><Ionicons name="close" size={20} color={colors.textMuted}/></Pressable>
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>
               {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
-              {playerEditor==="INVITE"?<>
-                <AppText variant="caption" muted>{t("tm1.consentHint")}</AppText>
-                <TextField compact label={t("tm1.usernamePhone")} value={inviteIdentifier} onChangeText={setInviteIdentifier} autoCapitalize="none" maxLength={320}/>
-                <OptionSelect compact label={t("tmPlayers.inviteRole")} value={inviteRole} onChange={setInviteRole} options={[{value:"PLAYER",label:t("teams.role.PLAYER")},{value:"CAPTAIN",label:t("teams.role.CAPTAIN")}]}/>
-                <Button testID="tm-players-send-invite" label={t("teams.invite")} loading={busy} disabled={!canWrite||busy||inviteIdentifier.trim().length<3}
-                  onPress={()=>void perform(()=>teamApi.invite(token!,team.id,{identifier:inviteIdentifier.trim(),role:inviteRole}),()=>{setInviteIdentifier("");setPlayerEditor(null);})}/>
-              </>:<>
                 <TextField compact label={t("tm1.playerName")} value={guestName} onChangeText={setGuestName} maxLength={100}/>
                 <OptionSelect compact label={t("tm1.position")} value={guestPosition} onChange={setGuestPosition} options={positions.map(id=>({value:id,label:t(`teams.position.${id}` as never)}))}/>
                 <TextField compact label={t("teams.shirtNumber")} value={guestJersey} onChangeText={setGuestJersey} keyboardType="number-pad" forceLtr maxLength={2}/>
                 {!validJersey?<AppText variant="caption" style={{color:colors.danger}}>{t("teams.shirtNumberInvalid")}</AppText>:null}
                 <Button label={editingGuest?t("common.save"):t("tm1.addGuest")} loading={busy} disabled={!canWrite||busy||guestName.trim().length<2||!validJersey} onPress={()=>void saveGuest()}/>
-              </>}
             </ScrollView>
           </SafeAreaView>
         </Modal>:null}
       </View>:null}
 
+      {playerEditor==="INVITE"?<CompactActionEditor title={t("tm1.invitePlayer")} busy={busy} error={error} onClose={closePlayerEditor} footer={<CompactActionButton testID="tm-players-send-invite" label={t("teams.sendInvite")} loading={busy} disabled={!canWrite||busy||inviteIdentifier.trim().length<3||inviteNumber===undefined} onPress={()=>{if(inviteNumber===undefined)return;void perform(()=>teamApi.invite(token!,team.id,{identifier:inviteIdentifier.trim(),role:inviteRole,shirtNumber:inviteNumber}),()=>{setInviteIdentifier("");setInviteJersey("");setPlayerEditor(null);});}}/>}>
+        <InvitePlayerFields teamName={team.name} logo={resolveMediaImageUrl(team.logoUrl)} identifier={inviteIdentifier} role={inviteRole} shirtNumber={inviteJersey} onIdentifier={setInviteIdentifier} onRole={setInviteRole} onShirtNumber={setInviteJersey} busy={busy}/>
+      </CompactActionEditor>:null}
+
       {(tab==="competitions"||tab==="matches"||tab==="schedule")&&token?<TeamCompetitionOps
         tab={tab} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab}
         matchSection={matchSection} onMatchSectionChange={setMatchSection}
         focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)}
-        focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} onConsumedNewActivity={()=>setNewActivityFocus(false)}/>:null}
+        focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} onConsumedNewActivity={()=>setNewActivityFocus(false)} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}
 
       {(tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES")&&token?
         <TeamGrowthPanel tab={tab} team={team} token={token} canWrite={canWrite}/>:null}

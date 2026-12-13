@@ -18,6 +18,8 @@ import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
 import { Button as BaseButton } from "../ui/Button";
 import { Card } from "../ui/Card";
+import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
+import {activityKabulDay,activityOnDay} from "../../lib/team-manager-overview-editors";
 import { DateTimePickerField } from "../ui/DateTimePickerField";
 import { DirectoryFilterSelect } from "../social/DirectoryFilterSelect";
 import { DataLoadingState } from "../ui/DataLoadingState";
@@ -65,11 +67,11 @@ function SmallStatus({status}:{status:string}){
 }
 
 export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMatchId,onConsumedFocus,
-  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity}:{
+  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity,onOverviewActivityDone}:{
   tab:Tab;team:TeamDto;token:string;canWrite:boolean;onSelectTab:(tab:Tab)=>void;
   focusMatchId?:string|null;onConsumedFocus?:()=>void;
   focusCompetitionSection?:"MINE"|"INVITATIONS"|null;onConsumedCompetitionFocus?:()=>void;
-  focusNewActivity?:boolean;onConsumedNewActivity?:()=>void;
+  focusNewActivity?:boolean;onConsumedNewActivity?:()=>void;onOverviewActivityDone?:()=>void;
   matchSection:"OFFICIAL"|"FRIENDLIES"|"LINEUPS";
   onMatchSectionChange:(section:"OFFICIAL"|"FRIENDLIES"|"LINEUPS")=>void;
 }){
@@ -121,6 +123,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const [activity,setActivity]=useState<TeamActivityInput>(emptyActivity);
   const [editingActivity,setEditingActivity]=useState<string|null>(null);
   const [showActivity,setShowActivity]=useState(false);
+  const [separateEndDate,setSeparateEndDate]=useState(false);
+  const overviewActivity=useRef(false);
+  const {width}=useWindowDimensions();
   const date=(value:string|null)=>value?formatCompetitionDateTime(value,language):t("tm2.unscheduled");
   const tr=(key:string)=>t(`tm2.${key}` as never);
   const reloadData=useCallback(()=>setReload(x=>x+1),[]);
@@ -284,6 +289,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const activeMembers=team.members.filter(m=>!scopedData?.activeMemberIds||scopedData.activeMemberIds.includes(m.userId));
   const availabilityItems=upcomingActivities.filter(item=>!focusedActivity||item.id===focusedActivity);
   function startActivity(item?:TeamOpsActivity){
+    setError(null);setSeparateEndDate(!!item&&activityKabulDay(item.startsAt)!==activityKabulDay(item.endsAt));
     setEditingActivity(item?.id??null);
     setActivity(item?{kind:item.kind,title:item.title,notes:item.notes,location:item.location,
       startsAt:item.startsAt,endsAt:item.endsAt}:emptyActivity);
@@ -291,22 +297,25 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   }
   useEffect(()=>{
     setProgramSection("CALENDAR");setDeleteActivityId(null);setFocusedActivity(null);
-    setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
+    overviewActivity.current=false;setSeparateEndDate(false);setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
     setMatchFilter("UPCOMING");
   },[team.id,token]);
   useEffect(()=>{
     if(tab!=="schedule"||!focusNewActivity||!canWrite||loading||loadedScope!==scope)return;
-    setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
+    overviewActivity.current=true;setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
   },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity]);
+  const finishActivity=()=>{const returnToOverview=overviewActivity.current;overviewActivity.current=false;setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);setSeparateEndDate(false);if(returnToOverview)onOverviewActivityDone?.();};
   const closeEditor=(kind:"ROSTER"|"LINEUP"|"ACTIVITY")=>{
     if(busy)return;
-    const dismiss=()=>{setError(null);if(kind==="ROSTER")setFocusedCompetition(null);else if(kind==="LINEUP")setFocusedMatch(null);else{setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);}};
+    const dismiss=()=>{setError(null);if(kind==="ROSTER")setFocusedCompetition(null);else if(kind==="LINEUP")setFocusedMatch(null);else finishActivity();};
     const dirty=kind==="ROSTER"?JSON.stringify(rosterIds)!==JSON.stringify(requestedCompetition?.rosterUserIds??[]):kind==="LINEUP"?JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch?.lineup?.starters??[],requestedMatch?.lineup?.substitutes??[],requestedMatch?.lineup?.captainUserId??null]):JSON.stringify(activity)!==JSON.stringify(edited?{kind:edited.kind,title:edited.title,notes:edited.notes,location:edited.location,startsAt:edited.startsAt,endsAt:edited.endsAt}:emptyActivity);
     if(!dirty){dismiss();return;}Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:dismiss}]);
   };
   const setActivityValue=<K extends keyof TeamActivityInput,>(key:K,value:TeamActivityInput[K])=>
     setActivity(old=>({...old,[key]:value}));
 
+  const changeActivityStart=(value:string)=>setActivity(old=>({...old,startsAt:value,endsAt:!separateEndDate&&old.endsAt?activityOnDay(old.endsAt,value):old.endsAt}));
+  const changeEndDateMode=()=>{if(busy)return;if(separateEndDate){setActivity(old=>({...old,endsAt:activityOnDay(old.endsAt,old.startsAt)}));}setSeparateEndDate(v=>!v);};
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
   const calendarEvents=[...scheduledMatches.map(m=>({type:"MATCH" as const,at:m.startsAt!,m})),...schedule.map(a=>({type:"ACTIVITY" as const,at:a.startsAt,a}))];
   const hasEvent=(day:string)=>allActivity.some(a=>overlapsCalendarPeriod(a.startsAt,a.endsAt,day+"T12:00:00Z","DAY",language))||matches.some(m=>m.startsAt&&m.status!=="CANCELLED"&&overlapsCalendarPeriod(m.startsAt,m.endsAt,day+"T12:00:00Z","DAY",language));
@@ -674,20 +683,19 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             <Button label={tr("newActivity")} disabled={!canWrite} onPress={()=>startActivity()}/>
             <Button label={tr("bookVenue")} variant="secondary" onPress={()=>router.push("/venues")}/>
           </View>
-          {showActivity?<OperationEditor title={editingActivity?t("tm5.editActivity"):tr("newActivity")} busy={busy} error={error} onClose={()=>closeEditor("ACTIVITY")}><View style={styles.activityForm}>
-            <AppText weight="semibold">{editingActivity?t("tm5.editActivity"):tr("newActivity")}</AppText>
+          {showActivity?<CompactActionEditor title={editingActivity?t("tm5.editActivity"):tr("newActivity")} busy={busy} error={error} onClose={()=>closeEditor("ACTIVITY")} footer={<CompactActionButton label={t("common.save")} disabled={!canWrite||busy||activity.title.trim().length<2||!validActivityTimes||saveConflicts.length>0} loading={busy} onPress={()=>void execute(async()=>{if(editingActivity)await teamOperationsApi.updateActivity(token,team.id,editingActivity,activity);else await teamOperationsApi.createActivity(token,team.id,activity);},finishActivity)}/>}> <View testID="tm94-activity-editor" style={{gap:8}}>
             <Options label={tr("manageActivities")} current={activity.kind} set={v=>setActivityValue("kind",v as TeamActivityInput["kind"])}
               options={["TRAINING","MEETING","FRIENDLY","OTHER"].map(id=>({id,label:tr("kind."+id)}))}/>
-            <TextField compact label={tr("activityTitle")} value={activity.title} onChangeText={v=>setActivityValue("title",v)}/>
-            <TextField compact label={tr("activityNotes")} value={activity.notes??""} multiline
-              onChangeText={v=>setActivityValue("notes",v||null)}/>
-            <TextField compact label={tr("activityLocation")} value={activity.location??""}
-              onChangeText={v=>setActivityValue("location",v||null)}/>
-            <DateTimePickerField label={tr("start")} value={activity.startsAt}
-              onChange={v=>setActivityValue("startsAt",v)} minimumDate={new Date()}/>
-            <DateTimePickerField label={tr("end")} value={activity.endsAt}
-              onChange={v=>setActivityValue("endsAt",v)}
-              minimumDate={new Date(activity.startsAt||Date.now())}/>
+            <TextField compact label={tr("activityTitle")} editable={!busy} value={activity.title} onChangeText={v=>setActivityValue("title",v)}/>
+            <DateTimePickerField compact mode="date" allowClear={false} disabled={busy} label={t("tm94.activityDate")} value={activity.startsAt} onChange={changeActivityStart} minimumDate={new Date()}/>
+            <View style={{gap:6,flexDirection:width>=340&&fontScale<=1.15?(isRTL?"row-reverse":"row"):"column"}}>
+              <View style={{flex:1,minWidth:0}}><DateTimePickerField compact mode="time" allowClear={false} disabled={busy||!activity.startsAt} label={tr("start")} value={activity.startsAt} onChange={changeActivityStart} minimumDate={new Date()}/></View>
+              <View style={{flex:1,minWidth:0}}><DateTimePickerField compact mode="time" allowClear={false} disabled={busy||!activity.startsAt||separateEndDate&&!activity.endsAt} anchorDate={activity.startsAt} label={tr("end")} value={activity.endsAt} onChange={v=>setActivityValue("endsAt",v)} minimumDate={new Date(activity.startsAt||Date.now())}/></View>
+            </View>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{checked:separateEndDate,disabled:busy}} disabled={busy||!activity.startsAt} onPress={changeEndDateMode} style={{minHeight:44,flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:6}}><Ionicons name={separateEndDate?"checkbox":"square-outline"} size={18} color={colors.primary}/><AppText style={{fontSize:13,flex:1}}>{t("tm94.separateEndDate")}</AppText></Pressable>
+            {separateEndDate?<DateTimePickerField compact mode="date" allowClear={false} disabled={busy} label={t("tm94.endDate")} value={activity.endsAt} anchorDate={activity.startsAt} onChange={v=>setActivityValue("endsAt",v)} minimumDate={new Date(activity.startsAt||Date.now())}/>:null}
+            <TextField compact label={tr("activityLocation")} value={activity.location??""} editable={!busy} onChangeText={v=>setActivityValue("location",v||null)}/>
+            <TextField compact label={tr("activityNotes")} value={activity.notes??""} editable={!busy} multiline onChangeText={v=>setActivityValue("notes",v||null)}/>
             {validActivityTimes&&saveConflicts.length?<View testID="tm5-activity-conflict" style={styles.compDanger}>
               <Ionicons name="alert-circle-outline" color={colors.danger} size={22}/>
               <AppText style={{color:colors.danger}}>{t("tm5.conflictWarning")}</AppText>
@@ -696,16 +704,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               </AppText>)}
             </View>:null}
             {attendanceReset?<AppText variant="caption" muted>{t("tm41.responsesReset")}</AppText>:null}
-            <Button label={t("common.save")}
-              disabled={!canWrite||busy||activity.title.trim().length<2||
-                !validActivityTimes||saveConflicts.length>0} loading={busy}
-              onPress={()=>void execute(async()=>{
-                if(editingActivity)await teamOperationsApi.updateActivity(token,team.id,editingActivity,activity);
-                else await teamOperationsApi.createActivity(token,team.id,activity);
-              },()=>{setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);})}/>
-            <Button label={t("common.cancel")} variant="secondary"
-              onPress={()=>closeEditor("ACTIVITY")}/>
-          </View></OperationEditor>:null}
+          </View></CompactActionEditor>:null}
           {!upcomingActivities.length?<AppText muted>{t("tm5.noActivities")}</AppText>:null}
           {upcomingActivities.map(item=><View key={item.id} style={styles.item}>
             <AppText weight="semibold">{item.title} · {tr("kind."+item.kind)}</AppText>
