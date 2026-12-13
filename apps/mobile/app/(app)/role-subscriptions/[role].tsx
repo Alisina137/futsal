@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../src/providers/ConfirmationToastProvider";
 import {smartBack} from "../../../src/lib/smart-back";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -61,7 +62,7 @@ function TeamScope({teamId}:{teamId:string}){
 function ExtraTeamSubscription({name,initialSlot,token}:{name:string;initialSlot:TeamExtraSlot;token:string}){
  const {t,isRTL,language}=useLocale(),{session}=useAuth();
  const [slot,setSlot]=useState(initialSlot),[reference,setReference]=useState("");
- const [busy,setBusy]=useState(false),[message,setMessage]=useState<string|null>(null),[error,setError]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false),[message,setMessage]=[null,useConfirmationToast()] as const,[error,setError]=useState<string|null>(null);
  const active=useRef(false),lock=useRef(false);
  useFocusEffect(useCallback(()=>{active.current=true;return()=>{active.current=false;};},[]));
  useSmartBackGuard(reference.trim().length>0,busy);
@@ -123,6 +124,7 @@ function SubscriptionDetail({rawRole,returnToCompetition,returnToTeam=false,team
   const [requesting, setRequesting] = useState(false);
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const showConfirmation=useConfirmationToast();
 
   const token=session?.accessToken;
   const [revision,setRevision]=useState(0);
@@ -195,7 +197,7 @@ function SubscriptionDetail({rawRole,returnToCompetition,returnToTeam=false,team
       if(!mounted.current)return;
       setOffer(roleSubscriptionOfferDtoSchema.parse(result.offer));
       setPaymentReference("");
-      setMessage(t("roles.paymentSubmitted"));
+      showConfirmation(t("roles.paymentSubmitted"));
     } catch (error) {
       if(mounted.current){
         if(error instanceof ApiRequestError&&error.code==="SUBSCRIPTION_PRICE_CHANGED"){setOffer(null);setRevision(r=>r+1);}
