@@ -36,3 +36,11 @@ const m={teamId:"a",homeTeamId:"b",awayTeamId:"a",homeScore:1,awayScore:3,appear
 assert.deepEqual(officialForm(m),{scored:3,conceded:1,result:"W"});assert.equal(officialForm({...m,homeScore:null}),null);assert.equal(officialForm({...m,matchStatus:"SCHEDULED"}),null);assert.equal(officialForm({...m,appeared:false}),null);assert.equal(officialAppearances([m,{...m,appeared:false}]).length,1);assert.equal(averagePerAppearance(18,24),"0.75");assert.equal(averagePerAppearance(0,0),"—");
 assert.ok(dash.includes('teamOperationsApi.rsvp(token,a.teamId,a.id,value,a.updatedAt)')&&dash.includes('Date.parse(a.startsAt)>Date.now()'));
 console.log("Phase 100 player overview: future-only attention, guarded RSVP, correct away-team results, unknown score handling, and career averages verified.");
+
+const toastProvider=read("apps/mobile/src/providers/ConfirmationToastProvider.tsx");
+const root=read("apps/mobile/app/_layout.tsx");
+assert.ok(root.includes("<ConfirmationToastProvider>")&&root.includes("</ConfirmationToastProvider>"));
+for(const marker of ["CONFIRMATION_TOAST_MS=5000","clearTimeout(timer.current)","sequence.current===id","current?.id===id?null:current","pointerEvents=\"box-none\"","accessibilityLiveRegion=\"polite\"","toast?.actor===actor"])assert.ok(toastProvider.includes(marker),marker);
+for(const path of ["player/PlayerDashboard.tsx","player/PlayerActivityTabs.tsx","team-manager/TeamManagerDashboard.tsx","team-manager/TeamCompetitionOps.tsx","referee/RefereeDashboard.tsx"]){const src=read("apps/mobile/src/components/"+path);assert.ok(src.includes("useConfirmationToast()"),path);}
+assert.ok(dash.includes('after?.();setMessage(t("pd1.saved"))'));
+console.log("Shared five-second confirmation toast: mounted above navigation, replacement timer, manual dismissal, actor isolation and player RSVP success routing verified.");
