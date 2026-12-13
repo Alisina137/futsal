@@ -24,6 +24,12 @@ try{
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await assert.rejects(applyAssignmentMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
  // This destructive rehearsal is restricted to the disposable CI database by the guard above.
+ const phase97AttachmentsPresent=(await pool.query("select to_regclass('public.team_announcement_attachments') is not null as present")).rows[0].present;
+ if(phase97AttachmentsPresent){
+   await pool.query("drop table public.team_announcement_attachments");
+   await pool.query("alter table public.team_announcement_recipients drop column delivery_recipient");
+   await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797174000000");
+ }
  const phase97Present=(await pool.query("select to_regclass('public.team_announcement_recipients') is not null as present")).rows[0].present;
  if(phase97Present){
    await pool.query("drop table public.team_announcement_recipients");
@@ -114,6 +120,11 @@ try{
      const phase97Sql=readFileSync(new URL("../../../packages/database/drizzle/0054_phase97_team_communications.sql",import.meta.url),"utf8");
      for(const statement of phase97Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
      await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase97Sql).digest("hex"),1797170400000]);
+   }
+   if(phase97AttachmentsPresent){
+     const phase97AttachmentSql=readFileSync(new URL("../../../packages/database/drizzle/0055_phase97_private_attachments.sql",import.meta.url),"utf8");
+     for(const statement of phase97AttachmentSql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
+     await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase97AttachmentSql).digest("hex"),1797174000000]);
    }
    await restore.query("commit");
  } catch(error) {await restore.query("rollback");throw error;} finally{restore.release();}
