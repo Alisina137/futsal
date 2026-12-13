@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as DocumentPicker from "expo-document-picker";
 import {savePrivateAnnouncementAttachment} from "../../lib/team-announcement-files";
@@ -35,7 +36,7 @@ export function TeamAnnouncementWorkspace({teamId,token,userId,canWrite,items,on
  const [draft,setDraft]=useState<Draft>(empty),[editing,setEditing]=useState<string|null>(null),[open,setOpen]=useState(false),[preview,setPreview]=useState(false),baseline=useRef(JSON.stringify(empty()));
  const [detailId,setDetailId]=useState<string|null>(null),[menu,setMenu]=useState<string|null>(null),[announcementToDelete,setAnnouncementToDelete]=useState<string|null>(null);
  const [localAttachment,setLocalAttachment]=useState<LocalAnnouncementAttachment|null>(null),[removeAttachment,setRemoveAttachment]=useState(false),[downloadBusy,setDownloadBusy]=useState(false);
- const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[message,setMessage]=useState<string|null>(null),mutation=useRef(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const,mutation=useRef(false);
  const [roster,setRoster]=useState<AnnouncementRosterMember[]>([]),[rosterLoading,setRosterLoading]=useState(false),[rosterError,setRosterError]=useState(false),[rosterQuery,setRosterQuery]=useState("");
  const [receipts,setReceipts]=useState<AnnouncementRecipient[]>([]),[tracked,setTracked]=useState(false),[receiptLoading,setReceiptLoading]=useState(false),[receiptError,setReceiptError]=useState(false),[receiptFilter,setReceiptFilter]=useState("ALL"),[retry,setRetry]=useState(0);
  const original=items.find(a=>a.id===editing),detail=items.find(a=>a.id===detailId);
