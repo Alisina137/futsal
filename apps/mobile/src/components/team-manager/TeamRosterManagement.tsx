@@ -46,7 +46,7 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
  const permitted=!!token&&roles.includes("TEAM_MANAGER")&&!!teamId;
  const roleKey=roles.slice().sort().join(",");
  useFocusEffect(useCallback(()=>{
-  const current=++generation.current;active.current=true;setTeam(null);setWritable(false);setLoading(true);setError(null);
+  const current=++generation.current;active.current=true;setBusy(lock.current);setTeam(null);setWritable(false);setLoading(true);setError(null);
   if(!token||!permitted){setLoading(false);setError(t("tm94.managerOnly"));return()=>{active.current=false;generation.current++;};}
   void Promise.all([teamApi.roster(token,teamId),teamManagerApi.overview(token,teamId)]).then(([result,overview])=>{
    if(generation.current!==current)return;
@@ -57,7 +57,7 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
  },[token,teamId,actorId,roleKey,permitted,retry,t]));
  const canWrite=!!team&&permitted&&writable&&!loading&&rosterScopeAllowed(team,teamId,actorId,roles);
  const member=team&&editor&&"id" in editor?team.members.find(p=>p.userId===editor.id):undefined;
- const captain=team?.members.find(p=>p.userId===team.captainUserId);
+ const captain=team?.members.find(p=>p.userId===team?.captainUserId);
  const dismiss=()=>{setEditor(null);setActionError(null);setDraft("");setCaptainSearch("");setInviteIdentifier("");setInviteNumber("");setInviteRole("PLAYER");};
  const close=()=>{
   if(lock.current)return;
@@ -91,7 +91,7 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
    if(updated){if(!rosterScopeAllowed(updated,teamId,actorId,roles)){setTeam(null);setWritable(false);dismiss();setError(t("tm94.managerOnly"));return;}setTeam(updated);}
    dismiss();setNotice(t(action.kind==="INVITE"?"tm95.invitationSent":"tm95.saved"));
   }catch(cause){if(generation.current===current)setActionError(cause instanceof ApiRequestError?cause.message:t("teams.memberActionError"));}
-  finally{lock.current=false;if(generation.current===current)setBusy(false);}
+  finally{lock.current=false;if(active.current)setBusy(false);}
  }
  const header=<CompactActionHeader title={t("tm95.manageRoster")} busy={busy} onClose={()=>smartBack()}/>;
  const row=isRTL?"row-reverse" as const:"row" as const;
@@ -136,11 +136,11 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
      <TextField compact hideLabel label={t("tmPlayers.searchHint")} placeholder={t("tmPlayers.search")} value={captainSearch} onChangeText={setCaptainSearch}/>
      <Card style={styles.list}>
       <Pressable accessibilityRole="radio" accessibilityState={{checked:captainDraft===null}} disabled={busy} onPress={()=>setCaptainDraft(null)} style={[styles.memberRow,{flexDirection:row}]}><Ionicons name={captainDraft===null?"radio-button-on":"radio-button-off"} size={19} color={colors.primary}/><AppText style={{fontSize:13,flex:1}}>{t("tm95.noCaptain")}</AppText></Pressable>
-      {team?.members.filter(p=>p.userId!==team.managerUserId&&rosterMatches(p,captainSearch)).map(p=><Pressable key={p.userId} accessibilityRole="radio" accessibilityState={{checked:captainDraft===p.userId}} disabled={busy} onPress={()=>setCaptainDraft(p.userId)} style={[styles.memberRow,styles.divider,{flexDirection:row}]}><Ionicons name={captainDraft===p.userId?"radio-button-on":"radio-button-off"} size={19} color={colors.primary}/><MemberIdentity member={p}/></Pressable>)}
+      {team?.members.filter(p=>p.userId!==team?.managerUserId&&rosterMatches(p,captainSearch)).map(p=><Pressable key={p.userId} accessibilityRole="radio" accessibilityState={{checked:captainDraft===p.userId}} disabled={busy} onPress={()=>setCaptainDraft(p.userId)} style={[styles.memberRow,styles.divider,{flexDirection:row}]}><Ionicons name={captainDraft===p.userId?"radio-button-on":"radio-button-off"} size={19} color={colors.primary}/><MemberIdentity member={p}/></Pressable>)}
      </Card>
     </>:null}
     {editor.kind==="REMOVE"||editor.kind==="TRANSFER"?<Card style={styles.card}><AppText style={{fontSize:13,color:editor.kind==="REMOVE"?colors.danger:colors.text}}>{t(editor.kind==="REMOVE"?"teams.removeMemberWarning":"teams.transferManagerWarning")}</AppText></Card>:null}
-    {editor.kind==="INVITE"?<InvitePlayerFields teamName={team?.name} logo={resolveMediaImageUrl(team?.logoUrl)} identifier={inviteIdentifier} role={inviteRole} shirtNumber={inviteNumber} onIdentifier={setInviteIdentifier} onRole={setInviteRole} onShirtNumber={setInviteNumber} busy={busy}/>:null}
+    {editor.kind==="INVITE"?<InvitePlayerFields teamName={team?.name??""} logo={resolveMediaImageUrl(team?.logoUrl)} identifier={inviteIdentifier} role={inviteRole} shirtNumber={inviteNumber} onIdentifier={setInviteIdentifier} onRole={setInviteRole} onShirtNumber={setInviteNumber} busy={busy}/>:null}
   </CompactActionEditor>:null}
  </Screen>;
 }

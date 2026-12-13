@@ -441,7 +441,7 @@ export function TeamManagerDashboard(){
     }else discard();
   };
   const parsedJersey=guestJersey.trim()===""?null:Number(guestJersey);
-  const validJersey=parsedJersey===null||(Number.isInteger(parsedJersey)&&parsedJersey>=1&&parsedJersey<=99);
+  const validJersey=parsedJersey===null||(/^\d{1,2}$/.test(guestJersey.trim())&&Number.isInteger(parsedJersey)&&parsedJersey>=1&&parsedJersey<=99);
   const foundedOk=!profile.foundedOn||/^\d{4}-\d{2}-\d{2}$/.test(profile.foundedOn)&&
     !Number.isNaN(Date.parse(profile.foundedOn+"T00:00:00Z"))&&
     new Date(profile.foundedOn+"T00:00:00Z").toISOString().slice(0,10)===profile.foundedOn;
@@ -621,7 +621,7 @@ export function TeamManagerDashboard(){
   },()=>{resetGuest();setPlayerEditor(null);});
 
   if(loadingTeams&&teamsActor!==token)return <Screen showHeader compact><DataLoadingState variant="dashboard" minHeight={500}/></Screen>;
-  return <Screen showHeader compact restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} fixedContent={<>
+  return <Screen showHeader compact fixedContent={<>
     {visibleTeams.length>0?<View style={[styles.teamSelector,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {selectedTeam?.logoUrl?<Image source={{uri:resolveMediaImageUrl(selectedTeam.logoUrl)??selectedTeam.logoUrl}} style={styles.teamIcon}/>:<Ionicons name="shield-outline" size={22} color={colors.primary}/>}
       <View style={{flex:1,minWidth:0,gap:0}}>
@@ -651,7 +651,7 @@ export function TeamManagerDashboard(){
         <AppText variant="caption" weight="medium" style={[styles.navLabel,tab===item.id&&{color:colors.primary}]}>{t(item.key)}</AppText>
       </Pressable>)}
     </View>:null}
-    </>} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
     {listError?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{listError}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setTeamListRefresh(x=>x+1)}/>
@@ -782,7 +782,7 @@ export function TeamManagerDashboard(){
           {requestRows.map(request=><View key={request.id} style={styles.divider}>
             <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={styles.avatar}><Ionicons name="person-outline" size={15} color={colors.primary}/></View><View style={{flex:1,minWidth:0,gap:1}}><AppText weight="semibold" style={styles.smallLabel}>{request.requesterDisplayName}</AppText><AppText variant="caption" muted>{formatCompetitionDateTime(request.createdAt,language)}</AppText></View></View>
             {request.status!=="PENDING"?<AppText variant="caption"
-              style={{color:colors.primary}}>{t(`tmPlayers.requestStatus.${request.status}` as never)}</AppText>:null}
+              style={{color:request.status==="ACCEPTED"?colors.success:request.status==="REJECTED"?colors.danger:colors.textMuted}}>{t(`tmPlayers.requestStatus.${request.status}` as never)}</AppText>:null}
             {request.status==="PENDING"?<View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <Button label={t("teams.accept")} style={styles.compactAction} labelStyle={styles.smallLabel} disabled={!canWrite||busy}
                 loading={joinAction?.requestId===request.id&&joinAction.accept}
@@ -804,7 +804,7 @@ export function TeamManagerDashboard(){
             <AppText muted>{inviteHistory?t("tmPlayers.noHistory"):t("tm1.noInvites")}</AppText>:null}
           {invitationRows.map(inv=><View key={inv.id} style={styles.divider}>
             <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={styles.avatar}><Ionicons name="mail-outline" size={15} color={colors.primary}/></View><View style={{flex:1,minWidth:0,gap:1}}><AppText weight="semibold" style={styles.smallLabel}>{inv.invitedPublicDisplayName}</AppText><AppText variant="caption" muted>{t(`teams.role.${inv.role}` as never)} · {formatCompetitionDateTime(inv.createdAt,language)}</AppText></View></View>
-            <AppText variant="caption" style={{color:colors.primary}}>
+            <AppText variant="caption" style={{color:inv.status==="ACCEPTED"?colors.success:inv.status==="PENDING"?colors.warning:colors.textMuted}}>
               {t(`tmPlayers.invitationStatus.${inv.status}` as never)}
             </AppText>
             {inv.status==="PENDING"?<>

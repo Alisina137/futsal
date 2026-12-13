@@ -17,12 +17,12 @@ import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {useLocale} from "../../../src/providers/LocaleProvider";
 
-function StatTile({label,value,icon}:{
-  label:string;value:number;icon:keyof typeof Ionicons.glyphMap;
+function StatTile({label,value,icon,compact=false}:{
+  label:string;value:number;icon:keyof typeof Ionicons.glyphMap;compact?:boolean;
 }){
-  return <View style={styles.statTile}>
-    <Ionicons name={icon} size={19} color={colors.primary}/>
-    <AppText variant="title" weight="bold" style={styles.statValue}>{value}</AppText>
+  return <View style={[styles.statTile,compact&&{paddingVertical:8,gap:3,borderRadius:8}]}>
+    <Ionicons name={icon} size={compact?15:19} color={colors.primary}/>
+    <AppText variant={compact?"bodyLarge":"title"} weight="bold" style={styles.statValue}>{value}</AppText>
     <AppText variant="caption" muted style={styles.statLabel}>{label}</AppText>
   </View>;
 }
@@ -117,7 +117,7 @@ export default function PublicPlayerProfileScreen(){
           <View style={compact?styles.compactAvatar:styles.avatarOuter}>
             {image?<Image source={{uri:image}} style={styles.avatar} resizeMode="cover"/>:
               <View style={styles.avatarFallback}>
-                <AppText variant="display" weight="bold" style={styles.initials}>{initials}</AppText>
+                <AppText variant={compact?"bodyLarge":"display"} weight="bold" style={styles.initials}>{initials}</AppText>
               </View>}
           </View>
           <View style={styles.nameBlock}>
@@ -136,7 +136,7 @@ export default function PublicPlayerProfileScreen(){
         {firstTeam?<Pressable testID="public-player-primary-team"
           accessibilityRole="button" accessibilityLabel={firstTeam.name}
           onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:firstTeam.id}})}
-          style={({pressed})=>[styles.affiliation,{flexDirection:row},pressed&&styles.pressed]}>
+          style={({pressed})=>[styles.affiliation,{flexDirection:row},compact&&{minHeight:44,padding:6},pressed&&styles.pressed]}>
           <Ionicons name="shield-outline" size={18} color={colors.primary}/>
           <View style={{flex:1,gap:2}}>
             <AppText variant="caption" muted>{t("publicPlayer.represents")}</AppText>
@@ -162,11 +162,11 @@ export default function PublicPlayerProfileScreen(){
         {verified.total?<Ionicons name="checkmark-circle" color={colors.success} size={20}/>:null}
       </View>
       {verified.total?<View style={[styles.statsRow,{flexDirection:row}]}>
-        <StatTile label={t("publicPlayer.appearances")} icon="calendar-outline"
+        <StatTile compact={compact} label={t("publicPlayer.appearances")} icon="calendar-outline"
           value={verified.total.appearances}/>
-        <StatTile label={t("publicPlayer.goals")} icon="football-outline"
+        <StatTile compact={compact} label={t("publicPlayer.goals")} icon="football-outline"
           value={verified.total.goals}/>
-        <StatTile label={t("publicPlayer.assists")} icon="flash-outline"
+        <StatTile compact={compact} label={t("publicPlayer.assists")} icon="flash-outline"
           value={verified.total.assists}/>
       </View>:<Card style={styles.statEmpty}>
         <Ionicons name={statsError?"cloud-offline-outline":"bar-chart-outline"}
@@ -204,7 +204,7 @@ export default function PublicPlayerProfileScreen(){
           onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}
           style={({pressed})=>pressed&&styles.pressed}>
           <Card style={[styles.teamCard,compact&&{padding:10,gap:6}]}>
-            <View style={[styles.teamRow,{flexDirection:row}]}>
+            <View style={[styles.teamRow,{flexDirection:row},compact&&{gap:6}]}>
               <View style={[styles.teamLogoFrame,compact&&{width:34,height:34}]}>
                 {logo?<Image source={{uri:logo}} style={styles.teamLogo} resizeMode="cover"/>:
                   <AppText variant="bodyLarge" weight="bold" style={{color:colors.primary}}>
@@ -212,7 +212,7 @@ export default function PublicPlayerProfileScreen(){
                   </AppText>}
               </View>
               <View style={{flex:1,gap:spacing.xs}}>
-                <AppText weight="bold" variant="bodyLarge" numberOfLines={2}>
+                <AppText weight="bold" variant={compact?"body":"bodyLarge"} numberOfLines={2}>
                   {team.name}
                 </AppText>
                 <View style={[styles.teamMeta,{flexDirection:row}]}>

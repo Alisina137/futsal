@@ -54,7 +54,7 @@ export function Screen({ children, style, showHeader = false, compact=false, fix
     focusedScroll.current=restoreScroll;
     scrollKey.current=navigationViewKey(actorScope,pathname,restoreScrollKey?"screenScroll:"+restoreScrollKey:"screenScroll");
     const y=restoreScroll?readNavigationView(scrollKey.current,0):0;
-    pendingOffset.current=y>0?y:null;
+    pendingOffset.current=restoreScrollKey?Math.max(0,y):y>0?y:null;
     const frame=requestAnimationFrame(restorePending);
     return()=>{cancelAnimationFrame(frame);focusedScroll.current=false;pendingOffset.current=null;};
   },[pathname,restoreScroll,actorScope,restoreScrollKey]));
