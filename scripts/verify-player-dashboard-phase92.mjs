@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const d=read("apps/mobile/src/components/player/PlayerDashboard.tsx"),w=read("apps/mobile/src/components/ui/WhatsAppGroupButton.tsx"),l=read("packages/localization/src/index.ts"),api=read("apps/mobile/src/lib/api.ts");
+for(const marker of ['function TeamPanelNavigation','teamPanelWide','tab==="teams"&&data?<TeamPanelNavigation','isDefault&&styles.defaultMemberCard','<WhatsAppGroupButton compact','player-team-invitation-preview','pendingInvites.slice(0,2).map(renderInvitation)','pendingInvites.map(renderInvitation)','player-team-request-filter','searchBy:"name" as const,province:provinceFilter,city:""','teamApi.discover(token,discoveryInput(1),controller.signal)','v.facets.provinces','directoryReadyKey===directoryKey','directoryKeyRef.current!==directoryKey','directoryPaging.current','teamApi.discover(token,discoveryInput(directoryPage+1),controller.signal)','team.province||team.city','teamApi.declineInvitation','teamApi.acceptInvitation','playerDashboardApi.cancelRequest','playerDashboardApi.leaveTeam','!team.allowJoinRequests'])assert.ok(d.includes(marker),marker);
+assert.ok(!d.includes('x.city===provinceFilter')&&!d.includes('teamApi.directory(token)'));
+assert.ok(w.includes('compact=false')&&w.includes('isWhatsAppGroupInviteLink(url)')&&w.includes('accessibilityLabel={t("teamWhatsApp.open")}'));
+assert.ok(api.includes('province:input.province,city:input.city'));
+assert.equal(l.split('"pd1.requestFilter"').length-1,3);
+console.log("Phase 92 My Teams corrective redesign checks passed: compact tabs, cards, invitations, safe actions, real province discovery, pagination, account/filter scope and locales.");

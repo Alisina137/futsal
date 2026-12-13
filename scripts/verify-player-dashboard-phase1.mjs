@@ -50,27 +50,23 @@ requireInvariant(dash.includes("teamApi.acceptInvitation")&&dash.includes("teamA
 requireInvariant(dash.includes("formatCompetitionDateTime"),"Dates must use Kabul-local formatter.");
 requireInvariant(!dash.includes('t("dashboard.title")'),"Do not restore generic dashboard header.");
 
-// My Teams used to render 200px-tall oval options because the horizontal
-// ScrollView expanded on the vertical axis. Check the bounded selector,
-// RTL layout, active state and the same treatment across all Choice usages.
+// The Phase 92 bounded four-tab row replaces the legacy horizontal Choice.
 for(const needle of [
-  'style={styles.choiceScroll}','choiceScroll:{flexGrow:0,flexShrink:0,width:"100%"}',
-  'choiceRow:{minHeight:56','alignItems:"center"',
-  'option:{minHeight:46,minWidth:86,flexShrink:0',
-  'numberOfLines={1}','accessibilityRole="tab"',
-  'useVisibleTab<string>(selected)','flexDirection:isRTL?"row-reverse":"row"',
-  'onPress={()=>{onSelect(item.id);nav.focus(item.id,true);}}'
+  'function TeamPanelNavigation','testID="player-team-summary"','styles.teamPanelNav',
+  'teamPanelItem:{flex:1,minWidth:0,minHeight:44','teamPanelWide:{flexBasis:"46%"}',
+  'accessibilityRole="tab"','accessibilityState={{selected:selected===item.id}}',
+  'flexDirection:isRTL?"row-reverse":"row"','onPress={()=>onSelect(item.id)}'
 ])requireInvariant(dash.includes(needle),"Player compact selector regression: "+needle);
 for(const needle of [
   'testID={"player-team-card-"+team.id}',
-  'styles.memberTeamLogo','styles.memberTeamHeader','styles.teamBadges',
+  'styles.memberTeamLogo','styles.memberTeamHeader','styles.defaultMemberCard',
   'testID="player-default-team-badge"','styles.teamActionGrid',
   'styles.teamActionButton','styles.teamDivider','styles.teamFooter',
   'testID="player-leave-team-trigger"',
   'team.managerUserId!==session?.user.id',
   'confirmLeave===team.id','playerDashboardApi.leaveTeam(token!,team.id)',
   'playerDashboardApi.updatePreferences(token!,{',
-  'data.whatsappGroups?.[team.id]?<View style={[styles.teamWhatsAppRow,',
+  'data.whatsappGroups?.[team.id]&&isWhatsAppGroupInviteLink','<WhatsAppGroupButton compact',
   'discover.map(team=><Card key={team.id} style={styles.memberTeamCard}>'
 ])requireInvariant(dash.includes(needle),"Player teams list/cards regression: "+needle);
 

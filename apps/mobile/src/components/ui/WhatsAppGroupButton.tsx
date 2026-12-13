@@ -14,7 +14,7 @@ export function isWhatsAppGroupInviteLink(value:string):boolean{
       /^\/[A-Za-z0-9]{16,64}\/?$/.test(link.pathname);
   }catch{return false;}
 }
-export function WhatsAppGroupButton({url}:{url:string}){
+export function WhatsAppGroupButton({url,compact=false}:{url:string;compact?:boolean}){
   const {t,isRTL}=useLocale();
   const [error,setError]=useState(false);
   if(!isWhatsAppGroupInviteLink(url))return null;
@@ -25,15 +25,16 @@ export function WhatsAppGroupButton({url}:{url:string}){
   return <>
     <Pressable accessibilityRole="link" accessibilityLabel={t("teamWhatsApp.open")}
       testID="team-whatsapp-open" onPress={()=>void open()}
-      style={[styles.button,{flexDirection:isRTL?"row-reverse":"row"}]}>
+      style={[styles.button,{flexDirection:isRTL?"row-reverse":"row"},compact&&styles.compact]}>
       <Ionicons name="logo-whatsapp" size={22} color="#128C7E"/>
-      <AppText weight="semibold" style={{color:colors.primary}}>{t("teamWhatsApp.open")}</AppText>
-      <Ionicons name="open-outline" size={17} color={colors.primary}/>
+      {!compact?<><AppText weight="semibold" style={{color:colors.primary}}>{t("teamWhatsApp.open")}</AppText>
+      <Ionicons name="open-outline" size={17} color={colors.primary}/></>:null}
     </Pressable>
     {error?<AppText variant="caption" style={{color:colors.danger}}>{t("teamWhatsApp.openFailed")}</AppText>:null}
   </>;
 }
 const styles=StyleSheet.create({
+  compact:{width:44,minHeight:44,paddingHorizontal:0,paddingVertical:0,alignItems:"center",justifyContent:"center",backgroundColor:"#EAF7EF"},
   button:{alignItems:"center",gap:spacing.sm,alignSelf:"flex-start",
     paddingHorizontal:spacing.md,paddingVertical:spacing.sm,
     borderWidth:1,borderColor:colors.border,borderRadius:radius.md,
