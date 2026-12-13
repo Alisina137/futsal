@@ -22,7 +22,7 @@ for(const [ok,label] of [
   [client.includes("cancelJoin:")&&client.includes("publicJoinPolicy:"),"typed mobile API"],
   [detail.includes("setJoinAllowed(policy.allowJoinRequests)")&&detail.includes("cancelJoin()"),"team detail membership"],
   [directory.includes('team.joinRequestStatus==="PENDING"?cancel(team.id):join(team.id)'),"directory pending action"],
-  [manager.includes('t("teams.phase4.managerReviewHint")')&&manage.includes("pendingRequests.map"),"manager controls"],
+  [manager.includes('testID="tm-players-requests"')&&manager.includes('respondToPlayerRequest(request.id,true)')&&manager.includes('respondToPlayerRequest(request.id,false)')&&manager.includes('joinActionError')&&manage.includes("pendingRequests.map"),"manager controls"],
   [invites.includes("await revalidate()")&&invites.includes("invitationAccepted"),"post-acceptance identity refresh"],
 ])assert.ok(ok,"Phase 4 invariant missing: "+label);
 for(const key of ["cancelRequest","cancelRequestError","pendingReview","invitationOnlyHelp",
