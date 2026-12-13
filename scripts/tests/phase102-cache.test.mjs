@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {readFileSync} from "node:fs";
+import {stripTypeScriptTypes} from "node:module";
+import {canonicalReadPath,cacheAge,rememberBounded,touchCacheEntry,CACHE_LIMITS} from "../../apps/mobile/src/lib/api-cache-core.ts";
+const source=readFileSync(new URL("../../apps/mobile/src/lib/api-cache.ts",import.meta.url),"utf8");
+const coreUrl=new URL("../../apps/mobile/src/lib/api-cache-core.ts",import.meta.url).href;
+let instance=0;
+async function adapter(){
+ const mock=`export const disk=new Map(); const AsyncStorage={async getAllKeys(){return [...disk.keys()];},async getItem(k){return disk.get(k)??null;},async setItem(k,v){disk.set(k,v);},async removeItem(k){disk.delete(k);},async multiRemove(keys){for(const k of keys)disk.delete(k);}};`;
+ const s=source.replace('import AsyncStorage from "@react-native-async-storage/async-storage";',mock).replace('"./api-cache-core"',JSON.stringify(coreUrl));
+ return import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(s)+"\n// instance "+(++instance)).toString("base64"));
+}
+const venues="/api/v1/venues",live="/api/v1/venues/abc/availability";
+test("canonical distinct keys preserve repeated/malformed query semantics",()=>{
+ assert.equal(canonicalReadPath(venues+"?q=Kabul&page=1"),venues+"?page=1&q=Kabul");
+ assert.equal(canonicalReadPath(venues+"?q=b&q=a"),venues+"?q=b&q=a");
+ assert.equal(canonicalReadPath(venues+"?q=b&%71=a"),venues+"?q=b&%71=a");
+ assert.equal(canonicalReadPath(venues+"?%xx=x&a=2"),venues+"?%xx=x&a=2");
+ assert.equal(cacheAge({cachedAt:500},400),Infinity);
+});
+test("bounded LRU respects count, byte budget and oversized entries",()=>{
+ const map=new Map(),limits={memoryEntries:2,memoryBytes:300,entryBytes:200};
+ for(const k of ["a","b"])assert.equal(rememberBounded(map,k,{value:k,cachedAt:1},limits),true);
+ touchCacheEntry(map,"a");rememberBounded(map,"c",{value:"c",cachedAt:1},limits);
+ assert.deepEqual([...map.keys()],["a","c"]);
+ assert.equal(rememberBounded(map,"huge",{value:"x".repeat(500),cachedAt:1},limits),false);
+ const tight=new Map();rememberBounded(tight,"a",{value:"x".repeat(30),cachedAt:1},{...limits,memoryBytes:200});rememberBounded(tight,"b",{value:"x".repeat(30),cachedAt:1},{...limits,memoryBytes:200});assert.deepEqual([...tight.keys()],["b"]);
+});
+test("real adapter deduplicates equivalent GETs, serves fresh snapshots, and forces refresh",async()=>{
+ const a=await adapter();let calls=0,release;
+ const load=()=>{calls++;return new Promise(r=>{release=r;});};
+ const first=a.cachedApiRead(venues+"?q=Kabul&page=1",undefined,load);
+ const second=a.cachedApiRead(venues+"?page=1&q=Kabul",undefined,load);
+ while(!release)await new Promise(r=>setImmediate(r));release({id:1});
+ assert.deepEqual(await first,{id:1});assert.deepEqual(await second,{id:1});assert.equal(calls,1);
+ assert.equal(a.getApiReadSnapshot(venues+"?q=Kabul&page=1").fresh,true);
+ assert.deepEqual(await a.cachedApiRead(venues+"?page=1&q=Kabul",undefined,()=>{throw Error("must not fetch");}),{id:1});
+ assert.deepEqual(await a.cachedApiRead(venues+"?q=Kabul&page=1",undefined,async()=>({id:2}),{force:true}),{id:2});
+ assert.equal(a.getApiReadSnapshot(venues+"?page=1&q=Kabul").value.id,2);
+});
+test("live and sensitive endpoints never cache or expose snapshots",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","t");
+ for(const path of [live,"/api/v1/auth/me","/api/v1/admin/users","/api/v1/owner/bookings/pending","/api/v1/teams/mine","/api/v1/players/a","/api/v1/competitions/a","/api/v1/player-dashboard/overview","/api/v1/bookings/me","/api/v1/notifications","/api/v1/social/feed"]){
+  let calls=0;const load=async()=>++calls;
+  assert.equal(a.apiReadPolicy(path,"t"),null,path);
+  assert.equal(await a.cachedApiRead(path,"t",load),1);assert.equal(await a.cachedApiRead(path,"t",load),2);
+  assert.equal(a.getApiReadSnapshot(path,"t"),null);
+ }
+});
+test("private read scopes cannot leak, and mutation cancels superseded reads",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","t");await a.cachedApiRead(venues,"t",async()=>({private:"u"}));
+ assert.equal(a.getApiReadSnapshot(venues,"t").value.private,"u");
+ assert.equal(a.getApiReadSnapshot(venues,"other"),null);assert.equal(a.getApiReadSnapshot(venues),null);
+ let resolve;const pending=a.cachedApiRead(venues,"t",()=>new Promise(r=>{resolve=r;}),{force:true});
+ while(!resolve)await new Promise(r=>setImmediate(r));await a.invalidateApiCacheAfterMutation("/api/v1/teams/x","t");resolve({old:true});
+ await assert.rejects(pending,{code:"REQUEST_CANCELLED"});assert.equal(a.getApiReadSnapshot(venues,"t"),null);
+ a.setApiCacheUserScope("v","new");assert.equal(a.getApiReadSnapshot(venues,"t"),null);assert.equal(a.getApiReadSnapshot(venues,"new"),null);
+ await a.clearActiveUserApiCache();assert.equal(a.getApiReadSnapshot(venues,"new"),null);
+});
+test("public stale fallback is network-only and private stale reads never surface",async()=>{
+ const a=await adapter();const real=Date.now;let now=1_000_000;Date.now=()=>now;
+ try{
+  await a.cachedApiRead(venues,undefined,async()=>({id:1}));now+=6*60_000;
+  assert.equal(a.getApiReadSnapshot(venues).fresh,false);
+  assert.deepEqual(await a.cachedApiRead(venues,undefined,async()=>{throw {code:"NETWORK_ERROR"};}),{id:1});
+  await assert.rejects(a.cachedApiRead(venues,undefined,async()=>{throw {code:"FORBIDDEN"};}),{code:"FORBIDDEN"});
+  now+=CACHE_LIMITS.maxStaleMs;assert.equal(a.getApiReadSnapshot(venues),null);
+  a.setApiCacheUserScope("u","t");await a.cachedApiRead(venues,"t",async()=>1);now+=6*60_000;
+  assert.equal(a.getApiReadSnapshot(venues,"t"),null);
+  await assert.rejects(a.cachedApiRead(venues,"t",async()=>{throw {code:"TIMEOUT"};}),{code:"TIMEOUT"});
+ }finally{Date.now=real;}
+});
+test("synchronous rejection releases flight, large response works without retention, and public persistence is bounded",async()=>{
+ const a=await adapter();await assert.rejects(a.cachedApiRead(venues,undefined,()=>{throw Error("boom");}),/boom/);
+ assert.equal(await a.cachedApiRead(venues,undefined,async()=>1),1);
+ const large="x".repeat(CACHE_LIMITS.entryBytes);
+ assert.equal(await a.cachedApiRead(venues+"/large",undefined,async()=>large),large);
+ assert.equal(a.getApiReadSnapshot(venues+"/large"),null);
+ // Drain serialized persistence, then ensure only public eligible values were written.
+ await new Promise(r=>setImmediate(r));assert.ok([...a.disk.keys()].some(k=>k.includes("|public|")));
+ assert.ok(![...a.disk.keys()].some(k=>k.includes("/large")));
+ await a.clearAllApiReadCache();assert.equal(a.disk.size,0);
+});
