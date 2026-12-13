@@ -74,7 +74,7 @@ function SmallStatus({status}:{status:string}){
   return <View style={styles.status}><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{status.replaceAll("_"," ")}</AppText></View>;
 }
 
-export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMatchId,onConsumedFocus,
+export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsumedFocus,
   focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity,onOverviewActivityDone,activityPrefill,onOverviewLineupDone,embeddedLineup=false}:{
   tab:Tab;team:TeamDto;token:string;canWrite:boolean;onSelectTab:(tab:Tab)=>void;
   focusMatchId?:string|null;onConsumedFocus?:()=>void;
@@ -334,7 +334,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     overviewActivity.current=true;setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
     if(activityPrefill&&activityPrefill.teamId===team.id){setActivity({...emptyActivity,title:t("tm94.bookedTraining"),location:activityPrefill.location,startsAt:activityPrefill.startsAt,endsAt:activityPrefill.endsAt});setSeparateEndDate(activityKabulDay(activityPrefill.startsAt)!==activityKabulDay(activityPrefill.endsAt));}
   },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity,activityPrefill,team.id,t]);
-  const finishLineup=()=>{if(actionRef.current&&!busy)return;setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back||embeddedLineup)onOverviewLineupDone?.();};
+  const finishLineup=()=>{setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back||embeddedLineup)onOverviewLineupDone?.();};
   const finishActivity=()=>{const returnToOverview=overviewActivity.current;overviewActivity.current=false;setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);setSeparateEndDate(false);if(returnToOverview)onOverviewActivityDone?.();};
   const closeEditor=(kind:"ROSTER"|"LINEUP"|"ACTIVITY")=>{
     if(busy||actionRef.current)return;
@@ -399,9 +399,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           {substitutes.map(id=>{const p=team.members.find(m=>m.userId===id);return <View key={id} style={[styles.benchRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" forceLtr muted>{p?.shirtNumber??"—"}</AppText><AppText style={{flex:1,fontSize:13}}>{p?.publicDisplayName??t("tm95b.ineligiblePlayer")}{id===captainId?" (C)":""}</AppText>{lineupEditable?<Pressable accessibilityRole="button" accessibilityLabel={t("tm95c.removeSubstitute")} disabled={busy} style={styles.iconAction} onPress={()=>{setSubstitutes(old=>old.filter(v=>v!==id));if(captainId===id)setCaptainId(null);}}><Ionicons name="close-outline" size={17} color={colors.textMuted}/></Pressable>:null}</View>;})}
           <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
           {lineupEditable?<OptionSelect compact disabled={busy} label={tr("captain")} value={captainId??"NONE"} onChange={id=>setCaptainId(id==="NONE"?null:id)} options={[{value:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)&&eligibleIds.has(x.userId)).map(x=>({value:x.userId,label:x.publicDisplayName}))]}/>:<AppText variant="caption" muted>{tr("captain")}: {team.members.find(p=>p.userId===captainId)?.publicDisplayName??"—"}</AppText>}
-          {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();if(!embeddedLineup&&!overviewLineup.current)onSelectTab("competitions");router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
+          {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
         </Card></CompactActionEditor>:null;
-  if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={finishLineup}>{loading||!!focusMatchId&&matches.some(m=>m.id===focusMatchId)?<DataLoadingState variant="list" minHeight={180}/>:<><AppText muted>{tr("noMatches")}</AppText>{error?<CompactActionButton variant="secondary" label={t("common.retry")} onPress={reloadData}/>:null}</>}</CompactActionEditor>}</>;
+  if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>{if(!busy&&!actionRef.current)finishLineup();}}>{loading||!!focusMatchId&&matches.some(m=>m.id===focusMatchId)?<DataLoadingState variant="list" minHeight={180}/>:<><AppText muted>{tr("noMatches")}</AppText>{error?<CompactActionButton variant="secondary" label={t("common.retry")} onPress={reloadData}/>:null}</>}</CompactActionEditor>}</>;
   return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={reloadData}/></Card>:null}
