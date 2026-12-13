@@ -150,11 +150,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { user } = await authApi.me(snapshot.accessToken);
       if (!stillCurrent()) return "unchanged";
-      setApiCacheUserScope(snapshot.user.id,snapshot.accessToken);
-      setAccessState("active");
       const currentRoles = [...snapshot.user.roles].sort().join(",");
       const nextRoles = [...user.roles].sort().join(",");
-      if (currentRoles !== nextRoles) return refreshSession();
+      if (currentRoles !== nextRoles){setApiCacheUserScope(null,null);return refreshSession();}
+      setApiCacheUserScope(snapshot.user.id,snapshot.accessToken);
+      setAccessState("active");
       if (JSON.stringify(snapshot.user) !== JSON.stringify(user)) {
         await adopt({ ...snapshot, user });
       }

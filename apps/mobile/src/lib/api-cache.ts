@@ -38,7 +38,10 @@ export function publicCachePathMatches(path:string,prefixes:readonly string[]){
  const name=pathOnly(path);return prefixes.some(prefix=>name===prefix||name.startsWith(prefix+"/"));
 }
 
+let scopeInitialized=false;
 export function setApiCacheUserScope(userId: string | null,accessToken:string|null=null) {
+  if(scopeInitialized&&activeUserId===userId&&activeAccessToken===accessToken)return;
+  scopeInitialized=true;
   if(activeUserId!==userId||activeAccessToken!==accessToken){cacheEpoch++;memoryCache.clear();inFlightReads.clear();inFlightRequestIds.clear();}
   activeUserId = userId;activeAccessToken=accessToken;
   // v1 persisted authenticated feed records; remove all legacy cache on upgrade.
