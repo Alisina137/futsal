@@ -1,4 +1,6 @@
 import {useNavigationViewState} from "../../../src/hooks/useNavigationViewState";
+import {usePublicCacheRevalidation} from "../../../src/hooks/usePublicCacheRevalidation";
+import {dashboardSameData} from "../../../src/lib/api-cache";
 import {useBackOverlay} from "../../../src/hooks/useSmartBackGuard";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {venueViewPreferenceKey,resolveVenueViewPreference,type VenueViewMode} from "../../../src/lib/venue-view-preference";
@@ -189,8 +191,8 @@ function VenueDirectory(){
       const result=await venueApi.search(criteria,controller.signal);
       if(latestRequest.current===request){
         snapshotKey.current=key;
-        setVenues(result.results.map(x=>x.venue));
-        setMetrics(Object.fromEntries(result.results.map(x=>[x.venue.id,x])));
+        setVenues(previous=>dashboardSameData(previous,result.results.map(x=>x.venue)));
+        setMetrics(previous=>dashboardSameData(previous,Object.fromEntries(result.results.map(x=>[x.venue.id,x]))));
         setSearchSnapshotAt(result.generatedAt);
         setMapSelectedId(previous=>result.results.some(x=>x.venue.id===previous&&x.venue.latitude!==null&&x.venue.longitude!==null)?previous:null);setDirectionsError(false);
       }
@@ -396,6 +398,12 @@ function VenueDirectory(){
     const {query:activeQuery,province:activeProvince,filters:activeFilters}=lastSearchRef.current;
     void load(activeQuery,activeProvince,activeFilters);
   },[load]);
+  usePublicCacheRevalidation("/api/v1/venues",90_000,async()=>{
+    if(nameSearchTimer.current!==null||priceSearchTimer.current!==null||inFlight.current)return;
+    const active=lastSearchRef.current;
+    if(active.filters.date<venueToday())return; // existing focus flow handles date rollover
+    await load(active.query,active.province,active.filters);
+  });
   // All carousel cells have a known horizontal size; no need to measure each
   // cell before the virtualized list can calculate the visible window.
   const getVenueItemLayout=useCallback((_data:ArrayLike<PublicVenueDto>|null|undefined,index:number)=>({

@@ -4,13 +4,15 @@ import {AppState} from "react-native";
 import {publicCachePathMatches,subscribePublicCacheInvalidation} from "../lib/api-cache";
 import {useNetwork} from "../providers/NetworkProvider";
 
-/** Visible public reads only: a bounded foreground poll plus mutation and
- * connectivity recovery signals. The caller owns account/request guards. */
+/** Focused-screen synchronization for public reads and explicitly live-only
+ * scoped screens. This hook never stores content or grants access. The caller
+ * owns account/request guards and must perform live checks for private data. */
 export function usePublicCacheRevalidation(path:string|null,intervalMs:number,refresh:()=>Promise<void>){
  const {isOnline,apiReachable,reconnectVersion,apiReconnectVersion}=useNetwork();
  const online=isOnline&&apiReachable!==false;
  const latest=useRef({online,refresh});latest.current={online,refresh};
  const previousRecovery=useRef({reconnectVersion,apiReconnectVersion});
+ const runningRef=useRef(false);
  useFocusEffect(useCallback(()=>{
   if(!path)return;
   let active=true,running=false,queued=false;
@@ -18,9 +20,10 @@ export function usePublicCacheRevalidation(path:string|null,intervalMs:number,re
   const tick=async()=>{
    if(!active||!foreground()||!latest.current.online)return;
    if(running){queued=true;return;}
-   running=true;
+   if(runningRef.current)return;
+   running=true;runningRef.current=true;
    try{await latest.current.refresh();}catch{/* screen owns feedback */}
-   finally{running=false;if(active&&queued){queued=false;void tick();}}
+   finally{running=false;runningRef.current=false;if(active&&queued){queued=false;void tick();}}
   };
   const previous=previousRecovery.current;
   previousRecovery.current={reconnectVersion,apiReconnectVersion};

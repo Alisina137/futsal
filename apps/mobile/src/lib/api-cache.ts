@@ -200,7 +200,9 @@ export function publicPrefixesAffectedBy(path: string):string[] {
   if(under("/api/v1/admin")||under("/api/v1/trust")||under("/api/v1/users/me")){
     venues();feed();competitions();
   }
-  if(under("/api/v1/teams")||pathname.includes("/competitions"))competitions();
+  if(under("/api/v1/teams")){prefixes.add("/api/v1/teams");competitions();}
+  if(pathname.includes("/competitions"))competitions();
+  if(under("/api/v1/notifications"))prefixes.add("/api/v1/notifications");
   if(under("/api/v1/owner")||under("/api/v1/staff")||under("/api/v1/bookings"))venues();
   if(under("/api/v1/owner")||under("/api/v1/staff")||under("/api/v1/promotions")||under("/api/v1/posts"))feed();
   if(under("/api/v1/social")){feed();venues();competitions();}

@@ -5,6 +5,8 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import {HomeQuickActions} from "../../../src/components/home/HomeQuickActions";
+import {usePublicCacheRevalidation} from "../../../src/hooks/usePublicCacheRevalidation";
+import {dashboardSameData} from "../../../src/lib/api-cache";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
 import { Card } from "../../../src/components/ui/Card";
@@ -67,9 +69,10 @@ function SocialHome(){
     try{
       const fresh=await marketingApi.socialFeed(token);
       if(currentTokenRef.current!==token||serial!==requestSerial.current)return;
-      setItems(likes.mergeFeed(fresh.items,startedAtVersion));
+      const merged=likes.mergeFeed(fresh.items,startedAtVersion);
+      setItems(previous=>dashboardSameData(previous,merged));
     }catch{
-      if(currentTokenRef.current===token&&serial===requestSerial.current)setError(t("social.feedLoadError"));
+      if(currentTokenRef.current===token&&serial===requestSerial.current){setItems([]);setError(t("social.feedLoadError"));}
     }finally{
       if(currentTokenRef.current===token&&serial===requestSerial.current){
         loadedOnce.current=true;
@@ -80,6 +83,8 @@ function SocialHome(){
   },[token,t,likes]);
 
   useFocusEffect(useCallback(()=>{void load();return()=>{requestSerial.current++;};},[load]));
+  // Personalized content is never retained in the API cache: every refresh is live.
+  usePublicCacheRevalidation(token?"/api/v1/feed":null,60_000,()=>load());
 
   function togglePostLike(post:SocialFeedPostDto){
     if(!token)return;

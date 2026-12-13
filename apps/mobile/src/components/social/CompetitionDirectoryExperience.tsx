@@ -2,6 +2,8 @@ import {Platform} from "react-native";
 import {useNavigationViewState} from "../../hooks/useNavigationViewState";
 import {useBackOverlay} from "../../hooks/useSmartBackGuard";
 import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
+import {usePublicCacheRevalidation} from "../../hooks/usePublicCacheRevalidation";
+import {dashboardSameData} from "../../lib/api-cache";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,layout,typography} from "@leaguekick/design-tokens";
 import type {CompetitionDiscoveryItem,CompetitionDiscoveryQuery,CompetitionDiscoveryResponse,CompetitionParticipationDto} from "@leaguekick/contracts";
@@ -130,7 +132,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       const result=await competitionApi.discover({...filters,scope:modeScope,page},mainToken);
       if(requestId.current!==id||scopeRef.current!==scope)return;
       if(result.page!==page||result.limit!==filters.limit||new Set(result.competitions.map(x=>x.id)).size!==result.competitions.length)throw Error("COMPETITION_PAGE_MISMATCH");
-      setItems(previous=>append?[...new Map([...previous,...result.competitions].map(x=>[x.id,x])).values()]:result.competitions);
+      setItems(previous=>append?[...new Map([...previous,...result.competitions].map(x=>[x.id,x])).values()]:dashboardSameData(previous,result.competitions));
       setTotal(result.total);setCurrentPage(page);if(!restoring.current){pageRef.current=page;setRememberedPage(page);}setHasMore(result.hasMore);
       setFacets(result.facets);setLoadedScope(scope);
     }catch{
@@ -215,6 +217,10 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     return()=>{live=false;restoring.current=false;focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
   },[load,loadFollowed,loadParticipations,mode,retry]));
 
+  usePublicCacheRevalidation("/api/v1/competitions",90_000,async()=>{
+    if(!focused.current||currentPage!==1||restoring.current||mutationRef.current||pagingLock.current||loading||loadingMore||timer.current||suggestionsOpen||registrationIntent)return;
+    await Promise.all([load(applied.current,1),mode==="directory"?loadFollowed():Promise.resolve(),mode==="mine"?loadParticipations():Promise.resolve()]);
+  });
   useEffect(()=>()=>{clearTimer();++requestId.current;++followedRequestId.current;},[]);
 
   // Suggestions are a separate 300ms server query. Out-of-date answers are ignored.

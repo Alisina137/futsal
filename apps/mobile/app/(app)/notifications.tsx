@@ -8,6 +8,8 @@ import {useCallback,useMemo,useRef,useState} from "react";
 import {Alert,AppState,Modal,Pressable,ScrollView,SectionList,StyleSheet,View,useWindowDimensions} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {notificationApi} from "../../src/lib/api";
+import {usePublicCacheRevalidation} from "../../src/hooks/usePublicCacheRevalidation";
+import {dashboardSameData} from "../../src/lib/api-cache";
 import {formatLocalDateTimeParts,formatPostTimeAgo} from "../../src/lib/date-time";
 import {publishNotificationUnread} from "../../src/lib/notification-events";
 import {AppText} from "../../src/components/ui/AppText";
@@ -137,7 +139,7 @@ function NotificationInbox({token,managerContext,initialFilter}:{token:string|un
     try{
       const result=await notificationApi.list(token,{filter:filterRef.current,limit:PAGE_SIZE,offset:0});
       if(!valid(sequence))return;
-      setItems(result.notifications);setTotal(result.total);setHasMore(result.hasMore);
+      setItems(previous=>dashboardSameData(previous,result.notifications));setTotal(result.total);setHasMore(result.hasMore);
       setCursor(result.nextCursor??null);updateUnread(result.unreadCount);setError(null);
     }catch{
       if(valid(sequence)){
@@ -155,6 +157,11 @@ function NotificationInbox({token,managerContext,initialFilter}:{token:string|un
     const clockTimer=setInterval(()=>{if(active.current)setClock(Date.now());},60000);
     return()=>{active.current=false;++requestSequence.current;appState.remove();clearInterval(clockTimer);};
   },[load]));
+  usePublicCacheRevalidation(token?"/api/v1/notifications":null,60_000,async()=>{
+    // Preserve pages the user explicitly loaded and never interrupt inbox writes.
+    if(items.length>PAGE_SIZE||actionPending.current||pagePending.current||refreshPending.current)return;
+    await load("resume");
+  });
   function chooseFilter(next:NotificationListFilter){
     if(next===filter||actionPending.current)return;
     ++requestSequence.current;refreshPending.current=false;pagePending.current=false;

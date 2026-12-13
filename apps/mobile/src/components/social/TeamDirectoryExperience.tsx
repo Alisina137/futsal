@@ -2,6 +2,8 @@ import {Platform} from "react-native";
 import {useNavigationViewState} from "../../hooks/useNavigationViewState";
 import {useBackOverlay} from "../../hooks/useSmartBackGuard";
 import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
+import {usePublicCacheRevalidation} from "../../hooks/usePublicCacheRevalidation";
+import {dashboardSameData} from "../../lib/api-cache";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDiscoveryItem,TeamDiscoveryQuery,TeamDiscoveryResponse} from "@leaguekick/contracts";
@@ -96,7 +98,7 @@ function DirectoryContent({mode}:{mode:Mode}){
       const result=await teamApi.discover(token,{...filters,scope:modeScope,page},controller.signal);
       if(requestId.current!==id)return;
       if(controller.signal.aborted||!validTeamPage(result,page,filters.limit))throw Error("DIRECTORY_PAGE_MISMATCH");
-      setTeams(previous=>append?mergeTeamPage(previous,result.teams):result.teams);
+      setTeams(previous=>append?mergeTeamPage(previous,result.teams):dashboardSameData(previous,result.teams));
       setTotal(result.total);setHasMore(result.hasMore);setCurrentPage(page);if(!restoring.current){pageRef.current=page;setRememberedPage(page);}
       setFacets(result.facets);
     }catch{
@@ -129,6 +131,11 @@ function DirectoryContent({mode}:{mode:Mode}){
     return()=>{live=false;restoring.current=false;active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
   },[load,loadFollowed,mode,retry,reconnectVersion,apiReconnectVersion]));
 
+  usePublicCacheRevalidation(token?"/api/v1/teams":null,90_000,async()=>{
+    if(!active.current||currentPage!==1||restoring.current||writeLock.current||pagingLock.current||loading||loadingMore||timer.current!==null||suggestionsOpen)return;
+    // Membership-bearing records still require a live authorization check.
+    await Promise.all([load(applied.current,1),mode==="directory"?loadFollowed():Promise.resolve()]);
+  });
   useEffect(()=>()=>{
     clearTimer();
     ++requestId.current;
