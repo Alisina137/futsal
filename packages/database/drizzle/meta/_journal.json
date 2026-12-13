@@ -379,6 +379,13 @@
       "when": 1797166800000,
       "tag": "0053_phase96_public_career_consent",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797170400000,
+      "tag": "0054_phase97_team_communications",
+      "breakpoints": true
     }
   ]
 }
