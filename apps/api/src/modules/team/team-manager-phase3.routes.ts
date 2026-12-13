@@ -9,6 +9,7 @@ import {
   teamMemberships,teams,users,teamActivities,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
+import {teamCompetitionOutcome} from "./team-competition-outcomes.js";
 import {teamLicenseActive,requireTeamLicense} from "./team-slots.js";
 import { requireAuth } from "../../middleware/auth.js";
 import type { TokenService } from "../auth/token.service.js";
@@ -188,7 +189,7 @@ export class TeamManagerPhase3Service{
         .where(eq(playerMatchStats.teamId,teamId)),
       tx.select({id:competitions.id,name:competitions.name,status:competitions.status,
         format:competitions.format,startsAt:competitions.startsAt,endsAt:competitions.endsAt,
-        rewards:competitions.rewards,registrationStatus:competitionTeams.status})
+        rewards:competitions.rewards,registrationStatus:competitionTeams.status,completedAt:competitions.completedAt,winPoints:competitions.winPoints,drawPoints:competitions.drawPoints,lossPoints:competitions.lossPoints,tieBreakOrder:competitions.tieBreakOrder})
         .from(competitionTeams).innerJoin(competitions,eq(competitionTeams.competitionId,competitions.id))
         .where(eq(competitionTeams.teamId,teamId)).orderBy(desc(competitions.createdAt)),
       tx.select({userId:teamMemberships.userId,status:teamMemberships.status,shirtNumber:teamMemberships.shirtNumber,role:teamMemberships.role}).from(teamMemberships).where(eq(teamMemberships.teamId,teamId)),
@@ -209,14 +210,21 @@ export class TeamManagerPhase3Service{
       entry.cleanSheets+=p.cleanSheet?1:0;entry.playerOfMatch+=p.playerOfMatch?1:0;
       players.set(p.userId,entry);
     }
+    const historyIds=competitionsHistory.filter(c=>c.registrationStatus==="ACCEPTED").map(c=>c.id);
+    const [historyFixtures,historyTeams]=historyIds.length?await Promise.all([
+      tx.select({competitionId:competitionMatches.competitionId,stage:competitionMatches.stage,roundNumber:competitionMatches.roundNumber,
+        status:competitionMatches.status,homeTeamId:competitionMatches.homeTeamId,awayTeamId:competitionMatches.awayTeamId,
+        homeScore:competitionMatches.homeScore,awayScore:competitionMatches.awayScore,winnerTeamId:competitionMatches.winnerTeamId})
+        .from(competitionMatches).where(inArray(competitionMatches.competitionId,historyIds)),
+      tx.select({competitionId:competitionTeams.competitionId,id:competitionTeams.teamId,name:teams.name,seed:competitionTeams.seed})
+        .from(competitionTeams).innerJoin(teams,eq(competitionTeams.teamId,teams.id))
+        .where(and(inArray(competitionTeams.competitionId,historyIds),eq(competitionTeams.status,"ACCEPTED"))),
+    ]):[[],[]];
     const titles=competitionsHistory.map(c=>{
-      const knockout=matches.filter(m=>m.competitionId===c.id&&m.stage==="KNOCKOUT");
-      const lastRound=knockout.length?Math.max(...knockout.map(m=>m.roundNumber)):null;
-      const finals=lastRound===null?[]:knockout.filter(m=>m.roundNumber===lastRound);
-      const champion=!!(c.status==="COMPLETED"&&finals.length===1&&
-        ["COMPLETED","CORRECTED"].includes(finals[0]!.status)&&finals[0]?.winnerTeamId===teamId);
-      return {...c,startsAt:c.startsAt?.toISOString()??null,
-        endsAt:c.endsAt?.toISOString()??null,champion};
+      const outcome=teamCompetitionOutcome(c,teamId,historyTeams.filter(t=>t.competitionId===c.id),historyFixtures.filter(m=>m.competitionId===c.id));
+      const {completedAt,winPoints,drawPoints,lossPoints,tieBreakOrder,...visible}=c;
+      return {...visible,startsAt:c.startsAt?.toISOString()??null,endsAt:c.endsAt?.toISOString()??null,
+        completedAt:completedAt?.toISOString()??null,...outcome};
     });
     // Actual aggregate counts; hidden comments must not contribute.
     const postIds=posts.map(p=>p.id);
@@ -258,7 +266,7 @@ export class TeamManagerPhase3Service{
               id:m.id,competitionId:m.competitionId,
               startsAt:m.startsAt?.toISOString()??null,status:m.status,
               homeTeamId:m.homeTeamId,awayTeamId:m.awayTeamId,
-              homeScore:m.homeScore!,awayScore:m.awayScore!,
+              homeScore:m.homeScore!,awayScore:m.awayScore!,stage:m.stage,roundNumber:m.roundNumber,winnerTeamId:m.winnerTeamId,
               opponentName:byId.get((m.homeTeamId===teamId?m.awayTeamId:m.homeTeamId)??"")??null,
             })),
           players:playerStats.filter(p=>["COMPLETED","CORRECTED"].includes(p.matchStatus))
