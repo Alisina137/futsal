@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSnapshotAfterAccess} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -144,6 +144,7 @@ export function TeamManagerDashboard(){
   const actorRef=useRef(userId);actorRef.current=userId;
   const mutationRef=useRef(false);
   const [focused,setFocused]=useState(false);
+  const [ownershipProof,setOwnershipProof]=useState<{token:string;value:Awaited<ReturnType<typeof teamApi.mine>>}|null>(null);
   selectedTeamRef.current=selectedId;
   const [inviteIdentifier,setInviteIdentifier]=useState("");
   const [inviteRole,setInviteRole]=useState<"PLAYER"|"CAPTAIN">("PLAYER");
@@ -178,7 +179,7 @@ export function TeamManagerDashboard(){
   };
 
   useFocusEffect(useCallback(()=>{
-    setFocused(true);
+    setFocused(true);setOwnershipProof(null);
     setLoadedTeamKey(null);setRefresh(value=>value+1);
     let active=true;
     if(!token||!userId){
@@ -190,10 +191,10 @@ export function TeamManagerDashboard(){
     void dashboardLiveRead(token,"manager-teams",()=>teamApi.mine(token)).then(mine=>{
       if(!active)return;
       const owned=mine.teams.filter(item=>item.managerUserId===userId);
-      setTeams(owned);setTeamsActor(token);
+      setTeams(owned);setTeamsActor(token);setOwnershipProof({token,value:mine});
       setSelectedId(previous=>{const target=pendingBookingTeam(userId)??pendingLineupTeam(userId);return owned.some(item=>item.id===target)?target:owned.some(item=>item.id===previous)?previous:owned[0]?.id??null;});
     }).catch(e=>{
-      if(active){setTeams([]);setTeamsActor(null);setLoadedTeamKey(null);setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));}
+      if(active){setTeams([]);setTeamsActor(null);setOwnershipProof(null);setLoadedTeamKey(null);setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));}
     }).finally(()=>{if(active)setLoadingTeams(false);});
     setMetadataError(false);
     void Promise.allSettled([
@@ -206,7 +207,7 @@ export function TeamManagerDashboard(){
       setCapacity(quota.status==="fulfilled"?quota.value:null);
       setMetadataError(offers.status==="rejected"||quota.status==="rejected");
     });
-    return()=>{active=false;setFocused(false);setLoadedTeamKey(null);};
+    return()=>{active=false;setFocused(false);setOwnershipProof(null);setLoadedTeamKey(null);};
   },[token,userId,teamListRefresh,t]));
 
   // Prevent previous-account identity, private data and form drafts from leaking.
@@ -250,12 +251,18 @@ export function TeamManagerDashboard(){
 
   useEffect(()=>{
     let active=true;
-    if(!token||!selectedId||!focused){
+    if(!token||!selectedId||!focused||ownershipProof?.token!==token||!ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId)){
       setLoadedTeamKey(null);setLoading(false);
       return()=>{active=false;};
     }
     const key=token+":"+selectedId;
     setLoading(true);setDetailsError(null);setLoadedTeamKey(null);
+    const prove=(value:Awaited<ReturnType<typeof teamApi.mine>>)=>value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId);
+    const cachedRoster=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof teamApi.roster>>,Awaited<ReturnType<typeof teamApi.mine>>>(token,"manager-roster:"+selectedId,"manager-teams",ownershipProof.value,prove);
+    const cachedSummary=dashboardSnapshotAfterAccess<TeamManagerOverview,Awaited<ReturnType<typeof teamApi.mine>>>(token,"manager-overview:"+selectedId,"manager-teams",ownershipProof.value,prove);
+    if(cachedRoster?.team.id===selectedId&&cachedRoster.team.managerUserId===userId&&cachedSummary){
+      setTeam(cachedRoster.team);setOverview(cachedSummary);setLoadedTeamKey(key);
+    }
     // Rosters and overview are necessary for the team dashboard. Failure is
     // explicitly recoverable, rather than leaving a permanent loading skeleton.
     void Promise.allSettled([
@@ -311,13 +318,13 @@ export function TeamManagerDashboard(){
       setAttentionKey(key);
     });
     return()=>{active=false;};
-  },[token,selectedId,refresh,t,focused,userId]);
+  },[token,selectedId,refresh,t,focused,userId,ownershipProof]);
 
   // Overview operations support the action center; failure must not block
   // identity, official record, next-match metadata or roster management.
   useEffect(()=>{
     let active=true;
-    if(!token||!selectedId||tab!=="overview")return()=>{active=false;};
+    if(!token||!selectedId||tab!=="overview"||!focused||ownershipProof?.token!==token||!ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId))return()=>{active=false;};
     const key=token+":"+selectedId;
     setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
     void dashboardLiveRead(token,"manager-operations:"+selectedId,()=>teamOperationsApi.list(token,selectedId)).then(value=>{
@@ -327,7 +334,7 @@ export function TeamManagerDashboard(){
       if(active)setOverviewOpsErrorKey(key);
     });
     return()=>{active=false;};
-  },[token,selectedId,tab,refresh,overviewOpsReload]);
+  },[token,selectedId,tab,refresh,overviewOpsReload,focused,ownershipProof,userId]);
 
   async function respondToPlayerRequest(requestId:string,accept:boolean){
     if(!token||!team||busy||!canWrite||mutationRef.current)return;
@@ -384,7 +391,7 @@ export function TeamManagerDashboard(){
   }
   // The team-scoped server license is authoritative, even if billing read fails.
   const teamKey=token&&selectedId?token+":"+selectedId:null;
-  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&focused&&!loading;
+  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&focused&&!loading&&ownershipProof?.token===token;
   useEffect(()=>{
     if(!canWrite||!userId||!selectedId)return;
     const draft=takeBookingActivity(userId,selectedId);
@@ -602,7 +609,7 @@ export function TeamManagerDashboard(){
 
   // The selected team identity is always one compact, accessible control across all five tabs.
   // A status is shown only after the current team\u0027s overview has loaded; never reuse stale permissions when switching teams.
-  const identityReady=team!==null&&team.id===selectedId&&loadedTeamKey===teamKey&&overview!==null;
+  const identityReady=!loading&&team!==null&&team.id===selectedId&&loadedTeamKey===teamKey&&overview!==null;
   const identityCity=identityReady?team.city:(selectedTeam?.city??"");
   const identityStatus=identityReady?(overview.canWrite?t("tmOverview.active"):t("tmOverview.readOnly")):null;
   const identityStatusColor=identityReady&&overview.canWrite?colors.success:colors.warning;
@@ -683,7 +690,7 @@ export function TeamManagerDashboard(){
     {detailsError?.key===teamKey&&visibleTeams.length>0?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{detailsError.message}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setRefresh(x=>x+1)}/>
-    </Card>:(loading||team?.id!==selectedId||loadedTeamKey!==teamKey||!overview)&&visibleTeams.length>0?
+    </Card>:((loading&&tab!=="overview")||team?.id!==selectedId||loadedTeamKey!==teamKey||!overview)&&visibleTeams.length>0?
       <DataLoadingState variant="dashboard" minHeight={400}/>:team&&overview?<>
       {tab==="overview"?<TeamManagerOverviewPanel
         team={team} overview={overview}
