@@ -250,6 +250,42 @@ export async function cachedApiRead<T>(
   return request;
 }
 
+
+// Dashboard snapshots share the bounded cache, auth scope and mutation epoch.
+// Protected records are retained only for structural reuse AFTER a fresh live read.
+// Only explicitly self-owned read models can be restored before network validation.
+const SELF_DASHBOARD_KEYS=new Set(["player-career"]);
+const DASHBOARD_TTL_MS=30_000;
+function dashboardKey(token:string,key:string){const scope=scopeFor(token);return scope?storageKey(scope,"dashboard:"+key):null;}
+export function getDashboardSnapshot<T>(token:string|undefined,key:string):T|null{
+ if(!token||!SELF_DASHBOARD_KEYS.has(key))return null;
+ const id=dashboardKey(token,key);if(!id)return null;
+ const entry=touchCacheEntry(memoryCache,id) as CacheEntry<T>|undefined;
+ return entry&&cacheAge(entry,Date.now())<=DASHBOARD_TTL_MS?entry.value:null;
+}
+export function dashboardSameData<T>(previous:T,next:T):T{
+ if(previous===next)return previous;
+ try{return JSON.stringify(previous)===JSON.stringify(next)?previous:next;}catch{return next;}
+}
+/** Always performs live authorization for protected workspaces; only simultaneous identical reads coalesce. */
+export async function dashboardLiveRead<T>(token:string,key:string,loader:()=>Promise<T>):Promise<T>{
+ const id=dashboardKey(token,key);if(!id)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+ const epoch=cacheEpoch,current=()=>cacheEpoch===epoch&&dashboardKey(token,key)===id;
+ const existing=inFlightReads.get(id) as Promise<T>|undefined;if(existing)return existing;
+ const requestId=++nextInFlightRequestId;
+ const flight=(async()=>{
+  try{
+   const next=await Promise.resolve().then(loader);
+   if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+   const old=memoryCache.get(id) as CacheEntry<T>|undefined;
+   const value=old?dashboardSameData(old.value,next):next;
+   remember(id,{value,cachedAt:Date.now()});return value;
+  }catch(error){if(current())memoryCache.delete(id);throw error;}
+  finally{if(inFlightRequestIds.get(id)===requestId){inFlightRequestIds.delete(id);inFlightReads.delete(id);}}
+ })();
+ inFlightRequestIds.set(id,requestId);inFlightReads.set(id,flight);return flight;
+}
+
 export async function invalidateApiCacheAfterMutation(path: string, accessToken?: string) {
   const scope = scopeFor(accessToken);
 

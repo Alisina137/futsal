@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -127,7 +128,8 @@ export function PlayerDashboard(){
   const [careerTab,setCareerTab]=useState<CareerTab>("statistics");
   const [storedData,setData]=useState<PlayerDashboardOverview|null>(null);
   const [loadedActor,setLoadedActor]=useState<string|null>(null);
-  const data=loadedActor===session?.user.id?storedData:null;
+  const [loadedToken,setLoadedToken]=useState<string|null>(null);
+  const data=loadedActor===session?.user.id&&loadedToken===token?storedData:null;
   const [preferences,setPreferences]=useState<PlayerDashboardPreferences>(emptyPreferences);
   const [savedPreferences,setSavedPreferences]=useState<PlayerDashboardPreferences>(emptyPreferences);
   const preferencesDirtyRef=useRef(false);
@@ -177,7 +179,7 @@ export function PlayerDashboard(){
     setBusy(null);actionRef.current=false;
     // Reset the section when another player signs in.
     setTab("overview");
-    setLoadedActor(null);setData(null);setDirectory([]);
+    setLoadedActor(null);setLoadedToken(null);setData(null);setDirectory([]);
     preferencesDirtyRef.current=false;
     setPreferences(emptyPreferences);setSavedPreferences(emptyPreferences);
     setSettingsError(null);setSettingsMessage(null);setTeamPanel("MINE");
@@ -191,14 +193,14 @@ export function PlayerDashboard(){
   useFocusEffect(useCallback(()=>{
     let mounted=true;
     if(!token){setLoading(false);return()=>{mounted=false;};}
-    setLoading(true);setError(null);setLoadedActor(null);
-    void playerDashboardApi.overview(token).then(v=>{
+    setLoading(true);setError(null);
+    void dashboardLiveRead(token,"player-overview",()=>playerDashboardApi.overview(token)).then(v=>{
       if(mounted){
-        setData(v);setLoadedActor(session?.user.id??null);
+        setData(v);setLoadedActor(session?.user.id??null);setLoadedToken(token);
         setSavedPreferences(v.preferences);
         if(!preferencesDirtyRef.current)setPreferences(v.preferences);
       }
-    }).catch(e=>{if(mounted){setData(null);setError(e instanceof ApiRequestError?e.message:t("pd1.loadError"));}})
+    }).catch(e=>{if(mounted){setData(null);setLoadedToken(null);setError(e instanceof ApiRequestError?e.message:t("pd1.loadError"));}})
       .finally(()=>{if(mounted)setLoading(false);});
     return()=>{mounted=false;};
   },[token,session?.user.id,refresh,t]));
@@ -420,8 +422,9 @@ export function PlayerDashboard(){
     {/* Keep the outer ScrollView from clamping upward when switching between
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
-    {loading?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
-      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={busy}
+    {loading&&!data?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
+      {loading&&tab!=="overview"?<DataLoadingState variant="list" minHeight={120}/>:null}
+      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={loading}
         onSchedule={()=>{setActivityTab("schedule");choose("activity");}}
         onMatches={()=>{setActivityTab("matches");choose("activity");}}
         onStats={()=>{setCareerTab("statistics");choose("career");}}
@@ -435,7 +438,7 @@ export function PlayerDashboard(){
         onActivity={teamId=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId}})}
         onRsvp={(a,value)=>{if(token&&a.updatedAt&&Date.parse(a.startsAt)>Date.now()&&teams.some(team=>team.id===a.teamId))void perform(a.id,()=>teamOperationsApi.rsvp(token,a.teamId,a.id,value,a.updatedAt));}}/>:null}
 
-      {tab==="teams"?<>
+      {tab==="teams"&&!loading?<>
         {teamPanel==="MINE"?<>
           {teams.length>0?<TextField label={tr("filterMyTeams")} value={memberQuery} onChangeText={setMemberQuery}/>:null}
           {teams.length>0&&memberTeams.length===0?<Card>
@@ -625,7 +628,7 @@ export function PlayerDashboard(){
         </>:null}
       </>:null}
 
-      {tab==="settings"?<View testID="player-settings-panel" style={styles.settingsPanel}>
+      {tab==="settings"&&!loading?<View testID="player-settings-panel" style={styles.settingsPanel}>
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="person-circle-outline" label={tr("playerProfile")}/>
           <SettingRow icon="person-outline" label={tr("editProfile")} onPress={()=>router.push("/profile/player")}/>
@@ -705,7 +708,7 @@ export function PlayerDashboard(){
           onPress={()=>router.push(hasManager?"/dashboard":"/owner/competitions")}/>:null}
       </View>:null}
 
-      {tab==="activity"?<PlayerActivityTabs tab={activityTab} token={token!} teams={teams}/>:null}
+      {tab==="activity"&&!loading?<PlayerActivityTabs tab={activityTab} token={token!} teams={teams}/>:null}
       {tab==="career"?<PlayerCareerTabs tab={careerTab} token={token!}/>:null}
     </>:null}
     </View>

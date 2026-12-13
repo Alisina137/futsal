@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../../src/lib/api-cache";
 import {router,useFocusEffect,Redirect} from "expo-router";
 import {useCallback,useRef,useState} from "react";
 import {Platform,View,useWindowDimensions} from "react-native";
@@ -24,7 +25,7 @@ function Directory({token}:{token:string}){
  const active=useRef(false),generation=useRef(0);
  const load=useCallback(async()=>{const g=++generation.current;setItems(null);setError(false);
   if(!isOnline){setError(true);return;}
-  try{const data=await competitionAdminApi.list(token);if(active.current&&g===generation.current)setItems(data.competitions);}
+  try{const data=await dashboardLiveRead(token,"assigned-competitions",()=>competitionAdminApi.list(token));if(active.current&&g===generation.current)setItems(data.competitions);}
   catch{if(active.current&&g===generation.current)setError(true);}
  },[token,isOnline]);
  useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++;};},[load]));

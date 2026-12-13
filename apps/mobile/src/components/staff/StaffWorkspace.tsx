@@ -1,6 +1,7 @@
 import {useSmartBackGuard,useBackInterceptor} from "../../hooks/useSmartBackGuard";
 import {useCallback,useRef,useState} from "react";
 import {Alert,View} from "react-native";
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useFocusEffect} from "expo-router";
 import {spacing} from "@leaguekick/design-tokens";
 import {staffAccessSchema,staffWorkItemSchema,staffBlockSchema,staffAttendanceSchema,staffPaymentSummarySchema,staffAnalyticsSchema,promotionDtoSchema,venueAvailabilityResponseSchema,dateOnlySchema,manualBookingRequestSchema,promotionCreateRequestSchema,staffPaymentRequestSchema,venueBlockRequestSchema,attendanceUpdateSchema,type StaffAccess,type StaffWorkItem,type StaffBlock,type StaffAttendance,type StaffPaymentSummary,type StaffAnalytics,type AvailabilitySlotDto,type PromotionDto,type VenueStaffPermission,type AttendanceUpdate,type StaffPaymentRequest} from "@leaguekick/contracts";
@@ -35,17 +36,18 @@ export function StaffWorkspace(){
   const g=++generation.current;
   setLoading(true);setAccess(null);setItems([]);setSlots([]);setBlocks([]);setPromotions([]);setAnalytics(null);setSlot(null);clearDetail();setMessage("");
   if(!token||!isOnline||accessState!=="active"){setLoading(false);return;}
-  try{const a=staffAccessSchema.parse(await staffApi.access(token));if(g!==generation.current)return;
+  try{const a=staffAccessSchema.parse(await dashboardLiveRead(token,"staff-access",()=>staffApi.access(token)));if(g!==generation.current)return;
    const available=choices(a),next=available.includes(requested)?requested:available[0]??"reservations";setTab(next);
-   if(next==="reservations"&&available.length){const r=await staffApi.workItems(token);if(g!==generation.current)return;setItems(staffWorkItemSchema.array().parse(r.items));}
-   if(next==="availability"){if(!dateOnlySchema.safeParse(day).success)throw Error("DATE");const r=venueAvailabilityResponseSchema.parse(await staffApi.availability(token,day));if(g!==generation.current)return;if(r.venue.id!==a.venueId||r.date!==day)throw Error("SCOPE");setSlots(r.slots);}
-   if(next==="blocks"){const r=await staffApi.blocks(token);if(g!==generation.current)return;setBlocks(staffBlockSchema.array().parse(r.blocks));}
-   if(next==="promotions"){const r=await staffApi.promotions(token);if(g!==generation.current)return;setPromotions(promotionDtoSchema.array().parse(r.promotions));}
-   if(next==="analytics"){const r=staffAnalyticsSchema.parse(await staffApi.analytics(token));if(g!==generation.current)return;setAnalytics(r);}
+   if(next==="reservations"&&available.length){const r=await dashboardLiveRead(token,"staff-work-items",()=>staffApi.workItems(token));if(g!==generation.current)return;setItems(staffWorkItemSchema.array().parse(r.items));}
+   if(next==="availability"){if(!dateOnlySchema.safeParse(day).success)throw Error("DATE");const r=venueAvailabilityResponseSchema.parse(await dashboardLiveRead(token,"staff-availability:"+day,()=>staffApi.availability(token,day)));if(g!==generation.current)return;if(r.venue.id!==a.venueId||r.date!==day)throw Error("SCOPE");setSlots(r.slots);}
+   if(next==="blocks"){const r=await dashboardLiveRead(token,"staff-blocks",()=>staffApi.blocks(token));if(g!==generation.current)return;setBlocks(staffBlockSchema.array().parse(r.blocks));}
+   if(next==="promotions"){const r=await dashboardLiveRead(token,"staff-promotions",()=>staffApi.promotions(token));if(g!==generation.current)return;setPromotions(promotionDtoSchema.array().parse(r.promotions));}
+   if(next==="analytics"){const r=staffAnalyticsSchema.parse(await dashboardLiveRead(token,"staff-analytics",()=>staffApi.analytics(token)));if(g!==generation.current)return;setAnalytics(r);}
    if(g===generation.current)setAccess(a);
   }catch{if(g===generation.current)setMessage(t("phase87.loadError"));}finally{if(g===generation.current)setLoading(false);}
  },[token,isOnline,accessState,t]);
- useFocusEffect(useCallback(()=>{void load("reservations",todayKabul());return()=>{generation.current++;setAccess(null);};},[load]));
+ const lastView=useRef({tab,date});lastView.current={tab,date};
+ useFocusEffect(useCallback(()=>{void load(lastView.current.tab,lastView.current.date);return()=>{generation.current++;setAccess(null);};},[load]));
  function refresh(){if(!lock.current)void load(tab,date);}
  async function run(fn:()=>Promise<unknown>){
   if(!token||!isOnline||!access||lock.current)return;

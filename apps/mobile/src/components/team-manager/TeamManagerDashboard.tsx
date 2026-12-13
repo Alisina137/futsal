@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -186,13 +187,13 @@ export function TeamManagerDashboard(){
     }
     setLoadingTeams(true);setListError(null);
     // Essential team discovery runs independently of optional billing details.
-    void teamApi.mine(token).then(mine=>{
+    void dashboardLiveRead(token,"manager-teams",()=>teamApi.mine(token)).then(mine=>{
       if(!active)return;
       const owned=mine.teams.filter(item=>item.managerUserId===userId);
       setTeams(owned);setTeamsActor(token);
       setSelectedId(previous=>{const target=pendingBookingTeam(userId)??pendingLineupTeam(userId);return owned.some(item=>item.id===target)?target:owned.some(item=>item.id===previous)?previous:owned[0]?.id??null;});
     }).catch(e=>{
-      if(active)setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));
+      if(active){setTeams([]);setTeamsActor(null);setLoadedTeamKey(null);setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));}
     }).finally(()=>{if(active)setLoadingTeams(false);});
     setMetadataError(false);
     void Promise.allSettled([
@@ -258,8 +259,8 @@ export function TeamManagerDashboard(){
     // Rosters and overview are necessary for the team dashboard. Failure is
     // explicitly recoverable, rather than leaving a permanent loading skeleton.
     void Promise.allSettled([
-      teamApi.roster(token,selectedId),
-      teamManagerApi.overview(token,selectedId),
+      dashboardLiveRead(token,"manager-roster:"+selectedId,()=>teamApi.roster(token,selectedId)),
+      dashboardLiveRead(token,"manager-overview:"+selectedId,()=>teamManagerApi.overview(token,selectedId)),
     ]).then(([roster,summary])=>{
       if(!active)return;
       if(roster.status!=="fulfilled"||summary.status!=="fulfilled"){
@@ -319,7 +320,7 @@ export function TeamManagerDashboard(){
     if(!token||!selectedId||tab!=="overview")return()=>{active=false;};
     const key=token+":"+selectedId;
     setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
-    void teamOperationsApi.list(token,selectedId).then(value=>{
+    void dashboardLiveRead(token,"manager-operations:"+selectedId,()=>teamOperationsApi.list(token,selectedId)).then(value=>{
       if(!active)return;
       setOverviewOps(value);setOverviewOpsKey(key);
     }).catch(()=>{

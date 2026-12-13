@@ -2,6 +2,7 @@ import {useOwnerDesktopWorkspace} from "./OwnerWorkspaceContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {OwnerOnboardingStatus} from "@leaguekick/contracts";
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AppState,Pressable,ScrollView,StyleSheet,View} from "react-native";
@@ -76,17 +77,17 @@ export function OwnerDashboard(){
     const date=todayKabul();
     setLoading(true);
     try{
-      const status=await ownerApi.getStatus(token);
+      const status=await dashboardLiveRead(token,"owner-status",()=>ownerApi.getStatus(token));
       if(request!==generation.current)return;
       if(!status.venue){
         setLoaded({token,date,status,snapshot:null,statusError:null});
         return;
       }
       const settled=await Promise.allSettled([
-        ownerApi.timetableCalendar(token,date,date,null),
-        ownerApi.pendingBookings(token),
-        competitionApi.ownerList(token),
-        ownerApi.analytics(token,addDays(date,-6),date),
+        dashboardLiveRead(token,"owner-calendar:"+date,()=>ownerApi.timetableCalendar(token,date,date,null)),
+        dashboardLiveRead(token,"owner-pending",()=>ownerApi.pendingBookings(token)),
+        dashboardLiveRead(token,"owner-competitions",()=>competitionApi.ownerList(token)),
+        dashboardLiveRead(token,"owner-analytics:"+date,()=>ownerApi.analytics(token,addDays(date,-6),date)),
       ] as const);
       if(request!==generation.current)return;
       const [calendar,pending,competitions,analytics]=settled;

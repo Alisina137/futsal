@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../../../../src/lib/api-cache";
 import {useConfirmationToast} from "../../../../../src/providers/ConfirmationToastProvider";
 import {CompetitionAdminAssignments} from "../../../../../src/components/competition/CompetitionAdminAssignments";
 import {ownerConfirm} from "../../../../../src/lib/owner-confirmation";
@@ -153,7 +154,7 @@ export default function ManageCompetitionScreen(){
     setLoading(true);setError(null);setLoadedScope(null);
     try{
       const [{competition:next},status,refereeResult,teamResult,mediaResult,manualResult,assignmentResult]=await Promise.all([
-        competitionApi.ownerGet(session.accessToken,competitionId),
+        dashboardLiveRead(session.accessToken,"owner-competition:"+competitionId,()=>competitionApi.ownerGet(session.accessToken,competitionId)),
         ownerApi.getStatus(session.accessToken),
         ownerApi.referees(session.accessToken),
         teamApi.directory(session.accessToken),

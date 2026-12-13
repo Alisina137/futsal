@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -130,17 +131,17 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
 
   useFocusEffect(useCallback(()=>{
     let active=true;
-    setLoading(true);setBookingLoading(true);setActivityActor(null);setBookingActor(null);
+    setLoading(true);setBookingLoading(true);
     setActivityError(null);setBookingError(null);
     // Independent requests: venue booking failures must not erase official
     // fixtures or team activities; activity failures must not hide bookings.
-    void playerActivityApi.list(token).then(items=>{
+    void dashboardLiveRead(token,"player-activity",()=>playerActivityApi.list(token)).then(items=>{
       if(active){setData(items);setActivityActor(token);}
     }).catch(e=>{
       if(active){setData(null);setActivityActor(null);
         setActivityError(e instanceof ApiRequestError?e.message:t("pd2.loadError"));}
     }).finally(()=>{if(active)setLoading(false);});
-    void bookingApi.mine(token).then(result=>{
+    void dashboardLiveRead(token,"player-bookings",()=>bookingApi.mine(token)).then(result=>{
       if(active){setBookings(result.bookings);setBookingActor(token);}
     }).catch(e=>{
       if(active){setBookings([]);setBookingActor(null);

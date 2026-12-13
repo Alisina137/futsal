@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../../src/lib/api-cache";
 import {useDraftBackGuard,useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import {router,Redirect,useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useRef,useState} from "react";
@@ -31,7 +32,7 @@ function Workspace({token,id}:{token:string;id:string}){
  const active=useRef(false),lock=useRef(false),generation=useRef(0);
  const load=useCallback(async()=>{const g=++generation.current;setData(null);setEdit(null);setError("");
   if(!isOnline){setError("offline");return;}
-  try{const result=await competitionAdminApi.detail(token,id);if(result.competition.id!==id)throw Error("scope");if(active.current&&g===generation.current)setData(result);}
+  try{const result=await dashboardLiveRead(token,"assigned-competition:"+id,()=>competitionAdminApi.detail(token,id));if(result.competition.id!==id)throw Error("scope");if(active.current&&g===generation.current)setData(result);}
   catch{if(active.current&&g===generation.current)setError("load");}
  },[token,id,isOnline]);
  useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++;};},[load]));

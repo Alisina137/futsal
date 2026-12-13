@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
+import {dashboardLiveRead,getDashboardSnapshot} from "../../lib/api-cache";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Pressable,ScrollView,Share,StyleSheet,View} from "react-native";
@@ -68,8 +69,8 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   const {t,language,isRTL}=useLocale();
   const tr=(key:string)=>t(`pd3.${key}` as never);
   const date=(value:string)=>careerDateTime(value,language);
-  const [storedData,setData]=useState<PlayerCareerData|null>(null);
-  const [loadedToken,setLoadedToken]=useState<string|null>(null);
+  const [storedData,setData]=useState<PlayerCareerData|null>(()=>getDashboardSnapshot<PlayerCareerData>(token,"player-career"));
+  const [loadedToken,setLoadedToken]=useState<string|null>(()=>getDashboardSnapshot<PlayerCareerData>(token,"player-career")?token:null);
   // Never show another signed-in player's career while a new token is loading.
   const data=loadedToken===token?storedData:null;
   const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
@@ -92,8 +93,8 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   useEffect(()=>{setHistoryLimit(20);},
     [teamId,competitionId,season,historyResult,token]);
   useFocusEffect(useCallback(()=>{
-    let mounted=true;setLoading(true);setError(null);setLoadedToken(null);
-    void playerCareerApi.mine(token).then(response=>{
+    let mounted=true;setLoading(true);setError(null);
+    void dashboardLiveRead(token,"player-career",()=>playerCareerApi.mine(token)).then(response=>{
       if(mounted){setData(response);setLoadedToken(token);}
     }).catch(e=>{if(mounted){
       setError(e instanceof ApiRequestError?e.message:t("pd3.loadError"));
@@ -172,7 +173,7 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   return <View style={{gap:spacing.md}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/></Card>:null}
-    {loading?<DataLoadingState variant="dashboard" minHeight={360}/>:data?<>
+    {loading&&!data?<DataLoadingState variant="dashboard" minHeight={360}/>:data?<>
       <Card>
         <View style={styles.row}>
           <Ionicons name={data.visibility==="PRIVATE"?"lock-closed-outline":"shield-checkmark-outline"}

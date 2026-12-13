@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -151,7 +152,7 @@ export function RefereeDashboard(){
         }
       }catch{/* Cache is optional; a corrupt entry never grants permissions. */}
       try{
-        const value=await refereeApi.overview(token);
+        const value=await dashboardLiveRead(token,"referee-overview",()=>refereeApi.overview(token));
         if(!active||currentToken.current!==token)return;
         if(value.person?.id!==userId){setData(null);setDraft(null);setOverviewOffline(true);setError(tr("loadError"));return;}
         syncOverview(value);setError(null);setOverviewOffline(false);
