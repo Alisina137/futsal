@@ -82,3 +82,53 @@ test("synchronous rejection releases flight, large response works without retent
  assert.ok(![...a.disk.keys()].some(k=>k.includes("/large")));
  await a.clearAllApiReadCache();assert.equal(a.disk.size,0);
 });
+
+test("role dashboard reads always validate live, coalesce overlap, and preserve unchanged references",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","token");let resolve,calls=0;
+ const load=()=>{calls++;return new Promise(r=>{resolve=r;});};
+ const one=a.dashboardLiveRead("token","manager-overview:t",load),two=a.dashboardLiveRead("token","manager-overview:t",load);
+ while(!resolve)await new Promise(r=>setImmediate(r));resolve({team:"t",records:[1]});
+ const first=await one;assert.equal(await two,first);assert.equal(calls,1);
+ const next=await a.dashboardLiveRead("token","manager-overview:t",async()=>{calls++;return {team:"t",records:[1]};});
+ assert.equal(first,next);assert.equal(calls,2);assert.equal(a.getDashboardSnapshot("token","manager-overview:t"),null);
+});
+test("warm private dashboard requires exact current access proof, resource and matching account",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","token");
+ const summary={roster:["member"]};await a.dashboardLiveRead("token","manager-overview:t",async()=>summary);
+ const key="manager-teams",gate=await a.dashboardLiveRead("token",key,async()=>({teams:["t"]})),allowed=v=>v.teams.includes("t");
+ assert.equal(a.dashboardSnapshotAfterAccess("token","manager-overview:t",key,gate,allowed),summary);
+ assert.equal(a.dashboardSnapshotAfterAccess("token","manager-overview:t",key,{teams:["t"]},allowed),null);
+ assert.equal(a.dashboardSnapshotAfterAccess("token","manager-overview:t",key,gate,()=>false),null);
+ assert.equal(a.dashboardSnapshotAfterAccess("wrong","manager-overview:t",key,gate,allowed),null);
+ const denied=await a.dashboardLiveRead("token",key,async()=>({teams:[]}));
+ assert.equal(a.dashboardSnapshotAfterAccess("token","manager-overview:t",key,denied,allowed),null);
+ await a.invalidateApiCacheAfterMutation("/api/v1/teams/t","token");
+ assert.equal(a.dashboardSnapshotAfterAccess("token","manager-overview:t",key,gate,allowed),null);
+});
+test("own player preview strips current team and private groups; referee preview strips assignments",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","token");
+ await a.dashboardLiveRead("token","player-overview",async()=>({profile:{id:"u",teams:[{id:"t"}]},teams:[{id:"t"}],selectedTeamId:"t",selectedShirtNumber:9,whatsappGroups:{t:"private"},preferences:{defaultTeamId:"t"},requests:[1],invitations:[1],stats:{matches:4},nextMatch:{id:"m"},activities:[1],recentMatches:[1]}));
+ const p=a.getPlayerOverviewPreview("token");assert.deepEqual(p.teams,[]);assert.deepEqual(p.profile.teams,[]);assert.deepEqual(p.whatsappGroups,{});assert.equal(p.nextMatch,null);assert.equal(p.selectedShirtNumber,null);assert.deepEqual(p.activities,[]);assert.equal(p.stats.matches,4);
+ await a.dashboardLiveRead("token","referee-overview",async()=>({person:{id:"u",name:"Ref"},stats:{completed:7,pending:2},assignments:[{id:"secret"}]}));
+ assert.deepEqual(a.getRefereeOwnPreview("token"),{id:"u",name:"Ref",completed:7});
+ a.setApiCacheUserScope("v","token2");assert.equal(a.getPlayerOverviewPreview("token"),null);assert.equal(a.getRefereeOwnPreview("token2"),null);
+});
+test("self career snapshots expire; sensitive inventory never retained",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","token");const original=Date.now;let now=1000;Date.now=()=>now;
+ try{
+  await a.dashboardLiveRead("token","player-career",async()=>({matches:4}));
+  assert.deepEqual(a.getDashboardSnapshot("token","player-career"),{matches:4});now+=30001;
+  assert.equal(a.getDashboardSnapshot("token","player-career"),null);
+  await a.dashboardLiveRead("token","staff-availability:d",async()=>[{free:true}],false);
+  assert.equal(a.hasRetainedDashboard("token","staff-availability:d"),false);
+  await a.dashboardLiveRead("token","player-career",async()=>({matches:5}));
+  await assert.rejects(a.dashboardLiveRead("token","player-career",async()=>{throw {code:"FORBIDDEN"};}),{code:"FORBIDDEN"});
+  assert.equal(a.getDashboardSnapshot("token","player-career"),null);
+ }finally{Date.now=original;}
+});
+test("dashboard response from before a mutation or actor switch cannot repopulate cache",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","token");let finish;
+ const p=a.dashboardLiveRead("token","player-career",()=>new Promise(r=>{finish=r;}));
+ while(!finish)await new Promise(r=>setImmediate(r));await a.invalidateApiCacheAfterMutation("/api/v1/player-dashboard/preferences","token");finish({old:true});
+ await assert.rejects(p,{code:"REQUEST_CANCELLED"});assert.equal(a.getDashboardSnapshot("token","player-career"),null);
+});
