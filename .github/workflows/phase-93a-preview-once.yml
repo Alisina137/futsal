@@ -62,3 +62,5 @@ jobs:
 
 
 # Retry after compact header regression alignment.
+
+# Retry with shared menu positioning verification retained.
