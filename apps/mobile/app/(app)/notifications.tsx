@@ -50,7 +50,7 @@ function target(item:NotificationDto):()=>void{
     case "TEAM_INVITATION":return ()=>router.push("/teams/invitations");
     case "ADMIN_ANNOUNCEMENT":return ()=>router.push("/support");
     case "TEAM_CHALLENGE":return ()=>router.push("/dashboard");
-    case "TEAM_ANNOUNCEMENT":return ()=>{const teamId=id("teamId");if(teamId)router.push({pathname:"/teams/[teamId]/announcements",params:{teamId}});else router.push("/teams");};
+    case "TEAM_ANNOUNCEMENT":return ()=>{const teamId=id("teamId"),announcementId=id("announcementId");if(teamId)router.push({pathname:"/teams/[teamId]/announcements",params:{teamId,...(announcementId?{announcementId}:{})}});else router.push("/teams");};
     case "TEAM_ACTIVITY":return ()=>{const teamId=id("teamId");if(teamId)router.push({pathname:"/teams/[teamId]/activities",params:{teamId}});else router.push("/teams");};
     case "COMPETITION_UPDATE":return ()=>{
       const competitionId=id("competitionId");
