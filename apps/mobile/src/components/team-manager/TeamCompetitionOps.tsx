@@ -24,6 +24,8 @@ import { Button as BaseButton } from "../ui/Button";
 import { Card } from "../ui/Card";
 import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
 import {replaceLineupStarter} from "../../lib/team-manager-lineup";
+import {lineupCanEdit,lineupDirectoryState,tacticalLineupValid,tacticalStarterSwap} from "../../lib/team-manager-matches";
+import {rosterMatches} from "../../lib/team-manager-roster";
 import type {BookingActivityDraft} from "../../lib/team-manager-booking";
 import {activityKabulDay,activityOnDay} from "../../lib/team-manager-overview-editors";
 import { DateTimePickerField } from "../ui/DateTimePickerField";
@@ -73,11 +75,12 @@ function SmallStatus({status}:{status:string}){
 }
 
 export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMatchId,onConsumedFocus,
-  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity,onOverviewActivityDone,activityPrefill,onOverviewLineupDone}:{
+  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity,onOverviewActivityDone,activityPrefill,onOverviewLineupDone,embeddedLineup=false}:{
   tab:Tab;team:TeamDto;token:string;canWrite:boolean;onSelectTab:(tab:Tab)=>void;
   focusMatchId?:string|null;onConsumedFocus?:()=>void;
   focusCompetitionSection?:"MINE"|"INVITATIONS"|null;onConsumedCompetitionFocus?:()=>void;
   focusNewActivity?:boolean;onConsumedNewActivity?:()=>void;onOverviewActivityDone?:()=>void;activityPrefill?:BookingActivityDraft|null;onOverviewLineupDone?:()=>void;
+  embeddedLineup?:boolean;
   matchSection:"OFFICIAL"|"FRIENDLIES"|"LINEUPS";
   onMatchSectionChange:(section:"OFFICIAL"|"FRIENDLIES"|"LINEUPS")=>void;
 }){
@@ -115,7 +118,11 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
   searchRef.current=search.trim();
   const [province,setProvince]=useState(()=>savedView().province);
-  const [matchFilter,setMatchFilter]=useState("UPCOMING");
+  const matchViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","matches:"+team.id);
+  const [matchFilter,setMatchFilter]=useState(()=>readNavigationView(matchViewKey,"UPCOMING"));
+  const [matchCompetitionFilter,setMatchCompetitionFilter]=useState("ALL");
+  const [lineupFilter,setLineupFilter]=useState("UPCOMING");
+  const [lineupCompetitionFilter,setLineupCompetitionFilter]=useState("ALL");
   const [programSection,setProgramSection]=useState<"CALENDAR"|"ACTIVITIES"|"AVAILABILITY">("CALENDAR");
   const [deleteActivityId,setDeleteActivityId]=useState<string|null>(null);
   const [focusedActivity,setFocusedActivity]=useState<string|null>(null);
@@ -245,8 +252,8 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const registrationStatus=(status:string)=>t(`tm4.registrationStatus.${status}` as never);
   const competitionStatus=(status:string)=>t(`competition.status.${status}` as never);
   const canWithdraw=(id:string)=>participationReady&&participations.some(item=>item.competitionId===id&&item.canWithdraw);
-  const visibleMatches=matches.filter(m=>matchFilter==="ALL"||
-    matchFilterAllows(m.status,matchFilter,m.startsAt,today));
+  const visibleMatches=matches.filter(m=>(matchCompetitionFilter==="ALL"||m.competitionId===matchCompetitionFilter)&&(matchFilter==="ALL"||
+    matchFilterAllows(m.status,matchFilter,m.startsAt,today)));
   const sortedMatches=[...visibleMatches].sort((a,b)=>(a.startsAt??"9999").localeCompare(b.startsAt??"9999"));
   function openRoster(c:TeamOpsCompetition){setFocusedCompetition(c.id);setRosterIds(c.rosterUserIds);}
   function openLineup(m:TeamOpsMatch){setLineupPicker(null);setLineupQuery("");setFocusedMatch(m.id);setStarters(m.lineup?.starters??[]);
@@ -256,27 +263,27 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   useEffect(()=>{
     if(tab!=="matches"||!focusMatchId||!scopedData||loading)return;
     const match=scopedData.matches.find(value=>value.id===focusMatchId);
-    if(!match)return;
+    if(!match||embeddedLineup&&focusedMatch===match.id)return;
     overviewLineup.current=true;openLineup(match);
     onConsumedFocus?.();
   },[tab,focusMatchId,scopedData,loading,onConsumedFocus]);
   function setLineupMember(id:string,role:"START"|"SUB"|"NONE"){
     const isStart=starters.includes(id),isSub=substitutes.includes(id);
-    if(!canWrite||busy||requestedMatch?.lineupLocked)return;
+    if(!lineupEditable||busy||!eligibleIds.has(id))return;
     if(role==="SUB"&&!isSub&&substitutes.length>=25)return;
     if(role==="START"&&!isStart&&starters.length>=5){setError(t("tm2.fiveLimit"));return;}
     setStarters(old=>role==="START"?isStart?old:[...old,id]:old.filter(x=>x!==id));
     setSubstitutes(old=>role==="SUB"?isSub?old:[...old,id]:old.filter(x=>x!==id));
     if(role==="NONE"&&captainId===id)setCaptainId(null);
   }
-  const lineupEligible=team.members.filter(x=>matchCompetition?.rosterUserIds.includes(x.userId));
+  const lineupEligible=team.members.filter(x=>scopedData?.activeMemberIds?.includes(x.userId)&&matchCompetition?.rosterUserIds.includes(x.userId));
   const lineupSelected=[...starters,...substitutes];
   const memberIds=competitionRosterEligibility(team.members,scopedData?.activeMemberIds);
   const eligibleIds=new Set(lineupEligible.map(x=>x.userId));
   const invalidRoster=rosterIds.filter(id=>!memberIds.has(id));
   const rosterEditable=!!requestedCompetition&&Array.isArray(scopedData?.activeMemberIds)&&managerRosterEditable(requestedCompetition,canWrite,clock);
   const invalidLineup=lineupSelected.filter(id=>!eligibleIds.has(id));
-  const lineupValid=invalidLineup.length===0&&starters.length<=5&&substitutes.length<=25&&new Set(lineupSelected).size===lineupSelected.length&&(!captainId||lineupSelected.includes(captainId));
+  const lineupValid=tacticalLineupValid(starters,substitutes,captainId,eligibleIds);
   const dateKey=kabulDay(cursor.toISOString());
   const monthWeeks=view==="MONTH"?managerMonthGrid(cursor.toISOString(),language):[];
   function moveCursor(delta:number){
@@ -295,7 +302,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     Number.isFinite(Date.parse(activity.startsAt))&&Number.isFinite(Date.parse(activity.endsAt))&&
     Date.parse(activity.startsAt)>clock&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
   useSmartBackGuard(Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)),busy);
-  const lineupEditable=!!requestedMatch&&canWrite&&!requestedMatch.lineupLocked&&upcoming(requestedMatch)&&!!matchCompetition?.rosterUserIds.length;
+  const lineupEditable=!!requestedMatch&&upcoming(requestedMatch)&&lineupCanEdit(requestedMatch,matchCompetition,canWrite,scopedData?.activeMemberIds,clock);
+  const lineupDirty=!!requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null]);
+  const lineupMatches=matches.filter(m=>(lineupCompetitionFilter==="ALL"||m.competitionId===lineupCompetitionFilter)&&(lineupFilter==="ALL"?!!m.lineup||upcoming(m):lineupFilter==="UPCOMING"?upcoming(m):lineupDirectoryState(m,clock)===lineupFilter&&(lineupFilter!=="LOCKED"||!!m.lineup))).sort((a,b)=>(a.startsAt??"9999").localeCompare(b.startsAt??"9999"));
   const lineupReady=lineupValid&&starters.length===5&&
     new Set([...starters,...substitutes]).size===starters.length+substitutes.length&&
     (captainId===null||[...starters,...substitutes].includes(captainId));
@@ -314,17 +323,18 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   useEffect(()=>{
     setProgramSection("CALENDAR");setDeleteActivityId(null);setFocusedActivity(null);
     overviewActivity.current=false;setSeparateEndDate(false);setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
-    setMatchFilter("UPCOMING");
+    setMatchFilter(readNavigationView(matchViewKey,"UPCOMING"));setMatchCompetitionFilter("ALL");setLineupFilter("UPCOMING");setLineupCompetitionFilter("ALL");
   },[team.id,token]);
+  useEffect(()=>{if(tab==="matches"&&matchSection==="OFFICIAL"&&!embeddedLineup&&loadedScope===scope)writeNavigationView(matchViewKey,matchFilter);},[tab,matchSection,embeddedLineup,loadedScope,scope,matchViewKey,matchFilter]);
   useEffect(()=>{
     if(tab!=="schedule"||!focusNewActivity||!canWrite||loading||loadedScope!==scope)return;
     overviewActivity.current=true;setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
     if(activityPrefill&&activityPrefill.teamId===team.id){setActivity({...emptyActivity,title:t("tm94.bookedTraining"),location:activityPrefill.location,startsAt:activityPrefill.startsAt,endsAt:activityPrefill.endsAt});setSeparateEndDate(activityKabulDay(activityPrefill.startsAt)!==activityKabulDay(activityPrefill.endsAt));}
   },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity,activityPrefill,team.id,t]);
-  const finishLineup=()=>{setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back)onOverviewLineupDone?.();};
+  const finishLineup=()=>{setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back||embeddedLineup)onOverviewLineupDone?.();};
   const finishActivity=()=>{const returnToOverview=overviewActivity.current;overviewActivity.current=false;setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);setSeparateEndDate(false);if(returnToOverview)onOverviewActivityDone?.();};
   const closeEditor=(kind:"ROSTER"|"LINEUP"|"ACTIVITY")=>{
-    if(busy)return;
+    if(busy||actionRef.current)return;
     if(kind==="LINEUP"&&lineupPicker!==null){setLineupPicker(null);setLineupQuery("");return;}
     const dismiss=()=>{setError(null);if(kind==="ROSTER")setFocusedCompetition(null);else if(kind==="LINEUP")finishLineup();else finishActivity();};
     const dirty=kind==="ROSTER"?rosterSelectionChanged(requestedCompetition?.rosterUserIds??[],rosterIds):kind==="LINEUP"?JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch?.lineup?.starters??[],requestedMatch?.lineup?.substitutes??[],requestedMatch?.lineup?.captainUserId??null]):JSON.stringify(activity)!==JSON.stringify(edited?{kind:edited.kind,title:edited.title,notes:edited.notes,location:edited.location,startsAt:edited.startsAt,endsAt:edited.endsAt}:emptyActivity);
@@ -338,6 +348,57 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
   const calendarEvents=[...scheduledMatches.map(m=>({type:"MATCH" as const,at:m.startsAt!,m})),...schedule.map(a=>({type:"ACTIVITY" as const,at:a.startsAt,a}))];
   const hasEvent=(day:string)=>allActivity.some(a=>overlapsCalendarPeriod(a.startsAt,a.endsAt,day+"T12:00:00Z","DAY",language))||matches.some(m=>m.startsAt&&m.status!=="CANCELLED"&&overlapsCalendarPeriod(m.startsAt,m.endsAt,day+"T12:00:00Z","DAY",language));
+  const lineupEditor=matchSection==="LINEUPS"&&requestedMatch?<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>closeEditor("LINEUP")} footer={lineupEditable?<CompactActionButton label={t(lineupReady?"tm95c.saveLineup":"tm95c.saveDraft")} loading={busy} disabled={busy||!lineupValid||!lineupDirty||lineupPicker!==null} onPress={()=>{if(lineupCanEdit(requestedMatch,matchCompetition,canWrite,scopedData?.activeMemberIds)&&tacticalLineupValid(starters,substitutes,captainId,eligibleIds))void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),finishLineup);}}/>:undefined}><Card testID="tm5-lineup-editor" style={styles.compCard}>
+
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><AppText weight="semibold" style={{flex:1,fontSize:14}}>{requestedMatch.opponentName??tr("unknownOpponent")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View><AppText variant="caption" muted>{date(requestedMatch.startsAt)}</AppText>
+          <AppText variant="caption" muted>{requestedMatch.competitionName}</AppText>
+          <View style={[styles.lineupBanner,{borderColor:lineupReady?colors.success:colors.warning}]}>
+            <Ionicons name={lineupReady?"checkmark-circle-outline":"alert-circle-outline"}
+              color={lineupReady?colors.success:colors.warning} size={16}/>
+            <AppText variant="caption" weight="semibold">
+              {lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}
+            </AppText>
+          </View>
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{fontSize:13,flex:1}}>{t("tm95c.startingFive")}</AppText><AppText variant="caption" muted>{t("tm95c.tacticalLayout")}</AppText></View>
+          <View testID="tm91-lineup-preview" style={styles.pitch}>
+            <View style={styles.pitchLine}/><View style={styles.pitchCircle}/>
+            {[0,1,2,3,4].map((index)=>{
+              const member=team.members.find(p=>p.userId===starters[index]);
+              const locations=[{left:"36%",top:"74%"},{left:"36%",top:"48%"},{left:"5%",top:"25%"},{left:"67%",top:"25%"},{left:"36%",top:"3%"}] as const;
+              const slots=["GOALKEEPER","FIXO","ALA","ALA","PIVO"] as const;
+              return <Pressable key={index} accessibilityRole="button" accessibilityLabel={member?.publicDisplayName??t("tm94.selectPlayer")} disabled={!lineupEditable||busy||index>starters.length} onPress={()=>{setLineupPicker(index);setLineupQuery("");}} style={[styles.pitchSlot,locations[index],{minHeight:44,justifyContent:"center"}]}>
+                <View style={[styles.pitchNumber,lineupPicker===index&&{borderWidth:2,borderColor:"#F9D86D"}]}><AppText weight="bold" style={{color:colors.primary,fontSize:12}}>{member?.shirtNumber??(member?"—":"+")}</AppText>{member&&member.userId===captainId?<View style={styles.captainDot}><AppText forceLtr style={{fontSize:9,color:"#143525",fontWeight:"700"}}>C</AppText></View>:null}</View>
+                <AppText variant="caption" numberOfLines={1} style={styles.pitchName}>{member?.publicDisplayName??t(`teams.position.${slots[index]}` as never)}</AppText>
+              </Pressable>;
+            })}
+          </View>
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}><AppText variant="caption" muted>{t("tm95c.tapSlot")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View>
+          {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
+            <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!lineupEditable||busy||requestedMatch.lineupLocked===true}
+              onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
+          {!lineupEditable?<AppText variant="caption" muted>{requestedMatch.lineupLocked?t("tm40.lineupLocked"):t("tmOverview.readOnly")}</AppText>:null}
+          {!matchCompetition?.rosterUserIds.length?<AppText style={{color:colors.danger}}>{tr("rosterFirst")}</AppText>:null}
+          {lineupPicker!==null&&lineupEditable&&!busy?<View testID="tm94-lineup-picker" style={{gap:5,padding:8,borderWidth:1,borderColor:colors.border,borderRadius:8}}>
+            <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:13}}>{lineupPicker==="BENCH"?tr("substitutes"):t("tm94.selectPlayer")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>{setLineupPicker(null);setLineupQuery("");}} style={styles.iconAction}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View>
+            <TextField compact hideLabel label={t("tmPlayers.search")} placeholder={t("tmPlayers.search")} value={lineupQuery} onChangeText={setLineupQuery}/>
+            {lineupEligible.filter(p=>rosterMatches(p,lineupQuery)).map(p=>{
+              const bench=lineupPicker==="BENCH",checked=bench?substitutes.includes(p.userId):starters[lineupPicker as number]===p.userId;
+              const swap=!bench&&typeof lineupPicker==="number"?tacticalStarterSwap(starters,lineupPicker,p.userId,eligibleIds):null;
+              const disabled=bench?starters.includes(p.userId)||!checked&&substitutes.length>=25:starters.some((s,i)=>s===p.userId&&i!==lineupPicker)&&!swap;
+              return <Pressable key={p.userId} accessibilityRole={bench?"checkbox":"radio"} accessibilityState={{checked,disabled}} disabled={disabled} onPress={()=>{if(bench){setLineupMember(p.userId,checked?"NONE":"SUB");return;}if(swap){setStarters(swap);setLineupPicker(null);setLineupQuery("");return;}const next=replaceLineupStarter(starters,substitutes,captainId,lineupPicker as number,p.userId,eligibleIds);if(next){setStarters(next.starters);setSubstitutes(next.substitutes);setCaptainId(next.captain);setLineupPicker(null);setLineupQuery("");setError(null);}}} style={[styles.rowCell,{flexDirection:isRTL?"row-reverse":"row",minHeight:44,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,opacity:disabled?0.45:1}]}>
+                <Ionicons name={checked?"checkmark-circle":"ellipse-outline"} size={18} color={checked?colors.primary:colors.textMuted}/><View style={{flex:1,minWidth:0,gap:1}}><AppText style={{fontSize:13}}>{p.publicDisplayName}</AppText><AppText variant="caption" muted>{t(`teams.position.${p.position}` as never)}{swap?" · "+t("tm95c.swap"):substitutes.includes(p.userId)?" · "+tr("lineup.SUB"):""}</AppText></View><AppText variant="caption" muted>{p.shirtNumber??"—"}</AppText>
+              </Pressable>;
+            })}
+            {typeof lineupPicker==="number"&&starters[lineupPicker]?<CompactActionButton variant="ghost" label={t("tm94.removeStarter")} onPress={()=>{const next=replaceLineupStarter(starters,substitutes,captainId,lineupPicker,null,eligibleIds);if(next){setStarters(next.starters);setSubstitutes(next.substitutes);setCaptainId(next.captain);}setLineupPicker(null);}}/>:null}
+            <CompactActionButton label={t("tm95c.done")} variant="secondary" onPress={()=>{setLineupPicker(null);setLineupQuery("");}}/>
+          </View>:null}
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="medium" style={{flex:1,fontSize:13}}>{tr("substitutes")} ({substitutes.length})</AppText>{lineupEditable?<CompactActionButton variant="ghost" disabled={busy} label={t("tm94.selectPlayer")} onPress={()=>{setLineupPicker("BENCH");setLineupQuery("");}}/>:null}</View>
+          {substitutes.map(id=>{const p=team.members.find(m=>m.userId===id);return <View key={id} style={[styles.benchRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" forceLtr muted>{p?.shirtNumber??"—"}</AppText><AppText style={{flex:1,fontSize:13}}>{p?.publicDisplayName??t("tm95b.ineligiblePlayer")}{id===captainId?" (C)":""}</AppText>{lineupEditable?<Pressable accessibilityRole="button" accessibilityLabel={t("tm95c.removeSubstitute")} disabled={busy} style={styles.iconAction} onPress={()=>{setSubstitutes(old=>old.filter(v=>v!==id));if(captainId===id)setCaptainId(null);}}><Ionicons name="close-outline" size={17} color={colors.textMuted}/></Pressable>:null}</View>;})}
+          <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
+          {lineupEditable?<OptionSelect compact disabled={busy} label={tr("captain")} value={captainId??"NONE"} onChange={id=>setCaptainId(id==="NONE"?null:id)} options={[{value:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)&&eligibleIds.has(x.userId)).map(x=>({value:x.userId,label:x.publicDisplayName}))]}/>:<AppText variant="caption" muted>{tr("captain")}: {team.members.find(p=>p.userId===captainId)?.publicDisplayName??"—"}</AppText>}
+          {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
+        </Card></CompactActionEditor>:null;
+  if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={finishLineup}>{loading?<DataLoadingState variant="list" minHeight={180}/>:<AppText muted>{tr("noMatches")}</AppText>}</CompactActionEditor>}</>;
   return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={reloadData}/></Card>:null}
@@ -351,7 +412,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
         accessibilityRole="tab" accessibilityState={{selected:matchSection===item.id}}
         onPress={()=>{onMatchSectionChange(item.id);setFocusedMatch(null);}}
         style={[styles.compTab,fontScale>1.25&&{flexBasis:"30%"},matchSection===item.id&&styles.compTabSelected]}>
-        <Ionicons name={item.icon} size={14} color={matchSection===item.id?colors.primary:colors.textMuted}/>
+        
         <AppText variant="caption" weight="semibold"
           style={[styles.tabLabel,matchSection===item.id&&{color:colors.primary}]}>{item.name}</AppText>
       </Pressable>)}
@@ -524,77 +585,28 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
       </>:null}
 
       {tab==="matches"&&matchSection!=="FRIENDLIES"?<>
-        {matchSection==="LINEUPS"&&requestedMatch?<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>closeEditor("LINEUP")} footer={lineupEditable?<CompactActionButton label={t("common.save")} loading={busy} disabled={busy||!lineupValid||lineupPicker!==null} onPress={()=>void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),finishLineup)}/>:undefined}><Card testID="tm5-lineup-editor" style={styles.compCard}>
-
-          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><AppText weight="semibold" style={{flex:1,fontSize:14}}>{requestedMatch.opponentName??tr("unknownOpponent")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View><AppText variant="caption" muted>{date(requestedMatch.startsAt)}</AppText>
-          <AppText variant="caption" muted>{tr("lineupHint")}</AppText>
-          <View style={[styles.lineupBanner,{borderColor:lineupReady?colors.success:colors.warning}]}>
-            <Ionicons name={lineupReady?"checkmark-circle-outline":"alert-circle-outline"}
-              color={lineupReady?colors.success:colors.warning} size={20}/>
-            <AppText variant="caption" weight="semibold">
-              {lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}
-            </AppText>
-          </View>
-          <View testID="tm91-lineup-preview" style={styles.pitch}>
-            <View style={styles.pitchLine}/><View style={styles.pitchCircle}/>
-            {[0,1,2,3,4].map((index)=>{
-              const member=team.members.find(p=>p.userId===starters[index]);
-              const locations=[{left:"39%",top:"75%"},{left:"39%",top:"51%"},{left:"9%",top:"30%"},{left:"69%",top:"30%"},{left:"39%",top:"6%"}] as const;
-              return <Pressable key={index} accessibilityRole="button" accessibilityLabel={member?.publicDisplayName??t("tm94.selectPlayer")} disabled={!lineupEditable||busy||index>starters.length} onPress={()=>{setLineupPicker(index);setLineupQuery("");}} style={[styles.pitchSlot,locations[index],{minHeight:44,justifyContent:"center"}]}>
-                <View style={styles.pitchNumber}><AppText weight="bold" style={{color:colors.primary}}>{member?.shirtNumber??"–"}</AppText></View>
-                <AppText variant="caption" numberOfLines={1} style={styles.pitchName}>{member?.publicDisplayName??(index<=starters.length?"+":"—")}</AppText>
-              </Pressable>;
-            })}
-          </View>
-          {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
-            <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedMatch.lineupLocked===true}
-              onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
-          {requestedMatch.lineupLocked?<AppText muted>{t("tm40.lineupLocked")}</AppText>:null}
-          {!matchCompetition?.rosterUserIds.length?<AppText style={{color:colors.danger}}>{tr("rosterFirst")}</AppText>:null}
-          {lineupPicker!==null&&lineupEditable&&!busy?<View testID="tm94-lineup-picker" style={{gap:5,padding:8,borderWidth:1,borderColor:colors.border,borderRadius:8}}>
-            <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:13}}>{lineupPicker==="BENCH"?tr("substitutes"):t("tm94.selectPlayer")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} onPress={()=>{setLineupPicker(null);setLineupQuery("");}} style={styles.iconAction}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View>
-            <TextField compact hideLabel label={t("tmPlayers.search")} placeholder={t("tmPlayers.search")} value={lineupQuery} onChangeText={setLineupQuery}/>
-            {lineupEligible.filter(p=>p.publicDisplayName.toLocaleLowerCase().includes(lineupQuery.trim().toLocaleLowerCase())||String(p.shirtNumber??"").includes(lineupQuery.trim())).map(p=>{
-              const bench=lineupPicker==="BENCH",checked=bench?substitutes.includes(p.userId):starters[lineupPicker as number]===p.userId;
-              const disabled=bench?starters.includes(p.userId)||!checked&&substitutes.length>=25:starters.some((s,i)=>s===p.userId&&i!==lineupPicker);
-              return <Pressable key={p.userId} accessibilityRole={bench?"checkbox":"radio"} accessibilityState={{checked,disabled}} disabled={disabled} onPress={()=>{if(bench){setLineupMember(p.userId,checked?"NONE":"SUB");return;}const next=replaceLineupStarter(starters,substitutes,captainId,lineupPicker as number,p.userId,eligibleIds);if(next){setStarters(next.starters);setSubstitutes(next.substitutes);setCaptainId(next.captain);setLineupPicker(null);setLineupQuery("");setError(null);}}} style={[styles.rowCell,{flexDirection:isRTL?"row-reverse":"row",minHeight:44,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,opacity:disabled?0.45:1}]}>
-                <Ionicons name={checked?"checkmark-circle":"ellipse-outline"} size={18} color={checked?colors.primary:colors.textMuted}/><AppText style={{flex:1,fontSize:13}}>{p.publicDisplayName}</AppText><AppText variant="caption" muted>{p.shirtNumber??"—"}</AppText>
-              </Pressable>;
-            })}
-            {typeof lineupPicker==="number"&&starters[lineupPicker]?<CompactActionButton variant="ghost" label={t("tm94.removeStarter")} onPress={()=>{const next=replaceLineupStarter(starters,substitutes,captainId,lineupPicker,null,eligibleIds);if(next){setStarters(next.starters);setSubstitutes(next.substitutes);setCaptainId(next.captain);}setLineupPicker(null);}}/>:null}
-            <CompactActionButton label={t("common.save")} variant="secondary" onPress={()=>{setLineupPicker(null);setLineupQuery("");}}/>
-          </View>:null}
-          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="medium" style={{flex:1,fontSize:13}}>{tr("substitutes")} ({substitutes.length})</AppText>{lineupEditable?<CompactActionButton variant="ghost" disabled={busy} label={t("tm94.selectPlayer")} onPress={()=>{setLineupPicker("BENCH");setLineupQuery("");}}/>:null}</View>
-          {substitutes.map(id=>{const p=team.members.find(m=>m.userId===id);return p?<AppText key={id} variant="caption" muted>{p.shirtNumber??"—"} · {p.publicDisplayName}</AppText>:null;})}
-          <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
-          {lineupEditable?<OptionSelect compact disabled={busy} label={tr("captain")} value={captainId??"NONE"} onChange={id=>setCaptainId(id==="NONE"?null:id)} options={[{value:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)&&eligibleIds.has(x.userId)).map(x=>({value:x.userId,label:x.publicDisplayName}))]}/>:<AppText variant="caption" muted>{tr("captain")}: {team.members.find(p=>p.userId===captainId)?.publicDisplayName??"—"}</AppText>}
-          {!lineupSelected.length?<Button disabled={busy} label={tr("goToRoster")} variant="secondary" onPress={()=>{overviewLineup.current=false;setFocusedMatch(null);setLineupPicker(null);onSelectTab("competitions");}}/>:null}
-        </Card></CompactActionEditor>:null}
+        {lineupEditor}
         {matchSection==="LINEUPS"?<Card testID="tm5-lineup-list" style={styles.compCard}>
           <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm5.lineupManagement")}</AppText>
-          <AppText variant="caption" muted>{t("tm5.lineupHint")}</AppText>
-          {!matches.some(upcoming)?<AppText muted>{t("tm5.noUpcomingLineups")}</AppText>:null}
-          {matches.filter(upcoming).sort((a,b)=>(a.startsAt??"").localeCompare(b.startsAt??""))
-            .map(m=>{
-            const complete=m.lineupReady??false;
-            return <View key={m.id} style={styles.item}>
-              <AppText weight="semibold">{m.opponentName??tr("unknownOpponent")}</AppText>
-              <AppText variant="caption" muted>{m.competitionName} · {date(m.startsAt)}</AppText>
-              <View style={styles.lineupBanner}>
-                <Ionicons name={complete?"checkmark-circle":"alert-circle-outline"}
-                  size={18} color={complete?colors.success:colors.warning}/>
-                <AppText variant="caption">{complete?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText>
-              </View>
-              <Button label={tr("lineup")} variant="secondary"
-                onPress={()=>openLineup(m)}/>
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",gap:4}]}>{(["UPCOMING","READY","DRAFT","MISSING","LOCKED","ALL"] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:lineupFilter===value}} onPress={()=>setLineupFilter(value)} style={[styles.lineupFilter,lineupFilter===value&&styles.chipActive]}><AppText variant="caption" style={{color:lineupFilter===value?colors.primary:colors.textMuted}}>{t(`tm95c.lineupFilter.${value}` as never)}</AppText></Pressable>)}</View>
+          <Options label={t("tm95c.competitionFilter")} current={lineupCompetitionFilter} set={setLineupCompetitionFilter} options={[{id:"ALL",label:tr("filter.ALL")},...registrations.map(c=>({id:c.id,label:c.name}))]}/>
+          {!lineupMatches.length?<AppText muted>{tr("noMatches")}</AppText>:null}
+          {lineupMatches.map(m=>{
+            const state=lineupDirectoryState(m,clock),complete=m.lineupReady===true;
+            return <View key={m.id} style={styles.compItem}>
+              <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><CompetitionCrest logo={m.opponentLogoUrl}/><View style={{flex:1,minWidth:0,gap:1}}><AppText weight="semibold" style={styles.smallLabel}>{m.opponentName??tr("unknownOpponent")}</AppText><AppText variant="caption" muted>{m.competitionName} · {date(m.startsAt)}</AppText></View></View>
+              <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name={state==="LOCKED"?"lock-closed-outline":complete?"checkmark-circle":"alert-circle-outline"} size={16} color={complete?colors.success:colors.textMuted}/><AppText variant="caption" style={{flex:1,color:state==="READY"?colors.success:state==="LOCKED"?colors.textMuted:colors.warning}}>{t(`tm95c.lineupFilter.${state}` as never)}</AppText><AppText forceLtr variant="caption" muted>{m.lineup?.starters.length??0}/5 · {m.lineup?.substitutes.length??0}</AppText></View>
+              <View style={[styles.capacityTrack,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{height:5,backgroundColor:complete?colors.success:colors.primary,width:`${Math.min(100,(m.lineup?.starters.length??0)*20)}%`}}/></View>
+              <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}><Button label={tr("details")} variant="ghost" onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:m.competitionId,matchId:m.id,managerTeamId:team.id}})}/><Button label={t(state==="LOCKED"?"tm95c.viewLineup":state==="MISSING"?"tm95c.createLineup":"tm95c.editLineup")} variant={state==="LOCKED"?"secondary":"primary"} style={{flex:1}} onPress={()=>openLineup(m)}/></View>
             </View>;
           })}
         </Card>:null}
-        {matchSection==="OFFICIAL"?<Card testID="tm5-official-matches"><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("officialMatches")}</AppText>
+        {matchSection==="OFFICIAL"?<Card testID="tm5-official-matches" style={styles.compCard}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("officialMatches")}</AppText>
           <Options label={tr("officialMatches")} current={matchFilter} set={setMatchFilter}
             options={["ALL","UPCOMING","LIVE","FINISHED","POSTPONED","CANCELLED"].map(id=>({
               id,label:t(`tm5.matchStatus.${id}` as never),
             }))}/>
+          <Options label={t("tm95c.competitionFilter")} current={matchCompetitionFilter} set={setMatchCompetitionFilter} options={[{id:"ALL",label:tr("filter.ALL")},...registrations.map(c=>({id:c.id,label:c.name}))]}/>
           {!sortedMatches.length?<AppText muted>{tr("noMatches")}</AppText>:null}
           {groupByManagerDay(sortedMatches,m=>m.startsAt).map(group=><View key={group.day} style={{gap:6}}>
             <AppText variant="caption" muted>{group.day==="UNSCHEDULED"?tr("unscheduled"):careerCalendarDate(group.day,language)}</AppText>
@@ -608,13 +620,14 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 <AppText variant="caption" muted style={{textAlign:"center"}}>{match.competitionName} · {tr("round")} {match.round}</AppText>
                 <View style={[styles.fixtureRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
                   <View style={styles.fixtureTeam}>{teamLogo?<Image source={{uri:teamLogo}} style={styles.fixtureLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<AppText weight="medium" style={styles.fixtureName}>{team.name}</AppText></View>
-                  <View style={{flex:1,minWidth:0,alignItems:"center"}}><AppText weight="bold" style={{fontSize:16,color:colors.primary,textAlign:"center"}}>{score??(match.startsAt?formatLocalDateTimeParts(match.startsAt,language).time:"VS")}</AppText>{result?<AppText variant="caption" style={{color:result==="WIN"?colors.success:result==="LOSS"?colors.danger:colors.warning}}>{t(`tm93.result.${result}` as never)}</AppText>:<AppText variant="caption" muted>{match.status.replaceAll("_"," ")}</AppText>}</View>
-                  <View style={styles.fixtureTeam}><Ionicons name="shield-outline" size={24} color={colors.textMuted}/><AppText weight="medium" style={styles.fixtureName}>{match.opponentName??tr("unknownOpponent")}</AppText></View>
+                  <View style={{flex:1,minWidth:0,alignItems:"center"}}><AppText weight="bold" style={{fontSize:16,color:colors.primary,textAlign:"center"}}>{score??(match.startsAt?formatLocalDateTimeParts(match.startsAt,language).time:"VS")}</AppText>{result?<AppText variant="caption" style={{color:result==="WIN"?colors.success:result==="LOSS"?colors.danger:colors.warning}}>{t(`tm93.result.${result}` as never)}</AppText>:<AppText variant="caption" muted>{t(`competition.matchStatus.${match.status}` as never)}</AppText>}</View>
+                  <View style={styles.fixtureTeam}>{match.opponentLogoUrl?<Image source={{uri:resolveMediaImageUrl(match.opponentLogoUrl)??match.opponentLogoUrl}} style={styles.fixtureLogo}/>:<Ionicons name="shield-outline" size={19} color={colors.textMuted}/>}<AppText weight="medium" style={styles.fixtureName}>{match.opponentName??tr("unknownOpponent")}</AppText></View>
                 </View>
+                {match.venueName?<AppText variant="caption" muted>{match.venueName}</AppText>:null}
                 {upcoming(match)?<AppText variant="caption" style={{color:match.lineupReady?colors.success:colors.warning}}>{match.lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText>:null}
                 <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
                   <Button label={tr("details")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:match.competitionId,matchId:match.id,managerTeamId:team.id}})}/>
-                  {upcoming(match)?<Button label={tr("lineup")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} onPress={()=>{onMatchSectionChange("LINEUPS");openLineup(match);}}/>:null}
+                  {upcoming(match)||match.lineup?<Button label={t(upcoming(match)?"tm95c.editLineup":"tm95c.viewLineup")} variant="secondary" style={{flex:1,minWidth:0}} labelStyle={styles.smallLabel} onPress={()=>{onMatchSectionChange("LINEUPS");openLineup(match);}}/>:null}
                 </View>
               </View>;
             })}
@@ -776,7 +789,10 @@ const styles=StyleSheet.create({
   pitch:{height:218,backgroundColor:"#217A48",borderWidth:2,borderColor:"#D7F5E1",borderRadius:radius.md,position:"relative",overflow:"hidden"},
   pitchLine:{position:"absolute",top:"50%",width:"100%",height:1,backgroundColor:"#D7F5E1"},
   pitchCircle:{position:"absolute",top:"37%",left:"38%",width:"24%",height:"26%",borderWidth:1,borderColor:"#D7F5E1",borderRadius:100},
-  pitchSlot:{position:"absolute",alignItems:"center",width:"22%",gap:1},
+  pitchSlot:{position:"absolute",alignItems:"center",width:"28%",gap:1},
+  captainDot:{position:"absolute",top:-3,right:-7,width:13,height:13,borderRadius:7,backgroundColor:"#F9D86D",alignItems:"center",justifyContent:"center"},
+  benchRow:{minHeight:44,alignItems:"center",gap:6,paddingHorizontal:6,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
+  lineupFilter:{minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:6,borderWidth:1,borderColor:colors.border,justifyContent:"center",backgroundColor:colors.surface},
   pitchNumber:{height:26,width:26,borderRadius:13,backgroundColor:colors.surface,alignItems:"center",justifyContent:"center"},
   pitchName:{color:"#FFFFFF",textAlign:"center",fontSize:10},
   weekStrip:{gap:2,justifyContent:"space-between"},
