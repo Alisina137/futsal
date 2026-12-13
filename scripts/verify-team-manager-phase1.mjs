@@ -41,7 +41,7 @@ for(const guard of [
 check(!dash.includes('Promise.all([teamApi.mine')&&
   !dash.includes('setPrivacy(roster.team.privacy);setRequests(joined.requests);'),
   "Optional requests must not block critical team data");
-check(dash.includes('t("tm1.teamIdentity")')&&dash.includes('tab==="settings"'),
+check(dash.includes("<TeamProfileSettings")&&load("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('t("tm1.teamIdentity")')&&dash.includes('tab==="settings"'),
   "Team base information must remain editable in Settings.");
 check(route.includes('roles.includes("TEAM_MANAGER")')&&route.includes("<TeamManagerDashboard/>"),
   "Team Manager route not connected");
