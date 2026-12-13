@@ -4,7 +4,7 @@ import type {TeamDiscoveryItem,TeamInvitationDto,PlayerPosition} from "@leagueki
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Alert,Image,Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions,type LayoutChangeEvent} from "react-native";
-import {ApiRequestError,playerDashboardApi,teamApi,resolveMediaImageUrl,
+import {ApiRequestError,playerDashboardApi,teamApi,teamOperationsApi,resolveMediaImageUrl,
   type PlayerDashboardOverview,type PlayerDashboardPreferences} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
 import {careerDateTime} from "../../lib/player-career-view";
@@ -17,6 +17,7 @@ import {DataLoadingState} from "../ui/DataLoadingState";
 import {Screen} from "../ui/Screen";
 import {TextField} from "../ui/TextField";
 import {PlayerActivityTabs} from "./PlayerActivityTabs";
+import {PlayerOverview} from "./PlayerOverview";
 import {PlayerCareerTabs} from "./PlayerCareerTabs";
 import {WhatsAppGroupButton,isWhatsAppGroupInviteLink} from "../ui/WhatsAppGroupButton";
 import {OptionSelect} from "../ui/OptionSelect";
@@ -364,25 +365,25 @@ export function PlayerDashboard(){
 
   return <Screen showHeader fixedContent={<>
     <View style={[styles.identityRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <View style={styles.identityAvatar}>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("editProfile")} onPress={()=>router.push("/profile/player")} style={styles.identityAvatar}>
         {profile?.imageUrl?<Image source={{uri:resolveMediaImageUrl(profile.imageUrl)??profile.imageUrl}} style={styles.avatarImage}/>:
           <Ionicons name="person-outline" size={24} color={colors.primary}/>}
-      </View>
-      <View style={{flex:1,alignItems:isRTL?"flex-end":"flex-start"}}>
-        <AppText weight="bold" numberOfLines={1}>{profile?.publicDisplayName??session?.user.displayName??tr("playerDashboard")}</AppText>
-        <AppText variant="caption" muted>{selected?.name??tr("noCurrentTeam")}</AppText>
-      </View>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={tr("editProfile")} onPress={()=>router.push("/profile/player")} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:isRTL?"flex-end":"flex-start"}}>
+        <AppText weight="semibold" numberOfLines={1} style={{fontSize:15}}>{profile?.publicDisplayName??session?.user.displayName??tr("playerDashboard")}</AppText>
+        <AppText variant="caption" muted numberOfLines={1}>{[selected?.name??tr("noCurrentTeam"),profile?.position?t(`teams.position.${profile.position}` as never):"",data?.selectedShirtNumber!=null?"#"+data.selectedShirtNumber:""].filter(Boolean).join(" · ")}</AppText>
+      </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t("pd1.refreshDashboard")}
         accessibilityState={{disabled:loading||busy!==null}}
         testID="player-refresh-dashboard" disabled={loading||busy!==null}
         onPress={()=>{setError(null);setMessage(null);setRefresh(value=>value+1);}}
         style={styles.alertButton}>
-        <Ionicons name="refresh-outline" size={23}
+        <Ionicons name="refresh-outline" size={18}
           color={loading||busy!==null?colors.textMuted:colors.primary}/>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t("notifications.title")}
         onPress={()=>router.push("/notifications")} style={styles.alertButton}>
-        <Ionicons name="notifications-outline" size={24} color={colors.primary}/>
+        <Ionicons name="notifications-outline" size={18} color={colors.primary}/>
       </Pressable>
     </View>
 
@@ -420,127 +421,19 @@ export function PlayerDashboard(){
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
     {loading?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
-      {tab==="overview"?<View testID="player-overview-content" style={styles.overview}>
-        <View style={styles.overviewHero}>
-          <View style={[styles.overviewChips,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            {profile?.position?<View style={styles.overviewChip}>
-              <Ionicons name="football-outline" size={14} color={colors.primary}/>
-              <AppText variant="caption" weight="semibold">{t(`teams.position.${profile.position}` as never)}</AppText>
-            </View>:null}
-            {selectedRole?<View style={styles.overviewChip}>
-              <AppText variant="caption" weight="semibold">{t(`teams.role.${selectedRole}` as never)}</AppText>
-            </View>:null}
-            <Button label={tr("editProfile")} variant="ghost" style={{flex:1}} onPress={()=>router.push("/profile/player")}/>
-          </View>
-          {selected&&data.whatsappGroups?.[selected.id]?<WhatsAppGroupButton url={data.whatsappGroups[selected.id]!}/>:null}
-        </View>
-        <Card style={styles.overviewSection}>
-          <OverviewTitle icon="calendar-outline" label={tr("nextMatch")}/>
-          {data.nextMatch?<View style={styles.sectionBody}>
-            <View style={styles.matchBanner}>
-              <AppText variant="bodyLarge" weight="bold" numberOfLines={2}
-                style={styles.matchTeamName}>{data.nextMatch.homeTeamName}</AppText>
-              <View style={styles.vsCircle}><AppText weight="bold" forceLtr
-                style={styles.vsLabel}>VS</AppText></View>
-              <AppText variant="bodyLarge" weight="bold" numberOfLines={2}
-                style={styles.matchTeamName}>{data.nextMatch.awayTeamName}</AppText>
-            </View>
-            {data.nextMatch.startsAt?<View style={[styles.overviewLine,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <Ionicons name="time-outline" size={17} color={colors.textMuted}/>
-              <AppText muted variant="caption">{date(data.nextMatch.startsAt)}</AppText>
-            </View>:null}
-            <Button label={tr("matchDetails")} onPress={()=>router.push({
-              pathname:"/competitions/[competitionId]/matches/[matchId]",
-              params:{competitionId:data.nextMatch!.competitionId,matchId:data.nextMatch!.id},
-            })}/>
-          </View>:<View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name="calendar-clear-outline" size={22} color={colors.textMuted}/>
-            <AppText muted style={{flex:1}}>{tr("noNextMatch")}</AppText>
-          </View>}
-        </Card>
-        <View testID="player-overview-stats" style={styles.stats}>
-          <Stat label={tr("matchesPlayed")} value={data.stats.matches} icon="football-outline"/>
-          <Stat label={tr("goals")} value={data.stats.goals} icon="radio-button-on-outline"/>
-          <Stat label={tr("assists")} value={data.stats.assists} icon="git-merge-outline"/>
-          <Stat label={tr("awards")} value={data.stats.awards} icon="trophy-outline"/>
-        </View>
-        <Card testID="player-dashboard-quick-actions" style={styles.overviewSection}>
-          <OverviewTitle icon="flash-outline" label={tr("quickActions")}/>
-          <View style={[styles.overviewActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button label={tr("openProgram")} variant="secondary" style={styles.overviewAction}
-              onPress={()=>{setActivityTab("schedule");choose("activity");}}/>
-            <Button label={tr("openCareer")} variant="secondary" style={styles.overviewAction}
-              onPress={()=>{setCareerTab("statistics");choose("career");}}/>
-            <Button label={tr("openNotifications")} variant="secondary"
-              style={styles.overviewAction} onPress={()=>router.push("/notifications")}/>
-          </View>
-        </Card>
-        <Card style={styles.overviewSection}>
-          <OverviewTitle icon="notifications-outline" label={tr("needsAttention")}/>
-          {pendingInvites.length===0&&pendingRequests.length===0&&
-            data.activities.filter(a=>!a.availability&&Date.parse(a.startsAt)>Date.now()).length===0?
-            <View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <Ionicons name="checkmark-circle-outline" size={22} color={colors.success}/>
-              <AppText muted style={{flex:1}}>{tr("noUrgentItems")}</AppText>
-            </View>:null}
-          {pendingInvites.length>0?<Button variant="secondary"
-            label={tr("pendingInvitations")+" ("+pendingInvites.length+")"}
-            onPress={()=>{setTeamPanel("INVITES");choose("teams");}}/>:null}
-          {pendingRequests.length>0?<Button variant="secondary"
-            label={tr("pendingRequestsCount")+" ("+pendingRequests.length+")"}
-            onPress={()=>{setTeamPanel("REQUESTS");choose("teams");}}/>:null}
-          {data.activities.filter(a=>!a.availability).slice(0,3).map(a=>
-            <View key={a.id} style={styles.overviewItem}>
-              <AppText weight="semibold">{a.title}</AppText>
-              <View style={[styles.overviewLine,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <Ionicons name="time-outline" size={15} color={colors.textMuted}/>
-                <AppText variant="caption" muted>{date(a.startsAt)}</AppText>
-              </View>
-              <Button label={tr("respondToActivity")} variant="secondary"
-                onPress={()=>router.push({pathname:"/teams/[teamId]/activities",
-                  params:{teamId:a.teamId}})}/>
-            </View>)}
-        </Card>
-        <Card style={styles.overviewSection}>
-          <OverviewTitle icon="calendar-number-outline" label={tr("upcomingActivities")}/>
-          {data.activities.length===0?<View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name="calendar-outline" size={22} color={colors.textMuted}/>
-            <AppText muted style={{flex:1}}>{tr("noUpcomingActivities")}</AppText>
-          </View>:null}
-          {data.activities.slice(0,3).map(a=><View key={a.id} style={styles.overviewItem}>
-            <AppText weight="semibold">{a.title}</AppText>
-            <View style={[styles.overviewLine,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <Ionicons name="time-outline" size={15} color={colors.textMuted}/>
-              <AppText variant="caption" muted>{date(a.startsAt)}</AppText>
-            </View>
-            <Button label={tr("openActivity")} variant="secondary"
-              onPress={()=>router.push({pathname:"/teams/[teamId]/activities",
-                params:{teamId:a.teamId}})}/>
-          </View>)}
-        </Card>
-        <Card style={styles.overviewSection}>
-          <OverviewTitle icon="stats-chart-outline" label={tr("recentPerformance")}/>
-          <Button label={tr("openCareer")} variant="ghost" onPress={()=>{setCareerTab("history");choose("career");}}/>
-          {matches.length===0?<View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name="stats-chart-outline" size={22} color={colors.textMuted}/>
-            <AppText muted style={{flex:1}}>{tr("noRecentMatches")}</AppText>
-          </View>:null}
-          {matches.slice(0,3).map(match=><View key={match.matchId} style={styles.overviewItem}>
-            <AppText variant="caption" muted>
-              {match.startsAt?date(match.startsAt):tr("unscheduled")}</AppText>
-            <View style={[styles.performanceRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <View style={styles.performancePill}>
-                <Ionicons name="football-outline" size={15} color={colors.primary}/>
-                <AppText weight="semibold">{tr("goals")}: {match.goals}</AppText>
-              </View>
-              <View style={styles.performancePill}>
-                <Ionicons name="git-merge-outline" size={15} color={colors.primary}/>
-                <AppText weight="semibold">{tr("assists")}: {match.assists}</AppText>
-              </View>
-            </View>
-          </View>)}
-        </Card>
-      </View>:null}
+      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={busy}
+        onSchedule={()=>{setActivityTab("schedule");choose("activity");}}
+        onMatches={()=>{setActivityTab("matches");choose("activity");}}
+        onStats={()=>{setCareerTab("statistics");choose("career");}}
+        onHistory={()=>{setCareerTab("history");choose("career");}}
+        onTeams={()=>{chooseTeamPanel("MINE");choose("teams");}}
+        onInvites={()=>{chooseTeamPanel("INVITES");choose("teams");}}
+        onRequests={()=>{chooseTeamPanel("REQUESTS");choose("teams");}}
+        onFind={()=>{chooseTeamPanel("FIND");choose("teams");}}
+        onTeam={id=>router.push({pathname:"/teams/[teamId]",params:{teamId:id}})}
+        onMatch={(competitionId,matchId)=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId,matchId}})}
+        onActivity={teamId=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId}})}
+        onRsvp={(a,value)=>{if(token&&a.updatedAt&&Date.parse(a.startsAt)>Date.now()&&teams.some(team=>team.id===a.teamId))void perform(a.id,()=>teamOperationsApi.rsvp(token,a.teamId,a.id,value,a.updatedAt));}}/>:null}
 
       {tab==="teams"?<>
         {teamPanel==="MINE"?<>
@@ -837,7 +730,7 @@ const styles=StyleSheet.create({
   settingsRow:{alignItems:"center",gap:spacing.sm},
   settingsActions:{gap:spacing.sm,flexWrap:"wrap"},
   settingsAction:{flexGrow:1,flexBasis:150,minWidth:125},
-  identityRow:{alignItems:"center",gap:spacing.md},
+  identityRow:{alignItems:"center",gap:6},
   identityAvatar:{height:44,width:44,borderRadius:22,alignItems:"center",
     justifyContent:"center",backgroundColor:colors.primarySoft,overflow:"hidden"},
   avatarImage:{width:"100%",height:"100%"},
