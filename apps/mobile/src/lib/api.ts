@@ -132,7 +132,7 @@ import {validCriticalResponse,isSafeRead} from "./api-response-policy";
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
 import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
-import {coalescedPublicLiveRead} from "./api-cache";
+import {coalescedPublicLiveRead,coalescedScopedLiveRead} from "./api-cache";
 import { apiQueryParams } from "./api-query";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
 import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
@@ -287,6 +287,15 @@ async function request<T>(path: string, init: RequestInit = {}, accessToken?: st
   if (isSafeRead(init)) {
     // Sensitive live administration must never be served from the app's offline
     // cache, and stale page queries must obey the caller's abort signal.
+    // These visibility-sensitive reads must hit the server every time, but
+    // overlapping identical reads can share the same live response.
+    const pathname=path.split("?")[0]??path;
+    const sharedLive=accessToken
+      ? ["/api/v1/social/feed","/api/v1/feed/following","/api/v1/notifications","/api/v1/notifications/unread-count","/api/v1/competitions/discover/private"].includes(pathname)
+      : /^\/api\/v1\/competitions\/[^/]+(?:\/media|\/matches\/[^/]+)?$/.test(pathname)&&pathname!=="/api/v1/competitions/discover"&&pathname!=="/api/v1/competitions/mine"&&pathname!=="/api/v1/competitions/participation"
+        || /^\/api\/v1\/teams\/[^/]+\/(public-highlights|public-posts)$/.test(pathname)
+        || /^\/api\/v1\/players\/[^/]+$/.test(pathname)&&pathname!=="/api/v1/players/me";
+    if(!init.signal&&sharedLive)return coalescedScopedLiveRead(path,accessToken,()=>networkRequest<T>(path,init,accessToken));
     if(init.signal||init.cache==="no-store"||path.startsWith("/api/v1/owner/")||path.startsWith("/api/v1/admin/")||path.startsWith("/api/v1/venues/search?")||path.startsWith("/api/v1/competitions/discover")||path.endsWith("/participation"))
       return networkRequest<T>(path,init,accessToken);
     return cachedApiRead(path, accessToken, () => networkRequest<T>(path, init, accessToken));

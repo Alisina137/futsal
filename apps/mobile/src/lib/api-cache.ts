@@ -191,11 +191,20 @@ function publicPrefixesAffectedBy(path: string) {
 
 /** Public live-only discovery: share overlapping reads, never retain results or bypass a fresh visibility check. */
 export async function coalescedPublicLiveRead<T>(path:string,loader:()=>Promise<T>):Promise<T>{
- const epoch=cacheEpoch,key="public-live:"+epoch+":"+canonicalReadPath(path);
+ return coalescedScopedLiveRead(path,undefined,loader);
+}
+
+/** Share only simultaneous identical live reads, with exact active-account scope.
+ * No data is retained, persisted or returned before the server authorizes it.
+ * Abortable requests stay independent so one screen cannot cancel another.
+ */
+export async function coalescedScopedLiveRead<T>(path:string,token:string|undefined,loader:()=>Promise<T>):Promise<T>{
+ const scope=scopeFor(token);if(!scope)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+ const epoch=cacheEpoch,key="scoped-live:"+epoch+":"+scope+":"+canonicalReadPath(path);
  const existing=inFlightReads.get(key) as Promise<T>|undefined;
  if(existing)return existing;
  const pending=Promise.resolve().then(loader).then(value=>{
-  if(epoch!==cacheEpoch)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+  if(epoch!==cacheEpoch||scopeFor(token)!==scope)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
   return value;
  }).finally(()=>{if(inFlightReads.get(key)===pending)inFlightReads.delete(key);});
  inFlightReads.set(key,pending);return pending;

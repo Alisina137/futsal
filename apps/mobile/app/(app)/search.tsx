@@ -22,7 +22,7 @@ type Result={id:string;name:string;detail:string};
 const kinds:Kind[]=["venues","teams","competitions"];
 export default function SearchScreen(){
  const {session}=useAuth();
- return session&&!session.user.roles.includes("PLATFORM_ADMIN")?<SearchExperience key={session.user.id} token={session.accessToken} userId={session.user.id}/>:null;
+ return session&&!session.user.roles.includes("PLATFORM_ADMIN")?<SearchExperience key={session.accessToken} token={session.accessToken} userId={session.user.id}/>:null;
 }
 function SearchExperience({token,userId}:{token:string;userId:string}){
  const {t,language,isRTL}=useLocale(),copy=groupCText[language];

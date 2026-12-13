@@ -145,3 +145,16 @@ test("Group C public live discovery shares overlaps but never retains visibility
  while(!resolve)await new Promise(r=>setImmediate(r));a.setApiCacheUserScope("other","new");resolve({old:true});
  await assert.rejects(pending,{code:"REQUEST_CANCELLED"});
 });
+
+test("Group C authenticated live reads are scoped, share overlap only and are cancelled by mutation",async()=>{
+ const a=await adapter();const path="/api/v1/social/feed";a.setApiCacheUserScope("u","t");
+ let resolve,calls=0;const loader=()=>{calls++;return new Promise(r=>{resolve=r;});};
+ const first=a.coalescedScopedLiveRead(path,"t",loader),second=a.coalescedScopedLiveRead(path,"t",loader);
+ await assert.rejects(a.coalescedScopedLiveRead(path,"other",loader),{code:"REQUEST_CANCELLED"});
+ while(!resolve)await new Promise(r=>setImmediate(r));resolve({items:[1]});
+ assert.equal(await first,await second);assert.equal(calls,1);assert.equal(a.getApiReadSnapshot(path,"t"),null);
+ assert.deepEqual(await a.coalescedScopedLiveRead(path,"t",async()=>({items:[]})),{items:[]});
+ const pending=a.coalescedScopedLiveRead(path,"t",loader);while(calls<2)await new Promise(r=>setImmediate(r));
+ await a.invalidateApiCacheAfterMutation("/api/v1/social/posts/a/like","t");resolve({items:[2]});
+ await assert.rejects(pending,{code:"REQUEST_CANCELLED"});
+});

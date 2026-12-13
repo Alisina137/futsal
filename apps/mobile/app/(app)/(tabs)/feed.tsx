@@ -39,6 +39,10 @@ function openFeedItem(item:FeedItemDto){
  * the mixed teams/players social timeline remains on Home. */
 export default function FeedScreen(){
   const {session}=useAuth();
+  return <VenueFeed key={session?.accessToken??"signed-out"}/>;
+}
+function VenueFeed(){
+  const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const token=session?.accessToken??"";
   const now=usePostTimeNow();
@@ -71,7 +75,7 @@ export default function FeedScreen(){
     }
     setError(null);
     try{
-      const response=await marketingApi.feed(token,followingOnly,refresh);
+      const response=await (refresh?marketingApi.feed(token,followingOnly,true):marketingApi.feed(token,followingOnly));
       if(requestId.current===id){setItems(response.items);setLoadedScope(scope);}
     }catch{
       if(requestId.current===id){setItems([]);setLoadedScope(scope);setError(t("feed.loadError"));}

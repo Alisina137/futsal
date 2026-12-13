@@ -21,7 +21,7 @@ type T = ReturnType<typeof useLocale>["t"];
 
 export default function HomeScreen(){
   const {session}=useAuth();
-  return <SocialHome key={session?.user.id??"anonymous"}/>;
+  return <SocialHome key={session?.accessToken??"anonymous"}/>;
 }
 
 /** The shared social-first Home, including for people who are venue owners. */
