@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, spacing, radius } from "@leaguekick/design-tokens";
 import type { CompetitionDiscoveryItem, CompetitionParticipationDto, TeamDto } from "@leaguekick/contracts";
@@ -108,7 +109,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
-  const [note,setNote]=useState<string|null>(null);
+  const [note,setNote]=[null,useConfirmationToast()] as const;
   const [reload,setReload]=useState(0);
   const [filter,setFilter]=useState(()=>savedView().filter);
   const [search,setSearch]=useState(()=>savedView().search);
