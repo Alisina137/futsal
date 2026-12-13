@@ -1379,8 +1379,17 @@ export const teamAnnouncementRecipients=pgTable("team_announcement_recipients",{
   userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
   readAt:timestamp("read_at",{withTimezone:true}),
   acknowledgedAt:timestamp("acknowledged_at",{withTimezone:true}),
+  deliveryRecipient:boolean("delivery_recipient").notNull().default(true),
 },table=>[primaryKey({columns:[table.announcementId,table.userId]}),
   index("team_announcement_recipients_user_idx").on(table.userId,table.announcementId)]);
+export const teamAnnouncementAttachments=pgTable("team_announcement_attachments",{
+  announcementId:uuid("announcement_id").primaryKey().references(()=>teamAnnouncements.id,{onDelete:"cascade"}),
+  filename:varchar("filename",{length:160}).notNull(),
+  mimeType:varchar("mime_type",{length:64}).notNull(),
+  sizeBytes:integer("size_bytes").notNull(),
+  contentBase64:text("content_base64").notNull(),
+  createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+});
 
 export const playerDashboardPreferences=pgTable("player_dashboard_preferences",{
   userId:uuid("user_id").primaryKey().references(()=>users.id,{onDelete:"cascade"}),
