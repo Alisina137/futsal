@@ -92,7 +92,7 @@ export class NotificationService implements NotificationPublisher {
     await this.repository.unregisterDevice(userId, expoPushToken,sessionId);
   }
 
-  private async publish(input: NotificationCreateInput) {
+  private async publish(input: NotificationCreateInput, repairMissingDeliveries=false) {
     const preferences = await this.repository.getPreferences(input.userId);
 
     if (input.type === "SLOT_PROMOTION" && !preferences.promotionsEnabled) return;
@@ -111,7 +111,7 @@ export class NotificationService implements NotificationPublisher {
     if (channels.length === 0) return;
 
     const { notification, created } = await this.repository.createNotification(input, this.now());
-    if (!created) return;
+    if (!created&&!repairMissingDeliveries) return;
     await this.repository.ensureDeliveries(notification.id, channels);
   }
 
@@ -274,13 +274,13 @@ export class NotificationService implements NotificationPublisher {
       dedupeKey:`team-challenge:${input.challengeId}:${input.title}:${userId}`,marketing:false,
     })));
   }
-  async teamAnnouncement(input:{teamId:string;announcementId:string;teamName:string;title:string;userIds:string[]}){
-    await Promise.allSettled(input.userIds.map(userId=>this.publish({
+  async teamAnnouncement(input:{teamId:string;announcementId:string;teamName:string;title:string;userIds:string[];reminderKey?:string}){
+    await Promise.all(input.userIds.map(userId=>this.publish({
       userId,type:"TEAM_ANNOUNCEMENT",title:input.teamName,body:input.title,
-      deepLink:`/teams/${input.teamId}/announcements`,
+      deepLink:`/teams/${input.teamId}/announcements?announcementId=${input.announcementId}`,
       data:{teamId:input.teamId,announcementId:input.announcementId},
-      dedupeKey:`team-announcement:${input.announcementId}:${userId}`,marketing:false,
-    })));
+      dedupeKey:`team-announcement:${input.announcementId}:${userId}${input.reminderKey?":reminder:"+input.reminderKey:""}`,marketing:false,
+    },true)));
   }
 
   async competitionUpdate(input: {
