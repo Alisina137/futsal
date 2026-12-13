@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import {useCallback,useEffect,useRef,useState} from "react";
@@ -52,6 +53,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
   const [data,setData]=useState<MatchData|null>(null),[loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
   const [message,setMessage]=useState<string|null>(null);
+  const showConfirmation=useConfirmationToast();
   const [summary,setSummary]=useState("");
   const summaryRef=useRef("");
   const editGeneration=useRef(0);
@@ -149,7 +151,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       const state=await syncRefereeOffline(userId,match.id,token);
       if(!alive.current||accountScope.current!==scope)return;
       setData(state.cached);setPending(state.pending);
-      setError(null);setSyncError(null);setMessage(tr("eventsSynced"));
+      setError(null);setSyncError(null);showConfirmation(tr("eventsSynced"));
     }catch(e){
       if(alive.current&&accountScope.current===scope)
         setSyncError(e instanceof Error?e.message:tr("syncFailed"));
@@ -224,7 +226,7 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
       if(summaryRef.current===report?.summary){
         summaryRef.current=result.report.summary;setSummary(result.report.summary);
       }
-      setMessage(tr("saved"));return true;}
+      showConfirmation(tr("saved"));return true;}
     catch(e){if(alive.current&&accountScope.current===scope)setError(e instanceof Error?e.message:tr("actionFailed"));return false;}
     finally{if(actionRef.current===scope)actionRef.current=null;if(alive.current&&accountScope.current===scope)setBusy(false);}
   }
@@ -242,11 +244,11 @@ export function RefereeMatchCenter({match,onClose,initialTab="scoreboard",onRisk
     try{
       const state=await enqueueRefereeEvent(userId,match.id,event);
       if(!alive.current||accountScope.current!==scope)return;
-      setPending(state.pending);setEditingKind(null);setMessage(tr("eventSavedLocally"));
+      setPending(state.pending);setEditingKind(null);showConfirmation(tr("eventSavedLocally"));
       if(connected){
         const flushed=await syncRefereeOffline(userId,match.id,token);
         if(!alive.current||accountScope.current!==scope)return;
-        setData(flushed.cached);setPending(flushed.pending);setMessage(tr("eventsSynced"));
+        setData(flushed.cached);setPending(flushed.pending);showConfirmation(tr("eventsSynced"));
       }
     }catch(e){
       // The durable queue remains intact after any transient or server failure.
