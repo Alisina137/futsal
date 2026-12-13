@@ -1,11 +1,11 @@
-import { Router,type Request,type Response,type NextFunction } from "express";
+import { Router,raw,type Request,type Response,type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { and,count,desc,eq,inArray,isNull,or,sql,lte,gt } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitions,competitionMatches,competitionTeams,playerMatchStats,playerProfiles,roleSubscriptions,
-  socialPosts,socialPostLikes,socialPostComments,socialUserPostImages,teamAnnouncements,teamAnnouncementRecipients,teamFriendlyChallenges,
+  socialPosts,socialPostLikes,socialPostComments,socialUserPostImages,teamAnnouncements,teamAnnouncementRecipients,teamAnnouncementAttachments,teamFriendlyChallenges,
   teamMemberships,teams,users,teamActivities,
 } from "@leaguekick/database";
 import { errors } from "../../lib/errors.js";
@@ -35,6 +35,18 @@ export function announcementRecipientIds(rows:ReadonlyArray<{userId:string;role:
 export function announcementPublication(status:string,scheduledAt:Date|null,now:Date){
   if(status==="SCHEDULED"&&(!scheduledAt||scheduledAt.getTime()<=now.getTime()))throw errors.badRequest("ANNOUNCEMENT_SCHEDULE_INVALID","Choose a future publication time.");
   return status==="SCHEDULED"?scheduledAt:null;
+}
+export function validateAnnouncementAttachment(filename:string,mimeType:string,bytes:Buffer){
+  const clean=filename.trim().replace(/[\\/\x00-\x1f\x7f]/g,"_").slice(0,160);
+  const valid=mimeType==="image/jpeg"&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff||
+    mimeType==="image/png"&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||
+    mimeType==="application/pdf"&&bytes.subarray(0,5).toString("ascii")==="%PDF-";
+  if(!clean||!valid||!bytes.length||bytes.length>2*1024*1024)throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_INVALID","Choose a valid JPG, PNG or PDF up to 2 MB.");
+  return {filename:clean,mimeType,sizeBytes:bytes.length,contentBase64:bytes.toString("base64")};
+}
+const attachmentFields={announcementId:teamAnnouncementAttachments.announcementId,filename:teamAnnouncementAttachments.filename,mimeType:teamAnnouncementAttachments.mimeType,sizeBytes:teamAnnouncementAttachments.sizeBytes};
+function attachmentSummary(row:{filename:string;mimeType:string;sizeBytes:number}|undefined|null){
+  return row?{filename:row.filename,mimeType:row.mimeType,sizeBytes:row.sizeBytes}:null;
 }
 function announcementDto(a:AnnouncementRow){
   return {id:a.id,teamId:a.teamId,authorId:a.authorId,title:a.title,body:a.body,category:a.category,priority:a.priority,status:a.status,pinned:a.pinned,
@@ -219,13 +231,15 @@ export class TeamManagerPhase3Service{
     const announcementCounts=announcements.length?await tx.select({id:teamAnnouncementRecipients.announcementId,total:count(),
       read:sql<number>`count(*) filter (where ${teamAnnouncementRecipients.readAt} is not null)`.mapWith(Number),
       acknowledged:sql<number>`count(*) filter (where ${teamAnnouncementRecipients.acknowledgedAt} is not null)`.mapWith(Number)})
-      .from(teamAnnouncementRecipients).where(inArray(teamAnnouncementRecipients.announcementId,announcements.map(a=>a.id)))
+      .from(teamAnnouncementRecipients).where(and(inArray(teamAnnouncementRecipients.announcementId,announcements.map(a=>a.id)),eq(teamAnnouncementRecipients.deliveryRecipient,true)))
       .groupBy(teamAnnouncementRecipients.announcementId):[];
     const countsById=new Map(announcementCounts.map(a=>[a.id,a]));
+    const attachmentRows=announcements.length?await tx.select(attachmentFields).from(teamAnnouncementAttachments).where(inArray(teamAnnouncementAttachments.announcementId,announcements.map(a=>a.id))):[];
+    const attachmentsById=new Map(attachmentRows.map(a=>[a.announcementId,a]));
     return {
       posts:posts.map(p=>({...p,publishedAt:p.publishedAt.toISOString(),
         likeCount:likeCounts.get(p.id)??0,commentCount:commentCounts.get(p.id)??0})),
-      announcements:announcements.map(a=>({...announcementDto(a),audience:a.audience,selectedRecipientIds:a.selectedRecipientIds,
+      announcements:announcements.map(a=>({...announcementDto(a),attachment:attachmentSummary(attachmentsById.get(a.id)),audience:a.audience,selectedRecipientIds:a.selectedRecipientIds,
         notifyMembers:a.notifyMembers,recipientTotal:a.recipientSnapshot?(countsById.get(a.id)?.total??0):null,
         readCount:a.recipientSnapshot?(countsById.get(a.id)?.read??0):null,acknowledgedCount:a.recipientSnapshot?(countsById.get(a.id)?.acknowledged??0):null,
         lastRemindedAt:a.lastRemindedAt?.toISOString()??null})),
@@ -440,12 +454,12 @@ export class TeamManagerPhase3Service{
     return this.db.transaction(async tx=>{
       const team=await this.access(userId,teamId,"MEMBER",tx);
       const manager=team.managerUserId===userId;
-      const list=await tx.select({a:teamAnnouncements,readAt:teamAnnouncementRecipients.readAt,acknowledgedAt:teamAnnouncementRecipients.acknowledgedAt})
-        .from(teamAnnouncements).leftJoin(teamAnnouncementRecipients,and(eq(teamAnnouncementRecipients.announcementId,teamAnnouncements.id),eq(teamAnnouncementRecipients.userId,userId)))
+      const list=await tx.select({a:teamAnnouncements,readAt:teamAnnouncementRecipients.readAt,acknowledgedAt:teamAnnouncementRecipients.acknowledgedAt,attachment:attachmentFields})
+        .from(teamAnnouncements).leftJoin(teamAnnouncementRecipients,and(eq(teamAnnouncementRecipients.announcementId,teamAnnouncements.id),eq(teamAnnouncementRecipients.userId,userId))).leftJoin(teamAnnouncementAttachments,eq(teamAnnouncementAttachments.announcementId,teamAnnouncements.id))
         .where(and(eq(teamAnnouncements.teamId,teamId),eq(teamAnnouncements.status,"SENT"),
-          manager?undefined:or(eq(teamAnnouncements.recipientSnapshot,false),eq(teamAnnouncementRecipients.userId,userId))))
+          manager?undefined:or(eq(teamAnnouncements.recipientSnapshot,false),eq(teamAnnouncements.audience,"ALL"),eq(teamAnnouncementRecipients.userId,userId))))
         .orderBy(desc(teamAnnouncements.pinned),desc(teamAnnouncements.createdAt),desc(teamAnnouncements.id)).limit(70);
-      return {announcements:list.map(({a,readAt,acknowledgedAt})=>({...announcementDto(a),readAt:readAt?.toISOString()??null,acknowledgedAt:acknowledgedAt?.toISOString()??null}))};
+      return {announcements:list.map(({a,readAt,acknowledgedAt,attachment})=>({...announcementDto(a),attachment:attachmentSummary(attachment),readAt:readAt?.toISOString()??null,acknowledgedAt:acknowledgedAt?.toISOString()??null}))};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async openAnnouncement(userId:string,teamId:string,id:string,acknowledge=false){
@@ -454,13 +468,14 @@ export class TeamManagerPhase3Service{
       const a=await this.announcementRecord(tx,teamId,id);
       if(a.status!=="SENT")throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
       const [recipient]=await tx.select().from(teamAnnouncementRecipients).where(and(eq(teamAnnouncementRecipients.announcementId,id),eq(teamAnnouncementRecipients.userId,userId))).limit(1);
-      if(a.recipientSnapshot&&!recipient&&team.managerUserId!==userId)throw errors.forbidden("TEAM_ANNOUNCEMENT_RECIPIENT_REQUIRED","This announcement is not addressed to you.");
+      if(a.recipientSnapshot&&a.audience!=="ALL"&&!recipient&&team.managerUserId!==userId)throw errors.forbidden("TEAM_ANNOUNCEMENT_RECIPIENT_REQUIRED","This announcement is not addressed to you.");
       if(acknowledge&&!a.requireAcknowledgment)throw errors.badRequest("ANNOUNCEMENT_ACK_NOT_REQUIRED","Acknowledgment is not required.");
-      if(team.managerUserId===userId&&!recipient)return {announcement:{...announcementDto(a),readAt:null,acknowledgedAt:null}};
+      const [attachment]=await tx.select(attachmentFields).from(teamAnnouncementAttachments).where(eq(teamAnnouncementAttachments.announcementId,id)).limit(1);
+      if(team.managerUserId===userId&&!recipient)return {announcement:{...announcementDto(a),attachment:attachmentSummary(attachment),readAt:null,acknowledgedAt:null}};
       const now=this.now();
-      const [receipt]=await tx.insert(teamAnnouncementRecipients).values({announcementId:id,userId,readAt:now,acknowledgedAt:acknowledge?now:null})
+      const [receipt]=await tx.insert(teamAnnouncementRecipients).values({announcementId:id,userId,deliveryRecipient:false,readAt:now,acknowledgedAt:acknowledge?now:null})
         .onConflictDoUpdate({target:[teamAnnouncementRecipients.announcementId,teamAnnouncementRecipients.userId],set:{readAt:recipient?.readAt??now,acknowledgedAt:recipient?.acknowledgedAt??(acknowledge?now:null)}}).returning();
-      return {announcement:{...announcementDto(a),readAt:receipt?.readAt?.toISOString()??null,acknowledgedAt:receipt?.acknowledgedAt?.toISOString()??null}};
+      return {announcement:{...announcementDto(a),attachment:attachmentSummary(attachment),readAt:receipt?.readAt?.toISOString()??null,acknowledgedAt:receipt?.acknowledgedAt?.toISOString()??null}};
     });
   }
   async announcementReceipts(userId:string,teamId:string,id:string){
@@ -468,7 +483,7 @@ export class TeamManagerPhase3Service{
       await this.access(userId,teamId,"MANAGER",tx);const a=await this.announcementRecord(tx,teamId,id);
       if(!a.recipientSnapshot)return {tracked:false,recipients:[]};
       const rows=await tx.select({userId:teamAnnouncementRecipients.userId,displayName:users.displayName,readAt:teamAnnouncementRecipients.readAt,acknowledgedAt:teamAnnouncementRecipients.acknowledgedAt})
-        .from(teamAnnouncementRecipients).innerJoin(users,eq(users.id,teamAnnouncementRecipients.userId)).where(eq(teamAnnouncementRecipients.announcementId,id));
+        .from(teamAnnouncementRecipients).innerJoin(users,eq(users.id,teamAnnouncementRecipients.userId)).where(and(eq(teamAnnouncementRecipients.announcementId,id),eq(teamAnnouncementRecipients.deliveryRecipient,true)));
       return {tracked:true,recipients:rows.map(r=>({...r,readAt:r.readAt?.toISOString()??null,acknowledgedAt:r.acknowledgedAt?.toISOString()??null}))};
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
@@ -539,7 +554,7 @@ export class TeamManagerPhase3Service{
       const [team]=await this.db.select({name:teams.name}).from(teams).where(eq(teams.id,a.teamId)).limit(1);
       if(!team)continue;
       const active=new Set((await this.announcementRoster(this.db,a.teamId)).map(m=>m.userId));
-      const rows=await this.db.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients).where(eq(teamAnnouncementRecipients.announcementId,a.id));
+      const rows=await this.db.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients).where(and(eq(teamAnnouncementRecipients.announcementId,a.id),eq(teamAnnouncementRecipients.deliveryRecipient,true)));
       await this.notifications.teamAnnouncement({teamId:a.teamId,announcementId:a.id,teamName:team.name,title:"New private team announcement",userIds:rows.map(r=>r.userId).filter(uid=>active.has(uid))});
       await this.db.update(teamAnnouncements).set({notificationPending:false}).where(and(eq(teamAnnouncements.id,a.id),eq(teamAnnouncements.status,"SENT")));
     }
@@ -552,7 +567,7 @@ export class TeamManagerPhase3Service{
       if(a.lastRemindedAt&&now.getTime()-a.lastRemindedAt.getTime()<6*3600_000)throw errors.badRequest("ANNOUNCEMENT_REMINDER_LIMIT","Wait six hours before reminding again.");
       const members=new Set((await this.announcementRoster(tx,teamId)).map(m=>m.userId));
       const rows=await tx.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients)
-        .where(and(eq(teamAnnouncementRecipients.announcementId,id),isNull(teamAnnouncementRecipients.readAt)));
+        .where(and(eq(teamAnnouncementRecipients.announcementId,id),eq(teamAnnouncementRecipients.deliveryRecipient,true),isNull(teamAnnouncementRecipients.readAt)));
       const ids=rows.map(r=>r.userId).filter(uid=>members.has(uid));
       if(!ids.length)return {ids,teamName:team.name,now};
       await tx.update(teamAnnouncements).set({lastRemindedAt:now}).where(eq(teamAnnouncements.id,id));
@@ -560,6 +575,41 @@ export class TeamManagerPhase3Service{
     });
     if(result.ids.length&&this.notifications)await this.notifications.teamAnnouncement({teamId,announcementId:id,teamName:result.teamName,title:"Private team announcement reminder",userIds:result.ids,reminderKey:result.now.toISOString()});
     return {recipientCount:result.ids.length};
+  }
+  async uploadAnnouncementAttachment(userId:string,teamId:string,id:string,filename:string,mimeType:string,bytes:Buffer){
+    const file=validateAnnouncementAttachment(filename,mimeType,bytes);
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const a=await this.announcementRecord(tx,teamId,id);
+      if(!["DRAFT","SCHEDULED"].includes(a.status))throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_LOCKED","Attachments can only change before publication.");
+      await tx.insert(teamAnnouncementAttachments).values({announcementId:id,...file}).onConflictDoUpdate({target:teamAnnouncementAttachments.announcementId,set:{...file,createdAt:this.now()}});
+      return {attachment:attachmentSummary(file)};
+    });
+  }
+  async deleteAnnouncementAttachment(userId:string,teamId:string,id:string){
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const a=await this.announcementRecord(tx,teamId,id);
+      if(!["DRAFT","SCHEDULED"].includes(a.status))throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_LOCKED","Attachments can only change before publication.");
+      await tx.delete(teamAnnouncementAttachments).where(eq(teamAnnouncementAttachments.announcementId,id));
+      return {deleted:true};
+    });
+  }
+  async downloadAnnouncementAttachment(userId:string,teamId:string,id:string){
+    return this.db.transaction(async tx=>{
+      const team=await this.access(userId,teamId,"MEMBER",tx);
+      const a=await this.announcementRecord(tx,teamId,id);
+      if(team.managerUserId!==userId){
+        if(a.status!=="SENT")throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
+        if(a.recipientSnapshot&&a.audience!=="ALL"){
+          const [recipient]=await tx.select({userId:teamAnnouncementRecipients.userId}).from(teamAnnouncementRecipients).where(and(eq(teamAnnouncementRecipients.announcementId,id),eq(teamAnnouncementRecipients.userId,userId))).limit(1);
+          if(!recipient)throw errors.forbidden("TEAM_ANNOUNCEMENT_RECIPIENT_REQUIRED","This announcement is not addressed to you.");
+        }
+      }
+      const [file]=await tx.select().from(teamAnnouncementAttachments).where(eq(teamAnnouncementAttachments.announcementId,id)).limit(1);
+      if(!file)throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_NOT_FOUND","Attachment not found.");
+      return {attachment:{filename:file.filename,mimeType:file.mimeType,sizeBytes:file.sizeBytes,contentBase64:file.contentBase64}};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
   }
   async deleteAnnouncement(userId:string,teamId:string,id:string){
     return this.db.transaction(async tx=>{
@@ -679,6 +729,13 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
   router.post("/teams/:teamId/announcements/:id/open",auth,limit,respond((u,t,r)=>service.openAnnouncement(u,t,uuid.parse(r.params.id),false)));
   router.post("/teams/:teamId/announcements/:id/acknowledge",auth,limit,respond((u,t,r)=>service.openAnnouncement(u,t,uuid.parse(r.params.id),true)));
   router.get("/teams/:teamId/manager/announcement-roster",auth,respond((u,t)=>service.managerAnnouncementRoster(u,t)));
+  router.get("/teams/:teamId/announcements/:id/attachment",auth,limit,respond((u,t,r)=>service.downloadAnnouncementAttachment(u,t,uuid.parse(r.params.id))));
+  router.post("/teams/:teamId/manager/announcements/:id/attachment",auth,limit,raw({type:["image/jpeg","image/png","application/pdf"],limit:"2mb"}),respond((u,t,r)=>{
+    let filename:string;try{filename=decodeURIComponent(r.get("X-Attachment-Name")??"");}catch{throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_INVALID","Invalid attachment name.");}
+    if(!Buffer.isBuffer(r.body))throw errors.badRequest("ANNOUNCEMENT_ATTACHMENT_INVALID","Choose a valid attachment.");
+    return service.uploadAnnouncementAttachment(u,t,uuid.parse(r.params.id),filename,r.get("Content-Type")?.split(";")[0]?.toLowerCase()??"",r.body);
+  }));
+  router.delete("/teams/:teamId/manager/announcements/:id/attachment",auth,limit,respond((u,t,r)=>service.deleteAnnouncementAttachment(u,t,uuid.parse(r.params.id))));
   router.get("/teams/:teamId/manager/announcements/:id/receipts",auth,respond((u,t,r)=>service.announcementReceipts(u,t,uuid.parse(r.params.id))));
   router.post("/teams/:teamId/manager/announcements/:id/remind",auth,limit,respond((u,t,r)=>service.remindAnnouncement(u,t,uuid.parse(r.params.id))));
   router.post("/teams/:teamId/manager/announcements",auth,limit,
