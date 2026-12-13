@@ -1,0 +1,72 @@
+name: Team Manager Header Android preview OTA
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/release-requests/team-manager-header-preview.json
+permissions:
+  contents: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify only the authorized header preview release and native runtime
+        shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=.github/release-requests/team-manager-header-preview.json
+          workflow=.github/workflows/team-manager-header-preview-once.yml
+          # Initial one-time workflow and marker may share the same commit.
+          while read -r changed; do
+            case "$changed" in
+              "$marker"|"$workflow") ;;
+              *) echo "::error::Unexpected change in release-only commit: $changed"; exit 1;;
+            esac
+          done < <(git diff --name-only HEAD^ HEAD)
+          test "$(git show HEAD^:"apps/mobile/app.json" | jq -r .expo.version)" = 1.1.0
+          test "$(jq -r .candidate "$marker")" = "$(git rev-parse HEAD^)"
+          jq -e '.change=="team-manager-header-identity" and .runtime=="1.1.0" and .channel=="preview" and .platform=="android"' "$marker"
+          node -e 'const e=require("./apps/mobile/app.json").expo;if(e.version!=="1.1.0"||e.runtimeVersion.policy!=="appVersion")process.exit(1)'
+          node scripts/verify-eas-update-config.mjs
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify release candidate
+        run: pnpm verify
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify current preview API origin in secure EAS environment
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-release-api-url.mjs" --non-interactive
+      - name: Confirm main and running Render backend match before OTA publication
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 14); do
+            test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+            if node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"; then exit 0; fi
+            if [ "$attempt" -lt 14 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: Publish Team Manager header to Android preview
+        working-directory: apps/mobile
+        run: eas update --channel preview --platform android --environment preview --message "Team Manager header identity placement ($GITHUB_SHA)" --non-interactive --json
