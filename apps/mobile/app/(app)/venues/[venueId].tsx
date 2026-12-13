@@ -5,7 +5,8 @@ import {useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Linking,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {marketingApi,resolveMediaImageUrl,venueApi} from "../../../src/lib/api";
-import {getApiReadSnapshot} from "../../../src/lib/api-cache";
+import {dashboardSameData,getApiReadSnapshot} from "../../../src/lib/api-cache";
+import {usePublicCacheRevalidation} from "../../../src/hooks/usePublicCacheRevalidation";
 import {AppText} from "../../../src/components/ui/AppText";
 import {VenueExperienceSummary} from "../../../src/components/venues/VenueExperienceSummary";
 import {VenueHeroReviewBadge} from "../../../src/components/venues/VenueHeroReviewBadge";
@@ -54,16 +55,16 @@ export default function VenueDetailScreen(){
   const initialVenue=useRef(targetId);
   const venueLoadSequence=useRef(0),followActionSequence=useRef(0);
   const mainNav=useVisibleTab<VenueMainTab>(main);
-  const loadVenue=useCallback(async(force=false)=>{
+  const loadVenue=useCallback(async(force=false,silent=false)=>{
     const requestId=++venueLoadSequence.current;
-    setLoading(true);setError(null);setVenue(freshVenue(targetId));
+    if(!silent){setLoading(true);setVenue(freshVenue(targetId));}setError(null);
     try{
       if(!targetId)throw new Error("Missing venue");
       const result=await (force?venueApi.get(targetId,true):venueApi.get(targetId));
       if(requestId!==venueLoadSequence.current)return;
       // Old or mis-scoped responses must never replace the newly selected venue.
       if(result.venue.id!==targetId)throw new Error("Venue response mismatch");
-      setVenue(result.venue);
+      setVenue(previous=>dashboardSameData(previous,result.venue));
     }catch{
       if(requestId===venueLoadSequence.current){setVenue(null);setError(tr("venueError"));}
     }finally{
@@ -74,6 +75,7 @@ export default function VenueDetailScreen(){
     void loadVenue();
     return()=>{venueLoadSequence.current+=1;};
   },[loadVenue]));
+  usePublicCacheRevalidation(targetId?`/api/v1/venues/${targetId}`:null,120_000,()=>loadVenue(true,true));
   useEffect(()=>{
     if(initialVenue.current!==targetId){
       initialVenue.current=targetId;

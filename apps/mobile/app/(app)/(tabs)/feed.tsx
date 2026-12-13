@@ -5,7 +5,8 @@ import {router,useFocusEffect} from "expo-router";
 import {useCallback,useMemo,useRef,useState} from "react";
 import {Image,Pressable,StyleSheet,View} from "react-native";
 import {marketingApi,resolveMediaImageUrl} from "../../../src/lib/api";
-import {getApiReadSnapshot} from "../../../src/lib/api-cache";
+import {dashboardSameData,getApiReadSnapshot} from "../../../src/lib/api-cache";
+import {usePublicCacheRevalidation} from "../../../src/hooks/usePublicCacheRevalidation";
 import {formatLocalDateTime,formatPostTimeAgo} from "../../../src/lib/date-time";
 import {usePostTimeNow} from "../../../src/hooks/usePostTimeNow";
 import {AppText} from "../../../src/components/ui/AppText";
@@ -61,13 +62,13 @@ function VenueFeed(){
   // the selected filter. Leaving the page invalidates in-flight requests.
   const requestId=useRef(0);
 
-  const load=useCallback(async(refresh=false)=>{
+  const load=useCallback(async(refresh=false,silent=false)=>{
     const id=++requestId.current;
     if(!token){
       setItems([]);setLoadedScope(scope);setLoading(false);setRefreshing(false);
       return;
     }
-    if(refresh)setRefreshing(true);
+    if(refresh){if(!silent)setRefreshing(true);}
     else{
       const cached=!followingOnly?getApiReadSnapshot<{items:FeedItemDto[]}>("/api/v1/feed"):null;
       if(cached?.fresh){setItems(cached.value.items);setLoadedScope(scope);setLoading(false);}
@@ -76,7 +77,7 @@ function VenueFeed(){
     setError(null);
     try{
       const response=await (refresh?marketingApi.feed(token,followingOnly,true):marketingApi.feed(token,followingOnly));
-      if(requestId.current===id){setItems(response.items);setLoadedScope(scope);}
+      if(requestId.current===id){setItems(previous=>dashboardSameData(previous,response.items));setLoadedScope(scope);}
     }catch{
       if(requestId.current===id){setItems([]);setLoadedScope(scope);setError(t("feed.loadError"));}
     }finally{
@@ -88,6 +89,8 @@ function VenueFeed(){
     void load();
     return ()=>{requestId.current+=1;};
   },[load]));
+
+  usePublicCacheRevalidation(token&&!followingOnly?"/api/v1/feed":null,45_000,()=>load(true,true));
 
   const counts=useMemo(()=>({
     offers:items.filter(item=>item.type==="PROMOTION").length,

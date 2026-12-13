@@ -158,3 +158,34 @@ test("Group C authenticated live reads are scoped, share overlap only and are ca
  await a.invalidateApiCacheAfterMutation("/api/v1/social/posts/a/like","t");resolve({items:[2]});
  await assert.rejects(pending,{code:"REQUEST_CANCELLED"});
 });
+
+test("Group D invalidation detaches old flights before new reads and preserves unrelated public cache",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("u","t");const feed="/api/v1/feed",comp="/api/v1/competitions";
+ await a.cachedApiRead(comp,undefined,async()=>({keep:1}));
+ let finish;const old=a.cachedApiRead(feed,undefined,()=>new Promise(r=>{finish=r;}));
+ while(!finish)await new Promise(r=>setImmediate(r));
+ const events=[];const unsubscribe=a.subscribePublicCacheInvalidation(p=>events.push(p));
+ await a.invalidateApiCacheAfterMutation("/api/v1/staff/promotions/x/close","t");
+ assert.equal(a.getApiReadSnapshot(comp).value.keep,1);
+ assert.deepEqual(await a.cachedApiRead(feed,undefined,async()=>({fresh:true})),{fresh:true});
+ finish({stale:true});await assert.rejects(old,{code:"REQUEST_CANCELLED"});
+ assert.deepEqual(a.getApiReadSnapshot(feed).value,{fresh:true});
+ assert.equal(events.length,1);assert.ok(events[0].includes(feed));unsubscribe();
+ await a.invalidateApiCacheAfterMutation("/api/v1/owner/posts/x","t");assert.equal(events.length,1);
+ assert.equal(a.publicCachePathMatches("/api/v1/venues/x?q=y",[venues]),true);
+ assert.equal(a.publicCachePathMatches("/api/v1/venues-other",[venues]),false);
+});
+test("Group D revoked public records cannot be restored after a rejected refresh",async()=>{
+ const a=await adapter();const path=venues+"/v";
+ await a.cachedApiRead(path,undefined,async()=>({id:"v"}));
+ await assert.rejects(a.cachedApiRead(path,undefined,async()=>{throw {code:"FORBIDDEN"};},{force:true}),{code:"FORBIDDEN"});
+ assert.equal(a.getApiReadSnapshot(path),null);
+ await new Promise(r=>setImmediate(r));assert.ok(![...a.disk.keys()].some(k=>k.endsWith(path)));
+});
+test("Group D unchanged public refresh reuses references; changed data replaces them",async()=>{
+ const a=await adapter();const p="/api/v1/feed";
+ const first=await a.cachedApiRead(p,undefined,async()=>({items:[1]}));
+ assert.equal(await a.cachedApiRead(p,undefined,async()=>({items:[1]}),{force:true}),first);
+ const changed=await a.cachedApiRead(p,undefined,async()=>({items:[2]}),{force:true});
+ assert.notEqual(changed,first);assert.deepEqual(changed.items,[2]);
+});

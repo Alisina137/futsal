@@ -22,6 +22,21 @@ const inFlightRequestIds = new Map<string, number>();
 let nextInFlightRequestId = 0;
 let activeUserId: string | null = null;
 let cacheEpoch = 0;
+// Invalidation detaches every old flight immediately. Its callers still reject
+// on the epoch guard, but a new read must never join a superseded promise.
+function advanceCacheEpoch(){cacheEpoch++;inFlightReads.clear();inFlightRequestIds.clear();}
+type PublicInvalidationListener=(prefixes:readonly string[])=>void;
+const publicInvalidationListeners=new Set<PublicInvalidationListener>();
+export function subscribePublicCacheInvalidation(listener:PublicInvalidationListener){
+ publicInvalidationListeners.add(listener);return ()=>{publicInvalidationListeners.delete(listener);};
+}
+function publishPublicInvalidation(prefixes:readonly string[]){
+ if(!prefixes.length)return;
+ for(const listener of [...publicInvalidationListeners]){try{listener(prefixes);}catch{/* UI observers cannot break a successful mutation. */}}
+}
+export function publicCachePathMatches(path:string,prefixes:readonly string[]){
+ const name=pathOnly(path);return prefixes.some(prefix=>name===prefix||name.startsWith(prefix+"/"));
+}
 
 export function setApiCacheUserScope(userId: string | null,accessToken:string|null=null) {
   if(activeUserId!==userId||activeAccessToken!==accessToken){cacheEpoch++;memoryCache.clear();inFlightReads.clear();inFlightRequestIds.clear();}
@@ -160,33 +175,37 @@ async function removeKeysMatching(predicate: (key: string) => boolean) {
 }
 
 async function clearScope(scope: string) {
-  cacheEpoch += 1;
+  advanceCacheEpoch();
   const prefix = `${STORAGE_PREFIX}|${scope}|`;
   await removeKeysMatching((key) => key.startsWith(prefix));
 }
 
 async function clearPublicPrefixes(prefixes: string[]) {
   if (!prefixes.length) return;
-  cacheEpoch += 1;
+  advanceCacheEpoch();
   const base = `${STORAGE_PREFIX}|public|`;
   await removeKeysMatching((key) =>
-    key.startsWith(base) && prefixes.some((prefix) => key.slice(base.length).startsWith(prefix))
+    key.startsWith(base) && publicCachePathMatches(key.slice(base.length),prefixes)
   );
 }
 
-function publicPrefixesAffectedBy(path: string) {
+export function publicPrefixesAffectedBy(path: string):string[] {
   const pathname = pathOnly(path);
-  const prefixes: string[] = [];
-
-  if (pathname.startsWith("/api/v1/teams")) prefixes.push("/api/v1/teams");
-  if (pathname.includes("/competitions")) prefixes.push("/api/v1/competitions");
-  if (pathname.startsWith("/api/v1/owner/")) prefixes.push("/api/v1/venues","/api/v1/social/feed");
-  if (pathname.startsWith("/api/v1/venues/") && pathname.endsWith("/follow")) prefixes.push("/api/v1/venues");
-  if (pathname.startsWith("/api/v1/owner/posts") || pathname.startsWith("/api/v1/owner/promotions")) {
-    prefixes.push("/api/v1/feed");
+  const prefixes = new Set<string>();
+  const under=(prefix:string)=>pathname===prefix||pathname.startsWith(prefix+"/");
+  const venues=()=>prefixes.add("/api/v1/venues");
+  const feed=()=>prefixes.add("/api/v1/feed");
+  const competitions=()=>prefixes.add("/api/v1/competitions");
+  // Unknown administrative/identity changes can affect public visibility.
+  if(under("/api/v1/admin")||under("/api/v1/trust")||under("/api/v1/users/me")){
+    venues();feed();competitions();
   }
-
-  return prefixes;
+  if(under("/api/v1/teams")||pathname.includes("/competitions"))competitions();
+  if(under("/api/v1/owner")||under("/api/v1/staff")||under("/api/v1/bookings"))venues();
+  if(under("/api/v1/owner")||under("/api/v1/staff")||under("/api/v1/promotions")||under("/api/v1/posts"))feed();
+  if(under("/api/v1/social")){feed();venues();competitions();}
+  if(under("/api/v1/venues")){venues();feed();}
+  return [...prefixes];
 }
 
 /** Public live-only discovery: share overlapping reads, never retain results or bypass a fresh visibility check. */
@@ -247,8 +266,9 @@ export async function cachedApiRead<T>(
   const requestId = ++nextInFlightRequestId;
   const request = (async () => {
     try {
-      const value = await Promise.resolve().then(loader);
+      const next = await Promise.resolve().then(loader);
       if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+      const value=cached?dashboardSameData(cached.value,next):next;
       const entry: CacheEntry<T> = { value, cachedAt: Date.now() };
       const retained=remember(key,entry);
       if(persist&&retained)void storageTask(async()=>{if(current())await writePersistent(key,entry);}).catch(()=>undefined);
@@ -258,6 +278,11 @@ export async function cachedApiRead<T>(
       // Stale cache is a network-only fallback. Authorization, suspension,
       // validation, and server business-rule errors are never hidden.
       if (current()&&!accessToken&&cached&&cached.cachedAt<=Date.now()&&Date.now()-cached.cachedAt<=MAX_STALE_MS&&isNetworkFailure(error)) return cached.value;
+      // Denial, deletion and other non-network failures revoke the cached view.
+      if(current()&&!isNetworkFailure(error)){
+        memoryCache.delete(key);
+        if(persist)void storageTask(()=>AsyncStorage.removeItem(key)).catch(()=>undefined);
+      }
       throw error;
     } finally {
       if (inFlightRequestIds.get(key) === requestId) {
@@ -336,10 +361,12 @@ export async function invalidateApiCacheAfterMutation(path: string, accessToken?
 
   // Any successful authenticated write can affect the current user's views.
   // Clearing that user's cached reads is deliberately broad and correctness-first.
-  if (scope && scope !== "public") await clearScope(scope);
-
   const publicPrefixes = publicPrefixesAffectedBy(path);
-  if (publicPrefixes.length) await clearPublicPrefixes(publicPrefixes);
+  // Both invalidations start synchronously before any asynchronous disk work.
+  const publicCleanup=clearPublicPrefixes(publicPrefixes);
+  if (scope && scope !== "public") await clearScope(scope);
+  await publicCleanup;
+  publishPublicInvalidation(publicPrefixes);
 }
 
 export async function clearActiveUserApiCache() {
