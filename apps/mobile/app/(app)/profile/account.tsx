@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../src/providers/ConfirmationToastProvider";
 import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -44,7 +45,7 @@ export default function AccountProfileScreen(){
   const [mapError,setMapError]=useState(false);
   const [fieldErrors,setFieldErrors]=useState<FieldErrors>({});
   const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState<string|null>(null);
+  const [message,setMessage]=[null,useConfirmationToast()] as const;
   const [formError,setFormError]=useState<string|null>(null);
 
   useEffect(()=>{
