@@ -167,6 +167,29 @@ try{
  await assert.rejects(()=>growth42.memberAnnouncements(b,managed),{code:"TEAM_MEMBER_REQUIRED"});
  await pool.query("update team_memberships set status='ACTIVE',left_at=null where team_id=$1 and user_id=$2",[managed,b]);
  assert.equal((await growth42.memberAnnouncements(b,managed)).announcements[0]?.id,announce42.id);
+ // Phase 97: private targeting, draft attachment, delivery receipt and scheduled publication.
+ const draft97=await growth42.createAnnouncement(owner39,managed,{title:"QA training",body:"Private targeted message",audience:"SELECTED",selectedRecipientIds:[b],status:"DRAFT",category:"TRAINING",priority:"URGENT",requireAcknowledgment:true});
+ assert.equal((await growth42.memberAnnouncements(b,managed)).announcements.some(x=>x.id===draft97.id),false);
+ const pdf97=Buffer.from("%PDF-1.4\n");
+ await growth42.uploadAnnouncementAttachment(owner39,managed,draft97.id,"training.pdf","application/pdf",pdf97);
+ await assert.rejects(()=>growth42.downloadAnnouncementAttachment(b,managed,draft97.id),{code:"ANNOUNCEMENT_NOT_FOUND"});
+ await growth42.updateAnnouncement(owner39,managed,draft97.id,{title:"QA training",body:"Private targeted message",status:"SENT"});
+ assert.equal((await growth42.memberAnnouncements(b,managed)).announcements.some(x=>x.id===draft97.id),true);
+ assert.equal((await growth42.downloadAnnouncementAttachment(b,managed,draft97.id)).attachment.contentBase64,pdf97.toString("base64"));
+ await assert.rejects(()=>growth42.downloadAnnouncementAttachment(owner42,managed,draft97.id),{code:"TEAM_MEMBER_REQUIRED"});
+ await assert.rejects(()=>growth42.uploadAnnouncementAttachment(owner39,managed,draft97.id,"training.pdf","application/pdf",pdf97),{code:"ANNOUNCEMENT_ATTACHMENT_LOCKED"});
+ const read97=await growth42.openAnnouncement(b,managed,draft97.id);
+ assert.ok(read97.announcement.readAt);assert.equal(read97.announcement.acknowledgedAt,null);
+ assert.ok((await growth42.openAnnouncement(b,managed,draft97.id,true)).announcement.acknowledgedAt);
+ const receipts97=await growth42.announcementReceipts(owner39,managed,draft97.id);
+ assert.equal(receipts97.recipients.length,1);assert.equal(receipts97.recipients[0]?.userId,b);assert.ok(receipts97.recipients[0]?.acknowledgedAt);
+ const scheduled97=await growth42.createAnnouncement(owner39,managed,{title:"QA schedule",body:"Scheduled message",status:"SCHEDULED",scheduledAt:new Date(now.getTime()+60000).toISOString()});
+ assert.equal((await growth42.memberAnnouncements(b,managed)).announcements.some(x=>x.id===scheduled97.id),false);
+ await new TeamManagerPhase3Service(db,()=>new Date(now.getTime()+120000)).dispatchDueAnnouncements();
+ assert.equal((await growth42.memberAnnouncements(b,managed)).announcements.some(x=>x.id===scheduled97.id),true);
+ await growth42.deleteAnnouncement(owner39,managed,draft97.id);await growth42.deleteAnnouncement(owner39,managed,scheduled97.id);
+ console.log("Phase 97 PostgreSQL announcement targeting, draft attachments, authorization, acknowledgment and schedule passed.");
+
  await repo.removeMember(managed,owner39,b,now);
  await assert.rejects(()=>growth42.memberAnnouncements(b,managed),{code:"TEAM_MEMBER_REQUIRED"});
  await assert.rejects(()=>growth42.updatePost(owner42,managed,post42.id,{body:"Not allowed",imageUrl:null}),{code:"TEAM_MANAGER_REQUIRED"});
