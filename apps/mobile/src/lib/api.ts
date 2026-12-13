@@ -969,6 +969,8 @@ export const teamGrowthApi={
   createAnnouncement:(token:string,teamId:string,input:{title:string;body:string})=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/announcements`,
       {method:"POST",body:JSON.stringify(input)},token),
+  updateAnnouncement:(token:string,teamId:string,id:string,input:{title:string;body:string})=>
+    request<{updated:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}`,{method:"PUT",body:JSON.stringify(input)},token),
   deleteAnnouncement:(token:string,teamId:string,id:string)=>
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}`,{method:"DELETE"},token),
   challenge:(token:string,teamId:string,input:{toTeamId:string;proposedAt:string;venueName:string|null;message:string|null})=>
