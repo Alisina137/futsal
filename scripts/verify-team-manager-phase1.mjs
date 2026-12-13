@@ -36,7 +36,7 @@ for(const guard of [
   'const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true',
   'const visibleTeams=teamsActor===token?teams:[]',
   'setTeam(null);setOverview(null);setLoadedTeamKey(null)',
-  'setCoverPreview(null);setShowVenues(false);setVenueSearch("");setVenues([])',
+  'setCoverPreview(null);setManagementField(null)',
 ])check(dash.includes(guard),"Team dashboard missing resilience guard: "+guard);
 check(!dash.includes('Promise.all([teamApi.mine')&&
   !dash.includes('setPrivacy(roster.team.privacy);setRequests(joined.requests);'),
