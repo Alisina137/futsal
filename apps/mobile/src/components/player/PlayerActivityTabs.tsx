@@ -141,7 +141,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
       if(active){setData(null);setActivityActor(null);
         setActivityError(e instanceof ApiRequestError?e.message:t("pd2.loadError"));}
     }).finally(()=>{if(active)setLoading(false);});
-    void dashboardLiveRead(token,"player-bookings",()=>bookingApi.mine(token)).then(result=>{
+    void dashboardLiveRead(token,"player-bookings",()=>bookingApi.mine(token),false).then(result=>{
       if(active){setBookings(result.bookings);setBookingActor(token);}
     }).catch(e=>{
       if(active){setBookings([]);setBookingActor(null);

@@ -2,7 +2,7 @@ import {useOwnerDesktopWorkspace} from "./OwnerWorkspaceContext";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {OwnerOnboardingStatus} from "@leaguekick/contracts";
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSnapshotAfterAccess} from "../../lib/api-cache";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {AppState,Pressable,ScrollView,StyleSheet,View} from "react-native";
@@ -83,11 +83,18 @@ export function OwnerDashboard(){
         setLoaded({token,date,status,snapshot:null,statusError:null});
         return;
       }
+      const venueId=status.venue.id;
+      const prove=(value:typeof status)=>value.venue?.id===venueId;
+      const cachedCompetitions=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof competitionApi.ownerList>>,typeof status>(token,"owner-competitions:"+venueId,"owner-status",status,prove);
+      const cachedAnalytics=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof ownerApi.analytics>>,typeof status>(token,"owner-analytics:"+venueId+":"+date,"owner-status",status,prove);
+      if(cachedCompetitions||cachedAnalytics){
+        setLoaded(previous=>previous?.token===token&&previous.date===date&&previous.status?.venue?.id===venueId?previous:{token,date,status,statusError:null,snapshot:{day:null,pending:null,competitions:cachedCompetitions?.competitions??null,analytics:ownerOverviewAnalytics(cachedAnalytics,addDays(date,-6),date),failures:["calendar","pending"]}}});
+      }
       const settled=await Promise.allSettled([
-        dashboardLiveRead(token,"owner-calendar:"+date,()=>ownerApi.timetableCalendar(token,date,date,null)),
-        dashboardLiveRead(token,"owner-pending",()=>ownerApi.pendingBookings(token)),
-        dashboardLiveRead(token,"owner-competitions",()=>competitionApi.ownerList(token)),
-        dashboardLiveRead(token,"owner-analytics:"+date,()=>ownerApi.analytics(token,addDays(date,-6),date)),
+        dashboardLiveRead(token,"owner-calendar:"+venueId+":"+date,()=>ownerApi.timetableCalendar(token,date,date,null),false),
+        dashboardLiveRead(token,"owner-pending:"+venueId,()=>ownerApi.pendingBookings(token),false),
+        dashboardLiveRead(token,"owner-competitions:"+venueId,()=>competitionApi.ownerList(token)),
+        dashboardLiveRead(token,"owner-analytics:"+venueId+":"+date,()=>ownerApi.analytics(token,addDays(date,-6),date)),
       ] as const);
       if(request!==generation.current)return;
       const [calendar,pending,competitions,analytics]=settled;

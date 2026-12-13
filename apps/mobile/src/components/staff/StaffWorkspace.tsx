@@ -1,7 +1,7 @@
 import {useSmartBackGuard,useBackInterceptor} from "../../hooks/useSmartBackGuard";
 import {useCallback,useRef,useState} from "react";
 import {Alert,View} from "react-native";
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSnapshotAfterAccess} from "../../lib/api-cache";
 import {useFocusEffect} from "expo-router";
 import {spacing} from "@leaguekick/design-tokens";
 import {staffAccessSchema,staffWorkItemSchema,staffBlockSchema,staffAttendanceSchema,staffPaymentSummarySchema,staffAnalyticsSchema,promotionDtoSchema,venueAvailabilityResponseSchema,dateOnlySchema,manualBookingRequestSchema,promotionCreateRequestSchema,staffPaymentRequestSchema,venueBlockRequestSchema,attendanceUpdateSchema,type StaffAccess,type StaffWorkItem,type StaffBlock,type StaffAttendance,type StaffPaymentSummary,type StaffAnalytics,type AvailabilitySlotDto,type PromotionDto,type VenueStaffPermission,type AttendanceUpdate,type StaffPaymentRequest} from "@leaguekick/contracts";
@@ -36,34 +36,40 @@ export function StaffWorkspace(){
   const g=++generation.current;
   setLoading(true);setAccess(null);setItems([]);setSlots([]);setBlocks([]);setPromotions([]);setAnalytics(null);setSlot(null);clearDetail();setMessage("");
   if(!token||!isOnline||accessState!=="active"){setLoading(false);return;}
-  try{const a=staffAccessSchema.parse(await dashboardLiveRead(token,"staff-access",()=>staffApi.access(token)));if(g!==generation.current)return;
+  try{const rawAccess=await dashboardLiveRead(token,"staff-access",()=>staffApi.access(token));const a=staffAccessSchema.parse(rawAccess);if(g!==generation.current)return;
    const available=choices(a),next=available.includes(requested)?requested:available[0]??"reservations";setTab(next);
-   if(next==="reservations"&&available.length){const r=await dashboardLiveRead(token,"staff-work-items",()=>staffApi.workItems(token));if(g!==generation.current)return;setItems(staffWorkItemSchema.array().parse(r.items));}
-   if(next==="availability"){if(!dateOnlySchema.safeParse(day).success)throw Error("DATE");const r=venueAvailabilityResponseSchema.parse(await dashboardLiveRead(token,"staff-availability:"+day,()=>staffApi.availability(token,day)));if(g!==generation.current)return;if(r.venue.id!==a.venueId||r.date!==day)throw Error("SCOPE");setSlots(r.slots);}
-   if(next==="blocks"){const r=await dashboardLiveRead(token,"staff-blocks",()=>staffApi.blocks(token));if(g!==generation.current)return;setBlocks(staffBlockSchema.array().parse(r.blocks));}
-   if(next==="promotions"){const r=await dashboardLiveRead(token,"staff-promotions",()=>staffApi.promotions(token));if(g!==generation.current)return;setPromotions(promotionDtoSchema.array().parse(r.promotions));}
-   if(next==="analytics"){const r=staffAnalyticsSchema.parse(await dashboardLiveRead(token,"staff-analytics",()=>staffApi.analytics(token)));if(g!==generation.current)return;setAnalytics(r);}
+   const scope=a.venueId+":"+[...a.permissions].sort().join(",");
+   const prove=(raw:typeof rawAccess)=>{const v=staffAccessSchema.safeParse(raw);return v.success&&v.data.venueId===a.venueId&&[...v.data.permissions].sort().join(",")===[...a.permissions].sort().join(",");};
+   if(next==="reservations"&&available.length){const cached=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof staffApi.workItems>>,typeof rawAccess>(token,"staff-work-items:"+scope,"staff-access",rawAccess,prove);if(cached){setItems(staffWorkItemSchema.array().parse(cached.items));setAccess(a);}}
+   if(next==="blocks"){const cached=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof staffApi.blocks>>,typeof rawAccess>(token,"staff-blocks:"+scope,"staff-access",rawAccess,prove);if(cached){setBlocks(staffBlockSchema.array().parse(cached.blocks));setAccess(a);}}
+   if(next==="promotions"){const cached=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof staffApi.promotions>>,typeof rawAccess>(token,"staff-promotions:"+scope,"staff-access",rawAccess,prove);if(cached){setPromotions(promotionDtoSchema.array().parse(cached.promotions));setAccess(a);}}
+   if(next==="analytics"){const cached=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof staffApi.analytics>>,typeof rawAccess>(token,"staff-analytics:"+scope,"staff-access",rawAccess,prove);if(cached){setAnalytics(staffAnalyticsSchema.parse(cached));setAccess(a);}}
+   if(next==="reservations"&&available.length){const r=await dashboardLiveRead(token,"staff-work-items:"+scope,()=>staffApi.workItems(token));if(g!==generation.current)return;setItems(staffWorkItemSchema.array().parse(r.items));}
+   if(next==="availability"){if(!dateOnlySchema.safeParse(day).success)throw Error("DATE");const r=venueAvailabilityResponseSchema.parse(await dashboardLiveRead(token,"staff-availability:"+day,()=>staffApi.availability(token,day),false));if(g!==generation.current)return;if(r.venue.id!==a.venueId||r.date!==day)throw Error("SCOPE");setSlots(r.slots);}
+   if(next==="blocks"){const r=await dashboardLiveRead(token,"staff-blocks:"+scope,()=>staffApi.blocks(token));if(g!==generation.current)return;setBlocks(staffBlockSchema.array().parse(r.blocks));}
+   if(next==="promotions"){const r=await dashboardLiveRead(token,"staff-promotions:"+scope,()=>staffApi.promotions(token));if(g!==generation.current)return;setPromotions(promotionDtoSchema.array().parse(r.promotions));}
+   if(next==="analytics"){const r=staffAnalyticsSchema.parse(await dashboardLiveRead(token,"staff-analytics:"+scope,()=>staffApi.analytics(token)));if(g!==generation.current)return;setAnalytics(r);}
    if(g===generation.current)setAccess(a);
-  }catch{if(g===generation.current)setMessage(t("phase87.loadError"));}finally{if(g===generation.current)setLoading(false);}
+  }catch{if(g===generation.current){setAccess(null);setItems([]);setSlots([]);setBlocks([]);setPromotions([]);setAnalytics(null);setMessage(t("phase87.loadError"));}}finally{if(g===generation.current)setLoading(false);}
  },[token,isOnline,accessState,t]);
  const lastView=useRef({tab,date});lastView.current={tab,date};
  useFocusEffect(useCallback(()=>{void load(lastView.current.tab,lastView.current.date);return()=>{generation.current++;setAccess(null);};},[load]));
  function refresh(){if(!lock.current)void load(tab,date);}
  async function run(fn:()=>Promise<unknown>){
-  if(!token||!isOnline||!access||lock.current)return;
+  if(!token||!isOnline||!access||loading||lock.current)return;
   lock.current=true;setBusy(true);setMessage("");const g=generation.current;
   try{await fn();if(g===generation.current&&actor.current===token){await load(tab,date);setMessage(t("phase87.saved"));}}
   catch(e){if(g===generation.current){setMessage(e instanceof ApiRequestError&&e.code==="PAYMENT_RECONCILIATION_REQUIRED"?t("phase87.reconcile"):t("phase87.loadError"));}}
   finally{lock.current=false;setBusy(false);}
  }
  function confirm(fn:()=>Promise<unknown>){Alert.alert(t("phase87.confirm"),undefined,[{text:t("phase85.cancel"),style:"cancel"},{text:t("phase87.confirm"),onPress:()=>void run(fn)}]);}
- async function select(row:StaffWorkItem){if(!token||lock.current||pending)return;const g=++generation.current;setSelected(row);setAttendance(null);setPayments(null);setAmount("");setReason("");setMessage("");
+ async function select(row:StaffWorkItem){if(!token||loading||lock.current||pending)return;const g=++generation.current;setSelected(row);setAttendance(null);setPayments(null);setAmount("");setReason("");setMessage("");
   try{if(has("CHECK_IN_CUSTOMERS")){const r=staffAttendanceSchema.parse(await staffApi.attendance(token,row.id));if(g===generation.current)setAttendance(r);}
    if(has("VIEW_PAYMENTS")){const r=staffPaymentSummarySchema.parse(await staffApi.payments(token,row.id));if(g===generation.current)setPayments(r);}
   }catch{if(g===generation.current)setMessage(t("phase87.loadError"));}
  }
  async function record(){
-  if(!token||(!selected&&!pending)||!has("RECORD_PAYMENTS")||lock.current||!isOnline)return;
+  if(!token||loading||(!selected&&!pending)||!has("RECORD_PAYMENTS")||lock.current||!isOnline)return;
   const n=Number(normalizeLocalizedDigits(amount));if(!pending&&(!Number.isInteger(n)||n<=0||n>1000000)){setMessage(t("phase87.loadError"));return;}
   const g=generation.current;lock.current=true;setBusy(true);setMessage("");
   try{let request=pending;if(!request){const key=await staffApi.paymentKey(token,selected!.id);if(g!==generation.current)return;request={bookingId:selected!.id,input:staffPaymentRequestSchema.parse({amountAfn:n,method,requestId:key.requestId})};setPending(request);}
@@ -85,10 +91,10 @@ export function StaffWorkspace(){
   <Card><AppText variant="title" weight="bold">{t("phase87.workspace")}</AppText>{access?<AppText weight="semibold">{access.venueName}</AppText>:null}
    <Button label={t("phase87.refresh")} variant="secondary" disabled={busy||loading||!!pending} onPress={refresh}/>
    <Button label={t("common.signOut")} variant="ghost" disabled={busy} onPress={()=>void signOut()}/></Card>
-  {loading?<DataLoadingState variant="list" minHeight={180}/>:null}
+  {loading&&!access?<DataLoadingState variant="list" minHeight={180}/>:null}
   {message?<Card><AppText accessibilityRole="alert">{message}</AppText></Card>:null}
   {!access&&!loading?<Card><AppText>{t("phase86.unavailable")}</AppText></Card>:null}
-  {access?<>{pending&&!selected?<Card><AppText accessibilityRole="alert">{t("phase87.paymentFailed")}</AppText><Button label={t("phase87.retrySame")} loading={busy} disabled={!isOnline||busy||!has("RECORD_PAYMENTS")} onPress={()=>void record()}/></Card>:null}<View style={rowStyle}>{choices(access).map(v=><Button key={v} label={t(("phase87."+v) as never)} variant="secondary" selected={tab===v} disabled={!ready} onPress={()=>changeTab(v)}/>)}</View>
+  {access?<>{pending&&!selected?<Card><AppText accessibilityRole="alert">{t("phase87.paymentFailed")}</AppText><Button label={t("phase87.retrySame")} loading={busy} disabled={!isOnline||busy||loading||!has("RECORD_PAYMENTS")} onPress={()=>void record()}/></Card>:null}<View style={rowStyle}>{choices(access).map(v=><Button key={v} label={t(("phase87."+v) as never)} variant="secondary" selected={tab===v} disabled={!ready} onPress={()=>changeTab(v)}/>)}</View>
    {!choices(access).length?<Card><AppText>{t("phase87.noAccess")}</AppText></Card>:null}
    {tab==="reservations"&&choices(access).includes("reservations")?<><Card><AppText weight="bold">{t("phase87.reservations")}</AppText>{!items.length?<AppText muted>{t("phase87.empty")}</AppText>:items.map(r=><Button key={r.id} label={r.areaName+" · "+format(r.startsAt)+" · "+r.status} selected={selected?.id===r.id} variant="secondary" disabled={!ready} onPress={()=>void select(r)}/>)}</Card>
     {selected?<Card><AppText weight="bold">{selected.areaName} · {format(selected.startsAt)}</AppText>

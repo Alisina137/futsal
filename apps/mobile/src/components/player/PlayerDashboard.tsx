@@ -319,7 +319,7 @@ export function PlayerDashboard(){
       }
     }finally{if(actorIdRef.current===actorId&&tokenRef.current===token){actionRef.current=false;setBusy(null);}}
   }
-  const teams=data?.teams??[];
+  const teams=loading?[]:data?.teams??[];
   const selected=teams.find(x=>x.id===data?.selectedTeamId)??teams[0]??null;
   const selectedRole=data?.profile.teams.find(x=>x.id===selected?.id)?.role??null;
   const pendingInvites=(data?.invitations??[])
@@ -375,7 +375,7 @@ export function PlayerDashboard(){
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={tr("editProfile")} onPress={()=>router.push("/profile/player")} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:isRTL?"flex-end":"flex-start"}}>
         <AppText weight="semibold" numberOfLines={1} style={{fontSize:15}}>{profile?.publicDisplayName??session?.user.displayName??tr("playerDashboard")}</AppText>
-        <AppText variant="caption" muted numberOfLines={1}>{[selected?.name??tr("noCurrentTeam"),profile?.position?t(`teams.position.${profile.position}` as never):"",data?.selectedShirtNumber!=null?"#"+data.selectedShirtNumber:""].filter(Boolean).join(" · ")}</AppText>
+        <AppText variant="caption" muted numberOfLines={1}>{[loading?"":selected?.name??tr("noCurrentTeam"),profile?.position?t(`teams.position.${profile.position}` as never):"",!loading&&data?.selectedShirtNumber!=null?"#"+data.selectedShirtNumber:""].filter(Boolean).join(" · ")}</AppText>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t("pd1.refreshDashboard")}
         accessibilityState={{disabled:loading||busy!==null}}
@@ -423,7 +423,7 @@ export function PlayerDashboard(){
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
     {loading&&!data?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
-      {loading&&tab!=="overview"?<DataLoadingState variant="list" minHeight={120}/>:null}
+      {loading&&(tab==="teams"||tab==="settings")?<DataLoadingState variant="list" minHeight={120}/>:null}
       {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={loading}
         onSchedule={()=>{setActivityTab("schedule");choose("activity");}}
         onMatches={()=>{setActivityTab("matches");choose("activity");}}
@@ -708,7 +708,7 @@ export function PlayerDashboard(){
           onPress={()=>router.push(hasManager?"/dashboard":"/owner/competitions")}/>:null}
       </View>:null}
 
-      {tab==="activity"&&!loading?<PlayerActivityTabs tab={activityTab} token={token!} teams={teams}/>:null}
+      {tab==="activity"?<PlayerActivityTabs tab={activityTab} token={token!} teams={loading?[]:teams}/>:null}
       {tab==="career"?<PlayerCareerTabs tab={careerTab} token={token!}/>:null}
     </>:null}
     </View>
