@@ -152,7 +152,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!stillCurrent()) return "unchanged";
       const currentRoles = [...snapshot.user.roles].sort().join(",");
       const nextRoles = [...user.roles].sort().join(",");
-      if (currentRoles !== nextRoles){setApiCacheUserScope(null,null);return refreshSession();}
+      // Drop all old-role snapshots before requesting a token with the new grants.
+      if (currentRoles !== nextRoles) setApiCacheUserScope(null,null);
+      if (currentRoles !== nextRoles) return refreshSession();
       setApiCacheUserScope(snapshot.user.id,snapshot.accessToken);
       setAccessState("active");
       if (JSON.stringify(snapshot.user) !== JSON.stringify(user)) {
