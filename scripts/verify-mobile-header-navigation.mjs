@@ -13,7 +13,7 @@ const tabs = read("apps/mobile/app/(app)/(tabs)/_layout.tsx");
 const localization = read("packages/localization/src/index.ts");
 
 assert(header.includes('name="menu-outline"'), "Header must expose a hamburger menu button.");
-assert(header.includes('style={styles.header}'), "Header must use the fixed physical left/right layout.");
+assert(header.includes('style={[styles.header,compact&&styles.compactHeader]}') && header.includes('flexDirection:"row"'), "Header must use the fixed physical left/right layout.");
 assert(header.includes('else router.navigate("/settings")')&&header.includes('router.navigate("/profile/account")'), "Top-right profile control must open Profile.");
 assert(header.includes('user?.profileImageUrl'), "Header profile control must render the profile image when available.");
 assert(header.includes('href:"/home"'), "Hamburger menu must include Home.");
