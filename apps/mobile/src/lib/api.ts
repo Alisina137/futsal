@@ -929,7 +929,16 @@ export const teamPublicApi={
 
 export type TeamGrowthPost={id:string;body:string;imageUrl:string|null;publishedAt:string;
   likeCount:number;commentCount:number};
-export type TeamGrowthAnnouncement={id:string;teamId:string;authorId:string;title:string;body:string;createdAt:string;updatedAt:string};
+export type AnnouncementCategory="GENERAL"|"TRAINING"|"MATCH"|"MEETING"|"FINANCIAL"|"ADMINISTRATIVE"|"EMERGENCY";
+export type AnnouncementPriority="NORMAL"|"IMPORTANT"|"URGENT";
+export type AnnouncementStatus="DRAFT"|"SCHEDULED"|"SENT"|"ARCHIVED";
+export type AnnouncementAudience="ALL"|"PLAYERS"|"CAPTAINS"|"SELECTED";
+export type AnnouncementInput={title:string;body:string;category?:AnnouncementCategory;priority?:AnnouncementPriority;status?:AnnouncementStatus;pinned?:boolean;notifyMembers?:boolean;requireAcknowledgment?:boolean;audience?:AnnouncementAudience;selectedRecipientIds?:string[];scheduledAt?:string|null};
+export type TeamGrowthAnnouncement={id:string;teamId:string;authorId:string;title:string;body:string;createdAt:string;updatedAt:string;
+  category?:AnnouncementCategory;priority?:AnnouncementPriority;status?:AnnouncementStatus;pinned?:boolean;notifyMembers?:boolean;requireAcknowledgment?:boolean;audience?:AnnouncementAudience;selectedRecipientIds?:string[];
+  scheduledAt?:string|null;publishedAt?:string|null;recipientTotal?:number|null;readCount?:number|null;acknowledgedCount?:number|null;readAt?:string|null;acknowledgedAt?:string|null;lastRemindedAt?:string|null};
+export type AnnouncementRecipient={userId:string;displayName:string;readAt:string|null;acknowledgedAt:string|null};
+export type AnnouncementRosterMember={userId:string;displayName:string;role:string};
 export type TeamGrowthChallenge={id:string;fromTeamId:string;toTeamId:string;opponentName:string;proposedAt:string;
   venueName:string|null;message:string|null;status:string;respondedAt:string|null;createdAt:string};
 export type TeamGrowthPlayer={userId:string;displayName:string;matches:number;goals:number;assists:number;
@@ -966,11 +975,19 @@ export const teamGrowthApi={
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/posts/${id}`,{method:"DELETE"},token),
   announcements:(token:string,teamId:string)=>
     request<{announcements:TeamGrowthAnnouncement[]}>(`/api/v1/teams/${teamId}/announcements`,{cache:"no-store"},token),
-  createAnnouncement:(token:string,teamId:string,input:{title:string;body:string})=>
+  createAnnouncement:(token:string,teamId:string,input:AnnouncementInput)=>
     request<{id:string}>(`/api/v1/teams/${teamId}/manager/announcements`,
       {method:"POST",body:JSON.stringify(input)},token),
-  updateAnnouncement:(token:string,teamId:string,id:string,input:{title:string;body:string})=>
+  updateAnnouncement:(token:string,teamId:string,id:string,input:AnnouncementInput)=>
     request<{updated:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}`,{method:"PUT",body:JSON.stringify(input)},token),
+  openAnnouncement:(token:string,teamId:string,id:string,acknowledge=false)=>
+    request<{announcement:TeamGrowthAnnouncement}>(`/api/v1/teams/${teamId}/announcements/${id}/${acknowledge?"acknowledge":"open"}`,{method:"POST",cache:"no-store"},token),
+  announcementRoster:(token:string,teamId:string)=>
+    request<{members:AnnouncementRosterMember[]}>(`/api/v1/teams/${teamId}/manager/announcement-roster`,{cache:"no-store"},token),
+  announcementReceipts:(token:string,teamId:string,id:string)=>
+    request<{tracked:boolean;recipients:AnnouncementRecipient[]}>(`/api/v1/teams/${teamId}/manager/announcements/${id}/receipts`,{cache:"no-store"},token),
+  remindAnnouncement:(token:string,teamId:string,id:string)=>
+    request<{recipientCount:number}>(`/api/v1/teams/${teamId}/manager/announcements/${id}/remind`,{method:"POST"},token),
   deleteAnnouncement:(token:string,teamId:string,id:string)=>
     request<{deleted:boolean}>(`/api/v1/teams/${teamId}/manager/announcements/${id}`,{method:"DELETE"},token),
   challenge:(token:string,teamId:string,input:{toTeamId:string;proposedAt:string;venueName:string|null;message:string|null})=>
