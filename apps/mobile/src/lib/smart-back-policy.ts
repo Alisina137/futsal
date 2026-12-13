@@ -62,6 +62,8 @@ export function decideBack(input:{path:string;roles:readonly UserRole[];authenti
  if(input.completedTarget&&normalizeBackPath(input.completedTarget)!==path&&allowed(input.completedTarget,roles,authenticated))return {kind:"route",path:input.completedTarget};
  if(authenticated&&authPaths.has(path))return {kind:"route",path:fallback};
  if(path===fallback||(authenticated&&path==="/dashboard"&&roles.includes("REFEREE")))return {kind:"exit"};
+ // A dashboard-opened inbox is a secondary destination, not a public tab switch.
+ if(path==="/notifications"&&roles.includes("TEAM_MANAGER")&&previous?.path==="/dashboard"&&current?.path===path&&current.origin===previous.key&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};
  if(isBackRoot(path))return {kind:"route",path:fallback};
  if(!allowed(path,roles,authenticated))return {kind:"route",path:fallback};
  if(previous&&current?.path===path&&current.origin===previous.key&&previous.path!==path&&!previous.completed&&allowed(previous.path,roles,authenticated))return {kind:"pop"};

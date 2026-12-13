@@ -1,7 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,layout} from "@leaguekick/design-tokens";
 import type {NotificationDto,NotificationListFilter} from "@leaguekick/contracts";
-import {router,useFocusEffect} from "expo-router";
+import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
+import {smartBack} from "../../src/lib/smart-back";
 import {useCallback,useMemo,useRef,useState} from "react";
 import {Alert,AppState,Modal,Pressable,ScrollView,SectionList,StyleSheet,View,useWindowDimensions} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -93,14 +94,17 @@ function daysBetween(a:string,b:string){
 }
 export default function NotificationsScreen(){
   const {session}=useAuth();
-  // A changed session mounts a fresh inbox, never exposing the previous account.
-  return <NotificationInbox key={session?.accessToken??"signed-out"} token={session?.accessToken}/>;
+  const {returnTo,unread}=useLocalSearchParams<{returnTo?:string;unread?:string}>();
+  const managerContext=returnTo==="team-overview"&&!!session?.user.roles.includes("TEAM_MANAGER");
+  const initialFilter:NotificationListFilter=managerContext&&unread==="1"?"UNREAD":"ALL";
+  // A changed session or entry context mounts a fresh inbox, never exposing the previous account.
+  return <NotificationInbox key={(session?.accessToken??"signed-out")+":"+managerContext+":"+initialFilter} token={session?.accessToken} managerContext={managerContext} initialFilter={initialFilter}/>;
 }
-function NotificationInbox({token}:{token:string|undefined}){
+function NotificationInbox({token,managerContext,initialFilter}:{token:string|undefined;managerContext:boolean;initialFilter:NotificationListFilter}){
   const {t,isRTL,language}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const direction=isRTL?"row-reverse":"row";
-  const [filter,setFilter]=useState<NotificationListFilter>("ALL");
+  const [filter,setFilter]=useState<NotificationListFilter>(initialFilter);
   const [items,setItems]=useState<NotificationDto[]>([]);
   const [unreadCount,setUnreadCount]=useState(0);
   const [,setTotal]=useState(0);
@@ -346,16 +350,17 @@ function NotificationInbox({token}:{token:string|undefined}){
     </Card>:null}
   </View>;
   return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
-    <AppHeader/><PublicTopNavigation/>
+    {!managerContext?<><AppHeader/><PublicTopNavigation/></>:null}
     <View style={[styles.top,{paddingHorizontal:pagePadding(width)}]}>
       <View style={[styles.heading,{flexDirection:direction}]}>
-        <AppText variant="title" weight="bold" style={{flex:1,minWidth:0}}>{t("notifications.title")}</AppText>
+        {managerContext?<Pressable accessibilityRole="button" accessibilityLabel={t("owner.back")} onPress={()=>smartBack()} style={styles.settings}><Ionicons name={isRTL?"chevron-forward":"chevron-back"} size={18} color={colors.primary}/></Pressable>:null}
+        <AppText variant={managerContext?"bodyLarge":"title"} weight="bold" style={{flex:1,minWidth:0}}>{t("notifications.title")}</AppText>
         <Pressable testID="notification-inbox-menu" accessibilityRole="button" accessibilityLabel={t("notifications.moreActions")}
           accessibilityState={{expanded:menu?.kind==="inbox"}} onPress={()=>setMenu({kind:"inbox"})} style={styles.settings}>
           <Ionicons name="ellipsis-horizontal" color={colors.textMuted} size={22}/>
         </Pressable>
         <Pressable testID="notification-settings" accessibilityRole="button" accessibilityLabel={t("notifications.preferences")}
-          onPress={()=>router.push("/notifications/preferences")} style={styles.settings}>
+          onPress={()=>managerContext?router.push({pathname:"/notifications/preferences",params:{returnTo:"team-overview"}}):router.push("/notifications/preferences")} style={styles.settings}>
           <Ionicons name="options-outline" color={colors.primary} size={22}/>
         </Pressable>
       </View>
@@ -405,14 +410,14 @@ function NotificationInbox({token}:{token:string|undefined}){
         return <View testID={`notification-${item.id}`} style={[styles.item,first&&styles.first,last&&styles.last,unread&&styles.unreadItem,{flexDirection:direction}]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${title(item)}. ${body(item)}. ${unread?t("notifications.unread"):""}`}
             accessibilityState={{busy}} disabled={busy} onPress={()=>void openItem(item)}
-            style={({pressed})=>[styles.itemPress,{flexDirection:direction},pressed&&styles.pressed]}>
-            <View style={[styles.typeIcon,{backgroundColor:tone.background}]}><Ionicons name={ICONS[item.type]} size={22} color={tone.color}/></View>
+            style={({pressed})=>[styles.itemPress,managerContext&&{padding:8,gap:6},{flexDirection:direction},pressed&&styles.pressed]}>
+            <View style={[styles.typeIcon,managerContext&&{width:30,height:30,borderRadius:8},{backgroundColor:tone.background}]}><Ionicons name={ICONS[item.type]} size={managerContext?17:22} color={tone.color}/></View>
             <View style={styles.itemCopy}>
               <View style={[styles.titleRow,{flexDirection:direction}]}>
-                <AppText weight={unread?"bold":"medium"} style={styles.itemTitle}>{title(item)}</AppText>
+                <AppText weight={unread?"bold":"medium"} style={[styles.itemTitle,managerContext&&{fontSize:13,lineHeight:18}]}>{title(item)}</AppText>
                 {unread?<View style={styles.dot}/>:null}
               </View>
-              <AppText style={styles.message} muted>{body(item)}</AppText>
+              <AppText style={[styles.message,managerContext&&{fontSize:12,lineHeight:17}]} muted>{body(item)}</AppText>
               <AppText variant="caption" muted>{formatPostTimeAgo(item.createdAt,language)}</AppText>
             </View>
           </Pressable>

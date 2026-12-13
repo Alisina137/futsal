@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8");
+const root="apps/mobile/src/",app="apps/mobile/app/(app)/";
+const o=read(root+"components/team-manager/TeamManagerOverviewPanel.tsx"),s=read(app+"role-subscriptions/[role].tsx"),n=read(app+"notifications.tsx"),p=read(app+"notifications/preferences.tsx"),b=read(root+"lib/smart-back-policy.ts");
+for(const marker of ['returnTo:"team-overview"','teamId:team.id','unread:"1"'])assert.ok(o.includes(marker),marker);
+for(const marker of ['team.managerUserId===userId','slot.teamId===owned.id&&slot.userId===userId','teamApi.requestSlot(token,reference.trim(),slot.id)','session.user.emailVerified','expectedMonthlyPriceAfn:offer.monthlyPriceAfn','useSmartBackGuard','CompactActionHeader','formatLocalDateTimeParts','returnToTeam?smartBack()'])assert.ok(s.includes(marker),marker);
+for(const marker of ['managerContext&&unread==="1"?"UNREAD":"ALL"','useState<NotificationListFilter>(initialFilter)','notificationApi.markRead','publishNotificationUnread','SectionList','returnTo:"team-overview"','smartBack()'])assert.ok(n.includes(marker),marker);
+for(const marker of ['CompactActionHeader','smartBack()','notificationApi.updatePreferences','generation.current','row-reverse'])assert.ok(p.includes(marker),marker);
+assert.ok(b.indexOf('path==="/notifications"&&roles.includes("TEAM_MANAGER")')<b.indexOf('if(isBackRoot(path))'));
+assert.ok(b.includes('current.origin===previous.key&&!previous.completed&&allowed(previous.path,roles,authenticated)'));
+const l=read("packages/localization/src/index.ts");
+for(const key of ["tm94.managerOnly","tmBilling.renew","tmBilling.approvalHint","tm8.selectedTeamStatus","tm8.selectedTeamExpiry","roles.subscription.CANCELLED","roles.checkSubscription","notifications.preferences"])assert.equal(l.split('"'+key+'"').length-1,3,key);
+console.log("Phase 94C selected-team renewal, contextual inbox, navigation and localization source checks passed");

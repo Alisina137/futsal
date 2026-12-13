@@ -88,8 +88,8 @@ export function TeamManagerOverviewPanel({
     if(item.key==="invitations"){onPlayersSection("INVITATIONS");return;}
     if(item.key==="competitions"){onCompetitionSection("INVITATIONS");return;}
     if(item.key==="rosters"){onCompetitionSection("MINE");return;}
-    if(item.destination==="notifications"){router.push("/notifications");return;}
-    if(item.destination==="subscription"){router.push("/role-subscriptions/team-owner");return;}
+    if(item.destination==="notifications"){router.push({pathname:"/notifications",params:{returnTo:"team-overview",unread:"1"}});return;}
+    if(item.destination==="subscription"){router.push({pathname:"/role-subscriptions/[role]",params:{role:"team-owner",returnTo:"team-overview",teamId:team.id}});return;}
     onOpen(item.destination);
   };
 

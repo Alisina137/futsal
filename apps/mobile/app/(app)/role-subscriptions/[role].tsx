@@ -5,10 +5,12 @@ import {roleSubscriptionOfferDtoSchema,type PaidRole,type RoleSubscriptionOfferD
 import { router, useLocalSearchParams,useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef,useState } from "react";
 import { View } from "react-native";
-import { ApiRequestError, authApi } from "../../../src/lib/api";
+import { ApiRequestError, authApi, teamApi, type TeamExtraSlot } from "../../../src/lib/api";
 import { formatLocalDateTimeParts } from "../../../src/lib/date-time";
 import { AppText } from "../../../src/components/ui/AppText";
 import { Button } from "../../../src/components/ui/Button";
+import {CompactActionHeader,CompactActionButton} from "../../../src/components/ui/CompactActionEditor";
+import {useSmartBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import { Card } from "../../../src/components/ui/Card";
 import { DataLoadingState } from "../../../src/components/ui/DataLoadingState";
 import { Screen } from "../../../src/components/ui/Screen";
@@ -26,11 +28,88 @@ function roleFromSlug(slug: string | undefined): PaidRole | null {
 }
 
 export default function PaidRoleSubscriptionScreen(){
-  const {role,returnTo}=useLocalSearchParams<{role:RoleSlug;returnTo?:string}>();
+  const {role,returnTo,teamId}=useLocalSearchParams<{role:RoleSlug;returnTo?:string;teamId?:string}>();
   const {session}=useAuth();
+  if(role==="team-owner"&&returnTo==="team-overview"&&typeof teamId==="string")return <TeamScope key={(session?.accessToken??"anonymous")+":"+teamId} teamId={teamId}/>;
   return <SubscriptionDetail key={(session?.user.id??"anonymous")+":"+role} rawRole={role} returnToCompetition={returnTo==="competition-admin"}/>;
 }
-function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|undefined;returnToCompetition:boolean}){
+/** Never infer selected-team ownership or renewal scope from route parameters. */
+function TeamScope({teamId}:{teamId:string}){
+ const {session}=useAuth(),{t}=useLocale();
+ const token=session?.accessToken,userId=session?.user.id;
+ const permitted=!!session?.user.roles.includes("TEAM_MANAGER");
+ const [scope,setScope]=useState<{name:string;slot:TeamExtraSlot|null}|null>(null);
+ const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0);
+ useFocusEffect(useCallback(()=>{
+   let active=true;setLoading(true);setError(null);setScope(null);
+   if(!token||!permitted){setLoading(false);setError(t("tm94.managerOnly"));return()=>{active=false;};}
+   void Promise.all([teamApi.mine(token),teamApi.capacity(token)]).then(([mine,capacity])=>{
+     if(!active)return;
+     const owned=mine.teams.find(team=>team.id===teamId&&team.managerUserId===userId);
+     if(!owned){setError(t("tm94.managerOnly"));return;}
+     setScope({name:owned.name,slot:capacity.slots.find(slot=>slot.teamId===owned.id&&slot.userId===userId)??null});
+   }).catch(()=>{if(active)setError(t("roles.subscriptionLoadError"));}).finally(()=>{if(active)setLoading(false);});
+   return()=>{active=false;};
+ },[token,userId,teamId,permitted,retry,t]));
+ if(loading||!scope||!token)return <Screen compact fixedContent={<CompactActionHeader title={t("tm1.subscription")} onClose={()=>smartBack()}/>}>
+   {loading?<DataLoadingState variant="detail" minHeight={180}/>:<><AppText accessibilityRole="alert" muted>{error??t("roles.subscriptionLoadError")}</AppText>{permitted?<CompactActionButton variant="secondary" label={t("common.retry")} onPress={()=>setRetry(n=>n+1)}/>:null}</>}
+ </Screen>;
+ if(scope.slot)return <ExtraTeamSubscription key={scope.slot.id} name={scope.name} initialSlot={scope.slot} token={token}/>;
+ return <SubscriptionDetail rawRole="team-owner" returnToCompetition={false} returnToTeam teamName={scope.name}/>;
+}
+function ExtraTeamSubscription({name,initialSlot,token}:{name:string;initialSlot:TeamExtraSlot;token:string}){
+ const {t,isRTL,language}=useLocale(),{session}=useAuth();
+ const [slot,setSlot]=useState(initialSlot),[reference,setReference]=useState("");
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState<string|null>(null),[error,setError]=useState<string|null>(null);
+ const active=useRef(false),lock=useRef(false);
+ useFocusEffect(useCallback(()=>{active.current=true;return()=>{active.current=false;};},[]));
+ useSmartBackGuard(reference.trim().length>0,busy);
+ const renewable=slot.status==="EXPIRED"||slot.status==="CANCELLED";
+ const date=slot.activeUntil&&Number.isFinite(Date.parse(slot.activeUntil))?formatLocalDateTimeParts(slot.activeUntil,language):null;
+ async function refresh(renew=false){
+   if(!active.current||lock.current||!session?.user.roles.includes("TEAM_MANAGER")||session.user.id!==slot.userId)return;
+   if(renew&&(!renewable||!reference.trim()||!session.user.emailVerified))return;
+   lock.current=true;setBusy(true);setError(null);setMessage(null);
+   try{
+     if(renew){
+       const result=await teamApi.requestSlot(token,reference.trim(),slot.id);
+       if(!active.current)return;
+       if(result.slot.id!==slot.id||result.slot.userId!==slot.userId)throw Error("Unexpected subscription response");
+       setSlot(result.slot);setReference("");setMessage(t("tmBilling.requestSent"));
+     }
+     const capacity=await teamApi.capacity(token);
+     if(!active.current)return;
+     const current=capacity.slots.find(item=>item.id===slot.id&&item.userId===slot.userId&&item.teamId===initialSlot.teamId);
+     if(!current)throw Error("Missing subscription");
+     setSlot(current);
+   }catch(cause){if(active.current)setError(cause instanceof ApiRequestError?cause.message:t(renew?"tmBilling.requestError":"roles.subscriptionLoadError"));}
+   finally{lock.current=false;if(active.current)setBusy(false);}
+ }
+ return <Screen compact testID="phase94c-team-slot-subscription" fixedContent={<CompactActionHeader title={t("tm1.subscription")} busy={busy} onClose={()=>smartBack()}/>}>
+   <Card style={{padding:10,gap:8}}>
+     <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{name}</AppText>
+     <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"baseline",gap:6,flexWrap:"wrap"}}>
+       <AppText weight="bold" style={{fontSize:19,color:colors.primary}} forceLtr>{slot.monthlyPriceAfn} AFN</AppText><AppText muted variant="caption">{t("roles.perMonth")}</AppText>
+     </View>
+     <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",justifyContent:"space-between",gap:6,flexWrap:"wrap"}}>
+       <AppText variant="caption" muted>{t("tm8.selectedTeamStatus")}</AppText>
+       <AppText weight="semibold" style={{color:slot.status==="ACTIVE"?colors.success:slot.status==="PENDING"?colors.warning:colors.text}}>{t(`roles.subscription.${slot.status}` as never)}</AppText>
+     </View>
+     <AppText variant="caption" muted>{t("tm8.selectedTeamExpiry")}: {date?date.date+" · "+date.time:"—"}</AppText>
+   </Card>
+   {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
+   {message?<AppText accessibilityLiveRegion="polite" style={{color:colors.success}}>{message}</AppText>:null}
+   {renewable?<Card style={{padding:10,gap:8}}>
+     <AppText weight="semibold" style={{fontSize:14}}>{t("tmBilling.renew")}</AppText>
+     <AppText variant="caption" muted>{t("tmBilling.approvalHint")}</AppText>
+     <TextField compact forceLtr label={t("roles.paymentReference")} value={reference} onChangeText={setReference} maxLength={120} editable={!busy}/>
+     {!session?.user.emailVerified?<AppText variant="caption" muted>{t("profile.roleUnlockHint")}</AppText>:null}
+     <CompactActionButton label={t("tmBilling.renew")} loading={busy} disabled={!reference.trim()||!session?.user.emailVerified} onPress={()=>void refresh(true)}/>
+   </Card>:<AppText muted variant="caption">{t(slot.status==="PENDING"?"roles.paymentPendingBody":"phase84.manualRenewal")}</AppText>}
+   <CompactActionButton variant="secondary" label={t("roles.checkSubscription")} disabled={busy} onPress={()=>void refresh()}/>
+ </Screen>;
+}
+function SubscriptionDetail({rawRole,returnToCompetition,returnToTeam=false,teamName}:{rawRole:RoleSlug|undefined;returnToCompetition:boolean;returnToTeam?:boolean;teamName?:string}){
   const role = roleFromSlug(rawRole);
   const { session, revalidate } = useAuth();
   const emailVerified=session?.user.emailVerified===true;
@@ -89,6 +168,7 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
     ];
   }, [role]);
 
+  useSmartBackGuard(returnToTeam&&paymentReference.trim().length>0,returnToTeam&&(requesting||checking));
   if (!role) return null;
 
   const title = t(role==="COMPETITION_ADMIN"?"role.COMPETITION_ADMIN":role === "VENUE_OWNER" ? "roles.venueOwner" : "roles.teamOwner");
@@ -135,18 +215,22 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
     }
   }
 
-  if(loading)return <Screen showHeader><DataLoadingState variant="detail" minHeight={500}/></Screen>;
+  const compact=role==="TEAM_MANAGER";
+  const compactCard=compact?{padding:10,gap:8}:{};
+  const Action=compact?CompactActionButton:Button;
+  const header=returnToTeam?<CompactActionHeader title={t("tm1.subscription")} busy={requesting||checking} onClose={()=>smartBack()}/>:undefined;
+  if(loading)return <Screen showHeader={!returnToTeam} compact={compact} fixedContent={header}><DataLoadingState variant="detail" minHeight={compact?180:500}/></Screen>;
 
-  return <Screen showHeader testID="phase84-subscription-detail" style={{maxWidth:760}}>
+  return <Screen showHeader={!returnToTeam} compact={compact} fixedContent={header} testID="phase84-subscription-detail" style={{maxWidth:760}}>
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="title" weight="bold">{title}</AppText>
+      <AppText variant={compact?"bodyLarge":"title"} weight="bold">{teamName??title}</AppText>
       <AppText muted>{t(role==="COMPETITION_ADMIN"?"roles.competitionAdminBody":role === "VENUE_OWNER" ? "roles.venueOwnerPageBody" : "roles.teamOwnerPageBody")}</AppText>
     </View>
 
-    <Card style={styles.priceCard}>
+    <Card style={[styles.priceCard,compactCard]}>
       <View style={[styles.priceHeader, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <View style={styles.priceIcon}>
-          <Ionicons name={role==="COMPETITION_ADMIN"?"trophy-outline":role === "VENUE_OWNER" ? "business-outline" : "people-outline"} size={28} color={colors.primary}/>
+        <View style={[styles.priceIcon,compact&&{width:32,height:32,borderRadius:8}]}>
+          <Ionicons name={role==="COMPETITION_ADMIN"?"trophy-outline":role === "VENUE_OWNER" ? "business-outline" : "people-outline"} size={compact?18:28} color={colors.primary}/>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="bodyLarge" weight="bold">{title}</AppText>
@@ -154,7 +238,7 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
         </View>
       </View>
       <View style={[styles.priceRow, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <AppText variant="title" weight="bold" style={{ color: colors.primary }} forceLtr>{price===null?"—":price+" AFN"}</AppText>
+        <AppText variant={compact?"bodyLarge":"title"} weight="bold" style={{ color: colors.primary }} forceLtr>{price===null?"—":price+" AFN"}</AppText>
         <AppText muted>{t("roles.perMonth")}</AppText>
       </View>
       {!offer?<AppText muted>{t("phase84.priceUnavailable")}</AppText>:null}
@@ -164,7 +248,7 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
           {t(`roles.subscription.${offer.status}` as never)}
         </AppText>
       </View> : null}
-      {validUntil && (active || offer?.status === "EXPIRED") ? <View style={styles.validUntilCard}>
+      {validUntil && (active || offer?.status === "EXPIRED") ? <View style={[styles.validUntilCard,compact&&{padding:8,gap:4}]}>
         <AppText variant="bodyLarge" weight="semibold">
           {t(active ? "roles.accessEndsAt" : "roles.accessEndedAt")}
         </AppText>
@@ -176,12 +260,12 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
       </View> : null}
     </Card>
 
-    {message ? <Card style={styles.messageCard}>
+    {message ? <Card style={[styles.messageCard,compactCard]}>
       <AppText accessibilityRole="alert">{message}</AppText>
     </Card> : null}
 
-    {!offer?<Button label={t("common.retry")} onPress={()=>setRevision(r=>r+1)} variant="secondary"/>:null}
-    {!emailVerified?<Card style={styles.lockedCard} testID="role-subscription-email-required">
+    {!offer?<Action label={t("common.retry")} onPress={()=>setRevision(r=>r+1)} variant="secondary"/>:null}
+    {!emailVerified?<Card style={[styles.lockedCard,compactCard]} testID="role-subscription-email-required">
       <View style={[styles.priceHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Ionicons name="lock-closed-outline" size={24} color={colors.warning}/>
         <View style={{flex:1,gap:spacing.xs}}>
@@ -189,19 +273,19 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
           <AppText muted>{t("profile.roleUnlockHint")}</AppText>
         </View>
       </View>
-      <Button label={t("security.emailAdd")} variant="secondary"
+      <Action label={t("security.emailAdd")} variant="secondary"
         onPress={()=>router.push("/profile/email")}/>
     </Card>:null}
-    {emailVerified&&refereeExclusive?<Card style={styles.lockedCard}>
+    {emailVerified&&refereeExclusive?<Card style={[styles.lockedCard,compactCard]}>
       <Ionicons name="lock-closed-outline" size={24} color={colors.warning}/>
       <AppText muted>{t("profile.refereeRoleRestriction")}</AppText>
     </Card>:null}
-    {competitionIneligible?<Card style={styles.lockedCard}><AppText muted>{t("roles.competitionAdminIneligible")}</AppText></Card>:null}
-    {!loading && offer && price!==null && !active && !pending && emailVerified && !refereeExclusive && !competitionIneligible ? <Card style={styles.subscribeCard}>
+    {competitionIneligible?<Card style={[styles.lockedCard,compactCard]}><AppText muted>{t("roles.competitionAdminIneligible")}</AppText></Card>:null}
+    {!loading && offer && price!==null && !active && !pending && emailVerified && !refereeExclusive && !competitionIneligible ? <Card style={[styles.subscribeCard,compactCard]}>
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscribeTitle")}</AppText>
       <AppText muted>{t("roles.subscribeBody",{amount:price})}</AppText>
       <TextField
-        label={t("roles.paymentReference")}
+        compact={compact} label={t("roles.paymentReference")}
         value={paymentReference}
         onChangeText={setPaymentReference}
         maxLength={120}
@@ -210,42 +294,42 @@ function SubscriptionDetail({rawRole,returnToCompetition}:{rawRole:RoleSlug|unde
         forceLtr
       />
       <AppText variant="caption" muted>{t("roles.manualPaymentNote")}</AppText>
-      <Button
+      <Action
         label={t(offer.status==="EXPIRED"?"phase84.renewRequest":"roles.subscribeAfterPayment")}
         onPress={() => void submit()}
         loading={requesting}
       />
     </Card> : null}
 
-    {pending ? <Card style={styles.pendingCard}>
-      <Ionicons name="time-outline" size={28} color={colors.warning}/>
+    {pending ? <Card style={[styles.pendingCard,compactCard]}>
+      <Ionicons name="time-outline" size={compact?18:28} color={colors.warning}/>
       <AppText variant="bodyLarge" weight="bold">{t("roles.paymentPendingTitle")}</AppText>
       <AppText muted>{t("roles.paymentPendingBody")}</AppText>
-      <Button label={t("roles.checkSubscription")} onPress={() => void checkStatus()} loading={checking} variant="secondary"/>
+      <Action label={t("roles.checkSubscription")} onPress={() => void checkStatus()} loading={checking} variant="secondary"/>
     </Card> : null}
 
-    {active ? <Card style={styles.activeCard}>
-      <Ionicons name="checkmark-circle-outline" size={30} color={colors.success}/>
+    {active ? <Card style={[styles.activeCard,compactCard]}>
+      <Ionicons name="checkmark-circle-outline" size={compact?18:30} color={colors.success}/>
       <AppText variant="bodyLarge" weight="bold">{t("roles.subscriptionActiveTitle")}</AppText>
       <AppText muted>{t("roles.subscriptionActiveBody")}</AppText>
       <AppText muted>{t("phase84.manualRenewal")}</AppText>
-      <Button label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
-      <Button
+      <Action label={t("roles.checkSubscription")} variant="secondary" onPress={()=>void checkStatus()} loading={checking}/>
+      <Action
         label={t(role==="COMPETITION_ADMIN"?"phase78.workspace":role === "VENUE_OWNER" ? "roles.openVenueTools" : "roles.openTeamTools")}
-        onPress={() => role==="COMPETITION_ADMIN"?(returnToCompetition&&router.canGoBack()?smartBack():router.replace("/competition-admin")):router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams")}
+        onPress={() => role==="COMPETITION_ADMIN"?(returnToCompetition&&router.canGoBack()?smartBack():router.replace("/competition-admin")):(returnToTeam?smartBack():router.replace(role === "VENUE_OWNER" ? "/owner/overview" : "/teams"))}
       />
     </Card> : null}
 
-    <Card style={styles.capabilityCard}>
+    <Card style={[styles.capabilityCard,compactCard]}>
       <AppText variant="bodyLarge" weight="bold">{t("roles.capabilitiesTitle")}</AppText>
       <AppText muted>{t("roles.capabilitiesBody")}</AppText>
       {capabilities.map((key) => <View key={key} style={[styles.capability, { flexDirection: isRTL ? "row-reverse" : "row" }]}>
-        <View style={styles.check}><Ionicons name="checkmark" size={16} color={colors.success}/></View>
+        <View style={[styles.check,compact&&{width:22,height:22,borderRadius:6}]}><Ionicons name="checkmark" size={16} color={colors.success}/></View>
         <AppText style={{ flex: 1 }}>{t(key as never)}</AppText>
       </View>)}
     </Card>
 
-    <Button label={t("owner.back")} onPress={() => smartBack()} variant="ghost"/>
+    {!returnToTeam?<Action label={t("owner.back")} onPress={() => smartBack()} variant="ghost"/>:null}
   </Screen>;
 }
 

@@ -1,0 +1,5 @@
+# Phase 94 Overview Group C — Parts 7 and 8
+- Overview subscription action carries selected team ID. Team ownership and extra slot are loaded from authenticated APIs; additional team renewals use the exact slot ID. Base offer retains the existing server quote/payment/approval flow. Compact status, price, Kabul-local expiry, retry and renewal states; no inferred payment or role grant.
+- Overview unread action opens the existing virtualized inbox on Unread, with compact header/rows and contextual preferences. Global inbox defaults and account-scoped pagination, mark-read, bulk actions and preferences remain unchanged.
+- Android Back may pop from the inbox to a verified Team Manager dashboard origin (not arbitrary route input). Preferences return through the same smart policy. Existing authenticated route and completed-visit restrictions remain.
+- Reuses English/Dari/Pashto keys, RTL, responsive widths and 44dp controls. No DB migration or native change. Physical Android acceptance remains separate from CI.

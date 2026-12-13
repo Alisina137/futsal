@@ -2,7 +2,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Constants from "expo-constants";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {NotificationPreferences} from "@leaguekick/contracts";
-import {router,useFocusEffect} from "expo-router";
+import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
+import {smartBack} from "../../../src/lib/smart-back";
+import {CompactActionHeader} from "../../../src/components/ui/CompactActionEditor";
 import {useCallback,useRef,useState} from "react";
 import {Platform,Pressable,StyleSheet,Switch,View} from "react-native";
 import {notificationApi} from "../../../src/lib/api";
@@ -39,9 +41,11 @@ const iconMap:Record<PrefKey,keyof typeof Ionicons.glyphMap>={
 };
 export default function NotificationPreferencesScreen(){
   const {session}=useAuth();
-  return <PreferencesContent key={session?.accessToken??"signed-out"} token={session?.accessToken}/>;
+  const {returnTo}=useLocalSearchParams<{returnTo?:string}>();
+  const managerContext=returnTo==="team-overview"&&!!session?.user.roles.includes("TEAM_MANAGER");
+  return <PreferencesContent key={(session?.accessToken??"signed-out")+":"+managerContext} token={session?.accessToken} managerContext={managerContext}/>;
 }
-function PreferencesContent({token}:{token:string|undefined}){
+function PreferencesContent({token,managerContext}:{token:string|undefined;managerContext:boolean}){
   const {t,isRTL}=useLocale();
   const [prefs,setPrefs]=useState<NotificationPreferences>(defaults);
   const [loading,setLoading]=useState(true);
@@ -78,9 +82,9 @@ function PreferencesContent({token}:{token:string|undefined}){
     }finally{pendingRef.current=false;setBusy(null);if(activeRef.current&&revision!==generation.current)setRetry(n=>n+1);}
   }
   function row(key:PrefKey){
-    return <View key={key} style={[styles.setting,{flexDirection:isRTL?"row-reverse":"row"}]}>
-      <View style={styles.icon}>
-        <Ionicons name={iconMap[key]} size={21} color={colors.primary}/>
+    return <View key={key} style={[styles.setting,managerContext&&{padding:8,gap:6},{flexDirection:isRTL?"row-reverse":"row"}]}>
+      <View style={[styles.icon,managerContext&&{width:28,height:28,borderRadius:6}]}>
+        <Ionicons name={iconMap[key]} size={managerContext?17:21} color={colors.primary}/>
       </View>
       <View style={{flex:1,gap:3}}>
         <AppText weight="semibold">{t(labels[key] as never)}</AppText>
@@ -94,14 +98,14 @@ function PreferencesContent({token}:{token:string|undefined}){
         thumbColor="#FFFFFF"/>
     </View>;
   }
-  return <Screen showHeader publicNav style={styles.page}>
-    <View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
+  return <Screen showHeader={!managerContext} publicNav={!managerContext} compact={managerContext} fixedContent={managerContext?<CompactActionHeader title={t("notifications.preferences")} onClose={()=>smartBack()}/>:undefined} style={styles.page}>
+    {!managerContext?<View style={[styles.header,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("notifications.back")}
         onPress={()=>router.navigate("/notifications")} style={styles.back}>
         <Ionicons name={isRTL?"arrow-forward":"arrow-back"} size={22} color={colors.primary}/>
       </Pressable>
       <AppText variant="bodyLarge" weight="bold" style={{flex:1}}>{t("notifications.preferences")}</AppText>
-    </View>
+    </View>:null}
 
     {loading?<DataLoadingState variant="list" minHeight={400}/>:null}
     {error?<Card style={styles.notice}>
