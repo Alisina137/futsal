@@ -25,7 +25,7 @@ const checks=[
     manager.includes("marketingApi.uploadUserPostImage(token")&&
     manager.includes("ImagePicker.requestMediaLibraryPermissionsAsync")&&
     manager.includes("selectedTeamRef.current!==teamIdAtStart")&&
-    manager.includes('testID="team-cover-settings"'),"manager picker, preview, upload, team switch race and remove UI"],
+    manager.includes("<TeamProfileSettings")&&read("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('testID="team-cover-settings"'),"manager picker, preview, upload, team switch race and remove UI"],
   [publicTeam.includes('testID="team-profile-cover"')&&
     publicTeam.includes("resolveMediaImageUrl(profile?.coverImageUrl)")&&
     publicTeam.includes("profile?.primaryColor??colors.primary"),"true uploaded team hero cover and safe brand color"],
