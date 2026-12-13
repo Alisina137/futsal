@@ -14,7 +14,7 @@ import {OptionSelect} from "../ui/OptionSelect";
 import {TextField} from "../ui/TextField";
 
 type Category="ATTACK"|"DISCIPLINE"|"AWARDS";
-const categories:Record<Category,PlayerMetric[]>={ATTACK:["GOALS","ASSISTS","APPEARANCES","CONTRIBUTIONS","GOALS_RATE","ASSISTS_RATE"],DISCIPLINE:["YELLOW","RED","APPEARANCES"],AWARDS:["POM","CLEAN_SHEETS","APPEARANCES"]};
+const categories:Record<Category,PlayerMetric[]>={ATTACK:["GOALS","ASSISTS","APPEARANCES","CONTRIBUTIONS","GOALS_RATE","ASSISTS_RATE"],DISCIPLINE:["YELLOW","RED"],AWARDS:["POM","CLEAN_SHEETS"]};
 const labels:Record<PlayerMetric,readonly [string,string,string,string]>={GOALS:["Goals","گل","ګولونه","G"],ASSISTS:["Assists","پاس گل","ګول پاسونه","A"],APPEARANCES:["Appearances","بازی‌ها","لوبې","MP"],CONTRIBUTIONS:["Goal contributions","مشارکت در گل","د ګول ونډه","G+A"],GOALS_RATE:["Goals per match","گل در هر بازی","ګول پر لوبه","G/MP"],ASSISTS_RATE:["Assists per match","پاس گل در هر بازی","پاس پر لوبه","A/MP"],YELLOW:["Yellow cards","کارت زرد","زېړ کارت","YC"],RED:["Red cards","کارت سرخ","سور کارت","RC"],CLEAN_SHEETS:["Clean sheets","کلین‌شیت","پاکې پاڼې","CS"],POM:["Player of the match","بهترین بازیکن","د لوبې غوره لوبغاړی","POM"]};
 const positions=["GOALKEEPER","FIXO","ALA","PIVO","UNIVERSAL","UNSPECIFIED"];
 const format=(value:number|null,metric:PlayerMetric)=>value==null?"—":metric==="GOALS_RATE"||metric==="ASSISTS_RATE"?value.toFixed(2):String(value);
@@ -36,7 +36,7 @@ export function TeamAnalyticsPlayers({players,rows,matches,competitions,teamId,m
  const squadLabel=(v:string|null|undefined)=>v==="ACTIVE"?l("Current squad","ترکیب فعلی","اوسنۍ لوبډله"):v==="REMOVED"?l("Former member","عضو سابق","پخوانی غړی"):l("Membership unknown","عضویت نامشخص","غړیتوب نامعلوم");
  const selectedPlayer=players.find(p=>p.userId===selected),left=players.find(p=>p.userId===first),right=players.find(p=>p.userId===second);
  const breakdown=selectedPlayer?playerBreakdown(rows,selectedPlayer.userId):null;
- const columns:PlayerMetric[]=category==="DISCIPLINE"?["APPEARANCES","YELLOW","RED"]:category==="AWARDS"?["APPEARANCES","CLEAN_SHEETS","POM"]:metric==="GOALS_RATE"||metric==="ASSISTS_RATE"||metric==="CONTRIBUTIONS"?["APPEARANCES","GOALS",metric]:["APPEARANCES","GOALS","ASSISTS"];
+ const columns:PlayerMetric[]=category==="DISCIPLINE"?["APPEARANCES","YELLOW","RED"]:category==="AWARDS"?["APPEARANCES","CLEAN_SHEETS","POM"]:metric==="GOALS_RATE"||metric==="ASSISTS_RATE"||metric==="CONTRIBUTIONS"?["APPEARANCES",metric==="ASSISTS_RATE"?"ASSISTS":"GOALS",metric]:["APPEARANCES","GOALS","ASSISTS"];
  const uniqueColumns=[...new Set(columns)];
  function avatar(p:AnalyticsPlayer,size=30){const m=identity.get(p.userId),uri=resolveMediaImageUrl(m?.imageUrl);return uri?<Image source={{uri}} style={{width:size,height:size,borderRadius:size/2}}/>:<View style={{width:size,height:size,borderRadius:size/2,backgroundColor:colors.surfaceMuted,alignItems:"center",justifyContent:"center"}}><Ionicons name="person-outline" color={colors.textMuted} size={Math.min(22,size-10)}/></View>;}
  function info(p:AnalyticsPlayer){const m=identity.get(p.userId);return [m?.shirtNumber==null?null:"#"+m.shirtNumber,positionLabel(m?.position),squadLabel(m?.squadStatus)].filter(Boolean).join(" · ");}
