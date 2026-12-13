@@ -64,3 +64,20 @@ assert.ok(workflow.includes('pnpm verify:team-manager-phase8')&&
 must(dash,["setFocused(true)","setLoadedTeamKey(null);setRefresh(value=>value+1)","roster.value.team.managerUserId!==userId","actorRef.current!==actorAtStart","mutationRef.current"],"Phase 39 focus and account isolation");
 must(route,["await this.team(userId,teamId,true,tx)","isolationLevel:\"repeatable read\"","res.set(\"Cache-Control\",\"no-store\")"],"Phase 39 transactional settings");
 console.log("Team Manager Phase 8 verified: collapsible Settings, scoped billing, independent saves, unsaved confirmation, licensed logo ownership and trilingual UX.");
+
+import {profileSavePlan,managedLogo,validFounded,calendarDay,profileProvinces} from "../apps/mobile/src/lib/team-profile-settings.ts";
+const id={name:"Team",city:"Kabul",logoUrl:"",privacy:"PUBLIC"};
+const values={province:null,district:null,description:null,foundedOn:null,primaryColor:null,secondaryColor:null,coverImageUrl:null};
+const uploaded="/api/v1/social/post-images/11111111-1111-4111-8111-111111111111/"+"a".repeat(32);
+assert.equal(managedLogo(uploaded),true);assert.equal(managedLogo("https://example.com/logo.jpg"),false);
+assert.deepEqual(profileSavePlan(id,id,values,values),{identity:false,managedLogo:false,profile:false,dirty:false});
+const draft={...id,name:"New Team",logoUrl:uploaded};const changed={...values,description:"Description"};
+assert.deepEqual(profileSavePlan(draft,id,changed,values),{identity:true,managedLogo:true,profile:true,dirty:true});
+assert.deepEqual(profileSavePlan(draft,{...id,name:draft.name},changed,values),{identity:false,managedLogo:true,profile:true,dirty:true});
+assert.deepEqual(profileSavePlan(draft,draft,changed,values),{identity:false,managedLogo:false,profile:true,dirty:true});
+assert.deepEqual(profileSavePlan({...id,logoUrl:""},{...id,logoUrl:uploaded},values,values),{identity:false,managedLogo:true,profile:false,dirty:true});
+assert.equal(profileSavePlan({...id,logoUrl:"https://example.com/logo.png"},id,values,values).identity,true);
+assert.equal(profileSavePlan(id,id,{...values,allowJoinRequests:false},values).dirty,false);
+assert.equal(validFounded("2024-02-29","2026-12-13"),true);assert.equal(validFounded("2025-02-29","2026-12-13"),false);assert.equal(validFounded("2026-12-14","2026-12-13"),false);assert.equal(validFounded(null,"2026-12-13"),true);
+assert.equal(calendarDay(2025,2,31,"2026-12-13"),"2025-02-28");assert.equal(calendarDay(2026,12,31,"2026-12-13"),"2026-12-13");assert.equal(new Set(profileProvinces.map(p=>p[0])).size,34);
+console.log("Phase 99 A: single-save plan, independent retry of acknowledged writes, staged logo removal, group isolation, leap dates and 34 provinces passed.");
