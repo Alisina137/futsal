@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../src/providers/ConfirmationToastProvider";
 import {useSmartBackGuard,useBackOverlay} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
@@ -62,7 +63,9 @@ function VenueSettingsContent(){
   const [loading,setLoading]=useState(true);
   const [savingToken,setSavingToken]=useState<string|null>(null);
   const saving=savingToken===token;
-  const [saved,setSaved]=useState(false);
+  const showConfirmation=useConfirmationToast();
+  const saved=false;
+  const setSaved=(value:boolean)=>{if(value)showConfirmation(t("venueSettings.saved"));};
   const [error,setError]=useState<string|null>(null);
 
   const [publicPhone,setPublicPhone]=useState("");
