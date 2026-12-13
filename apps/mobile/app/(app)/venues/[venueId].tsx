@@ -5,6 +5,7 @@ import {useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Linking,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {marketingApi,resolveMediaImageUrl,venueApi} from "../../../src/lib/api";
+import {getApiReadSnapshot} from "../../../src/lib/api-cache";
 import {AppText} from "../../../src/components/ui/AppText";
 import {VenueExperienceSummary} from "../../../src/components/venues/VenueExperienceSummary";
 import {VenueHeroReviewBadge} from "../../../src/components/venues/VenueHeroReviewBadge";
@@ -24,6 +25,12 @@ import {VenueAboutContent,VenueCompetitionsContent,VenueMediaContent,
 import {initialVenueNavigation,switchVenueMain,switchVenueSub,
   type VenueDetailSubtabState} from "../../../src/lib/venue-detail-navigation";
 
+function freshVenue(id:string):PublicVenueDto|null{
+ if(!id)return null;
+ const snapshot=getApiReadSnapshot<{venue:PublicVenueDto}>(`/api/v1/venues/${id}`);
+ return snapshot?.fresh&&snapshot.value.venue.id===id?snapshot.value.venue:null;
+}
+
 export default function VenueDetailScreen(){
   const {venueId,focusAvailability,startsAt,promotionId,bookingDate,reviewBookingId}=useLocalSearchParams<{
     venueId:string;focusAvailability?:string;startsAt?:string;promotionId?:string;bookingDate?:string;
@@ -37,7 +44,7 @@ export default function VenueDetailScreen(){
   const [navigation,setNavigation]=useState(()=>initialVenueNavigation(bookingDeepLink,reviewBookingId));
   const {main,sub}=navigation;
   const [failedCover,setFailedCover]=useState<string|null>(null);
-  const [venue,setVenue]=useState<PublicVenueDto|null>(null);
+  const [venue,setVenue]=useState<PublicVenueDto|null>(()=>freshVenue(targetId));
   const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null);
   const [followState,setFollowState]=useState<FollowStateDto|null>(null),[followBusy,setFollowBusy]=useState(false);
   const [followError,setFollowError]=useState<string|null>(null);
@@ -47,18 +54,18 @@ export default function VenueDetailScreen(){
   const initialVenue=useRef(targetId);
   const venueLoadSequence=useRef(0),followActionSequence=useRef(0);
   const mainNav=useVisibleTab<VenueMainTab>(main);
-  const loadVenue=useCallback(async()=>{
+  const loadVenue=useCallback(async(force=false)=>{
     const requestId=++venueLoadSequence.current;
-    setLoading(true);setError(null);setVenue(null);
+    setLoading(true);setError(null);setVenue(freshVenue(targetId));
     try{
       if(!targetId)throw new Error("Missing venue");
-      const result=await venueApi.get(targetId);
+      const result=await venueApi.get(targetId,force);
       if(requestId!==venueLoadSequence.current)return;
       // Old or mis-scoped responses must never replace the newly selected venue.
       if(result.venue.id!==targetId)throw new Error("Venue response mismatch");
       setVenue(result.venue);
     }catch{
-      if(requestId===venueLoadSequence.current)setError(tr("venueError"));
+      if(requestId===venueLoadSequence.current){setVenue(null);setError(tr("venueError"));}
     }finally{
       if(requestId===venueLoadSequence.current)setLoading(false);
     }
@@ -74,7 +81,7 @@ export default function VenueDetailScreen(){
       setNavigation(initialVenueNavigation(bookingDeepLink,reviewBookingId));
       setReserveStartsAt(startsAt);setReservePromotionId(promotionId);
       setReserveDate(bookingDate);
-      setVenue(null);setFollowState(null);setFollowError(null);
+      setFollowState(null);setFollowError(null);
     }
   },[targetId,bookingDeepLink,reviewBookingId,startsAt,promotionId,bookingDate]);
   // Clicking "Reserve Online" from any venue result/followed card must open
@@ -136,7 +143,7 @@ export default function VenueDetailScreen(){
     return <Screen showHeader><DataLoadingState variant="detail" minHeight={460}/></Screen>;
   if(!venue||venue.id!==targetId)return <Screen showHeader><Card style={{gap:spacing.md}}>
     <AppText style={{color:colors.danger}}>{error||tr("venueError")}</AppText>
-    <Button variant="secondary" label={t("common.retry")} onPress={()=>void loadVenue()}/>
+    <Button variant="secondary" label={t("common.retry")} onPress={()=>void loadVenue(true)}/>
   </Card></Screen>;
 
   const callUrl=callVenueUrl(venue.publicPhone);

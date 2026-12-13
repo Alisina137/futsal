@@ -132,3 +132,16 @@ test("dashboard response from before a mutation or actor switch cannot repopulat
  while(!finish)await new Promise(r=>setImmediate(r));await a.invalidateApiCacheAfterMutation("/api/v1/player-dashboard/preferences","token");finish({old:true});
  await assert.rejects(p,{code:"REQUEST_CANCELLED"});assert.equal(a.getDashboardSnapshot("token","player-career"),null);
 });
+
+test("Group C public live discovery shares overlaps but never retains visibility-sensitive results",async()=>{
+ const a=await adapter();const p="/api/v1/competitions/discover?scope=all&page=1";let release,calls=0;
+ const loader=()=>{calls++;return new Promise(r=>{release=r;});};
+ const one=a.coalescedPublicLiveRead(p,loader),two=a.coalescedPublicLiveRead("/api/v1/competitions/discover?page=1&scope=all",loader);
+ while(!release)await new Promise(r=>setImmediate(r));release({items:[1]});
+ assert.equal(await one,await two);assert.equal(calls,1);assert.equal(a.getApiReadSnapshot(p),null);
+ assert.deepEqual(await a.coalescedPublicLiveRead(p,async()=>({items:[]})),{items:[]});
+ assert.equal(a.apiReadPolicy(p),null);
+ let resolve;const pending=a.coalescedPublicLiveRead(p,()=>new Promise(r=>{resolve=r;}));
+ while(!resolve)await new Promise(r=>setImmediate(r));a.setApiCacheUserScope("other","new");resolve({old:true});
+ await assert.rejects(pending,{code:"REQUEST_CANCELLED"});
+});

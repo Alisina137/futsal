@@ -5,6 +5,7 @@ import {router,useFocusEffect} from "expo-router";
 import {useCallback,useMemo,useRef,useState} from "react";
 import {Image,Pressable,StyleSheet,View} from "react-native";
 import {marketingApi,resolveMediaImageUrl} from "../../../src/lib/api";
+import {getApiReadSnapshot} from "../../../src/lib/api-cache";
 import {formatLocalDateTime,formatPostTimeAgo} from "../../../src/lib/date-time";
 import {usePostTimeNow} from "../../../src/hooks/usePostTimeNow";
 import {AppText} from "../../../src/components/ui/AppText";
@@ -42,8 +43,14 @@ export default function FeedScreen(){
   const token=session?.accessToken??"";
   const now=usePostTimeNow();
   const [followingOnly,setFollowingOnly]=useState(false);
-  const [items,setItems]=useState<FeedItemDto[]>([]);
-  const [loading,setLoading]=useState(true);
+  const scope=token+":"+String(followingOnly);
+  const [storedItems,setItems]=useState<FeedItemDto[]>([]);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
+  const [pending,setLoading]=useState(true);
+  const snapshot=token&&!followingOnly?getApiReadSnapshot<{items:FeedItemDto[]}>("/api/v1/feed"):null;
+  const warm=snapshot?.fresh?snapshot.value.items:null;
+  const items=loadedScope===scope?storedItems:warm??[];
+  const loading=loadedScope!==scope?warm===null:pending;
   const [refreshing,setRefreshing]=useState(false);
   const [error,setError]=useState<string|null>(null);
   // A rapid All / Following switch must not let an older API response overwrite
@@ -53,21 +60,25 @@ export default function FeedScreen(){
   const load=useCallback(async(refresh=false)=>{
     const id=++requestId.current;
     if(!token){
-      setItems([]);setLoading(false);setRefreshing(false);
+      setItems([]);setLoadedScope(scope);setLoading(false);setRefreshing(false);
       return;
     }
     if(refresh)setRefreshing(true);
-    else{setLoading(true);setItems([]);}
+    else{
+      const cached=!followingOnly?getApiReadSnapshot<{items:FeedItemDto[]}>("/api/v1/feed"):null;
+      if(cached?.fresh){setItems(cached.value.items);setLoadedScope(scope);setLoading(false);}
+      else{setLoading(true);setItems([]);setLoadedScope(scope);}
+    }
     setError(null);
     try{
-      const response=await marketingApi.feed(token,followingOnly);
-      if(requestId.current===id)setItems(response.items);
+      const response=await marketingApi.feed(token,followingOnly,refresh);
+      if(requestId.current===id){setItems(response.items);setLoadedScope(scope);}
     }catch{
-      if(requestId.current===id)setError(t("feed.loadError"));
+      if(requestId.current===id){setItems([]);setLoadedScope(scope);setError(t("feed.loadError"));}
     }finally{
       if(requestId.current===id){setLoading(false);setRefreshing(false);}
     }
-  },[token,followingOnly,t]);
+  },[token,followingOnly,t,scope]);
 
   useFocusEffect(useCallback(()=>{
     void load();
@@ -112,7 +123,7 @@ export default function FeedScreen(){
     {error?<Card style={styles.feedbackCard} testID="feed-error-state">
       <Ionicons name="cloud-offline-outline" size={30} color={colors.danger}/>
       <AppText style={styles.feedbackText}>{error}</AppText>
-      <Button label={t("common.retry")} variant="secondary" onPress={()=>void load()}/>
+      <Button label={t("common.retry")} variant="secondary" onPress={()=>void load(true)}/>
     </Card>:null}
 
     {loading?<DataLoadingState variant="list" minHeight={360}/>:null}

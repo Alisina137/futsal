@@ -131,7 +131,7 @@ import type {
 import {validCriticalResponse,isSafeRead} from "./api-response-policy";
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
-import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
+import { cachedApiRead, coalescedPublicLiveRead, invalidateApiCacheAfterMutation } from "./api-cache";
 import { apiQueryParams } from "./api-query";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
 import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
@@ -701,7 +701,11 @@ export const venueApi = {
     const query = params.toString();
     return request<PublicVenueListResponse>(`/api/v1/venues${query ? `?${query}` : ""}`);
   },
-  get: (venueId: string) => request<{ venue: PublicVenueDto }>(`/api/v1/venues/${venueId}`),
+  get: (venueId: string,force=false) => {
+    const path=`/api/v1/venues/${venueId}`;
+    return force?cachedApiRead(path,undefined,()=>networkRequest<{venue:PublicVenueDto}>(path,{cache:"no-store"}),{force:true}):
+      request<{venue:PublicVenueDto}>(path);
+  },
   availability: (venueId: string, date: string) =>
     request<VenueAvailabilityResponse>(`/api/v1/venues/${venueId}/availability?date=${encodeURIComponent(date)}`),
   /** A tapped preview must be checked against the network, not an offline snapshot. */
@@ -754,7 +758,8 @@ export const marketingApi = {
   mostFollowedVenues: ()=>request<MostFollowedVenuesResponse>("/api/v1/social/venues/most-followed"),
   followedVenues: (accessToken:string) =>
     request<FollowedVenuesResponse>("/api/v1/social/venues/followed",{cache:"no-store"},accessToken),
-  feed: (accessToken?: string, followingOnly = false) =>
+  feed: (accessToken?: string, followingOnly = false,force=false) =>
+    !followingOnly&&force?cachedApiRead("/api/v1/feed",undefined,()=>networkRequest<FeedResponse>("/api/v1/feed",{cache:"no-store"}),{force:true}):
     request<FeedResponse>(followingOnly ? "/api/v1/feed/following" : "/api/v1/feed", {}, followingOnly ? accessToken : undefined),
   venuePromotions:(venueId:string)=>networkRequest<{
     venueId:string;promotions:PromotionDto[];generatedAt:string;
@@ -1509,13 +1514,14 @@ export const competitionApi = {
         "/api/v1/competitions/participation",
       {cache:"no-store"},accessToken),
 
-  discover:(options:CompetitionDiscoveryQuery,accessToken?:string)=>
-    request<CompetitionDiscoveryResponse>(
-      "/api/v1/competitions/discover"+(accessToken?"/private":"")+
+  discover:(options:CompetitionDiscoveryQuery,accessToken?:string)=>{
+    const path="/api/v1/competitions/discover"+(accessToken?"/private":"")+
       "?"+new URLSearchParams(Object.entries(options).filter(([,value])=>
         value!==undefined&&value!==null&&String(value)!=="").map(([key,value])=>
-          [key,String(value)])).toString(),
-      {cache:"no-store"},accessToken),
+          [key,String(value)])).toString();
+    const load=()=>request<CompetitionDiscoveryResponse>(path,{cache:"no-store"},accessToken);
+    return accessToken?load():coalescedPublicLiveRead(path,load);
+  },
 
   list: () =>
     request<{ generatedAt: string; competitions: CompetitionListItemDto[] }>("/api/v1/competitions"),

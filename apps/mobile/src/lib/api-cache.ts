@@ -189,6 +189,18 @@ function publicPrefixesAffectedBy(path: string) {
   return prefixes;
 }
 
+/** Public live-only discovery: share overlapping reads, never retain results or bypass a fresh visibility check. */
+export async function coalescedPublicLiveRead<T>(path:string,loader:()=>Promise<T>):Promise<T>{
+ const epoch=cacheEpoch,key="public-live:"+epoch+":"+canonicalReadPath(path);
+ const existing=inFlightReads.get(key) as Promise<T>|undefined;
+ if(existing)return existing;
+ const pending=Promise.resolve().then(loader).then(value=>{
+  if(epoch!==cacheEpoch)throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
+  return value;
+ }).finally(()=>{if(inFlightReads.get(key)===pending)inFlightReads.delete(key);});
+ inFlightReads.set(key,pending);return pending;
+}
+
 export async function cachedApiRead<T>(
   path: string,
   accessToken: string | undefined,
