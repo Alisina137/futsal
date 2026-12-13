@@ -1,0 +1,8 @@
+{
+  "phase": 99,
+  "group": "A",
+  "candidate": "b3c813df0264b76a36825a9ad5bf9609bdff2849",
+  "runtime": "1.1.0",
+  "channel": "preview",
+  "platform": "android"
+}
