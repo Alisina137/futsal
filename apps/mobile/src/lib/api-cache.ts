@@ -1,22 +1,20 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import {CACHE_LIMITS,cacheAge,canonicalReadPath,estimateCacheBytes,rememberBounded,touchCacheEntry,type ReadCacheEntry} from "./api-cache-core";
 
 type CachePolicy = {
   ttlMs: number;
   persist: boolean;
 };
 
-type CacheEntry<T> = {
-  value: T;
-  cachedAt: number;
-};
+type CacheEntry<T> = ReadCacheEntry<T>;
 
 const STORAGE_PREFIX = "futsal.api-read-cache.v2";
 const LEGACY_PREFIX="futsal.api-read-cache.v1";
-const MAX_MEMORY_ENTRIES=100,MAX_PERSISTENT_ENTRIES=50,MAX_STALE_MS=15*60_000;
+const MAX_PERSISTENT_ENTRIES=CACHE_LIMITS.persistentEntries,MAX_STALE_MS=CACHE_LIMITS.maxStaleMs;
 let activeAccessToken:string|null=null;
 let storageQueue=Promise.resolve();
 function storageTask<T>(action:()=>Promise<T>):Promise<T>{const pending=storageQueue.then(action);storageQueue=pending.then(()=>undefined,()=>undefined);return pending;}
-function remember(key:string,entry:CacheEntry<unknown>){memoryCache.delete(key);memoryCache.set(key,entry);while(memoryCache.size>MAX_MEMORY_ENTRIES){const oldest=memoryCache.keys().next().value;if(oldest===undefined)break;memoryCache.delete(oldest);}}
+function remember(key:string,entry:CacheEntry<unknown>){return rememberBounded(memoryCache,key,entry);}
 const memoryCache = new Map<string, CacheEntry<unknown>>();
 const inFlightReads = new Map<string, Promise<unknown>>();
 const inFlightRequestIds = new Map<string, number>();
@@ -102,8 +100,20 @@ function cachePolicy(path: string, accessToken?: string): CachePolicy | null {
 }
 
 function storageKey(scope: string, path: string) {
-  return `${STORAGE_PREFIX}|${scope}|${path}`;
+  return `${STORAGE_PREFIX}|${scope}|${canonicalReadPath(path)}`;
 }
+
+export type ApiReadSnapshot<T>={value:T;cachedAt:number;fresh:boolean};
+/** Synchronous, scoped snapshots for upcoming dashboard/detail migrations. Never exposes live-only reads. */
+export function getApiReadSnapshot<T>(path:string,accessToken?:string):ApiReadSnapshot<T>|null{
+ const policy=cachePolicy(path,accessToken),scope=scopeFor(accessToken);if(!policy||!scope)return null;
+ const entry=memoryCache.get(storageKey(scope,path)) as CacheEntry<T>|undefined;if(!entry)return null;
+ const age=cacheAge(entry,Date.now());const fresh=age<=policy.ttlMs;
+ if(!fresh&&(!!accessToken||age>MAX_STALE_MS))return null;
+ return {value:entry.value,cachedAt:entry.cachedAt,fresh};
+}
+/** Expose classification without permitting arbitrary endpoints to opt into cache. */
+export function apiReadPolicy(path:string,accessToken?:string){const policy=cachePolicy(path,accessToken);return policy?{ttlMs:policy.ttlMs,persist:policy.persist&&!accessToken}:null;}
 
 function isNetworkFailure(error: unknown) {
   const code = typeof error === "object" && error !== null && "code" in error
@@ -117,7 +127,7 @@ async function readPersistent<T>(key: string): Promise<CacheEntry<T> | null> {
     const raw = await AsyncStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CacheEntry<T>>;
-    if (typeof parsed.cachedAt !== "number" || !("value" in parsed)) return null;
+    if (typeof parsed.cachedAt !== "number" || !("value" in parsed) || estimateCacheBytes(parsed.value)>CACHE_LIMITS.entryBytes) return null;
     return { value: parsed.value as T, cachedAt: parsed.cachedAt };
   } catch {
     await AsyncStorage.removeItem(key).catch(() => undefined);
@@ -126,6 +136,7 @@ async function readPersistent<T>(key: string): Promise<CacheEntry<T> | null> {
 }
 
 async function writePersistent<T>(key: string, entry: CacheEntry<T>) {
+  if(estimateCacheBytes(entry.value)>CACHE_LIMITS.entryBytes)return;
   await AsyncStorage.setItem(key, JSON.stringify(entry)).catch(() => undefined);
   const keys=(await AsyncStorage.getAllKeys().catch(()=>[] as string[])).filter(k=>k.startsWith(STORAGE_PREFIX+"|public|"));
   if(keys.length>MAX_PERSISTENT_ENTRIES)await AsyncStorage.multiRemove(keys.filter(k=>k!==key).slice(0,keys.length-MAX_PERSISTENT_ENTRIES)).catch(()=>undefined);
@@ -181,6 +192,7 @@ export async function cachedApiRead<T>(
   path: string,
   accessToken: string | undefined,
   loader: () => Promise<T>,
+  options: {force?:boolean} = {},
 ): Promise<T> {
   const policy = cachePolicy(path, accessToken);
   const scope = scopeFor(accessToken);
@@ -191,9 +203,9 @@ export async function cachedApiRead<T>(
   const current=()=>cacheEpoch===requestEpoch&&scopeFor(accessToken)===scope;
   const persist=policy.persist&&!accessToken;
   const key = storageKey(scope, path);
-  let cached = memoryCache.get(key) as CacheEntry<T> | undefined;
+  let cached = touchCacheEntry(memoryCache,key) as CacheEntry<T> | undefined;
 
-  if (!cached && persist) {
+  if (!cached && persist && !options.force) {
     const persisted = await storageTask(()=>readPersistent<T>(key));
     if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
     if (persisted&&Date.now()-persisted.cachedAt<=MAX_STALE_MS&&persisted.cachedAt<=Date.now()) {
@@ -203,7 +215,7 @@ export async function cachedApiRead<T>(
   }
   if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
 
-  if (cached && cached.cachedAt<=Date.now() && Date.now() - cached.cachedAt <= policy.ttlMs) {
+  if (!options.force && cached && cacheAge(cached,Date.now())<=policy.ttlMs) {
     return cached.value;
   }
 
@@ -213,11 +225,11 @@ export async function cachedApiRead<T>(
   const requestId = ++nextInFlightRequestId;
   const request = (async () => {
     try {
-      const value = await loader();
+      const value = await Promise.resolve().then(loader);
       if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
       const entry: CacheEntry<T> = { value, cachedAt: Date.now() };
-      remember(key,entry);
-      if(persist)await storageTask(async()=>{if(current())await writePersistent(key,entry);});
+      const retained=remember(key,entry);
+      if(persist&&retained)void storageTask(async()=>{if(current())await writePersistent(key,entry);}).catch(()=>undefined);
       if(!current())throw Object.assign(Error("Request superseded"),{code:"REQUEST_CANCELLED"});
       return value;
     } catch (error) {
