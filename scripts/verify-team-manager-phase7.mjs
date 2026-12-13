@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
-const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx");
+const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx")+read("apps/mobile/src/components/team-manager/TeamAnalyticsPlayers.tsx");
 const helper=read("apps/mobile/src/lib/team-manager-analytics.ts");
 const route=read("apps/api/src/modules/team/team-manager-phase3.routes.ts");
 const api=read("apps/mobile/src/lib/api.ts");
@@ -12,7 +12,7 @@ for(const marker of [
   'testID="tm7-performance"','testID="tm7-distribution"',
   'testID="tm7-players"','testID="tm7-player-search"','testID="tm7-trends"',
   'testID="tm7-history"','scopedTeamAnalytics(analytics,team.id,analyticsFilters)',
-  'rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)',
+  'rankedPlayerMetrics(players,metric)','players={analyticsPlayers}','rows={scoped.playerRows}',
   'statCompetition==="ALL"&&statSeason==="ALL"&&statRange==="ALL"',
   'setStatSection("PERFORMANCE");setStatCompetition("ALL")',
   'analytics?','tm7.updateRequired','tr("officialStatsHint")','tr("rewardCaution")',
