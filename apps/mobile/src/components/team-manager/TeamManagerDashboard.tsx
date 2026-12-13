@@ -651,7 +651,7 @@ export function TeamManagerDashboard(){
         <AppText variant="caption" weight="medium" style={[styles.navLabel,tab===item.id&&{color:colors.primary}]}>{t(item.key)}</AppText>
       </Pressable>)}
     </View>:null}
-    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(tab==="competitions"||playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
     {listError?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{listError}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setTeamListRefresh(x=>x+1)}/>

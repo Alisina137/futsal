@@ -65,8 +65,7 @@ function AttendanceBar({counts}:{counts:number[]}){
 }
 function CompetitionLink({id,label,tab,teamId}:{id:string;label:string;tab?:string;teamId?:string}){
   return <Button label={label} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel}
-    onPress={()=>router.push({pathname:"/competitions/[competitionId]",
-      params:{competitionId:id,...(tab?{tab}:{}),...(teamId?{managerMode:"1",teamId}:{})}})}/>;
+    onPress={()=>teamId?router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId:id,teamId}}):router.push({pathname:"/competitions/[competitionId]",params:{competitionId:id,...(tab?{tab}:{})}})}/>;
 }
 function CompetitionCrest({logo}:{logo?:string|null|undefined}){const uri=resolveMediaImageUrl(logo);return <View style={styles.compCrest}>{uri?<Image source={{uri}} style={{width:36,height:36,borderRadius:7}}/>:<Ionicons name="trophy-outline" size={19} color={colors.primary}/>}</View>;}
 function SmallStatus({status}:{status:string}){
@@ -211,7 +210,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   },[tab,focusCompetitionSection,onConsumedCompetitionFocus]);
 
   useEffect(()=>{if(tab==="competitions"&&loadedScope===scope&&!loading)writeNavigationView(viewKey,{section:competitionSection,filter,search,province});},[tab,loadedScope,scope,loading,viewKey,competitionSection,filter,search,province]);
-  const confirmCompetition=(title:string,name:string,fn:()=>Promise<unknown>,destructive=false)=>Alert.alert(title,name+" · "+team.name,[{text:t("common.cancel"),style:"cancel"},{text:title,style:destructive?"destructive":"default",onPress:()=>void execute(fn)}]);
+  const confirmCompetition=(title:string,name:string,fn:()=>Promise<unknown>,destructive=false,detail="")=>Alert.alert(title,name+" · "+team.name+(detail?"\n"+detail:""),[{text:t("common.cancel"),style:"cancel"},{text:title,style:destructive?"destructive":"default",onPress:()=>void execute(fn)}]);
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
     if(busy||actionRef.current||!canWrite||loading||loadedScope!==scope)return;
     actionRef.current=true;
@@ -275,7 +274,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const memberIds=competitionRosterEligibility(team.members,scopedData?.activeMemberIds);
   const eligibleIds=new Set(lineupEligible.map(x=>x.userId));
   const invalidRoster=rosterIds.filter(id=>!memberIds.has(id));
-  const rosterEditable=!!requestedCompetition&&managerRosterEditable(requestedCompetition,canWrite,clock);
+  const rosterEditable=!!requestedCompetition&&Array.isArray(scopedData?.activeMemberIds)&&managerRosterEditable(requestedCompetition,canWrite,clock);
   const invalidLineup=lineupSelected.filter(id=>!eligibleIds.has(id));
   const lineupValid=invalidLineup.length===0&&starters.length<=5&&substitutes.length<=25&&new Set(lineupSelected).size===lineupSelected.length&&(!captainId||lineupSelected.includes(captainId));
   const dateKey=kabulDay(cursor.toISOString());
@@ -456,18 +455,18 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             {invitations.map(c=><View key={c.id} style={styles.compItem}>
               <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><CompetitionCrest logo={c.logoUrl}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{c.name}</AppText><AppText variant="caption" muted>{t(`competition.format.${c.format}` as never)} · {c.venueName}</AppText></View></View><AppText variant="caption" muted>{date(c.startsAt)}</AppText>
               <SmallStatus status={registrationStatus(c.registrationStatus)}/>
-              <AppText variant="caption" muted>{tr("deadline")}: {date(c.registrationClosesAt??c.startsAt)}</AppText>
+              <AppText variant="caption" muted>{tr("deadline")}: {date(rosterDeadline(c))}</AppText>
               <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 <CompetitionLink id={c.id} teamId={team.id} label={tr("details")}/>
-                <Button label={tr("accept")} disabled={!canWrite||busy} loading={busy}
+                <Button label={tr("accept")} disabled={!canWrite||busy||!participationReady||!participations.some(p=>p.competitionId===c.id&&p.canRespond)} loading={busy}
                   onPress={()=>confirmCompetition(tr("accept"),c.name,()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"ACCEPTED"}))}/>
-                <Button label={tr("decline")} variant="secondary" disabled={!canWrite||busy}
+                <Button label={tr("decline")} variant="secondary" disabled={!canWrite||busy||!participationReady||!participations.some(p=>p.competitionId===c.id&&p.canRespond)}
                   onPress={()=>confirmCompetition(tr("decline"),c.name,()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"REJECTED"}),true)}/>
               </View>
             </View>)}
           </Card>:null}
 
-          {requestedCompetition&&competitionSection==="MINE"?<CompactActionEditor title={tr("competitionRoster")} busy={busy} error={error} onClose={()=>closeEditor("ROSTER")} footer={rosterEditable?<CompactActionButton label={t("tm95b.saveRoster")} disabled={!canWrite||busy||invalidRoster.length>0||!validCompetitionRoster(rosterIds,memberIds)||!rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)} loading={busy} onPress={()=>{if(managerRosterEditable(requestedCompetition,canWrite)&&validCompetitionRoster(rosterIds,memberIds))void execute(()=>teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds),()=>setFocusedCompetition(null));}}/>:null}>
+          {requestedCompetition&&competitionSection==="MINE"?<CompactActionEditor title={tr("competitionRoster")} busy={busy} error={error} onClose={()=>closeEditor("ROSTER")} footer={rosterEditable?<CompactActionButton label={t("tm95b.saveRoster")} disabled={!canWrite||busy||invalidRoster.length>0||!validCompetitionRoster(rosterIds,memberIds)||!rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)} loading={busy} onPress={()=>{if(rosterEditable&&managerRosterEditable(requestedCompetition,canWrite)&&validCompetitionRoster(rosterIds,memberIds))void execute(()=>teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds),()=>setFocusedCompetition(null));}}/>:null}>
             <CompetitionRosterFields key={requestedCompetition.id} competition={requestedCompetition} team={team} ids={rosterIds} eligible={memberIds} editable={rosterEditable} busy={busy} onChange={setRosterIds}/>
           </CompactActionEditor>:null}
 
@@ -512,7 +511,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                   <CompetitionLink id={c.id} teamId={team.id} label={tr("details")}/>
                   <Button label={full?t("tm4.full"):expired?t("tm4.closed"):tr("register")}
                     disabled={!canWrite||busy||expired||full||!registrationAvailability(c,clock)} loading={busy}
-                    onPress={()=>confirmCompetition(tr("register"),c.name,()=>competitionApi.register(token,c.id,team.id))}/>
+                    onPress={()=>confirmCompetition(tr("register"),c.name,()=>competitionApi.register(token,c.id,team.id),false,t("tm4.fee")+": "+c.registrationFeeAfn+" AFN")}/>
                 </View>
               </View>;
             })}

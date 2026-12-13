@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {ManagerCompetitionDetail} from "../../../src/components/team-manager/ManagerCompetitionDetail";
+import {smartBack} from "../../../src/lib/smart-back";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionDto,CompetitionMediaPostDto,CompetitionParticipationDto,SocialFollowStateDto,TeamListItemDto} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
@@ -30,14 +30,8 @@ import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
 
 export default function CompetitionDetailScreen(){
-  const {competitionId,managerMode,teamId,roster}=useLocalSearchParams<{competitionId:string;managerMode?:string;teamId?:string;roster?:string}>();
-  const {session}=useAuth();
-  if(managerMode==="1"&&typeof teamId==="string"&&typeof competitionId==="string")return <ManagerCompetitionDetail key={(session?.accessToken??"anonymous")+":"+teamId+":"+competitionId+":"+roster} teamId={teamId} competitionId={competitionId} initialRoster={roster==="1"}/>;
-  return <PublicCompetitionDetailScreen/>;
-}
-function PublicCompetitionDetailScreen(){
-  const {competitionId,focusRegistration,tab,stage,subtab}=useLocalSearchParams<{
-    competitionId:string;focusRegistration?:string;tab?:string;stage?:string;subtab?:string;
+  const {competitionId,focusRegistration,tab,stage,subtab,returnTo}=useLocalSearchParams<{
+    competitionId:string;focusRegistration?:string;tab?:string;stage?:string;subtab?:string;returnTo?:string;
   }>();
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
@@ -480,12 +474,12 @@ function PublicCompetitionDetailScreen(){
   return <Screen showHeader scrollRef={scrollRef} stickyHeaderIndices={[1]} refreshing={refreshingPublic} onRefresh={()=>void refreshCompetitionPublic()} onScrollBeginDrag={()=>{matchFocusDone.current=true;}} style={styles.page}>
     <View style={{gap:10}}>
     <Pressable testID="competition-profile-back" accessibilityRole="button"
-      accessibilityLabel={t("competition.backToCompetitions")}
-      onPress={()=>router.navigate("/competitions")}
+      accessibilityLabel={t(returnTo==="manager-competition"?"owner.back":"competition.backToCompetitions")}
+      onPress={()=>returnTo==="manager-competition"?smartBack():router.navigate("/competitions")}
       style={[styles.backToList,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Ionicons name={isRTL?"arrow-forward":"arrow-back"} size={21} color={colors.primary}/>
       <AppText weight="semibold" style={{color:colors.primary}}>
-        {t("competition.backToCompetitions")}
+        {t(returnTo==="manager-competition"?"owner.back":"competition.backToCompetitions")}
       </AppText>
     </Pressable>
     <View testID="competition-public-profile" style={styles.profile}>
