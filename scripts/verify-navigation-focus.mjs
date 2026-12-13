@@ -81,10 +81,10 @@ assert.ok(competition.includes('focusRegistration!=="1"')&&
 
 const player=read("apps/mobile/src/components/player/PlayerDashboard.tsx");
 assert.ok(player.includes('const [tab,setTab]=useState<Section>("overview")')&&
-  player.includes('useState<ActivityTab>("competitions")')&&
+  player.includes('useState<ActivityTab>("schedule")')&&
   player.includes('useState<CareerTab>("statistics")')&&
-  player.includes('setActivityTab("competitions");setCareerTab("statistics")'),
-  "Player main, Activity and Career must default to their first tab for each account.");
+  player.includes('setActivityTab("schedule");setCareerTab("statistics")'),
+  "Player must default to Overview, Schedule and Statistics for each account (Phase 90).");
 assert.ok(player.includes('tab==="activity"?<SectionNavigation kind="activity"')&&
   player.includes('tab==="career"?<SectionNavigation kind="career"')&&
   player.includes('useVisibleTab<T>(selected)')&&
