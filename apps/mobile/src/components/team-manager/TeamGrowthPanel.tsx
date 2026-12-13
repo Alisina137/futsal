@@ -5,8 +5,8 @@ import * as DocumentPicker from "expo-document-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type {TeamDto,TeamDirectoryItemDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
-import {useEffect,useRef,useState} from "react";
-import {Alert,Image,Modal,Pressable,ScrollView,StyleSheet,View} from "react-native";
+import {useEffect,useMemo,useRef,useState,type ComponentProps} from "react";
+import {Alert,Image,Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {ApiRequestError,marketingApi,resolveMediaImageUrl,teamApi,teamGrowthApi,
   type TeamGrowthData,type TeamGrowthPost} from "../../lib/api";
@@ -18,33 +18,42 @@ import {DirectoryFilterSelect} from "../social/DirectoryFilterSelect";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useAuth} from "../../providers/AuthProvider";
 import {AppText} from "../ui/AppText";
-import {Button} from "../ui/Button";
+import {Button as BaseButton} from "../ui/Button";
 import {Card} from "../ui/Card";
 import {DataLoadingState} from "../ui/DataLoadingState";
 import {DateTimePickerField} from "../ui/DateTimePickerField";
 import {OptionSelect} from "../ui/OptionSelect";
 import {useSmartBackGuard} from "../../hooks/useSmartBackGuard";
 import {TextField} from "../ui/TextField";
+import {managerRingSegments,managerChartPage} from "../../lib/team-manager-mobile-layout";
 
 type Tab="media"|"statistics"|"matches";
+function Button(props:ComponentProps<typeof BaseButton>){return <BaseButton {...props} style={{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6,borderWidth:1,...props.style}} labelStyle={{fontSize:13,lineHeight:18,...props.labelStyle}}/>;}
+const resultColors=[colors.success,colors.warning,colors.danger];
+function ResultRing({counts,total,label}:{counts:number[];total:number;label:string}){
+  return <View testID="tm7-distribution" accessible accessibilityLabel={label} style={styles.ring}>{managerRingSegments(counts).map((value,i)=><View key={i} style={[styles.ringSegment,{transform:[{rotate:(i*6)+"deg"}]}]}><View style={{width:4,height:12,borderRadius:1,backgroundColor:resultColors[value]??colors.surfaceMuted}}/></View>)}<View style={styles.ringCenter}><AppText weight="bold" style={{fontSize:19,lineHeight:24}}>{total}</AppText></View></View>;
+}
 function Counter({label,value}:{label:string;value:number|string}){
-  return <View style={styles.stat}><AppText variant="title" weight="bold" style={{color:colors.primary}}>{value}</AppText>
+  return <View style={styles.stat}><AppText weight="bold" style={{color:colors.primary,fontSize:18,lineHeight:24}}>{value}</AppText>
     <AppText variant="caption" muted style={{textAlign:"center"}}>{label}</AppText></View>;
 }
 function Options({items,current,onChange,label}:{items:{id:string;name:string}[];current:string;onChange:(id:string)=>void;label?:string}){
   const {isRTL}=useLocale();
-  if(label)return <OptionSelect label={label} value={current} onChange={onChange} options={items.map(x=>({value:x.id,label:x.name}))}/>;
-  return <ScrollView horizontal contentContainerStyle={{gap:spacing.sm,alignItems:"center",flexDirection:isRTL?"row-reverse":"row"}} showsHorizontalScrollIndicator={false}>
+  const {fontScale}=useWindowDimensions();
+  if(label)return <OptionSelect compact hideLabel label={label} value={current} onChange={onChange} options={items.map(x=>({value:x.id,label:x.name}))}/>;
+  return <View accessibilityRole="tablist" style={{gap:4,alignItems:"stretch",flexDirection:isRTL?"row-reverse":"row",flexWrap:fontScale>1.25?"wrap":"nowrap"}}>
     {items.map(item=><Pressable key={item.id} onPress={()=>onChange(item.id)}
-      accessibilityRole="button" accessibilityState={{selected:current===item.id}}
-      style={[styles.chip,item.id===current&&styles.active]}>
-      <AppText variant="caption" weight="semibold" style={item.id===current?{color:colors.primary}:undefined}>{item.name}</AppText>
+      accessibilityRole="tab" accessibilityState={{selected:current===item.id}}
+      style={[styles.chip,fontScale>1.25&&{flexBasis:"40%"},item.id===current&&styles.active]}>
+      <AppText variant="caption" weight="semibold" style={[styles.tabLabel,item.id===current&&{color:colors.onPrimary}]}>{item.name}</AppText>
     </Pressable>)}
-  </ScrollView>;
+  </View>;
 }
 
 export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;token:string;canWrite:boolean}){
   const {t,language,isRTL}=useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const inlineFilters=width>=340&&fontScale<=1.15;
   const {session}=useAuth();
   const draftKey=session?.user.id?`@leaguekick:media-draft:v1:${session.user.id}:${team.id}`:null;
   const draftKeyRef=useRef(draftKey);
@@ -52,7 +61,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const scope=token+":"+team.id;
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const [clock,setClock]=useState(()=>Date.now());
-  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{if(tab!=="matches")return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[tab]);
   draftKeyRef.current=draftKey;
   const tr=(key:string)=>t(`tm3.${key}` as never);
   const date=(x:string)=>formatCompetitionDateTime(x,language);
@@ -99,6 +108,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [statRange,setStatRange]=useState<AnalyticsRange>("ALL");
   const [statMetric,setStatMetric]=useState<"GOALS"|"ASSISTS"|"APPEARANCES">("GOALS");
   const [statSearch,setStatSearch]=useState("");
+  const [chartPage,setChartPage]=useState(0);
+  useEffect(()=>setChartPage(0),[statCompetition,statSeason,statRange,team.id,scope]);
 
   // Never retain an editable post or uploaded photo when switching licensed teams.
   useEffect(()=>{
@@ -237,16 +248,19 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     finally{if(draftKeyRef.current===draftKey)setDraftBusy(false);}
   }
   function newPost(){resetPost();setComposerOpen(true);setMediaSection("POSTS");}
-  const shownPosts=(data?.posts??[]).filter(post=>
+  const shownPosts=useMemo(()=>(data?.posts??[]).filter(post=>
     (postFilter==="ALL"||postFilter==="PHOTOS"&&!!post.imageUrl||postFilter==="TEXT"&&!post.imageUrl)&&
-    post.body.toLowerCase().includes(postQuery.trim().toLowerCase()));
+    post.body.toLowerCase().includes(postQuery.trim().toLowerCase())),[data,postFilter,postQuery]);
   const analytics=data?.stats.analytics;
-  const analyticsFilters:AnalyticsFilters={competitionId:statCompetition,season:statSeason,range:statRange};
-  const scoped=analytics?scopedTeamAnalytics(analytics,team.id,analyticsFilters):null;
+  const analyticsFilters:AnalyticsFilters=useMemo(()=>({competitionId:statCompetition,season:statSeason,range:statRange}),[statCompetition,statSeason,statRange]);
+  const scoped=useMemo(()=>analytics?scopedTeamAnalytics(analytics,team.id,analyticsFilters):null,[analytics,team.id,analyticsFilters]);
   // All-time is still shown on servers that predate detailed analytics.
   const statistics=scoped?.stats??data?.stats;
   const monthly=scoped?.monthly??[];
   const goalPeak=Math.max(1,...monthly.flatMap(item=>[item.goalsFor,item.goalsAgainst]));
+  const chart=managerChartPage(monthly,chartPage,width,fontScale);
+  const teamLogo=resolveMediaImageUrl(team.logoUrl);
+  const closeAnnouncement=()=>{if(busy)return;const discard=()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementOpen(false);setError(null);};if(announcementTitle.trim()||announcementBody.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   useSmartBackGuard(Boolean(announcementOpen||showChallengeForm),busy||uploading||draftBusy);
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
   const filteredPlayers=rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)
@@ -262,40 +276,42 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     (!challengeSearch||item.name.toLowerCase().includes(challengeSearch.toLowerCase())||
       item.city.toLowerCase().includes(challengeSearch.toLowerCase()))).slice(0,30);
 
-  return <View style={{gap:spacing.md}}>
+  const renderGoalsChart=()=>monthly.length?<View testID="tm91-monthly-goals" style={{gap:spacing.sm}}>
+            <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{color:colors.primary}}>{tr("goalsFor")}</AppText><AppText muted>{tr("goalsAgainst")}</AppText></View>
+            <View style={{gap:3,flexDirection:isRTL?"row-reverse":"row"}}>
+              {chart.rows.map(item=><View key={item.month} style={styles.monthColumn}>
+                <View style={styles.monthBars}>
+                  <View style={[styles.goalBar,{height:Math.max(item.goalsFor?3:0,item.goalsFor/goalPeak*96),backgroundColor:colors.primary}]}/>
+                  <View style={[styles.goalBar,{height:Math.max(item.goalsAgainst?3:0,item.goalsAgainst/goalPeak*96),backgroundColor:colors.textMuted}]}/>
+                </View>
+                <AppText variant="caption" weight="bold" forceLtr>{item.goalsFor} / {item.goalsAgainst}</AppText><AppText variant="caption" muted forceLtr style={{fontSize:10,textAlign:"center"}}>{item.month}</AppText>
+              </View>)}
+            </View>
+            {chart.pages>1?<View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Button variant="ghost" label={t("tm5.previous")} disabled={chart.page===0} onPress={()=>setChartPage(chart.page-1)}/><AppText variant="caption" style={{flex:1,textAlign:"center"}}>{chart.page+1}/{chart.pages}</AppText><Button variant="ghost" label={t("tm5.next")} disabled={chart.page===chart.pages-1} onPress={()=>setChartPage(chart.page+1)}/></View>:null}
+          </View>:null;
+  return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
     {loading?<DataLoadingState variant="list" minHeight={300}/>:data&&loadedDataKey===draftKey?<>
       {tab==="media"?<>
-        <Card testID="tm6-media-header" style={styles.mediaHeader}>
+        <View testID="tm6-media-header" style={{gap:6}}>
           <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name="megaphone-outline" color={colors.primary} size={24}/>
-            <View style={{flex:1,gap:spacing.xs}}>
-              <AppText variant="bodyLarge" weight="bold">{t("tm6.mediaTitle")}</AppText>
-              
-            </View>
+            <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{t("tm6.mediaTitle")}</AppText>
+            <Button testID="tm6-new-post" label={tr("createPost")} variant="ghost" disabled={!canWrite||busy} onPress={newPost}/>
           </View>
-          <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button testID="tm6-new-post" label={tr("createPost")}
-              disabled={!canWrite} onPress={newPost}/>
-            {draftAvailable?<Button testID="tm6-restore-draft" variant="secondary"
-              label={t("tm6.resumeDraft")} loading={draftBusy} onPress={()=>void restoreDraft()}/>:null}
-          </View>
-          {draftAvailable?<Button variant="ghost" label={t("tm6.discardDraft")}
-            disabled={draftBusy} onPress={()=>void discardDraft()}/>:null}
-          {draftAvailable?<AppText variant="caption" muted>{t("tm6.draftDeviceHint")}</AppText>:null}
-        </Card>
-        <View style={styles.stats}><Counter label={tr("publishedPosts")} value={data.posts.length}/><Counter label={tr("phase5Photos")} value={data.posts.filter(p=>p.imageUrl).length}/><Counter label={tr("privateAnnouncements")} value={data.announcements.length}/></View>
-        <Options items={[{id:"POSTS",name:tr("publicPosts")},{id:"PHOTOS",name:tr("phase5Photos")},
-          {id:"ANNOUNCEMENTS",name:tr("privateAnnouncements")}]}
-          current={mediaSection} onChange={id=>setMediaSection(id as typeof mediaSection)}/>
+          {draftAvailable?<Card style={styles.compactCard}><View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button testID="tm6-restore-draft" variant="secondary" label={t("tm6.resumeDraft")} loading={draftBusy} onPress={()=>void restoreDraft()}/><Button variant="ghost" label={t("tm6.discardDraft")} disabled={draftBusy} onPress={()=>void discardDraft()}/></View><AppText variant="caption" muted>{t("tm6.draftDeviceHint")}</AppText></Card>:null}
+        </View>
+        <Options items={[{id:"POSTS",name:t("tm93.posts")},{id:"PHOTOS",name:t("tm93.photos")},{id:"ANNOUNCEMENTS",name:t("tm93.announcements")}]}
+          current={mediaSection} onChange={id=>{setMediaSection(id as typeof mediaSection);setPostMenu(null);}}/>
+        <View style={[styles.stats,{flexDirection:isRTL?"row-reverse":"row"}]}><Counter label={t("tm93.posts")} value={data.posts.length}/><Counter label={t("tm93.photos")} value={data.posts.filter(p=>p.imageUrl).length}/><Counter label={t("tm93.announcements")} value={data.announcements.length}/></View>
         {mediaSection==="POSTS"?<>
           {composerOpen?<Modal visible animationType="slide" onRequestClose={()=>{if(busy||uploading||draftBusy)return;Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:()=>{resetPost();setComposerOpen(false);}}]);}}>
-            <SafeAreaView style={styles.composerScreen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:spacing.md,gap:spacing.sm}}><Card testID="tm6-post-composer">
-            <AppText variant="bodyLarge" weight="bold">{postEditing?tr("editPost"):tr("createPost")}</AppText>
+            <SafeAreaView style={styles.composerScreen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}><Card testID="tm6-post-composer" style={styles.compactCard}>
+            {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
+            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{postEditing?tr("editPost"):tr("createPost")}</AppText>
             <AppText variant="caption" muted>{tr("postHelp")}</AppText>
-            <TextField label={tr("postBody")} value={postBody} multiline onChangeText={setPostBody} maxLength={2000}/>
+            <TextField compact label={tr("postBody")} value={postBody} multiline onChangeText={setPostBody} maxLength={2000}/>
             <AppText variant="caption" muted>{t("tm6.publicOnly")}</AppText>
             {imageUrl?<Image source={{uri:resolveMediaImageUrl(imageUrl)??imageUrl}} resizeMode="cover" style={styles.mediaImage}/>:null}
             <View style={styles.actions}>
@@ -327,17 +343,17 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               disabled={busy||uploading||draftBusy} onPress={()=>Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:()=>{resetPost();setComposerOpen(false);}}])}/>
           </Card></ScrollView></SafeAreaView></Modal>:null}
           <Card testID="tm6-published-posts" style={styles.mediaList}>
-            <AppText variant="bodyLarge" weight="bold">{tr("publishedPosts")} ({data.posts.length})</AppText>
-            <TextField testID="tm6-post-search" label={t("tm6.searchPosts")}
+            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("publishedPosts")} ({data.posts.length})</AppText>
+            <TextField compact hideLabel testID="tm6-post-search" label={t("tm6.searchPosts")}
               value={postQuery} onChangeText={setPostQuery} maxLength={100}/>
             <Options label={t("tm6.filter.ALL")} current={postFilter} onChange={next=>setPostFilter(next as typeof postFilter)}
               items={["ALL","PHOTOS","TEXT"].map(id=>({id,name:t(`tm6.filter.${id}` as never)}))}/>
             <AppText variant="caption" muted>{t("tm6.results",{count:shownPosts.length})}</AppText>
             {!shownPosts.length?<AppText muted>{data.posts.length?t("tm6.noMatches"):tr("noPosts")}</AppText>:null}
-            {shownPosts.map(post=><View style={styles.item} key={post.id}>
+            {shownPosts.map(post=><View style={styles.postCard} key={post.id}>
               <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <Ionicons name="shield-checkmark-outline" size={28} color={colors.primary}/>
-                <View style={{flex:1}}><AppText weight="bold">{team.name}</AppText><AppText variant="caption" muted>{date(post.publishedAt)}</AppText></View>
+                {teamLogo?<Image source={{uri:teamLogo}} style={styles.postLogo}/>:<Ionicons name="shield-checkmark-outline" size={20} color={colors.primary}/>}
+                <View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{team.name}</AppText><AppText variant="caption" muted>{date(post.publishedAt)}</AppText></View>
                 <Pressable accessibilityRole="button" accessibilityLabel={tr("edit")} accessibilityState={{expanded:postMenu===post.id}} onPress={()=>setPostMenu(v=>v===post.id?null:post.id)} style={styles.menuButton}><Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted}/></Pressable>
               </View>
               {post.body?<AppText>{post.body}</AppText>:null}
@@ -352,7 +368,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                 {postMenu===post.id?<><Button label={tr("edit")} variant="secondary" disabled={!canWrite} onPress={()=>{setPostMenu(null);editPost(post);}}/>
                 <Button label={tr("delete")} variant="ghost" disabled={!canWrite||busy}
                   onPress={()=>{setPostMenu(null);setDeleteCandidate(post.id);}}/></>:null}
-                <Button label={tr("viewInteractions")} variant="secondary"
+                <Button label={tr("viewInteractions")} variant="ghost"
                   onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:post.id}})}/>
               </View>
             </View>)}
@@ -369,14 +385,14 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
             </Card>:null}
           </Card>
         </>:mediaSection==="PHOTOS"?<>
-          <Card>
-            <AppText variant="bodyLarge" weight="bold">{tr("phase5Photos")}</AppText>
+          <Card style={styles.compactCard}>
+            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("phase5Photos")}</AppText>
             <AppText variant="caption" muted>{tr("phase5PhotoHint")}</AppText>
             <Button label={tr("addPhoto")} variant="secondary" disabled={!canWrite||busy}
               onPress={()=>{newPost();void selectPhoto();}}/>
             {data.posts.filter(post=>!!post.imageUrl).length===0?
               <AppText muted>{tr("phase5NoPhotos")}</AppText>:
-              <View style={styles.photoGrid}>{data.posts.filter(post=>!!post.imageUrl).map(post=>
+              <View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{data.posts.filter(post=>!!post.imageUrl).map(post=>
                 <Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")}
                   onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}
                   style={styles.photoTile}>
@@ -385,24 +401,23 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                 </Pressable>)}</View>}
           </Card>
         </>:<>
-          <Card testID="tm6-announcement-composer">
-            <AppText variant="bodyLarge" weight="bold">{tr("privateAnnouncements")}</AppText>
-            <AppText variant="caption" muted>{tr("announcementHelp")}</AppText>
-            <Button label={tr("newAnnouncement")} disabled={!canWrite}
-              onPress={()=>setAnnouncementOpen(value=>!value)} variant="secondary"/>
-            {announcementOpen?<View style={styles.announcementForm}>
+          <Card testID="tm6-announcement-composer" style={styles.compactCard}>
+            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("privateAnnouncements")}</AppText>
+            <Button label={tr("newAnnouncement")} disabled={!canWrite||busy}
+              onPress={()=>{setError(null);setAnnouncementOpen(true);}} variant="ghost"/>
+            {announcementOpen?<Modal visible animationType="slide" onRequestClose={closeAnnouncement}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("newAnnouncement")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeAnnouncement} style={styles.menuButton}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("announcementHelp")}</AppText>
               <AppText variant="caption" weight="semibold">{t("tm6.membersOnly")}</AppText>
-            <TextField label={tr("announcementTitle")} value={announcementTitle} maxLength={120} onChangeText={setAnnouncementTitle}/>
-            <TextField label={tr("announcementBody")} value={announcementBody} maxLength={2000} multiline onChangeText={setAnnouncementBody}/>
+            <TextField compact label={tr("announcementTitle")} value={announcementTitle} maxLength={120} onChangeText={setAnnouncementTitle}/>
+            <TextField compact label={tr("announcementBody")} value={announcementBody} maxLength={2000} multiline onChangeText={setAnnouncementBody}/>
             <Button label={tr("sendAnnouncement")} disabled={!canWrite||busy||announcementTitle.trim().length<2||announcementBody.trim().length<2}
               loading={busy} onPress={()=>void execute(()=>teamGrowthApi.createAnnouncement(token,team.id,{
                 title:announcementTitle.trim(),body:announcementBody.trim(),
               }),()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementOpen(false);})}/>
               <Button label={t("common.cancel")} variant="ghost"
-                onPress={()=>setAnnouncementOpen(false)}/>
-            </View>:null}
+                onPress={closeAnnouncement} disabled={busy}/>
+            </ScrollView></SafeAreaView></Modal>:null}
           </Card>
-          <Card><AppText variant="bodyLarge" weight="bold">{tr("privateAnnouncements")}</AppText>
+          <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("privateAnnouncements")}</AppText>
             <Button label={tr("memberView")} variant="secondary" onPress={()=>router.push({
               pathname:"/teams/[teamId]/announcements",params:{teamId:team.id},
             })}/>
@@ -432,29 +447,24 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
       </>:null}
 
       {tab==="statistics"?<View testID="tm7-analytics" style={styles.analyticsWorkspace}>
+        <Options current={statSection} onChange={id=>setStatSection(id as typeof statSection)} items={[{id:"PERFORMANCE",name:tr("stats.PERFORMANCE")},{id:"PLAYERS",name:t("tm93.players")},{id:"TRENDS",name:t("tm7.trends")},{id:"HISTORY",name:t("tm93.history")}]}/>
         <Card testID="tm7-filters" style={styles.analyticsFilters}>
-          <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name="analytics-outline" size={23} color={colors.primary}/>
-            <View style={{flex:1,gap:spacing.xs}}>
-              <AppText variant="bodyLarge" weight="bold">{t("tm7.title")}</AppText>
-              <AppText variant="caption" muted>{t("tm7.verifiedOnly")}</AppText>
-            </View>
-          </View>
+          <AppText variant="caption" muted>{t("tm7.verifiedOnly")}</AppText>
           {analytics?<View style={styles.analyticsFilters}>
             <DirectoryFilterSelect testID="tm7-competition-select" compact
               label={t("tm7.competition")} allLabel={t("tm7.allCompetitions")}
               value={statCompetition==="ALL"?"":statCompetition}
               options={data.stats.competitionHistory.map(c=>({value:c.id,label:c.name}))}
               onSelect={value=>setStatCompetition(value||"ALL")}/>
-            <View style={[styles.analyticsFilterRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <View style={styles.analyticsFilterHalf}>
+            <View style={[styles.analyticsFilterRow,{flexDirection:inlineFilters?(isRTL?"row-reverse":"row"):"column"}]}>
+              <View style={[styles.analyticsFilterHalf,!inlineFilters&&{width:"100%",flex:0}]}>
                 <DirectoryFilterSelect testID="tm7-season-select" compact
                   label={t("tm7.season")} allLabel={t("tm7.allSeasons")}
                   value={statSeason==="ALL"?"":statSeason}
                   options={seasons.map(value=>({value,label:value}))}
                   onSelect={value=>setStatSeason(value||"ALL")}/>
               </View>
-              <View style={styles.analyticsFilterHalf}>
+              <View style={[styles.analyticsFilterHalf,!inlineFilters&&{width:"100%",flex:0}]}>
                 <DirectoryFilterSelect testID="tm7-range-select" compact
                   label={t("tm7.dateRange")} allLabel={t("tm7.allDates")}
                   value={statRange==="ALL"?"":statRange}
@@ -469,13 +479,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                 onPress={()=>{setStatCompetition("ALL");setStatSeason("ALL");setStatRange("ALL");}}/>:null}
           </View>:<AppText variant="caption" muted>{t("tm7.updateRequired")}</AppText>}
         </Card>
-        <Options current={statSection} onChange={id=>setStatSection(id as typeof statSection)}
-          items={["PERFORMANCE","PLAYERS","TRENDS","HISTORY"].map(id=>({
-            id,name:id==="TRENDS"?t("tm7.trends"):tr("stats."+id),
-          }))}/>
-
         {statSection==="PERFORMANCE"&&statistics?<View testID="tm7-performance" style={styles.analyticsWorkspace}>
-          <View style={styles.stats}>
+          <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <Counter label={tr("played")} value={statistics.played}/>
             <Counter label={tr("winRate")} value={statistics.winRate+"%"}/>
             <Counter label={tr("goalsFor")} value={statistics.goalsFor}/>
@@ -483,24 +488,21 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
           </View>
           <Card style={styles.analyticsFilters}>
             <AppText weight="bold">{t("tm7.resultDistribution")}</AppText>
-            {statistics.played>0?<View testID="tm7-distribution" style={styles.distribution}>
-              {statistics.wins>0?<View style={[styles.distributionWin,{flex:statistics.wins}]}/>:null}
-              {statistics.draws>0?<View style={[styles.distributionDraw,{flex:statistics.draws}]}/>:null}
-              {statistics.losses>0?<View style={[styles.distributionLoss,{flex:statistics.losses}]}/>:null}
-            </View>:<AppText muted>{t("tm7.noVerifiedMatches")}</AppText>}
-            <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}><AppText style={{color:colors.success}}>{tr("wins")}: {statistics.wins}</AppText><AppText style={{color:colors.warning}}>{tr("draws")}: {statistics.draws}</AppText><AppText style={{color:colors.danger}}>{tr("losses")}: {statistics.losses}</AppText></View>
+            {statistics.played>0?<View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><ResultRing counts={[statistics.wins,statistics.draws,statistics.losses]} total={statistics.played} label={tr("wins")+": "+statistics.wins+", "+tr("draws")+": "+statistics.draws+", "+tr("losses")+": "+statistics.losses}/><View style={{flex:1,minWidth:0,gap:6}}>{[{label:tr("wins"),value:statistics.wins},{label:tr("draws"),value:statistics.draws},{label:tr("losses"),value:statistics.losses}].map((item,i)=><View key={item.label} style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{width:7,height:7,borderRadius:4,backgroundColor:resultColors[i]}}/><AppText variant="caption" style={{flex:1}}>{item.label}</AppText><AppText weight="semibold" style={styles.smallLabel}>{item.value}</AppText></View>)}</View></View>:<AppText muted>{t("tm7.noVerifiedMatches")}</AppText>}
             <AppText variant="caption" muted>{tr("goalsAgainst")}: {statistics.goalsAgainst}</AppText>
             <AppText variant="caption" muted>{tr("officialStatsHint")}</AppText>
             <AppText weight="bold">{tr("titles")}: {statCompetition==="ALL"&&statSeason==="ALL"&&statRange==="ALL"?
               data.stats.championships:t("tm7.titlesAllTime")}</AppText>
           </Card>
+          {monthly.length?<Card style={styles.analyticsFilters}>{renderGoalsChart()}</Card>:null}
+          {scoped?.trend.length?<Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}><AppText weight="semibold" style={{flex:1,minWidth:90,fontSize:15}}>{t("tm7.recentForm")}</AppText>{[...scoped.trend.slice(0,5)].reverse().map(match=><View key={match.id} accessibilityLabel={t(`tm7.result.${match.result}` as never)} style={styles.trendChip}><AppText variant="caption" weight="bold" style={{color:match.result==="WIN"?colors.success:match.result==="DRAW"?colors.warning:colors.danger}}>{t(`tm7.short.${match.result}` as never)}</AppText></View>)}</View></Card>:null}
+          <Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{t("tm93.topScorers")}</AppText><Button variant="ghost" label={t("tm93.players")} onPress={()=>{setStatMetric("GOALS");setStatSection("PLAYERS");}}/></View>{rankTeamPlayers(scoped?.players??data.stats.players??[],"GOALS").filter(p=>p.goals>0).slice(0,3).map((p,i)=><View key={p.userId} style={[styles.item,styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{i+1}</AppText><AppText style={{flex:1,fontSize:13}}>{p.displayName}</AppText><AppText weight="semibold">{p.goals}</AppText></View>)}{!rankTeamPlayers(scoped?.players??data.stats.players??[],"GOALS").some(p=>p.goals>0)?<AppText variant="caption" muted>{tr("noPlayerStats")}</AppText>:null}</Card>
         </View>:null}
 
         {statSection==="PLAYERS"?<Card testID="tm7-players" style={styles.analyticsFilters}>
-          <AppText variant="bodyLarge" weight="bold">{tr("playerLeaders")}</AppText>
-          <TextField testID="tm7-player-search" label={t("tm7.searchPlayer")}
+          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("playerLeaders")}</AppText>
+          <TextField compact hideLabel testID="tm7-player-search" label={t("tm7.searchPlayer")}
             value={statSearch} onChangeText={setStatSearch} maxLength={100}/>
-          <AppText variant="caption" muted>{t("tm7.rankBy")}</AppText>
           <Options label={t("tm7.rankBy")} current={statMetric} onChange={id=>setStatMetric(id as typeof statMetric)}
             items={["GOALS","ASSISTS","APPEARANCES"].map(id=>({
               id,name:t(`tm7.metric.${id}` as never),
@@ -520,19 +522,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
         </Card>:null}
 
         {statSection==="TRENDS"?<Card testID="tm7-trends" style={styles.analyticsFilters}>
-          {monthly.length?<View testID="tm91-monthly-goals" style={{gap:spacing.sm}}>
-            <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{color:colors.primary}}>{tr("goalsFor")}</AppText><AppText muted>{tr("goalsAgainst")}</AppText></View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:spacing.sm,flexDirection:isRTL?"row-reverse":"row"}}>
-              {monthly.map(item=><View key={item.month} style={styles.monthColumn}>
-                <View style={styles.monthBars}>
-                  <View style={[styles.goalBar,{height:Math.max(item.goalsFor?3:0,item.goalsFor/goalPeak*96),backgroundColor:colors.primary}]}/>
-                  <View style={[styles.goalBar,{height:Math.max(item.goalsAgainst?3:0,item.goalsAgainst/goalPeak*96),backgroundColor:colors.textMuted}]}/>
-                </View>
-                <AppText variant="caption" weight="bold" forceLtr>{item.goalsFor} / {item.goalsAgainst}</AppText><AppText variant="caption" muted forceLtr>{item.month}</AppText>
-              </View>)}
-            </ScrollView>
-          </View>:null}
-          <AppText variant="bodyLarge" weight="bold">{t("tm7.recentForm")}</AppText>
+          {renderGoalsChart()}
+          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm7.recentForm")}</AppText>
           {!analytics?<AppText muted>{t("tm7.updateRequired")}</AppText>:
             !scoped?.trend.length?<AppText muted>{t("tm7.noDatedMatches")}</AppText>:<>
               <View style={[styles.trendChips,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -559,7 +550,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
         </Card>:null}
 
         {statSection==="HISTORY"?<Card testID="tm7-history" style={styles.analyticsFilters}>
-          <AppText variant="bodyLarge" weight="bold">{tr("historyAndAwards")}</AppText>
+          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("historyAndAwards")}</AppText>
           {!statHistory.length?<AppText muted>{tr("noHistory")}</AppText>:null}
           {(statSeason!=="ALL"||statRange!=="ALL")?
             <AppText variant="caption" muted>{t("tm7.historyPeriodHint")}</AppText>:null}
@@ -637,6 +628,15 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   </View>;
 }
 const styles=StyleSheet.create({
+  compactCard:{padding:10,gap:6,borderRadius:8},
+  smallLabel:{fontSize:13,lineHeight:18},
+  tabLabel:{fontSize:11,lineHeight:15,textAlign:"center"},
+  postCard:{borderWidth:1,borderColor:colors.border,borderRadius:8,padding:8,gap:5,backgroundColor:colors.surface},
+  postLogo:{width:30,height:30,borderRadius:15},
+  metricGrid:{flexWrap:"wrap",gap:6},
+  ring:{width:100,height:100,position:"relative",alignItems:"center",justifyContent:"center"},
+  ringSegment:{position:"absolute",top:0,left:0,width:100,height:100,alignItems:"center"},
+  ringCenter:{width:70,height:70,alignItems:"center",justifyContent:"center"},
   friendlyCard:{padding:10,gap:6,borderRadius:8},
   friendlyItem:{borderWidth:1,borderColor:colors.border,borderRadius:8,padding:8,gap:5},
   friendlyLabel:{fontSize:13,lineHeight:18},
@@ -644,42 +644,40 @@ const styles=StyleSheet.create({
   friendlyScreen:{flex:1,backgroundColor:colors.background},
   composerScreen:{flex:1,backgroundColor:colors.background,paddingTop:spacing.lg},
   menuButton:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"},
-  monthColumn:{width:64,alignItems:"center",gap:spacing.xs},
+  monthColumn:{flex:1,minWidth:0,alignItems:"center",gap:2},
   monthBars:{height:100,flexDirection:"row",alignItems:"flex-end",gap:4},
-  goalBar:{width:18,borderTopLeftRadius:3,borderTopRightRadius:3},
+  goalBar:{width:9,borderTopLeftRadius:3,borderTopRightRadius:3},
   analyticsWorkspace:{gap:spacing.sm},
-  analyticsFilters:{gap:spacing.md},
-  analyticsFilterRow:{gap:spacing.sm,alignItems:"flex-start"},
+  analyticsFilters:{gap:6,padding:10,borderRadius:8},
+  analyticsFilterRow:{gap:6,alignItems:"flex-start"},
   analyticsFilterHalf:{flex:1,minWidth:0},
   distribution:{height:16,flexDirection:"row",overflow:"hidden",
     borderRadius:radius.pill,backgroundColor:colors.surfaceMuted},
   distributionWin:{backgroundColor:colors.primary},
   distributionDraw:{backgroundColor:colors.textMuted},
   distributionLoss:{backgroundColor:colors.danger},
-  rankBadge:{height:30,minWidth:30,paddingHorizontal:spacing.xs,
+  rankBadge:{height:24,minWidth:24,paddingHorizontal:spacing.xs,
     borderRadius:radius.pill,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   trendChips:{gap:spacing.xs,flexWrap:"wrap"},
-  trendChip:{width:31,height:31,alignItems:"center",justifyContent:"center",
+  trendChip:{minWidth:24,minHeight:24,alignItems:"center",justifyContent:"center",
     borderRadius:radius.md,borderWidth:1,borderColor:colors.border},
   mediaHeader:{gap:spacing.sm,borderWidth:1,borderColor:colors.border},
   mediaHeading:{alignItems:"center",gap:spacing.sm},
-  mediaList:{gap:spacing.sm},
+  mediaList:{gap:6,padding:8,borderRadius:8},
   engagement:{alignItems:"center",gap:spacing.xs,flexWrap:"wrap"},
   announcementForm:{gap:spacing.sm},
   confirmBox:{gap:spacing.sm,padding:spacing.md,borderRadius:radius.md,
     borderWidth:1,borderColor:colors.danger},
   challengeConfirm:{gap:spacing.sm,borderRadius:radius.md,borderWidth:1,
     borderColor:colors.danger,padding:spacing.md},
-  item:{borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.md,marginTop:spacing.md,gap:spacing.sm},
+  item:{borderTopWidth:1,borderColor:colors.border,paddingTop:6,marginTop:2,gap:4},
   actions:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm,alignItems:"center"},
-  mediaImage:{width:"100%",height:190,borderRadius:radius.md,backgroundColor:colors.primarySoft},
-  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm,marginTop:spacing.sm},
-  photoTile:{width:"31%",aspectRatio:1,borderRadius:radius.md,overflow:"hidden"},
+  mediaImage:{width:"100%",aspectRatio:1.7,borderRadius:radius.md,backgroundColor:colors.primarySoft},
+  photoGrid:{flexDirection:"row",flexWrap:"wrap",gap:4,marginTop:4},
+  photoTile:{width:"32%",aspectRatio:1,borderRadius:radius.md,overflow:"hidden"},
   photoImage:{height:"100%",width:"100%"},
-  chip:{backgroundColor:colors.surface,paddingHorizontal:spacing.md,paddingVertical:spacing.sm,
-    borderRadius:radius.pill,borderWidth:1,borderColor:colors.border,minHeight:40,justifyContent:"center"},
-  active:{borderColor:colors.primary,backgroundColor:colors.primarySoft},
-  stats:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  stat:{minWidth:70,flexBasis:"21%",flexGrow:1,backgroundColor:colors.surface,
-    borderRadius:radius.lg,borderWidth:1,borderColor:colors.border,padding:spacing.md,alignItems:"center",gap:spacing.xs},
+  chip:{flex:1,minWidth:0,backgroundColor:colors.surface,padding:3,borderRadius:6,minHeight:44,justifyContent:"center",alignItems:"center"},
+  active:{backgroundColor:colors.primary},
+  stats:{flexDirection:"row",gap:4},
+  stat:{minWidth:0,flexBasis:"44%",flexGrow:1,flexShrink:1,backgroundColor:colors.surface,borderRadius:8,borderWidth:1,borderColor:colors.border,padding:5,alignItems:"center",gap:2},
 });

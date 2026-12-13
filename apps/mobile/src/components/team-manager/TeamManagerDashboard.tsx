@@ -4,7 +4,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { RoleSubscriptionOfferDto, TeamDto, TeamInvitationDto, TeamJoinRequestDto, TeamListItemDto, TeamPrivacy, PublicVenueDto } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ApiRequestError, authApi, notificationApi, marketingApi, resolveMediaImageUrl, teamApi, teamManagerApi, venueApi,
   teamOperationsApi,type TeamOperations,type TeamGuestPlayer, type TeamManagerOverview, type TeamManagerProfileDetails, type TeamCapacity } from "../../lib/api";
@@ -12,7 +12,7 @@ import { formatCompetitionDateTime } from "../../lib/date-time";
 import { useAuth } from "../../providers/AuthProvider";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
-import { Button } from "../ui/Button";
+import { Button as BaseButton } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DataLoadingState } from "../ui/DataLoadingState";
 import { Screen } from "../ui/Screen";
@@ -31,6 +31,9 @@ type Section="overview"|"players"|"competitions"|"matches"|"schedule"|"media"|"s
 type MainSection="overview"|"aboutTeam"|"media"|"statistics"|"settings";
 type AboutTeamSection="players"|"competitions"|"matches"|"schedule";
 type SettingsSection="PROFILE"|"MEMBERSHIP"|"CONTACT"|"SUBSCRIPTION"|"PERMISSIONS";
+function SettingsButton(props:ComponentProps<typeof BaseButton>){return <BaseButton {...props} style={{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6,borderWidth:1,...props.style}} labelStyle={{fontSize:13,lineHeight:18,...props.labelStyle}}/>;}
+const Button=BaseButton;
+type SettingsField="IDENTITY"|"IMAGES"|"DESCRIPTION"|"LOCATION"|"FOUNDED"|"COLORS"|"PRIVACY"|"CONTACT"|"VENUE";
 type TeamDetailsDraft={name:string;city:string;logoUrl:string;privacy:TeamPrivacy};
 const mainTabs=[
   {id:"overview",icon:"grid-outline",key:"tmnav.overall"},
@@ -61,23 +64,21 @@ const initialProfile:TeamManagerProfileDetails={
   whatsappGroupUrl:null,
 };
 
-function SettingsHeader({id,expanded,label,summary,icon,onPress,dirty=false}:{
+function SettingsHeader({id,expanded,label,summary,icon,onPress,dirty=false,field}:{
   id:SettingsSection;expanded:boolean;label:string;summary:string;
-  icon:keyof typeof Ionicons.glyphMap;onPress:()=>void;dirty?:boolean;
+  icon:keyof typeof Ionicons.glyphMap;onPress:()=>void;dirty?:boolean;field?:SettingsField;
 }){
   const {isRTL,t}=useLocale();
-  return <Pressable testID={`tm8-section-${id}`} accessibilityRole="button"
+  return <Pressable testID={`tm8-section-${id}${field&&field!=="IDENTITY"&&field!=="CONTACT"?"-"+field:""}`} accessibilityRole="button"
     accessibilityState={{expanded}} onPress={onPress}
     style={[styles.settingsHeader,expanded&&styles.settingsHeaderActive,
       {flexDirection:isRTL?"row-reverse":"row"}]}>
     <View style={styles.settingsIcon}>
-      <Ionicons name={icon} size={21} color={colors.primary}/>
+      <Ionicons name={icon} size={16} color={colors.primary}/>
     </View>
-    <View style={{flex:1,gap:spacing.xs}}>
-      <AppText weight="bold">{label}{dirty?` · ${t("tm8.unsaved")}`:""}</AppText>
-      {expanded?<AppText variant="caption" muted>{summary}</AppText>:null}
-    </View>
-    <Ionicons name={expanded?"chevron-up":"chevron-down"} size={19} color={colors.textMuted}/>
+    <View style={{flex:1,minWidth:0}}><AppText weight="medium" style={{fontSize:13,lineHeight:18}}>{label}{dirty?` · ${t("tm8.unsaved")}`:""}</AppText></View>
+    {summary?<AppText variant="caption" muted numberOfLines={1} style={{maxWidth:"30%"}}>{summary}</AppText>:null}
+    <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={14} color={colors.textMuted}/>
   </Pressable>;
 }
 
@@ -147,6 +148,7 @@ export function TeamManagerDashboard(){
   const [savedTeamDetails,setSavedTeamDetails]=useState<TeamDetailsDraft|null>(null);
   const [savedProfile,setSavedProfile]=useState<TeamManagerProfileDetails|null>(null);
   const [settingsSection,setSettingsSection]=useState<SettingsSection|null>(null);
+  const [settingsField,setSettingsField]=useState<SettingsField>("IDENTITY");
   const [pendingTeamSwitch,setPendingTeamSwitch]=useState<string|null>(null);
   const [coverPreview,setCoverPreview]=useState<{url:string;uri:string}|null>(null);
   const selectedTeamRef=useRef(selectedId);
@@ -441,13 +443,13 @@ export function TeamManagerDashboard(){
   const selectedLicense=capacity?.slots.find(slot=>slot.teamId===team?.id);
   const closeSettings=()=>{
     if(busy||logoBusy||coverBusy||slotBusy)return;
-    if(!teamDirty&&!profileDirty){setSettingsSection(null);return;}
+    if(!teamDirty&&!profileDirty){setSettingsSection(null);setError(null);setShowVenues(false);return;}
     Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[
       {text:t("phase88.keepEditing"),style:"cancel"},
       {text:t("phase88.discard"),style:"destructive",onPress:()=>{
         if(savedTeamDetails){setName(savedTeamDetails.name);setCity(savedTeamDetails.city);setLogoUrl(savedTeamDetails.logoUrl);setPrivacy(savedTeamDetails.privacy);}
         if(savedProfile)setProfile(savedProfile);
-        setCoverPreview(null);setRemoveLogoConfirm(false);setSettingsSection(null);
+        setCoverPreview(null);setRemoveLogoConfirm(false);setSettingsSection(null);setError(null);setShowVenues(false);
       }}
     ]);
   };
@@ -455,8 +457,9 @@ export function TeamManagerDashboard(){
     if(tab==="settings"&&settingsSection!==null){closeSettings();return true;}
     return false;
   });
-  const toggleSettings=(section:SettingsSection)=>
-    setSettingsSection(value=>value===section?null:section);
+  const toggleSettings=(section:SettingsSection,field:SettingsField="IDENTITY")=>{
+    setSettingsField(field);setError(null);setMessage(null);setShowVenues(false);setSettingsSection(value=>value===section?null:section);
+  };
   const switchTeam=(nextId:string)=>{
     if(nextId===selectedId||busy||logoBusy||coverBusy||mutationRef.current)return;
     if(teamDirty||profileDirty){
@@ -863,15 +866,36 @@ export function TeamManagerDashboard(){
         <TeamGrowthPanel tab={tab} team={team} token={token} canWrite={canWrite}/>:null}
 
       {tab==="settings"?<View testID="tm8-settings" style={styles.settingsRoot}>
-        {settingsSection!==null?<Button label={t("common.cancel")} variant="ghost" onPress={closeSettings}/>:null}
-        {settingsSection===null?<AppText variant="caption" muted>{t("tm8.settingsHint")}</AppText>:null}
-        {(settingsSection===null||settingsSection==="PROFILE")?<SettingsHeader id="PROFILE" icon="shield-outline"
-          expanded={settingsSection==="PROFILE"} label={t("tm8.section.PROFILE")}
-          summary={t("tm8.sectionHint.PROFILE")} onPress={()=>settingsSection==="PROFILE"?closeSettings():toggleSettings("PROFILE")} dirty={teamDirty||profileDirty}/>:null}
+        <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.settingsIdentityLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{team.name}</AppText><AppText variant="caption" muted>{team.city}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}><Ionicons name="open-outline" size={16} color={colors.primary}/></Pressable></View>
+        <AppText variant="caption" muted>{t("tm8.section.PROFILE")}</AppText>
+        <Card style={styles.settingsList}>
+          <SettingsHeader id="PROFILE" field="IDENTITY" expanded={false} icon="shield-outline" label={t("tm1.teamIdentity")} summary="" onPress={()=>toggleSettings("PROFILE","IDENTITY")}/>
+          <SettingsHeader id="PROFILE" field="IMAGES" expanded={false} icon="image-outline" label={t("tm93.logoCover")} summary="" onPress={()=>toggleSettings("PROFILE","IMAGES")}/>
+          <SettingsHeader id="PROFILE" field="DESCRIPTION" expanded={false} icon="document-text-outline" label={t("tm1.description")} summary="" onPress={()=>toggleSettings("PROFILE","DESCRIPTION")}/>
+          <SettingsHeader id="PROFILE" field="LOCATION" expanded={false} icon="location-outline" label={t("tm93.location")} summary={team.city} onPress={()=>toggleSettings("PROFILE","LOCATION")}/>
+          <SettingsHeader id="PROFILE" field="FOUNDED" expanded={false} icon="calendar-outline" label={t("tm93.founded")} summary={profile.foundedOn??""} onPress={()=>toggleSettings("PROFILE","FOUNDED")}/>
+          <SettingsHeader id="PROFILE" field="COLORS" expanded={false} icon="color-palette-outline" label={t("tm93.colors")} summary="" onPress={()=>toggleSettings("PROFILE","COLORS")}/>
+          <SettingsHeader id="PROFILE" field="PRIVACY" expanded={false} icon="eye-outline" label={t("teams.privacy")} summary={t(`teams.privacy.${privacy}` as never)} onPress={()=>toggleSettings("PROFILE","PRIVACY")}/>
+        </Card>
+        <AppText variant="caption" muted>{t("tm93.membersContact")}</AppText>
+        <Card style={styles.settingsList}>
+          <SettingsHeader id="MEMBERSHIP" expanded={false} icon="people-outline" label={t("tm1.membershipSettings")} summary="" onPress={()=>toggleSettings("MEMBERSHIP")}/>
+          <SettingsHeader id="CONTACT" field="CONTACT" expanded={false} icon="call-outline" label={t("tm8.section.CONTACT")} summary="" onPress={()=>toggleSettings("CONTACT","CONTACT")}/>
+          <SettingsHeader id="CONTACT" field="VENUE" expanded={false} icon="football-outline" label={t("tm1.homeVenue")} summary="" onPress={()=>toggleSettings("CONTACT","VENUE")}/>
+          <SettingsHeader id="PERMISSIONS" expanded={false} icon="lock-closed-outline" label={t("tm1.permissions")} summary="" onPress={()=>toggleSettings("PERMISSIONS")}/>
+        </Card>
+        <AppText variant="caption" muted>{t("tm1.subscription")}</AppText>
+        <Card style={styles.settingsSummary}><View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="bold" style={{flex:1,color:colors.primary,fontSize:18,lineHeight:24}}>{capacity?.monthlyPriceAfn??300} AFN/{t("roles.month")}</AppText><AppText variant="caption" muted>{selectedLicense?.status??t("tm8.noLicense")}</AppText></View><AppText variant="caption" muted>{t("tm8.selectedTeamExpiry")}: {date(selectedLicense?.activeUntil??null)}</AppText><SettingsHeader id="SUBSCRIPTION" expanded={false} icon="card-outline" label={t("tm1.manageSubscription")} summary="" onPress={()=>toggleSettings("SUBSCRIPTION")}/></Card>
+        {settingsSection!==null?<Modal visible animationType="slide" onRequestClose={closeSettings}><SafeAreaView style={styles.editorScreen}>
+          <View style={[styles.editorHeader,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{settingsSection==="PROFILE"?t((({IDENTITY:"tm1.teamIdentity",IMAGES:"tm93.logoCover",DESCRIPTION:"tm1.description",LOCATION:"tm93.location",FOUNDED:"tm93.founded",COLORS:"tm93.colors",PRIVACY:"teams.privacy",CONTACT:"tm8.section.CONTACT",VENUE:"tm1.homeVenue"}) as const)[settingsField]):settingsSection==="CONTACT"&&settingsField==="VENUE"?t("tm1.homeVenue"):t(`tm8.section.${settingsSection}` as never)}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy||logoBusy||coverBusy||slotBusy} onPress={closeSettings} style={styles.teamHeaderAction}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>
+          {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
+          {message?<AppText accessibilityLiveRegion="polite" style={{color:colors.success}}>{message}</AppText>:null}
         {settingsSection==="PROFILE"?<View testID="tm8-content-PROFILE" style={styles.settingsContent}>
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.teamIdentity")}</AppText>
-          <TextField label={t("teams.name")} value={name} onChangeText={setName}/>
-          <TextField label={t("teams.city")} value={city} onChangeText={setCity}/>
+        <Card style={styles.settingsSummary}>
+          {settingsField==="IDENTITY"?<TextField compact label={t("teams.name")} value={name} onChangeText={setName}/>:null}
+          {settingsField==="LOCATION"?<TextField compact label={t("teams.city")} value={city} onChangeText={setCity}/>:null}
+          {settingsField==="IMAGES"?<>
           <AppText variant="caption" muted>{t("tm8.logoHint")}</AppText>
           {logoUrl?<View testID="tm8-logo-preview" style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <Image source={{uri:resolveMediaImageUrl(logoUrl)??logoUrl}}
@@ -879,24 +903,24 @@ export function TeamManagerDashboard(){
             <AppText variant="caption" muted style={{flex:1}}>{t("tm8.logoCurrent")}</AppText>
           </View>:null}
           <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button testID="tm8-logo-gallery" label={t("tm8.chooseGallery")}
+            <SettingsButton testID="tm8-logo-gallery" label={t("tm8.chooseGallery")}
               variant="secondary" disabled={!canWrite||busy||logoBusy} loading={logoBusy}
               onPress={()=>void chooseLogo("GALLERY")}/>
-            <Button testID="tm8-logo-files" label={t("tm8.chooseFiles")}
+            <SettingsButton testID="tm8-logo-files" label={t("tm8.chooseFiles")}
               variant="secondary" disabled={!canWrite||busy||logoBusy} loading={logoBusy}
               onPress={()=>void chooseLogo("FILES")}/>
-            {logoUrl?<Button label={t("tm8.removeLogo")} variant="ghost"
+            {logoUrl?<SettingsButton label={t("tm8.removeLogo")} variant="ghost"
               disabled={!canWrite||busy||logoBusy} onPress={()=>setRemoveLogoConfirm(true)}/>:null}
           </View>
           {removeLogoConfirm?<View testID="tm8-logo-remove-confirm" style={styles.settingsDanger}>
             <AppText style={{color:colors.danger}}>{t("tm8.removeLogoConfirm")}</AppText>
             <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <Button label={t("tm8.removeLogo")} variant="danger" disabled={!canWrite||logoBusy||busy}
+              <SettingsButton label={t("tm8.removeLogo")} variant="danger" disabled={!canWrite||logoBusy||busy}
                 loading={logoBusy} onPress={()=>void persistLogo(null)}/>
-              <Button label={t("common.cancel")} variant="secondary" onPress={()=>setRemoveLogoConfirm(false)}/>
+              <SettingsButton label={t("common.cancel")} variant="secondary" onPress={()=>setRemoveLogoConfirm(false)}/>
             </View>
           </View>:null}
-          <TextField label={t("teams.logoUrl")} value={logoUrl} onChangeText={setLogoUrl}
+          <TextField compact label={t("teams.logoUrl")} value={logoUrl} onChangeText={setLogoUrl}
             autoCapitalize="none" forceLtr placeholder="https://..."/>
           {!logoUrlOk?<AppText variant="caption" style={{color:colors.danger}}>
             {t("tm8.logoUrlInvalid")}
@@ -914,69 +938,59 @@ export function TeamManagerDashboard(){
                 </View>}
             </View>
             <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}>
-              <Button label={t("teams.phase3.chooseCover")} variant="secondary"
+              <SettingsButton label={t("teams.phase3.chooseCover")} variant="secondary"
                 disabled={!canWrite||coverBusy||busy} loading={coverBusy}
                 onPress={()=>void chooseCover()}/>
-              {profile.coverImageUrl?<Button label={t("teams.phase3.removeCover")} variant="secondary"
+              {profile.coverImageUrl?<SettingsButton label={t("teams.phase3.removeCover")} variant="secondary"
                 disabled={!canWrite||coverBusy||busy} onPress={()=>{
                   setProfile(v=>({...v,coverImageUrl:null}));setCoverPreview(null);
                 }}/>:null}
             </View>
             <AppText variant="caption" muted>{t("teams.phase3.coverHint")}</AppText>
           </View>
-          <TextField label={t("tm1.province")} value={profile.province??""} onChangeText={v=>updateProfile("province",v||null)}/>
-          <TextField label={t("tm1.district")} value={profile.district??""} onChangeText={v=>updateProfile("district",v||null)}/>
-          <TextField label={t("tm1.description")} value={profile.description??""} onChangeText={v=>updateProfile("description",v||null)} multiline/>
-          <TextField label={t("tm1.foundedOn")} value={profile.foundedOn??""}
-            onChangeText={v=>updateProfile("foundedOn",v||null)} placeholder="YYYY-MM-DD" forceLtr/>
-          <TextField label={t("tm1.primaryColor")} value={profile.primaryColor??""}
+          </>:null}
+          {settingsField==="LOCATION"?<><TextField compact label={t("tm1.province")} value={profile.province??""} onChangeText={v=>updateProfile("province",v||null)}/>
+          <TextField compact label={t("tm1.district")} value={profile.district??""} onChangeText={v=>updateProfile("district",v||null)}/>
+          </>:null}
+          {settingsField==="DESCRIPTION"?<TextField compact label={t("tm1.description")} value={profile.description??""} onChangeText={v=>updateProfile("description",v||null)} multiline/>:null}
+          {settingsField==="FOUNDED"?<TextField compact label={t("tm1.foundedOn")} value={profile.foundedOn??""}
+            onChangeText={v=>updateProfile("foundedOn",v||null)} placeholder="YYYY-MM-DD" forceLtr/>:null}
+          {settingsField==="COLORS"?<><TextField compact label={t("tm1.primaryColor")} value={profile.primaryColor??""}
             onChangeText={v=>updateProfile("primaryColor",v||null)} placeholder="#155EEF" forceLtr/>
-          <TextField label={t("tm1.secondaryColor")} value={profile.secondaryColor??""}
+          <TextField compact label={t("tm1.secondaryColor")} value={profile.secondaryColor??""}
             onChangeText={v=>updateProfile("secondaryColor",v||null)} placeholder="#FFFFFF" forceLtr/>
-          <OptionSelect label={t("teams.privacy")} value={privacy} onChange={setPrivacy} options={["PUBLIC","PRIVATE"].map(id=>({value:id as TeamPrivacy,label:t(`teams.privacy.${id}` as never)}))}/>
-          <AppText variant="caption" muted>{t("tm8.saveHint")}</AppText>
-          <Button testID="tm8-save-team-details" label={t("tm8.saveTeam")}
+          </>:null}
+          {settingsField==="PRIVACY"?<OptionSelect compact label={t("teams.privacy")} value={privacy} onChange={setPrivacy} options={["PUBLIC","PRIVATE"].map(id=>({value:id as TeamPrivacy,label:t(`teams.privacy.${id}` as never)}))}/>:null}
+          {settingsField==="LOCATION"||settingsField==="IMAGES"?<AppText variant="caption" muted>{t("tm8.saveHint")}</AppText>:null}
+          {["IDENTITY","LOCATION","PRIVACY","IMAGES"].includes(settingsField)?<SettingsButton testID="tm8-save-team-details" label={t("tm8.saveTeam")}
             loading={busy} disabled={!canWrite||busy||logoBusy||name.trim().length<2||
               city.trim().length<2||!logoUrlOk||!teamDirty}
-            onPress={()=>void saveTeamDetails()}/>
-          <Button testID="tm8-save-profile" label={t("tm8.saveProfile")} variant="secondary"
+            onPress={()=>void saveTeamDetails()}/>:null}
+          {["IMAGES","LOCATION","DESCRIPTION","FOUNDED","COLORS"].includes(settingsField)?<SettingsButton testID="tm8-save-profile" label={t("tm8.saveProfile")} variant="secondary"
             loading={busy} disabled={!canWrite||busy||coverBusy||logoBusy||!profileDirty||
               !foundedOk||!colorOk(profile.primaryColor)||!colorOk(profile.secondaryColor)||!whatsappOk}
-            onPress={()=>void saveProfileSettings()}/>
-          <AppText variant="caption" muted>{t("tm1.publicHint")}</AppText>
+            onPress={()=>void saveProfileSettings()}/>:null}
         </Card>
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.publicProfile")}</AppText>
-          <Button label={t("teams.viewTeam")} variant="secondary" onPress={()=>router.push({
-            pathname:"/teams/[teamId]",params:{teamId:team.id},
-          })}/>
-        </Card>
-
         </View>:null}
 
-        {(settingsSection===null||settingsSection==="MEMBERSHIP")?<SettingsHeader id="MEMBERSHIP" icon="people-outline"
-          expanded={settingsSection==="MEMBERSHIP"} label={t("tm8.section.MEMBERSHIP")}
-          summary={t("tm8.sectionHint.MEMBERSHIP")} onPress={()=>settingsSection==="MEMBERSHIP"?closeSettings():toggleSettings("MEMBERSHIP")} dirty={profileDirty}/>:null}
         {settingsSection==="MEMBERSHIP"?<View testID="tm8-content-MEMBERSHIP" style={styles.settingsContent}>
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.membershipSettings")}</AppText>
+        <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm1.membershipSettings")}</AppText>
           <AppText variant="caption" muted>{t("tm1.allowRequestsHint")}</AppText>
-          <OptionSelect label={t("tm1.membershipSettings")} value={profile.allowJoinRequests?"YES":"NO"} onChange={v=>updateProfile("allowJoinRequests",v==="YES")} options={[{value:"YES",label:t("tm1.allowRequests")},{value:"NO",label:t("tm1.invitationOnly")}]}/>
-          <Button label={t("tm8.saveProfile")} loading={busy}
+          <OptionSelect compact label={t("tm1.membershipSettings")} value={profile.allowJoinRequests?"YES":"NO"} onChange={v=>updateProfile("allowJoinRequests",v==="YES")} options={[{value:"YES",label:t("tm1.allowRequests")},{value:"NO",label:t("tm1.invitationOnly")}]}/>
+          <SettingsButton label={t("tm8.saveProfile")} loading={busy}
             disabled={!canWrite||busy||coverBusy||logoBusy||!profileDirty||
               !foundedOk||!colorOk(profile.primaryColor)||!colorOk(profile.secondaryColor)||!whatsappOk}
             onPress={()=>void saveProfileSettings()}/>
         </Card>
         </View>:null}
 
-        {(settingsSection===null||settingsSection==="CONTACT")?<SettingsHeader id="CONTACT" icon="call-outline"
-          expanded={settingsSection==="CONTACT"} label={t("tm8.section.CONTACT")}
-          summary={t("tm8.sectionHint.CONTACT")} onPress={()=>settingsSection==="CONTACT"?closeSettings():toggleSettings("CONTACT")} dirty={profileDirty}/>:null}
         {settingsSection==="CONTACT"?<View testID="tm8-content-CONTACT" style={styles.settingsContent}>
-        <Card>
-          <AppText variant="bodyLarge" weight="bold">{t("teamWhatsApp.title")}</AppText>
+        {settingsField==="CONTACT"?<Card style={styles.settingsSummary}>
+          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("teamWhatsApp.title")}</AppText>
           <AppText variant="caption" muted>{t("teamWhatsApp.managerHint")}</AppText>
-          <TextField label={t("tm1.contactPhone")} value={profile.contactPhone??""} keyboardType="phone-pad"
+          <TextField compact label={t("tm1.contactPhone")} value={profile.contactPhone??""} keyboardType="phone-pad"
             onChangeText={v=>updateProfile("contactPhone",v||null)} forceLtr/>
-          <TextField label={t("teamWhatsApp.groupInviteUrl")}
+          <TextField compact label={t("teamWhatsApp.groupInviteUrl")}
             placeholder="https://chat.whatsapp.com/..."
             value={profile.whatsappGroupUrl??""}
             onChangeText={value=>updateProfile("whatsappGroupUrl",value.trim()?value:null)}
@@ -984,18 +998,18 @@ export function TeamManagerDashboard(){
           {!whatsappOk?<AppText variant="caption" style={{color:colors.danger}}>
             {t("teamWhatsApp.invalid")}</AppText>:null}
           <AppText variant="caption" muted>{t("teamWhatsApp.privacyHint")}</AppText>
-          <Button label={t("tm8.saveProfile")} disabled={!canWrite||!whatsappOk||busy||
+          <SettingsButton label={t("tm8.saveProfile")} disabled={!canWrite||!whatsappOk||busy||
               logoBusy||coverBusy||!profileDirty||!foundedOk||
               !colorOk(profile.primaryColor)||!colorOk(profile.secondaryColor)}
             loading={busy} onPress={()=>void saveProfileSettings()}/>
           {overview.profile.whatsappGroupUrl?<WhatsAppGroupButton url={overview.profile.whatsappGroupUrl}/>:null}
-        </Card>
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.homeVenue")}</AppText>
+        </Card>:null}
+        {settingsField==="VENUE"?<Card style={styles.settingsSummary}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm1.homeVenue")}</AppText>
           <AppText variant="caption" muted>{t("tm1.homeVenueHint")}</AppText>
-          <Button variant="secondary" label={t("tm1.chooseVenue")} onPress={()=>setShowVenues(v=>!v)}/>
+          <SettingsButton variant="secondary" label={t("tm1.chooseVenue")} onPress={()=>setShowVenues(v=>!v)}/>
           {showVenues?<View style={{gap:spacing.sm}}>
-            <TextField label={t("tm1.searchVenue")} value={venueSearch} onChangeText={setVenueSearch}/>
-            <Button variant="ghost" label={t("tm1.clearVenue")} onPress={()=>updateProfile("homeVenueId",null)}/>
+            <TextField compact label={t("tm1.searchVenue")} value={venueSearch} onChangeText={setVenueSearch}/>
+            <SettingsButton variant="ghost" label={t("tm1.clearVenue")} onPress={()=>updateProfile("homeVenueId",null)}/>
             {venues.slice(0,18).map(venue=><Pressable key={venue.id}
               accessibilityRole="button" style={[styles.option,venue.id===profile.homeVenueId&&styles.optionActive]}
               onPress={()=>{updateProfile("homeVenueId",venue.id);setShowVenues(false);}}>
@@ -1003,19 +1017,16 @@ export function TeamManagerDashboard(){
               <AppText variant="caption" muted>{venue.city} · {venue.province}</AppText>
             </Pressable>)}
           </View>:null}
-          <Button label={t("tm8.saveProfile")} disabled={!canWrite||busy||logoBusy||coverBusy||
+          <SettingsButton label={t("tm8.saveProfile")} disabled={!canWrite||busy||logoBusy||coverBusy||
               !profileDirty||!foundedOk||!colorOk(profile.primaryColor)||
               !colorOk(profile.secondaryColor)||!whatsappOk} loading={busy}
             onPress={()=>void saveProfileSettings()}/>
-        </Card>
+        </Card>:null}
         </View>:null}
 
-        {(settingsSection===null||settingsSection==="SUBSCRIPTION")?<SettingsHeader id="SUBSCRIPTION" icon="card-outline"
-          expanded={settingsSection==="SUBSCRIPTION"} label={t("tm8.section.SUBSCRIPTION")}
-          summary={t("tm8.sectionHint.SUBSCRIPTION")} onPress={()=>settingsSection==="SUBSCRIPTION"?closeSettings():toggleSettings("SUBSCRIPTION")}/>:null}
         {settingsSection==="SUBSCRIPTION"?<View testID="tm8-content-SUBSCRIPTION" style={styles.settingsContent}>
         <Card>
-          <AppText variant="bodyLarge" weight="bold">{t("tmBilling.subscriptionPerTeam")}</AppText>
+          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tmBilling.subscriptionPerTeam")}</AppText>
           <AppText variant="caption" muted>{t("tmBilling.policy")}</AppText>
           <AppText weight="semibold">{t("tm8.selectedTeamStatus")}: {selectedLicense?.status??t("tm8.noLicense")}</AppText>
           <AppText variant="caption" muted>{t("tm8.selectedTeamExpiry")}: {date(selectedLicense?.activeUntil??null)}</AppText>
@@ -1025,7 +1036,7 @@ export function TeamManagerDashboard(){
             <AppText weight="semibold">{slot.teamName??t("tmBilling.additionalTitle")}</AppText>
             <AppText variant="caption" muted>{t("tmBilling.status")}: {slot.status}</AppText>
             <AppText variant="caption" muted>{t("tm1.expires")}: {date(slot.activeUntil)}</AppText>
-            {slot.status==="EXPIRED"||slot.status==="CANCELLED"?<Button
+            {slot.status==="EXPIRED"||slot.status==="CANCELLED"?<SettingsButton
               label={t("tmBilling.renew")} disabled={slotBusy} loading={slotBusy}
               onPress={()=>void requestSlot(slot.id)}/>:null}
           </View>)}
@@ -1033,34 +1044,32 @@ export function TeamManagerDashboard(){
             <AppText variant="caption" muted>{t("tmBilling.status")}: {slot.status}</AppText>
             <AppText variant="caption" muted>{t("tm1.expires")}: {date(slot.activeUntil)}</AppText>
           </View>)}
-          <TextField label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
-          <Button label={t("tmBilling.requestExtra")} variant="secondary"
+          <TextField compact label={t("roles.paymentReference")} value={paymentRef} onChangeText={setPaymentRef}/>
+          <SettingsButton label={t("tmBilling.requestExtra")} variant="secondary"
             disabled={!capacity?.baseActive||slotBusy} loading={slotBusy}
             onPress={()=>void requestSlot()}/>
-          <Button label={t("tm1.newTeam")} onPress={()=>router.push("/teams/create")}/>
+          <SettingsButton label={t("tm1.newTeam")} onPress={()=>router.push("/teams/create")}/>
           <AppText variant="caption" muted>{t("tmBilling.approvalHint")}</AppText>
         </Card>
 
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.subscription")}</AppText>
+        <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm1.subscription")}</AppText>
           <AppText>{t("tm1.status")}: {offer?.status??"—"}</AppText>
           <AppText variant="caption" muted>{t("tm1.expires")}: {date(offer?.activeUntil??null)}</AppText>
-          <Button label={t("tm1.manageSubscription")} onPress={()=>router.push("/role-subscriptions/team-owner")}/>
+          <SettingsButton label={t("tm1.manageSubscription")} onPress={()=>router.push("/role-subscriptions/team-owner")}/>
         </Card>
         </View>:null}
 
-        {(settingsSection===null||settingsSection==="PERMISSIONS")?<SettingsHeader id="PERMISSIONS" icon="lock-closed-outline"
-          expanded={settingsSection==="PERMISSIONS"} label={t("tm8.section.PERMISSIONS")}
-          summary={t("tm8.sectionHint.PERMISSIONS")} onPress={()=>settingsSection==="PERMISSIONS"?closeSettings():toggleSettings("PERMISSIONS")}/>:null}
         {settingsSection==="PERMISSIONS"?<View testID="tm8-content-PERMISSIONS" style={styles.settingsContent}>
-        <Card><AppText variant="bodyLarge" weight="bold">{t("tm1.permissions")}</AppText>
+        <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm1.permissions")}</AppText>
           <AppText variant="caption" muted>{t("tm1.permissionsHint")}</AppText>
-          <Button label={t("tm1.manageMembers")} variant="secondary" onPress={()=>router.push({
+          <SettingsButton label={t("tm1.manageMembers")} variant="secondary" onPress={()=>router.push({
             pathname:"/teams/[teamId]/manage",params:{teamId:team.id},
           })}/>
-          <Button label={t("tm1.notifications")} variant="secondary" onPress={()=>router.push("/settings")}/>
+          <SettingsButton label={t("tm1.notifications")} variant="secondary" onPress={()=>router.push("/settings")}/>
         </Card>
         </View>:null}
 
+          </ScrollView></SafeAreaView></Modal>:null}
       </View>:null}
 
     </>:null}
@@ -1080,14 +1089,14 @@ const styles=StyleSheet.create({
   teamHeaderAction:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"},
   shirtNumber:{color:colors.primary,backgroundColor:colors.primarySoft,borderRadius:radius.sm,padding:spacing.xs},
   settingsRoot:{gap:spacing.sm},
-  settingsHeader:{minHeight:54,gap:spacing.sm,paddingHorizontal:spacing.sm,
-    paddingVertical:spacing.xs,alignItems:"center",borderWidth:1,
-    borderColor:colors.border,borderRadius:radius.md,backgroundColor:colors.surface},
+  settingsHeader:{minHeight:44,gap:6,paddingHorizontal:6,paddingVertical:3,alignItems:"center",borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border,backgroundColor:colors.surface},
+  settingsIdentityLogo:{width:34,height:34,borderRadius:8},
+  settingsList:{padding:0,gap:0,borderRadius:8,overflow:"hidden"},
+  settingsSummary:{padding:10,gap:6,borderRadius:8},
   settingsHeaderActive:{borderColor:colors.primary,backgroundColor:colors.primarySoft},
-  settingsIcon:{width:38,height:38,backgroundColor:colors.primarySoft,
-    alignItems:"center",justifyContent:"center",borderRadius:radius.md},
-  settingsContent:{gap:spacing.md,paddingBottom:spacing.sm},
-  settingsLogo:{width:66,height:66,borderRadius:radius.md,backgroundColor:colors.primarySoft},
+  settingsIcon:{width:24,height:24,alignItems:"center",justifyContent:"center"},
+  settingsContent:{gap:6,paddingBottom:4},
+  settingsLogo:{width:48,height:48,borderRadius:radius.md,backgroundColor:colors.primarySoft},
   settingsDanger:{gap:spacing.sm,padding:spacing.md,borderWidth:1,
     borderColor:colors.danger,borderRadius:radius.md},
   playersWorkspace:{gap:8},
@@ -1109,7 +1118,7 @@ const styles=StyleSheet.create({
   problemCard:{gap:spacing.sm,borderColor:colors.danger},
   noticeCard:{gap:spacing.sm,borderColor:colors.warning},
   coverSettings:{gap:spacing.sm,paddingVertical:spacing.sm},
-  coverPreview:{height:150,borderRadius:radius.md,overflow:"hidden",backgroundColor:colors.surfaceMuted},
+  coverPreview:{height:112,borderRadius:radius.md,overflow:"hidden",backgroundColor:colors.surfaceMuted},
   coverEmpty:{flex:1,alignItems:"center",justifyContent:"center",gap:spacing.sm},
   nav:{borderTopWidth:1,borderBottomWidth:1,borderColor:colors.border,gap:0,alignItems:"stretch"},
   navItem:{flex:1,minWidth:0,minHeight:48,alignItems:"center",justifyContent:"center",gap:2,paddingVertical:3,borderBottomWidth:2,borderBottomColor:"transparent"},
