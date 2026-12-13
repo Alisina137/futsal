@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
-const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx");
+const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx")+read("apps/mobile/src/components/team-manager/TeamAnnouncementWorkspace.tsx");
 const api=read("apps/mobile/src/lib/api.ts");
 const route=read("apps/api/src/modules/team/team-manager-phase3.routes.ts");
 const locale=read("packages/localization/src/index.ts");
