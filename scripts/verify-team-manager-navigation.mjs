@@ -17,12 +17,9 @@ expect(dash.includes('useState<AboutTeamSection>("players")')&&
   "About Team must open Players initially and restore the last selected subtab when returning.");
 expect(dash.includes('setTab("overview");setLastAboutTeamTab("players")'),
   "Returning to a different account must reset private navigation state.");
-expect(dash.includes('{activeMain==="aboutTeam"?<ScrollView'),
+expect(dash.includes('{activeMain==="aboutTeam"?<View'),
   "The submenu should only be visible when About Team is selected.");
-expect(dash.includes('focusTab(activeMain)')&&dash.includes('focusSubTab(tab)'),
-  "Both navigation rows must center their selected tab.");
-expect(dash.includes('navRef.current?.scrollTo')&&dash.includes('subNavRef.current?.scrollTo'),
-  "Both tab rows must be horizontally scrollable.");
+expect(dash.includes('testID="tm93-main-tabs"')&&dash.includes('testID="tm93-about-tabs"')&&dash.includes('flexWrap:compactNav?"nowrap":"wrap"')&&dash.includes('navItem:{flex:1,minWidth:0,minHeight:48')&&dash.includes('subItem:{flex:1,minWidth:0,minHeight:44'),"All manager navigation items must fit without horizontal scrolling, with a large-font wrapping fallback.");
 expect(dash.includes('accessibilityState={{selected:activeMain===item.id}}')&&
   dash.includes('accessibilityState={{selected:tab===item.id}}'),
   "Both rows need accessible selected tabs.");

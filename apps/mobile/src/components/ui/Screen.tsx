@@ -14,6 +14,7 @@ import { PublicTopNavigation } from "./PublicTopNavigation";
 
 type ScreenProps = ViewProps & {
   showHeader?: boolean;
+  compact?:boolean;
   fixedContent?: ReactNode;
   publicNav?: boolean;
   embedded?: boolean;
@@ -24,7 +25,7 @@ type ScreenProps = ViewProps & {
   onScrollBeginDrag?:()=>void;
 };
 
-export function Screen({ children, style, showHeader = false, fixedContent, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,...viewProps }: ScreenProps) {
+export function Screen({ children, style, showHeader = false, compact=false, fixedContent, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
   const [interactionLocked,setInteractionLocked]=useState(false);
   const nativeScroll=useRef<ScrollView|null>(null);
@@ -55,9 +56,9 @@ export function Screen({ children, style, showHeader = false, fixedContent, publ
   },[pathname,restoreScroll,actorScope]));
 
   const content = <>
-    {!embedded && showHeader ? <AppHeader/> : null}
+    {!embedded && showHeader ? <AppHeader compact={compact}/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
-    {fixedContent?<View style={[styles.fixed,{paddingHorizontal:pagePadding(width)}]}>{fixedContent}</View>:null}
+    {fixedContent?<View style={[styles.fixed,{paddingHorizontal:compact?10:pagePadding(width)}]}>{fixedContent}</View>:null}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         ref={attachScroll}
@@ -71,7 +72,7 @@ export function Screen({ children, style, showHeader = false, fixedContent, publ
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, {paddingHorizontal:pagePadding(width)}, desktop&&{maxWidth:1520,paddingHorizontal:spacing.lg}, style]}
+        contentContainerStyle={[styles.content, {paddingHorizontal:compact?10:pagePadding(width),...(compact?{gap:8,paddingTop:8}:{})}, desktop&&{maxWidth:1520,paddingHorizontal:spacing.lg}, style]}
       >
         <ScrollInteractionContext.Provider value={lockRef.current}>{children}</ScrollInteractionContext.Provider>
       </ScrollView>

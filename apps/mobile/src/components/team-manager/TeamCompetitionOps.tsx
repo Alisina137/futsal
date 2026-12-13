@@ -49,10 +49,11 @@ function SmallStatus({status}:{status:string}){
 }
 
 export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMatchId,onConsumedFocus,
-  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange}:{
+  focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity}:{
   tab:Tab;team:TeamDto;token:string;canWrite:boolean;onSelectTab:(tab:Tab)=>void;
   focusMatchId?:string|null;onConsumedFocus?:()=>void;
   focusCompetitionSection?:"MINE"|"INVITATIONS"|null;onConsumedCompetitionFocus?:()=>void;
+  focusNewActivity?:boolean;onConsumedNewActivity?:()=>void;
   matchSection:"OFFICIAL"|"FRIENDLIES"|"LINEUPS";
   onMatchSectionChange:(section:"OFFICIAL"|"FRIENDLIES"|"LINEUPS")=>void;
 }){
@@ -275,6 +276,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
     setMatchFilter("UPCOMING");
   },[team.id]);
+  useEffect(()=>{
+    if(tab!=="schedule"||!focusNewActivity||!canWrite||loading||loadedScope!==scope)return;
+    setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
+  },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity]);
   const setActivityValue=<K extends keyof TeamActivityInput,>(key:K,value:TeamActivityInput[K])=>
     setActivity(old=>({...old,[key]:value}));
 

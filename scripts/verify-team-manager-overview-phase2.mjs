@@ -34,7 +34,7 @@ must(panel,[
   'pendingInvites!==null&&pendingInvites>0',
   'attentionComplete?attention.reduce',
   'operationsFailed?<View','onRetryOperations',
-  'onLineup(next.id)','onOpen("schedule")',
+  'onLineup(next.id)','action:onNewActivity',
   'pathname:"/competitions/[competitionId]/matches/[matchId]"',
 ],"Team Manager overview panel");
 must(operations,['focusMatchId?:string|null','onConsumedFocus?.();','openLineup(match)'],"Deep link");

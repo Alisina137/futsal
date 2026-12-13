@@ -2,8 +2,9 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
-import {Image,Pressable,StyleSheet,View} from "react-native";
-import {formatCompetitionDateTime} from "../../lib/date-time";
+import {Image,Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
+import {teamManagerMobileLayout} from "../../lib/team-manager-mobile-layout";
+import {formatLocalDateTimeParts} from "../../lib/date-time";
 import {resolveMediaImageUrl,type TeamManagerOverview,type TeamOperations} from "../../lib/api";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
@@ -19,6 +20,7 @@ type Props={
   pendingRequests:number|null;pendingInvites:number|null;unreadNotifications:number|null;
   canWrite:boolean;subscriptionStatus:string|null;subscriptionUntil:string|null;
   onOpen:(tab:Destination)=>void;onLineup:(id:string)=>void;
+  onInvite:()=>void;onNewActivity:()=>void;
   onPlayersSection:(section:"REQUESTS"|"INVITATIONS")=>void;
   onCompetitionSection:(section:"MINE"|"INVITATIONS")=>void;
 };
@@ -27,20 +29,21 @@ type Attention={key:string;icon:keyof typeof Ionicons.glyphMap;count:number;
 const FUTURE_MATCH=(status:string)=>status==="SCHEDULED";
 const endOfWindow=(hours:number)=>Date.now()+hours*60*60*1000;
 
-function Metric({icon,value,label}:{icon:keyof typeof Ionicons.glyphMap;value:number|string;label:string}){
+function Metric({value,label}:{value:number|string;label:string}){
   return <View style={styles.metric}>
-    <Ionicons name={icon} size={20} color={colors.primary}/>
-    <AppText variant="title" weight="bold" style={{color:colors.primary}}>{value}</AppText>
-    <AppText variant="caption" muted style={{textAlign:"center"}}>{label}</AppText>
+    <AppText weight="bold" style={{color:colors.primary,fontSize:19,lineHeight:24}}>{value}</AppText>
+    <AppText variant="caption" muted style={styles.metricLabel}>{label}</AppText>
   </View>;
 }
 
 export function TeamManagerOverviewPanel({
   team,overview,operations,operationsReady,operationsFailed,onRetryOperations,
   pendingRequests,pendingInvites,unreadNotifications,canWrite,
-  subscriptionStatus,subscriptionUntil,onOpen,onLineup,onPlayersSection,onCompetitionSection,
+  subscriptionStatus,subscriptionUntil,onOpen,onLineup,onPlayersSection,onCompetitionSection,onInvite,onNewActivity,
 }:Props){
   const {t,language,isRTL}=useLocale();
+  const {width,fontScale}=useWindowDimensions();
+  const {metricColumns}=teamManagerMobileLayout(width,fontScale);
   const tr=(key:string)=>t(`tmOverview.${key}` as never);
   const now=Date.now();
   const upcoming=operationsReady?operations?.matches.filter(m=>m.startsAt&&
@@ -92,52 +95,46 @@ export function TeamManagerOverviewPanel({
 
   return <View testID="team-manager-phase2-overview" style={styles.root}>
     <View testID="team-manager-phase2-metrics" style={styles.metrics}>
-      <Metric icon="people-outline" label={tr("activePlayers")} value={team.rosterCount}/>
-      <Metric icon="calendar-outline" label={tr("upcomingMatches")}
-        value={overview.stats.upcoming}/>
-      <Metric icon="trophy-outline" label={tr("competitions")}
-        value={overview.stats.competitions}/>
-      <Metric icon="alert-circle-outline" label={tr("needsAttention")} value={total}/>
+      {Array.from({length:4/metricColumns},(_,row)=><View key={row} style={[styles.metricRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {([{label:tr("activePlayers"),value:team.rosterCount},{label:tr("competitions"),value:overview.stats.competitions},{label:tr("upcomingMatches"),value:overview.stats.upcoming},{label:tr("needsAttention"),value:total}]).slice(row*metricColumns,(row+1)*metricColumns).map(item=><Metric key={item.label} {...item}/>)}
+      </View>)}
+    </View>
+    <View style={styles.quickActions}>
+      <AppText weight="semibold" style={styles.heading}>{t("tm1.quickActions")}</AppText>
+      <View style={[styles.quickRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:fontScale>1.25?"wrap":"nowrap"}]}>
+        {([
+          {icon:"person-add-outline",label:t("tm93.invite"),action:onInvite,disabled:!canWrite},
+          {icon:"calendar-outline",label:t("tm93.activity"),action:onNewActivity,disabled:!canWrite},
+          {icon:"trophy-outline",label:t("tm93.competition"),action:()=>onOpen("competitions"),disabled:false},
+          {icon:"location-outline",label:t("tm93.booking"),action:()=>router.push("/venues"),disabled:false},
+        ] as const).map(item=><Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} disabled={item.disabled} onPress={item.action} style={[styles.quickAction,fontScale>1.25&&{flexBasis:"45%"},item.disabled&&{opacity:.45}]}>
+          <View style={styles.quickIcon}><Ionicons name={item.icon} size={17} color={colors.primary}/></View>
+          <AppText variant="caption" style={styles.metricLabel}>{item.label}</AppText>
+        </Pressable>)}
+      </View>
     </View>
 
-    <Card style={styles.quickActions}>
-      <AppText variant="bodyLarge" weight="bold">{t("tm1.quickActions")}</AppText>
-      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Button label={t("tm1.invitePlayer")} variant="secondary" style={styles.button}
-          onPress={()=>onPlayersSection("INVITATIONS")}/>
-        <Button label={tr("teamProgram")} variant="secondary" style={styles.button}
-          onPress={()=>onOpen("schedule")}/>
-      </View>
-      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Button label={t("tm1.findCompetition")} variant="secondary" style={styles.button}
-          onPress={()=>onOpen("competitions")}/>
-        <Button label={t("tm1.bookVenue")} variant="secondary" style={styles.button}
-          onPress={()=>router.push("/venues")}/>
-      </View>
-      <Button label={t("tm1.editTeam")} variant="ghost" onPress={()=>onOpen("settings")}/>
-    </Card>
-
     <Card testID="team-manager-phase2-next-match" style={styles.nextMatch}>
-      <AppText variant="bodyLarge" weight="bold">{t("tm1.upcomingMatch")}</AppText>
+      <View style={[styles.headerRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={styles.heading}>{t("tm1.upcomingMatch")}</AppText>{next?<AppText variant="caption" muted style={{flex:1,textAlign:isRTL?"left":"right"}}>{next.competitionName}</AppText>:null}</View>
       {next?<>
         <View style={[styles.fixtureTeams,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <View style={styles.fixtureTeam}>
             {teamImage?<Image source={{uri:teamImage}} style={styles.fixtureLogo}/>:
-              <Ionicons name="shield-outline" size={30} color={colors.primary}/>}
+              <Ionicons name="shield-outline" size={24} color={colors.primary}/>}
             <AppText weight="semibold" numberOfLines={2} style={styles.fixtureName}>{team.name}</AppText>
           </View>
-          <AppText weight="bold" style={{color:colors.primary}}>VS</AppText>
+          <View style={{alignItems:"center",flex:1,minWidth:0}}><AppText weight="bold" style={{fontSize:16,lineHeight:20,color:colors.primary,textAlign:"center"}}>{formatLocalDateTimeParts(next.startsAt,language).time}</AppText><AppText variant="caption" muted style={styles.metricLabel}>{formatLocalDateTimeParts(next.startsAt,language).date}</AppText></View>
           <View style={styles.fixtureTeam}>
             {opponentImage?<Image source={{uri:opponentImage}} style={styles.fixtureLogo}/>:
-              <Ionicons name="shield-outline" size={30} color={colors.primary}/>}
+              <Ionicons name="shield-outline" size={24} color={colors.primary}/>}
             <AppText weight="semibold" numberOfLines={2} style={styles.fixtureName}>
               {next.opponentName||t("tm1.unknownOpponent")}
             </AppText>
           </View>
         </View>
-        <AppText variant="caption" muted>{next.competitionName}</AppText>
+
         {next.venueName?<AppText variant="caption" muted>{tr("venue")}: {next.venueName}</AppText>:null}
-        <AppText weight="semibold">{formatCompetitionDateTime(next.startsAt,language)}</AppText>
+
         {operationsReady&&fixture?<View style={styles.lineupStatus}>
           <Ionicons name={lineupReady?"checkmark-circle-outline":"alert-circle-outline"}
             color={lineupReady?colors.success:colors.warning} size={17}/>
@@ -157,8 +154,8 @@ export function TeamManagerOverviewPanel({
 
     <Card testID="team-manager-phase2-action-center" style={styles.attentionCard}>
       <View style={[styles.headerRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText variant="bodyLarge" weight="bold">{tr("actionCenter")}</AppText>
-        <Ionicons name="flash-outline" size={22} color={colors.primary}/>
+        <AppText weight="semibold" style={styles.heading}>{tr("actionCenter")}</AppText>
+        <Ionicons name="flash-outline" size={16} color={colors.primary}/>
       </View>
       {!operationsReady&&!operationsFailed?<DataLoadingState variant="list" minHeight={90}/>:null}
       {operationsFailed?<View style={styles.partialError}>
@@ -169,10 +166,10 @@ export function TeamManagerOverviewPanel({
         onPress={()=>go(item)} style={({pressed})=>[
           styles.attentionRow,{flexDirection:isRTL?"row-reverse":"row"},pressed&&styles.pressed]}>
         <View style={styles.attentionIcon}>
-          <Ionicons name={item.icon} size={20} color={colors.primary}/>
+          <Ionicons name={item.icon} size={16} color={colors.primary}/>
         </View>
         <View style={styles.attentionBody}>
-          <AppText weight="semibold">{item.label}</AppText>
+          <AppText weight="medium" style={{fontSize:13,lineHeight:18}}>{item.label}</AppText>
         </View>
         <View style={styles.countBadge}>
           <AppText weight="bold" variant="caption" style={{color:colors.primary}}>{item.count}</AppText>
@@ -187,10 +184,12 @@ export function TeamManagerOverviewPanel({
 
     <Card style={styles.record}>
       <View style={[styles.headerRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText variant="bodyLarge" weight="bold">{tr("officialRecord")}</AppText>
+        <AppText weight="semibold" style={styles.heading}>{tr("officialRecord")}</AppText>
         <Button label={tr("viewAnalytics")} variant="ghost" onPress={()=>onOpen("statistics")}/>
       </View>
-      <AppText weight="semibold">{t("tm1.wins")}: {overview.stats.wins} · {tr("draws")}: {overview.stats.draws} · {tr("losses")}: {overview.stats.losses}</AppText>
+      <View style={[styles.metricRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {([{label:tr("completedMatches"),value:overview.stats.played,color:colors.text},{label:t("tm1.wins"),value:overview.stats.wins,color:colors.success},{label:tr("draws"),value:overview.stats.draws,color:colors.warning},{label:tr("losses"),value:overview.stats.losses,color:colors.danger}]).map(item=><View key={item.label} style={{flex:1,minWidth:0,alignItems:"center"}}><AppText weight="bold" style={{fontSize:18,lineHeight:24,color:item.color}}>{item.value}</AppText><AppText variant="caption" muted style={styles.metricLabel}>{item.label}</AppText></View>)}
+      </View>
       <View style={[styles.resultTrack,{flexDirection:isRTL?"row-reverse":"row"}]}>
         {([["wins",overview.stats.wins,colors.success],["draws",overview.stats.draws,colors.warning],["losses",overview.stats.losses,colors.danger]] as const).filter(([,n])=>n>0).map(([key,n,color])=><View key={key} style={{flex:n,backgroundColor:color}}/>)}
       </View>
@@ -210,31 +209,34 @@ const styles=StyleSheet.create({
   logoEmpty:{alignItems:"center",justifyContent:"center"},
   profileIcon:{width:44,height:44,borderRadius:radius.md,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
-  metrics:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  metric:{flexBasis:"21%",minWidth:72,flexGrow:1,minHeight:86,alignItems:"center",justifyContent:"center",
-    padding:spacing.sm,gap:spacing.xs,backgroundColor:colors.surface,borderWidth:1,
-    borderColor:colors.border,borderRadius:radius.lg},
+  metrics:{gap:6},
+  metricRow:{gap:6,alignItems:"stretch"},
+  metric:{flex:1,minWidth:0,minHeight:56,alignItems:"center",justifyContent:"center",padding:4,gap:1,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:8},
+  metricLabel:{textAlign:"center",fontSize:11,lineHeight:15},
+  heading:{fontSize:15,lineHeight:20},
+  quickRow:{gap:4},
+  quickAction:{flex:1,minWidth:0,minHeight:48,alignItems:"center",justifyContent:"center",gap:2},
+  quickIcon:{width:30,height:30,borderRadius:6,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   headerRow:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
-  resultTrack:{height:10,backgroundColor:colors.surfaceMuted,borderRadius:radius.pill,overflow:"hidden",gap:2},
-  record:{gap:spacing.sm,padding:12},
-  nextMatch:{gap:spacing.sm,padding:12},
+  resultTrack:{height:6,backgroundColor:colors.surfaceMuted,borderRadius:radius.pill,overflow:"hidden",gap:2},
+  record:{gap:6,padding:10,borderRadius:8},
+  nextMatch:{gap:6,padding:10,borderRadius:8},
   fixtureTeams:{alignItems:"center",justifyContent:"space-around",gap:spacing.sm},
   fixtureTeam:{flex:1,alignItems:"center",gap:spacing.xs,minWidth:0},
-  fixtureLogo:{width:46,height:46,borderRadius:radius.md,backgroundColor:colors.primarySoft},
-  fixtureName:{textAlign:"center"},
+  fixtureLogo:{width:34,height:34,borderRadius:radius.md,backgroundColor:colors.primarySoft},
+  fixtureName:{textAlign:"center",fontSize:13,lineHeight:18},
   buttons:{gap:spacing.sm,alignItems:"stretch"},
-  button:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},
+  button:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:4,paddingVertical:4,borderRadius:6},
   lineupStatus:{flexDirection:"row",gap:spacing.xs,alignItems:"center"},
-  attentionCard:{gap:spacing.sm,padding:12},
-  attentionRow:{alignItems:"center",gap:spacing.sm,paddingVertical:spacing.sm,
-    borderTopWidth:1,borderTopColor:colors.border,minHeight:55},
+  attentionCard:{gap:6,padding:10,borderRadius:8},
+  attentionRow:{alignItems:"center",gap:6,paddingVertical:4,borderTopWidth:1,borderTopColor:colors.border,minHeight:44},
   attentionBody:{flex:1,minWidth:0},
-  attentionIcon:{width:38,height:38,borderRadius:radius.md,
+  attentionIcon:{width:26,height:26,borderRadius:6,
     backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   countBadge:{paddingHorizontal:spacing.sm,minWidth:30,alignItems:"center",
     borderRadius:radius.pill,backgroundColor:colors.primarySoft,paddingVertical:spacing.xs},
   emptyAttention:{alignItems:"center",gap:spacing.sm,paddingVertical:spacing.lg},
   partialError:{gap:spacing.sm},
-  quickActions:{gap:spacing.xs,padding:12},
+  quickActions:{gap:4},
   pressed:{opacity:.7},
 });

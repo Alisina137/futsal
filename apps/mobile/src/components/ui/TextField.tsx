@@ -16,6 +16,8 @@ import { AppText } from "./AppText";
 
 type Props = TextInputProps & {
   label: string;
+  hideLabel?:boolean;
+  compact?:boolean;
   hint?: string;
   error?: string | undefined;
   invalid?: boolean;
@@ -26,6 +28,7 @@ type Props = TextInputProps & {
 
 export const TextField = forwardRef<TextInput, Props>(function TextField({
   label,
+  hideLabel=false,compact=false,
   hint,
   error,
   invalid = false,
@@ -42,7 +45,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
   const { isRTL, language, t } = useLocale();
   const {width,fontScale}=useWindowDimensions();
   const [fieldWidth,setFieldWidth]=useState(0);
-  const inline=inlineLabel&&canUseInlineField(fieldWidth||width,fontScale);
+  const inline=!hideLabel&&inlineLabel&&canUseInlineField(fieldWidth||width,fontScale);
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const rtl = forceLtr ? false : isRTL;
@@ -67,6 +70,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
         }}
         style={[
           styles.input,
+          compact&&styles.compactInput,
           {
             textAlign: rtl ? "right" : "left",
             writingDirection: rtl ? "rtl" : "ltr",
@@ -106,7 +110,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
     </View>;
 
   return <View style={[styles.wrapper, containerStyle]} onLayout={event=>setFieldWidth(event.nativeEvent.layout.width)}>
-    {inline?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{labelElement}{inputElement}</>}
+    {inline?<View style={[styles.inlineRow,{flexDirection:isRTL?"row-reverse":"row"}]}>{labelElement}{inputElement}</View>:<>{!hideLabel?labelElement:null}{inputElement}</>}
     {error
       ? <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.danger }}>{error}</AppText>
       : hint
@@ -116,6 +120,7 @@ export const TextField = forwardRef<TextInput, Props>(function TextField({
 });
 
 const styles = StyleSheet.create({
+  compactInput:{minHeight:44,paddingHorizontal:8,paddingVertical:6,fontSize:13,borderRadius:8},
   wrapper: {
     gap: spacing.sm,
     minWidth:0,maxWidth:"100%",

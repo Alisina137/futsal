@@ -8,13 +8,13 @@ import {AppText} from "./AppText";
 
 export type SelectOption<T extends string>={value:T;label:string;testID?:string};
 type Props<T extends string>={
-  label:string;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
+  label:string;hideLabel?:boolean;compact?:boolean;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
   testID?:string;displayValue?:string;inlineLabel?:boolean;leadingIcon?:keyof typeof Ionicons.glyphMap;containerStyle?:StyleProp<ViewStyle>;
 };
 
 /** A controlled select. Only choosing an option changes the value. Dismissal
  * via backdrop, close button or Android back leaves the selection unchanged. */
-export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle}:Props<T>){
+export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle,hideLabel=false,compact=false}:Props<T>){
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
   const {height}=useWindowDimensions();
@@ -23,14 +23,14 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
   const direction=isRTL?"row-reverse":"row";
   const close=()=>setOpen(false);
   return <View style={[styles.wrapper,inlineLabel&&styles.inline,inlineLabel&&{flexDirection:direction},containerStyle]}>
-    <AppText weight="medium" style={inlineLabel?styles.inlineLabel:undefined}>{label}</AppText>
+    {!hideLabel?<AppText weight="medium" style={inlineLabel?styles.inlineLabel:undefined}>{label}</AppText>:null}
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
       accessibilityValue={{text:current}} accessibilityState={{expanded:open}}
       onPress={()=>setOpen(true)}
-      style={({pressed})=>[styles.field,{flexDirection:direction},inlineLabel&&styles.inlineField,pressed&&styles.pressed]}>
-      {leadingIcon?<Ionicons name={leadingIcon} size={19} color={colors.textMuted}/>:null}
-      <AppText weight="medium" numberOfLines={2} style={styles.value}>{current}</AppText>
-      <Ionicons name="chevron-down" size={18} color={colors.textMuted}/>
+      style={({pressed})=>[styles.field,compact&&styles.compactField,{flexDirection:direction},inlineLabel&&styles.inlineField,pressed&&styles.pressed]}>
+      {leadingIcon?<Ionicons name={leadingIcon} size={compact?16:19} color={colors.textMuted}/>:null}
+      <AppText weight="medium" numberOfLines={2} style={[styles.value,compact&&styles.compactValue]}>{current}</AppText>
+      <Ionicons name="chevron-down" size={compact?14:18} color={colors.textMuted}/>
     </Pressable>
     {open?<Modal visible transparent animationType="fade" onRequestClose={close}>
       <View style={[styles.overlay,{paddingTop:insets.top+spacing.sm,paddingBottom:insets.bottom+spacing.sm}]}>
@@ -61,6 +61,8 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
   </View>;
 }
 const styles=StyleSheet.create({
+  compactField:{minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:8},
+  compactValue:{fontSize:13,lineHeight:18},
   wrapper:{gap:spacing.xs,minWidth:0},
   inline:{alignItems:"center",gap:spacing.sm},
   inlineLabel:{flex:1,minWidth:0},

@@ -45,7 +45,6 @@ for(const p of [
   "apps/mobile/src/components/owner/OwnerTopNav.tsx",
   "apps/mobile/src/components/owner/timetable/TimetableSubNav.tsx",
   "apps/mobile/src/components/player/PlayerDashboard.tsx",
-  "apps/mobile/src/components/team-manager/TeamManagerDashboard.tsx",
   "apps/mobile/src/components/referee/RefereeDashboard.tsx",
   "apps/mobile/app/(app)/competitions/[competitionId].tsx",
 ]){
@@ -95,7 +94,7 @@ assert.ok(player.includes('if(id!==tab)setTab(id);')&&
   !player.includes('if(id==="more"'),
   "Player subtab choice must persist across main-tab switches.");
 const manager=read("apps/mobile/src/components/team-manager/TeamManagerDashboard.tsx");
-assert.ok(manager.includes('useState<Section>("overview")'));
+assert.ok(manager.includes('useState<Section>("overview")')&&manager.includes('testID="tm93-main-tabs"')&&manager.includes('testID="tm93-about-tabs"')&&!manager.includes("navRef.current?.scrollTo"));
 assert.ok(manager.includes('useState<AboutTeamSection>("players")')&&
   manager.includes('section==="aboutTeam"?lastAboutTeamTab:section')&&
   manager.includes('setLastAboutTeamTab(section)'),

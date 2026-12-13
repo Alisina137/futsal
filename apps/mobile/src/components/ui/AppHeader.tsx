@@ -15,7 +15,7 @@ import { AppText } from "./AppText";
 type IconName = keyof typeof Ionicons.glyphMap;
 
 
-export function AppHeader(){
+export function AppHeader({compact=false}:{compact?:boolean}={}){
   const {session,signOut}=useAuth();
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
@@ -75,25 +75,25 @@ export function AppHeader(){
   }
 
   return <>
-    <View style={styles.header}>
+    <View style={[styles.header,compact&&styles.compactHeader]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t("navigation.openMenu")}
         accessibilityState={{expanded:menuOpen}}
         onPress={()=>setMenuOpen(true)}
-        style={({pressed})=>[styles.headerButton,pressed&&styles.buttonPressed]}
+        style={({pressed})=>[styles.headerButton,compact&&styles.compactButton,pressed&&styles.buttonPressed]}
       >
-        <Ionicons name="menu-outline" size={26} color={colors.primary}/>
+        <Ionicons name="menu-outline" size={compact?20:26} color={colors.primary}/>
       </Pressable>
 
       <View style={styles.brand}>
         <View style={[styles.brandIdentity,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Image
             source={require("../../../assets/icon.png")}
-            style={styles.brandLogo}
+            style={[styles.brandLogo,compact&&{width:25,height:25}]}
             accessibilityLabel={t("common.appName")}
           />
-          <AppText variant="bodyLarge" weight="bold" style={styles.brandTitle} numberOfLines={fontScale>1.3?2:1}>
+          <AppText variant="bodyLarge" weight="bold" style={[styles.brandTitle,compact&&{fontSize:15,lineHeight:20}]} numberOfLines={fontScale>1.3?2:1}>
             {t("common.appName")}
           </AppText>
         </View>
@@ -103,7 +103,7 @@ export function AppHeader(){
         accessibilityRole="button"
         accessibilityLabel={t("profile.openProfile")}
         onPress={()=>{if(Platform.OS==="web")router.navigate("/profile/account");else router.navigate("/settings");}}
-        style={({pressed})=>[styles.profileButton,pressed&&styles.buttonPressed]}
+        style={({pressed})=>[styles.profileButton,compact&&styles.compactProfile,pressed&&styles.buttonPressed]}
       >
         {user?.profileImageUrl
           ?<Image source={{uri:resolveMediaImageUrl(user.profileImageUrl)!}} style={styles.profileImage}/>
@@ -191,6 +191,9 @@ export function AppHeader(){
 }
 
 const styles=StyleSheet.create({
+  compactHeader:{minHeight:48,paddingHorizontal:10,paddingVertical:2,gap:4},
+  compactButton:{width:44,height:44,backgroundColor:"transparent",borderWidth:0,borderRadius:8},
+  compactProfile:{width:44,height:44,borderWidth:0,shadowOpacity:0,elevation:0,backgroundColor:colors.surfaceMuted},
   header:{
     width:"100%",
     maxWidth:720,
