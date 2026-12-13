@@ -408,6 +408,17 @@ export class TeamManagerPhase3Service{
     await this.announceToMembers(userId,teamId,input.title,"announcement",id);
     return {id};
   }
+  async updateAnnouncement(userId:string,teamId:string,id:string,input:z.infer<typeof announcementInput>){
+    input=announcementInput.parse(input);
+    return this.db.transaction(async tx=>{
+      await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
+      const [row]=await tx.update(teamAnnouncements).set({...input,updatedAt:this.now()})
+        .where(and(eq(teamAnnouncements.id,id),eq(teamAnnouncements.teamId,teamId)))
+        .returning({id:teamAnnouncements.id});
+      if(!row)throw errors.badRequest("ANNOUNCEMENT_NOT_FOUND","Announcement not found.");
+      return {updated:true};
+    });
+  }
   async deleteAnnouncement(userId:string,teamId:string,id:string){
     return this.db.transaction(async tx=>{
       await this.lockTeams(tx,[teamId]);await this.access(userId,teamId,"WRITE",tx);
@@ -525,6 +536,8 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
   router.get("/teams/:teamId/announcements",auth,respond((u,t)=>service.memberAnnouncements(u,t)));
   router.post("/teams/:teamId/manager/announcements",auth,limit,
     respond((u,t,r)=>service.createAnnouncement(u,t,announcementInput.parse(r.body)),201));
+  router.put("/teams/:teamId/manager/announcements/:id",auth,limit,
+    respond((u,t,r)=>service.updateAnnouncement(u,t,uuid.parse(r.params.id),announcementInput.parse(r.body))));
   router.delete("/teams/:teamId/manager/announcements/:id",auth,limit,
     respond((u,t,r)=>service.deleteAnnouncement(u,t,uuid.parse(r.params.id))));
   router.post("/teams/:teamId/manager/challenges",auth,limit,
