@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,touchTarget} from "@leaguekick/design-tokens";
-import {useState} from "react";
+import {useState,type ReactNode} from "react";
 import {Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions,type StyleProp,type ViewStyle} from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {useLocale} from "../../providers/LocaleProvider";
@@ -10,11 +10,13 @@ export type SelectOption<T extends string>={value:T;label:string;testID?:string}
 type Props<T extends string>={
   label:string;hideLabel?:boolean;compact?:boolean;disabled?:boolean;value:T;options:readonly SelectOption<T>[];onChange:(value:T)=>void;
   testID?:string;displayValue?:string;inlineLabel?:boolean;leadingIcon?:keyof typeof Ionicons.glyphMap;containerStyle?:StyleProp<ViewStyle>;
+  /** Optional second line rendered INSIDE the selector, never in a separate row. */
+  supportingContent?:ReactNode;supportingAccessibilityText?:string;
 };
 
 /** A controlled select. Only choosing an option changes the value. Dismissal
  * via backdrop, close button or Android back leaves the selection unchanged. */
-export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle,hideLabel=false,compact=false,disabled=false}:Props<T>){
+export function OptionSelect<T extends string>({label,value,options,onChange,testID,displayValue,inlineLabel=false,leadingIcon,containerStyle,supportingContent,supportingAccessibilityText,hideLabel=false,compact=false,disabled=false}:Props<T>){
   const {t,isRTL}=useLocale();
   const insets=useSafeAreaInsets();
   const {height}=useWindowDimensions();
@@ -25,11 +27,14 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
   return <View style={[styles.wrapper,inlineLabel&&styles.inline,inlineLabel&&{flexDirection:direction},containerStyle]}>
     {!hideLabel?<AppText weight="medium" style={inlineLabel?styles.inlineLabel:undefined}>{label}</AppText>:null}
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
-      accessibilityValue={{text:current}} accessibilityState={{expanded:open,disabled}} disabled={disabled}
+      accessibilityValue={{text:[current,supportingAccessibilityText].filter(Boolean).join(", ")}} accessibilityState={{expanded:open,disabled}} disabled={disabled}
       onPress={()=>setOpen(true)}
-      style={({pressed})=>[styles.field,compact&&styles.compactField,{flexDirection:direction},inlineLabel&&styles.inlineField,disabled&&{opacity:.55},pressed&&styles.pressed]}>
+      style={({pressed})=>[styles.field,compact&&styles.compactField,supportingContent&&styles.fieldWithSupporting,{flexDirection:direction},inlineLabel&&styles.inlineField,disabled&&{opacity:.55},pressed&&styles.pressed]}>
       {leadingIcon?<Ionicons name={leadingIcon} size={compact?16:19} color={colors.textMuted}/>:null}
-      <AppText weight="medium" numberOfLines={2} style={[styles.value,compact&&styles.compactValue]}>{current}</AppText>
+      {supportingContent?<View style={styles.valueStack}>
+        <AppText weight="semibold" numberOfLines={2} style={styles.stackedValue}>{current}</AppText>
+        {supportingContent}
+      </View>:<AppText weight="medium" numberOfLines={2} style={[styles.value,compact&&styles.compactValue]}>{current}</AppText>}
       <Ionicons name="chevron-down" size={compact?14:18} color={colors.textMuted}/>
     </Pressable>
     {open?<Modal visible transparent animationType="fade" onRequestClose={close}>
@@ -62,6 +67,9 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
 }
 const styles=StyleSheet.create({
   compactField:{minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:8},
+  fieldWithSupporting:{minHeight:62,paddingVertical:6},
+  valueStack:{flex:1,minWidth:0,gap:2,justifyContent:"center"},
+  stackedValue:{fontSize:15,lineHeight:20,flexShrink:1},
   compactValue:{fontSize:13,lineHeight:18},
   wrapper:{gap:spacing.xs,minWidth:0},
   inline:{alignItems:"center",gap:spacing.sm},

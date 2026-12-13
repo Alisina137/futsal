@@ -598,17 +598,28 @@ export function TeamManagerDashboard(){
     else await teamManagerApi.addGuest(token!,selectedId!,input);
   },()=>{resetGuest();setPlayerEditor(null);});
 
+  // The selected team identity is always one compact, accessible control across all five tabs.
+  // A status is shown only after the current team\u0027s overview has loaded; never reuse stale permissions when switching teams.
+  const identityReady=team!==null&&team.id===selectedId&&loadedTeamKey===teamKey&&overview!==null;
+  const identityCity=identityReady?team.city:(selectedTeam?.city??"");
+  const identityStatus=identityReady?(overview.canWrite?t("tmOverview.active"):t("tmOverview.readOnly")):null;
+  const identityStatusColor=identityReady&&overview.canWrite?colors.success:colors.warning;
+
   if(loadingTeams&&teamsActor!==token)return <Screen showHeader compact><DataLoadingState variant="dashboard" minHeight={500}/></Screen>;
   return <Screen showHeader compact fixedContent={<>
     {visibleTeams.length>0?<View style={[styles.teamSelector,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {selectedTeam?.logoUrl?<Image source={{uri:resolveMediaImageUrl(selectedTeam.logoUrl)??selectedTeam.logoUrl}} style={styles.teamIcon}/>:<Ionicons name="shield-outline" size={22} color={colors.primary}/>}
       <View style={{flex:1,minWidth:0,gap:0}}>
         <OptionSelect label={t("tmnav.team")} hideLabel compact value={selectedId??""}
-          onChange={switchTeam} options={visibleTeams.map(item=>({value:item.id,label:item.name}))}/>
-        {team&&team.id===selectedId&&loadedTeamKey===teamKey&&overview?<View style={[styles.identityMeta,{flexDirection:isRTL?"row-reverse":"row"}]}>
-          <AppText variant="caption" muted numberOfLines={1} style={{flexShrink:1,fontSize:11,lineHeight:15}}>{team.city}</AppText>
-          <AppText variant="caption" weight="medium" style={{fontSize:11,lineHeight:15,color:overview.canWrite?colors.success:colors.warning}}>{overview.canWrite?t("tmOverview.active"):t("tmOverview.readOnly")}</AppText>
-        </View>:null}
+          onChange={switchTeam} options={visibleTeams.map(item=>({value:item.id,label:item.name}))}
+          supportingAccessibilityText={[identityCity,identityStatus].filter(Boolean).join(", ")}
+          supportingContent={identityCity||identityStatus?<View style={[styles.identityMeta,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            {identityCity?<AppText variant="caption" muted numberOfLines={1} style={styles.identityCity}>{identityCity}</AppText>:null}
+            {identityStatus?<View style={[styles.identityStatus,{flexDirection:isRTL?"row-reverse":"row"}]}>
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.identityDot,{backgroundColor:identityStatusColor}]}/>
+              <AppText variant="caption" weight="medium" numberOfLines={1} style={[styles.identityStatusText,{color:identityStatusColor}]}>{identityStatus}</AppText>
+            </View>:null}
+          </View>:undefined}/>
       </View>
       {team&&team.id===selectedId&&loadedTeamKey===teamKey?<Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}}))}><Ionicons name="open-outline" size={17} color={colors.primary}/></Pressable>:null}
       <Pressable accessibilityRole="button" accessibilityLabel={t("tm1.notifications")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push("/notifications"))}><Ionicons name="notifications-outline" size={18} color={colors.primary}/></Pressable>
@@ -871,7 +882,11 @@ export function TeamManagerDashboard(){
 }
 const styles=StyleSheet.create({
   teamSelector:{paddingVertical:2,gap:4,alignItems:"center"},
-  identityMeta:{alignItems:"center",gap:4,paddingHorizontal:4,flexWrap:"wrap"},
+  identityMeta:{alignItems:"center",gap:5,flexWrap:"wrap"},
+  identityCity:{flexShrink:1,fontSize:11,lineHeight:15},
+  identityStatus:{alignItems:"center",gap:4},
+  identityDot:{width:6,height:6,borderRadius:3},
+  identityStatusText:{fontSize:11,lineHeight:15},
   navLabel:{fontSize:11,lineHeight:15,textAlign:"center"},
   wideTab:{flexBasis:"30%"},
   smallLabel:{fontSize:13,lineHeight:18},
