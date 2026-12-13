@@ -10,6 +10,7 @@ export function normalizePlayerPreferences(input:PlayerPreferenceDraft):PlayerPr
     district:clean(input.district),
     secondaryPosition:input.secondaryPosition||null,
     preferredFoot:input.preferredFoot||null,
+    ...(input.publicCareerDetails===undefined?{}:{publicCareerDetails:input.publicCareerDetails}),
   };
 }
 export function playerPreferencesChanged(current:PlayerPreferenceDraft,saved:PlayerPreferenceDraft){

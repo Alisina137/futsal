@@ -1075,7 +1075,7 @@ export const playerCareerApi={
 export type PlayerDashboardPreferences={
   defaultTeamId:string|null;biography:string|null;province:string|null;district:string|null;
   secondaryPosition:"UNSPECIFIED"|"GOALKEEPER"|"FIXO"|"ALA"|"PIVO"|"UNIVERSAL"|null;
-  preferredFoot:"LEFT"|"RIGHT"|"BOTH"|null;
+  preferredFoot:"LEFT"|"RIGHT"|"BOTH"|null;publicCareerDetails?:boolean;
 };
 export type PlayerDashboardRequest={id:string;teamId:string;teamName:string;status:"PENDING"|"ACCEPTED"|"REJECTED"|"CANCELLED";
   createdAt:string;respondedAt:string|null};

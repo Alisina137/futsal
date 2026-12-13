@@ -1369,6 +1369,7 @@ export const playerDashboardPreferences=pgTable("player_dashboard_preferences",{
   district:varchar("district",{length:80}),
   secondaryPosition:playerPositionEnum("secondary_position"),
   preferredFoot:varchar("preferred_foot",{length:8}),
+  publicCareerDetails:boolean("public_career_details").notNull().default(false),
   updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
 },table=>[index("player_dashboard_default_team_idx").on(table.defaultTeamId)]);
 

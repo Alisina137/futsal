@@ -18,6 +18,7 @@ export const preferencesSchema=z.object({
   district:z.string().trim().max(80).nullable().optional(),
   secondaryPosition:z.enum(["UNSPECIFIED","GOALKEEPER","FIXO","ALA","PIVO","UNIVERSAL"]).nullable().optional(),
   preferredFoot:z.enum(["LEFT","RIGHT","BOTH"]).nullable().optional(),
+  publicCareerDetails:z.boolean().optional(),
 }).strict();
 function date(value:Date|null){return value?.toISOString()??null;}
 export function selectedTeamId(ownedIds:string[],preferred:string|null){
@@ -44,7 +45,7 @@ export class PlayerDashboardPhase1Service{
         eq(teamMemberships.status,"ACTIVE"),eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),isNotNull(teams.claimedAt)))).limit(1):[];
     return {defaultTeamId:activeDefault?.id??null,biography:row?.biography??null,
       province:row?.province??null,district:row?.district??null,
-      secondaryPosition:row?.secondaryPosition??null,preferredFoot:row?.preferredFoot??null};
+      secondaryPosition:row?.secondaryPosition??null,preferredFoot:row?.preferredFoot??null,publicCareerDetails:row?.publicCareerDetails??false};
   }
   async savePreferences(userId:string,input:z.infer<typeof preferencesSchema>){
     input=preferencesSchema.parse(input);
@@ -60,7 +61,7 @@ export class PlayerDashboardPhase1Service{
       if(!membership)throw errors.forbidden("DEFAULT_TEAM_NOT_MEMBER","Choose a team you currently belong to.");
     }
     if(input.secondaryPosition===undefined&&input.preferredFoot===undefined&&input.province===undefined&&
-      input.district===undefined&&input.biography===undefined&&input.defaultTeamId===undefined)
+      input.district===undefined&&input.biography===undefined&&input.defaultTeamId===undefined&&input.publicCareerDetails===undefined)
       throw errors.badRequest("PREFERENCES_EMPTY","Select an option to update.");
     const patch={...input,updatedAt:this.now()};
     await tx.insert(playerDashboardPreferences).values({userId,...patch})

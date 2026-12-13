@@ -43,7 +43,7 @@ const sections:{id:Section;icon:keyof typeof Ionicons.glyphMap}[]=[
   {id:"settings",icon:"settings-outline"},
 ];
 const emptyPreferences:PlayerDashboardPreferences={
-  defaultTeamId:null,biography:null,province:null,district:null,secondaryPosition:null,preferredFoot:null,
+  defaultTeamId:null,biography:null,province:null,district:null,secondaryPosition:null,preferredFoot:null,publicCareerDetails:false,
 };
 const positions:PlayerPosition[]=["UNSPECIFIED","GOALKEEPER","FIXO","ALA","PIVO","UNIVERSAL"];
 type TeamPanel="MINE"|"INVITES"|"REQUESTS"|"FIND";
@@ -742,6 +742,7 @@ export function PlayerDashboard(){
           <SettingRow icon="document-text-outline" label={tr("biography")} onPress={()=>setSettingsEditor("biography")}/>
           <SettingRow icon="location-outline" label={tr("province")} value={preferences.province??undefined} onPress={()=>setSettingsEditor("location")}/>
           <SettingRow icon="options-outline" label={tr("careerPreferences")} onPress={()=>setSettingsEditor("playing")}/>
+          <SettingRow icon="eye-outline" label={t("phase96.publicCareerDetails")} value={t(preferences.publicCareerDetails?"phase96.publicDetailsOn":"phase96.publicDetailsOff")} onPress={()=>setSettingsEditor("playing")}/>
           <OptionSelect label={tr("defaultTeam")} value={preferences.defaultTeamId??""}
             onChange={id=>{if(!busy)void saveDefaultTeam(id);}}
             options={[{value:"",label:tr("automatic")},...teams.map(x=>({value:x.id,label:x.name}))]}/>
@@ -770,7 +771,8 @@ export function PlayerDashboard(){
                       onChange={v=>editPreferences({preferredFoot:v?v as "LEFT"|"RIGHT"|"BOTH":null})}
                       options={["","LEFT","RIGHT","BOTH"].map(id=>({value:id,label:tr(id?"foot."+id:"none")}))}/>
                   </>:null}
-                  <AppText variant="caption" muted>{tr("privacyHint")}</AppText>
+                  {settingsEditor==="playing"?<OptionSelect compact label={t("phase96.publicCareerDetails")} value={preferences.publicCareerDetails?"PUBLIC":"PRIVATE"} onChange={v=>editPreferences({publicCareerDetails:v==="PUBLIC"})} options={[{value:"PRIVATE",label:t("phase96.publicDetailsOff")},{value:"PUBLIC",label:t("phase96.publicDetailsOn")}]}/>:null}
+                  <AppText variant="caption" muted>{t("phase96.consentHint")}</AppText>
                   {settingsError?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{settingsError}</AppText>:null}
                   <View style={[styles.settingsActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
                     <Button label={tr("savePreferences")} style={styles.settingsAction}

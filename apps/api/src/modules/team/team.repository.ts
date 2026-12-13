@@ -30,6 +30,7 @@ import {
 import { and, asc, count, desc, eq, ilike, isNull, isNotNull, lte, or, sql } from "drizzle-orm";
 import { errors } from "../../lib/errors.js";
 import {requireTeamLicense,reserveTeamCapacity,consumeTeamCapacity} from "./team-slots.js";
+import {publicPlayerCareer} from "./public-player-career.js";
 import type {
   TeamIdentityUser,
   TeamMembershipRecord,
@@ -239,6 +240,7 @@ export class DrizzleTeamRepository implements TeamRepository {
       imageUrl: row.imageUrl,
       position: row.position,
       teams: await this.listPlayerTeams(userId, true, tx),
+      career:await publicPlayerCareer(tx,userId),
     };
     },{isolationLevel:"repeatable read",accessMode:"read only"});
   }

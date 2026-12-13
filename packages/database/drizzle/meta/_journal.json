@@ -372,6 +372,13 @@
       "when": 1797080400000,
       "tag": "0052_phase87_booking_payment_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1797166800000,
+      "tag": "0053_phase96_public_career_consent",
+      "breakpoints": true
     }
   ]
 }

@@ -1943,12 +1943,27 @@ export const playerTeamSummaryDtoSchema = z.object({
 });
 export type PlayerTeamSummaryDto = z.infer<typeof playerTeamSummaryDtoSchema>;
 
+export const publicPlayerCareerRecordSchema=z.object({
+ matchId:z.string().uuid(),teamId:z.string().uuid(),teamName:z.string(),competitionId:z.string().uuid(),competitionName:z.string(),
+ recordedAt:isoDateTimeSchema,startsAt:isoDateTimeSchema.nullable(),goals:z.number().int().nonnegative(),assists:z.number().int().nonnegative(),
+ yellowCards:z.number().int().nonnegative(),redCards:z.number().int().nonnegative(),cleanSheet:z.boolean(),playerOfMatch:z.boolean(),
+ homeScore:z.number().int().nullable(),awayScore:z.number().int().nullable(),result:z.enum(["WIN","DRAW","LOSS","UNKNOWN"]),opponentName:z.string().nullable(),teamScore:z.number().int().nullable(),opponentScore:z.number().int().nullable(),
+});
+export const publicPlayerCareerSchema=z.object({
+ detailsShared:z.boolean(),biography:z.string().nullable(),preferredFoot:z.enum(["LEFT","RIGHT","BOTH"]).nullable(),secondaryPosition:playerPositionSchema.nullable(),
+ records:z.array(publicPlayerCareerRecordSchema),recordLimitReached:z.boolean(),
+ memberships:z.array(z.object({id:z.string().uuid(),name:z.string(),logoUrl:z.string().nullable(),city:z.string(),role:teamMemberRoleSchema,shirtNumber:z.number().int().nullable(),joinedAt:isoDateTimeSchema,leftAt:isoDateTimeSchema.nullable(),current:z.boolean()})),
+ achievements:z.array(z.object({id:z.string(),kind:z.enum(["CHAMPION","PLAYER_OF_MATCH"]),label:z.string(),competitionId:z.string().uuid().nullable(),competitionName:z.string().nullable(),teamId:z.string().uuid().nullable(),teamName:z.string().nullable(),matchId:z.string().uuid().nullable(),achievedAt:isoDateTimeSchema,verified:z.literal(true)})),
+});
+export type PublicPlayerCareerDto=z.infer<typeof publicPlayerCareerSchema>;
+export type PublicPlayerCareerRecord=z.infer<typeof publicPlayerCareerRecordSchema>;
 export const publicPlayerProfileDtoSchema = z.object({
   userId: z.string().uuid(),
   publicDisplayName: z.string(),
   imageUrl: z.string().nullable(),
   position: playerPositionSchema,
   teams: z.array(playerTeamSummaryDtoSchema),
+  career:publicPlayerCareerSchema.optional(),
 });
 export type PublicPlayerProfileDto = z.infer<typeof publicPlayerProfileDtoSchema>;
 
