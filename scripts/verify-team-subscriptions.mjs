@@ -15,7 +15,7 @@ const service=rd("apps/api/src/modules/team/team.service.ts");
 for(const id of ["players","competitions","matches","schedule"])
   chk(dash.includes('id:"'+id+'"'),"About Team navigation missing: "+id);
 chk(!dash.includes('id:"team",icon:'),"Team subtab must be removed.");
-chk(dash.includes('tab==="settings"')&&dash.includes('t("tm1.teamIdentity")'),
+chk(dash.includes('tab==="settings"')&&dash.includes("<TeamProfileSettings")&&rd("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('t("tm1.teamIdentity")'),
   "Team identity/create-time fields must live inside Settings.");
 chk(dash.includes('t("tmBilling.subscriptionPerTeam")')&&dash.includes("teamApi.requestSlot"),
   "Settings must show per-team subscription and renewal controls.");
