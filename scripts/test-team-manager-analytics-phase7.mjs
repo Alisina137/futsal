@@ -73,3 +73,15 @@ assert.deepEqual(alex.competitions,[{id:"compA",matches:2,goals:2,assists:1}]);
 assert.equal(alex.matches.length,2);
 assert.equal(playerBreakdown(competition.playerRows,"ben").matches.length,0);
 console.log("Phase 98 AB: stable tied ranking, scoped player breakdown, rates, contributions and side splits passed.");
+
+import {trendBuckets,streaks,teamRecords,previousAnalytics,historyYear} from "../apps/mobile/src/lib/team-manager-history.ts";
+assert.equal(trendBuckets(details.matches,home,"MONTH").reduce((s,b)=>s+b.played,0),3);
+assert.equal(trendBuckets(details.matches,home,"MATCH").length,3);
+assert.equal(trendBuckets(details.matches,home,"WEEK").reduce((s,b)=>s+b.scored,0),4);
+assert.deepEqual(streaks(details.matches,home),{winning:1,unbeaten:2,longestWinning:1,longestUnbeaten:2,dated:3});
+const record=teamRecords(details,home,[{id:"compA",name:"A",status:"COMPLETED",registrationStatus:"ACCEPTED",format:"LEAGUE",finish:"CHAMPION",champion:true,completedAt:"2026-10-12T20:30:00Z"},{id:"compB",name:"B",status:"COMPLETED",registrationStatus:"REJECTED",format:"LEAGUE",finish:"CHAMPION",champion:true,completedAt:"2025-10-12T20:30:00Z"}]);
+assert.equal(record.biggest.gf,3);assert.equal(record.played,4);assert.deepEqual(record.seasons,[["2026",1]]);
+assert.equal(previousAnalytics(details,home,all,now),null);
+const boundary={matches:[fixture("old","compA","2026-09-16T12:00:00Z",1,0),fixture("previous","compA","2026-09-01T12:00:00Z",2,1)],players:[]};
+assert.equal(previousAnalytics(boundary,home,{...all,range:"D30"},now).played,1);
+console.log("Phase 98 CD: trend periods, dated streaks, non-overlapping comparison and verified team records passed.");
