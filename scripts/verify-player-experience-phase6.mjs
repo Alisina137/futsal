@@ -9,7 +9,6 @@ assert.deepEqual([...main.matchAll(/\{id:"([a-z]+)",icon:/g)].map(x=>x[1]),
 for(const marker of [
  'testID="player-refresh-dashboard"',
  'disabled={loading||busy!==null}',
- 'testID="player-dashboard-quick-actions"',
  'setActivityTab("schedule");choose("activity")',
  'setCareerTab("statistics");choose("career")',
  'router.push("/notifications")',
@@ -17,9 +16,10 @@ for(const marker of [
  'actorIdRef.current===actorId',
  'minHeight:viewportHeight',
  'flexDirection:isRTL?"row-reverse":"row"',
- 'pendingInvites.length>0',
- 'pendingRequests.length>0'
+ 'onInvites={()=>','onRequests={()=>'
 ])assert.ok(dash.includes(marker),"Missing cross-dashboard Phase 6 feature: "+marker);
+const overview=read("apps/mobile/src/components/player/PlayerOverview.tsx");
+for(const marker of ['testID="player-dashboard-quick-actions"','p.pendingInvites.length?','p.pendingRequests?'])assert.ok(overview.includes(marker),marker);
 assert.ok(!dash.includes('{pendingInvites.length>0?<View style={styles.badge}/>'),
  "Team invitations cannot masquerade as unread notifications");
 for(const key of ["quickActions","openProgram","openCareer","openNotifications",
