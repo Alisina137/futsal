@@ -6,7 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type {TeamDto,TeamDirectoryItemDto} from "@leaguekick/contracts";
 import {router} from "expo-router";
 import {useEffect,useMemo,useRef,useState,type ComponentProps} from "react";
-import {Alert,Image,Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions} from "react-native";
+import {Alert,Image,Modal,Pressable,ScrollView,Share,StyleSheet,View,useWindowDimensions} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {ApiRequestError,marketingApi,resolveMediaImageUrl,teamApi,teamGrowthApi,
   type TeamGrowthData,type TeamGrowthPost} from "../../lib/api";
@@ -67,6 +67,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   useEffect(()=>{if(tab!=="matches")return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[tab]);
   draftKeyRef.current=draftKey;
   const tr=(key:string)=>t(`tm3.${key}` as never);
+  const l=(en:string,fa:string,ps:string)=>language==="fa-AF"?fa:language==="ps-AF"?ps:en;
   const date=(x:string)=>formatCompetitionDateTime(x,language);
   const [data,setData]=useState<TeamGrowthData|null>(null);
   const [loadedDataKey,setLoadedDataKey]=useState<string|null>(null);
@@ -84,6 +85,16 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [postFilter,setPostFilter]=useState<"ALL"|"PHOTOS"|"TEXT">("ALL");
   const [postQuery,setPostQuery]=useState("");
   const [announcementOpen,setAnnouncementOpen]=useState(false);
+  const [announcementEditing,setAnnouncementEditing]=useState<string|null>(null);
+  const [announcementDetail,setAnnouncementDetail]=useState<string|null>(null);
+  const [announcementQuery,setAnnouncementQuery]=useState("");
+  const [postDetail,setPostDetail]=useState<string|null>(null);
+  const [photoViewer,setPhotoViewer]=useState<string|null>(null);
+  const [photoMode,setPhotoMode]=useState(false);
+  const [previewPost,setPreviewPost]=useState(false);
+  const [postOldest,setPostOldest]=useState(false);
+  const [photoOldest,setPhotoOldest]=useState(false);
+  const [announcementOldest,setAnnouncementOldest]=useState(false);
   const [announcementToDelete,setAnnouncementToDelete]=useState<string|null>(null);
   const [announcementTitle,setAnnouncementTitle]=useState("");
   const [announcementBody,setAnnouncementBody]=useState("");
@@ -125,6 +136,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setComposerOpen(false);setDraftAvailable(false);setDraftBusy(false);
     setPostFilter("ALL");setPostQuery("");setAnnouncementOpen(false);setAnnouncementToDelete(null);
     setAnnouncementTitle("");setAnnouncementBody("");setUploading(false);setMediaSection("POSTS");
+    setAnnouncementEditing(null);setAnnouncementDetail(null);setAnnouncementQuery("");setAnnouncementOldest(false);
+    setPostDetail(null);setPhotoViewer(null);setPhotoMode(false);setPreviewPost(false);setPostOldest(false);setPhotoOldest(false);
     setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setOpponentPage(1);setOpponentQuery("");setOpponentMore(false);setOpponentError(false);setDirection(readNavigationView(friendlyViewKey+":direction","ALL"));
     setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter(readNavigationView(friendlyViewKey,"PENDING"));
     setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
@@ -222,9 +235,9 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   }
   function editPost(post:TeamGrowthPost){
     setPostEditing(post.id);setPostBody(post.body);setImageUrl(post.imageUrl);
-    setComposerOpen(true);setMediaSection("POSTS");
+    setPhotoMode(false);setPreviewPost(false);setComposerOpen(true);setMediaSection("POSTS");
   }
-  function resetPost(){setPostBody("");setImageUrl(null);setPostEditing(null);}
+  function resetPost(){setPostBody("");setImageUrl(null);setPostEditing(null);setPreviewPost(false);setPhotoMode(false);}
   async function saveDraft(){
     if(!draftKey||draftBusy||(!postBody.trim()&&!imageUrl)||postEditing)return;
     setDraftBusy(true);setError(null);
@@ -258,9 +271,21 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     finally{if(draftKeyRef.current===draftKey)setDraftBusy(false);}
   }
   function newPost(){resetPost();setComposerOpen(true);setMediaSection("POSTS");}
+  function newPhoto(){resetPost();setPhotoMode(true);setComposerOpen(true);void selectPhoto();}
+  function newAnnouncement(){setAnnouncementEditing(null);setAnnouncementTitle("");setAnnouncementBody("");setError(null);setAnnouncementOpen(true);}
+  function editAnnouncement(a:{id:string;title:string;body:string}){setAnnouncementDetail(null);setAnnouncementEditing(a.id);setAnnouncementTitle(a.title);setAnnouncementBody(a.body);setError(null);setAnnouncementOpen(true);}
+  function sharePost(post:TeamGrowthPost){void Share.share({message:[team.name,post.body].filter(Boolean).join("\n\n")}).catch(()=>{});}
+  function confirmRemovePhoto(post:TeamGrowthPost){if(!post.body.trim()){Alert.alert(tr("phase5ConfirmDelete"),l("This photo is the entire post. Delete the post instead.","این عکس تمام پست است. خود پست را حذف کنید.","دا عکس ټول پوسټ دی. پوسټ ړنګ کړئ."));return;}Alert.alert(tr("removePhoto"),l("Remove only the image and keep the text?","فقط عکس حذف شود و متن باقی بماند؟","یوازې عکس لرې او متن وساتل شي؟"),[{text:t("common.cancel"),style:"cancel"},{text:tr("removePhoto"),style:"destructive",onPress:()=>void execute(()=>teamGrowthApi.updatePost(token,team.id,post.id,{body:post.body,imageUrl:null}),()=>setPhotoViewer(null))}]);}
   const shownPosts=useMemo(()=>(data?.posts??[]).filter(post=>
     (postFilter==="ALL"||postFilter==="PHOTOS"&&!!post.imageUrl||postFilter==="TEXT"&&!post.imageUrl)&&
-    post.body.toLowerCase().includes(postQuery.trim().toLowerCase())),[data,postFilter,postQuery]);
+    post.body.toLowerCase().includes(postQuery.trim().toLowerCase())).sort((a,b)=>(postOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,postFilter,postQuery,postOldest]);
+  const photos=useMemo(()=>(data?.posts??[]).filter(p=>!!p.imageUrl).sort((a,b)=>(photoOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,photoOldest]);
+  const photoGroups=useMemo(()=>{const groups=new Map<string,TeamGrowthPost[]>();for(const p of photos){const key=kabulDay(p.publishedAt).slice(0,7);groups.set(key,[...(groups.get(key)??[]),p]);}return [...groups.entries()];},[photos]);
+  const viewedPhotoIndex=photos.findIndex(p=>p.id===photoViewer);
+  const viewedPhoto=photos[viewedPhotoIndex];
+  const viewedPost=data?.posts.find(p=>p.id===postDetail);
+  const viewedAnnouncement=data?.announcements.find(a=>a.id===announcementDetail);
+  const filteredAnnouncements=(data?.announcements??[]).filter(a=>(a.title+" "+a.body).toLowerCase().includes(announcementQuery.trim().toLowerCase())).sort((a,b)=>(announcementOldest?1:-1)*(Date.parse(a.createdAt)-Date.parse(b.createdAt))||a.id.localeCompare(b.id));
   const analytics=data?.stats.analytics;
   const analyticsFilters:AnalyticsFilters=useMemo(()=>({competitionId:statCompetition,season:statSeason,range:statRange}),[statCompetition,statSeason,statRange]);
   const scoped=useMemo(()=>analytics?scopedTeamAnalytics(analytics,team.id,analyticsFilters):null,[analytics,team.id,analyticsFilters]);
@@ -270,8 +295,9 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const goalPeak=Math.max(1,...monthly.flatMap(item=>[item.goalsFor,item.goalsAgainst]));
   const chart=managerChartPage(monthly,chartPage,width,fontScale);
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
-  const closeAnnouncement=()=>{if(busy)return;const discard=()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementOpen(false);setError(null);};if(announcementTitle.trim()||announcementBody.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
-  useSmartBackGuard(Boolean(announcementOpen||showChallengeForm),busy||uploading||draftBusy);
+  const closeAnnouncement=()=>{if(busy)return;const discard=()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementEditing(null);setAnnouncementOpen(false);setError(null);};const original=data?.announcements.find(a=>a.id===announcementEditing);if(original?original.title!==announcementTitle||original.body!==announcementBody:announcementTitle.trim()||announcementBody.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
+  useSmartBackGuard(Boolean(announcementOpen||showChallengeForm||composerOpen),busy||uploading||draftBusy);
+  const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
   const filteredPlayers=rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)
     .filter(player=>player.displayName.toLowerCase().includes(statSearch.trim().toLowerCase()));
@@ -309,20 +335,21 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
         <View testID="tm6-media-header" style={{gap:6}}>
           <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{t("tm6.mediaTitle")}</AppText>
-            <Button testID="tm6-new-post" label={tr("createPost")} variant="ghost" disabled={!canWrite||busy} onPress={newPost}/>
+            <Button testID="tm6-new-post" label={mediaSection==="PHOTOS"?tr("addPhoto"):mediaSection==="ANNOUNCEMENTS"?tr("newAnnouncement"):tr("createPost")} variant="ghost" disabled={!canWrite||busy} onPress={mediaSection==="PHOTOS"?newPhoto:mediaSection==="ANNOUNCEMENTS"?newAnnouncement:newPost}/>
           </View>
-          {draftAvailable?<Card style={styles.compactCard}><View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button testID="tm6-restore-draft" variant="secondary" label={t("tm6.resumeDraft")} loading={draftBusy} onPress={()=>void restoreDraft()}/><Button variant="ghost" label={t("tm6.discardDraft")} disabled={draftBusy} onPress={()=>void discardDraft()}/></View><AppText variant="caption" muted>{t("tm6.draftDeviceHint")}</AppText></Card>:null}
+          {draftAvailable&&mediaSection==="POSTS"?<Card style={styles.compactCard}><View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button testID="tm6-restore-draft" variant="secondary" label={t("tm6.resumeDraft")} loading={draftBusy} onPress={()=>void restoreDraft()}/><Button variant="ghost" label={t("tm6.discardDraft")} disabled={draftBusy} onPress={()=>void discardDraft()}/></View><AppText variant="caption" muted>{t("tm6.draftDeviceHint")}</AppText></Card>:null}
         </View>
-        <Options items={[{id:"POSTS",name:t("tm93.posts")},{id:"PHOTOS",name:t("tm93.photos")},{id:"ANNOUNCEMENTS",name:t("tm93.announcements")}]}
+        <Options items={[{id:"POSTS",name:t("tm93.posts")+" ("+data.posts.length+")"},{id:"PHOTOS",name:t("tm93.photos")+" ("+photos.length+")"},{id:"ANNOUNCEMENTS",name:t("tm93.announcements")+" ("+data.announcements.length+")"}]}
           current={mediaSection} onChange={id=>{setMediaSection(id as typeof mediaSection);setPostMenu(null);}}/>
-        <View style={[styles.stats,{flexDirection:isRTL?"row-reverse":"row"}]}><Counter label={t("tm93.posts")} value={data.posts.length}/><Counter label={t("tm93.photos")} value={data.posts.filter(p=>p.imageUrl).length}/><Counter label={t("tm93.announcements")} value={data.announcements.length}/></View>
-        {mediaSection==="POSTS"?<>
-          {composerOpen?<Modal visible animationType="slide" onRequestClose={()=>{if(busy||uploading||draftBusy)return;Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:()=>{resetPost();setComposerOpen(false);}}]);}}>
+        {mediaSection==="POSTS"||composerOpen?<>
+          {composerOpen?<Modal visible animationType="slide" onRequestClose={closeComposer}>
             <SafeAreaView style={styles.composerScreen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}><Card testID="tm6-post-composer" style={styles.compactCard}>
             {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
-            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{postEditing?tr("editPost"):tr("createPost")}</AppText>
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:16,lineHeight:22}}>{postEditing?tr("editPost"):photoMode?tr("addPhoto"):tr("createPost")}</AppText><Button variant="ghost" label={t("common.cancel")} disabled={busy||uploading||draftBusy} onPress={closeComposer}/></View>
             <AppText variant="caption" muted>{tr("postHelp")}</AppText>
-            <TextField compact label={tr("postBody")} value={postBody} multiline onChangeText={setPostBody} maxLength={2000}/>
+            {previewPost?<AppText>{postBody}</AppText>:<TextField compact label={tr("postBody")} value={postBody} multiline onChangeText={setPostBody} maxLength={2000}/>}
+            <AppText variant="caption" muted forceLtr>{postBody.length}/2000</AppText>
+            <Button variant="ghost" label={previewPost?tr("edit"):l("Preview","پیش‌نمایش","مخکتنه")} onPress={()=>setPreviewPost(v=>!v)} disabled={busy||uploading}/>
             <AppText variant="caption" muted>{t("tm6.publicOnly")}</AppText>
             {imageUrl?<Image source={{uri:resolveMediaImageUrl(imageUrl)??imageUrl}} resizeMode="cover" style={styles.mediaImage}/>:null}
             <View style={styles.actions}>
@@ -333,7 +360,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               {imageUrl?<Button label={tr("removePhoto")} variant="ghost" onPress={()=>setImageUrl(null)}/>:null}
             </View>
             <Button testID="tm6-publish-now" label={postEditing?tr("savePost"):t("tm6.publishNow")} loading={busy}
-              disabled={!canWrite||busy||uploading||draftBusy||(!postBody.trim()&&!imageUrl)}
+              disabled={!canWrite||busy||uploading||draftBusy||(!postBody.trim()&&!imageUrl)||(photoMode&&!imageUrl)}
               onPress={()=>void execute(async()=>{
                 const input={body:postBody.trim(),imageUrl};
                 if(postEditing)await teamGrowthApi.updatePost(token,team.id,postEditing,input);
@@ -351,15 +378,15 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               disabled={!canWrite||draftBusy||busy||uploading||(!postBody.trim()&&!imageUrl)}
               onPress={()=>void saveDraft()}/>:null}
             <Button variant="ghost" label={t("common.cancel")}
-              disabled={busy||uploading||draftBusy} onPress={()=>Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:()=>{resetPost();setComposerOpen(false);}}])}/>
+              disabled={busy||uploading||draftBusy} onPress={closeComposer}/>
           </Card></ScrollView></SafeAreaView></Modal>:null}
-          <Card testID="tm6-published-posts" style={styles.mediaList}>
+          {mediaSection==="POSTS"?<Card testID="tm6-published-posts" style={styles.mediaList}>
             <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("publishedPosts")} ({data.posts.length})</AppText>
             <TextField compact hideLabel testID="tm6-post-search" label={t("tm6.searchPosts")}
               value={postQuery} onChangeText={setPostQuery} maxLength={100}/>
             <Options label={t("tm6.filter.ALL")} current={postFilter} onChange={next=>setPostFilter(next as typeof postFilter)}
               items={["ALL","PHOTOS","TEXT"].map(id=>({id,name:t(`tm6.filter.${id}` as never)}))}/>
-            <AppText variant="caption" muted>{t("tm6.results",{count:shownPosts.length})}</AppText>
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("tm6.results",{count:shownPosts.length})}</AppText><Button variant="ghost" label={postOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPostOldest(v=>!v)}/></View>
             {!shownPosts.length?<AppText muted>{data.posts.length?t("tm6.noMatches"):tr("noPosts")}</AppText>:null}
             {shownPosts.map(post=><View style={styles.postCard} key={post.id}>
               <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -367,8 +394,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                 <View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{team.name}</AppText><AppText variant="caption" muted>{date(post.publishedAt)}</AppText></View>
                 <Pressable accessibilityRole="button" accessibilityLabel={tr("edit")} accessibilityState={{expanded:postMenu===post.id}} onPress={()=>setPostMenu(v=>v===post.id?null:post.id)} style={styles.menuButton}><Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted}/></Pressable>
               </View>
-              {post.body?<AppText>{post.body}</AppText>:null}
-              {post.imageUrl?<Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl}} resizeMode="cover" style={styles.mediaImage}/>:null}
+              {post.body?<Pressable onPress={()=>setPostDetail(post.id)} accessibilityRole="button"><AppText numberOfLines={4}>{post.body}</AppText></Pressable>:null}
+              {post.imageUrl?<Pressable accessibilityRole="button" onPress={()=>setPhotoViewer(post.id)}><Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl}} resizeMode="cover" style={styles.mediaImage}/></Pressable>:null}
               <View style={[styles.engagement,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 <Ionicons name="heart-outline" color={colors.primary} size={16}/>
                 <AppText variant="caption" muted>{t("tm6.likes",{count:post.likeCount??0})}</AppText>
@@ -376,7 +403,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                 <AppText variant="caption" muted>{t("tm6.comments",{count:post.commentCount??0})}</AppText>
               </View>
               <View style={styles.actions}>
-                {postMenu===post.id?<><Button label={tr("edit")} variant="secondary" disabled={!canWrite} onPress={()=>{setPostMenu(null);editPost(post);}}/>
+                {postMenu===post.id?<><Button label={l("View post","دیدن پست","پوسټ وګورئ")} variant="ghost" onPress={()=>{setPostMenu(null);setPostDetail(post.id);}}/><Button label={l("Share","اشتراک‌گذاری","شریکول")} variant="ghost" onPress={()=>{setPostMenu(null);sharePost(post);}}/><Button label={tr("edit")} variant="secondary" disabled={!canWrite} onPress={()=>{setPostMenu(null);editPost(post);}}/>
                 <Button label={tr("delete")} variant="ghost" disabled={!canWrite||busy}
                   onPress={()=>{setPostMenu(null);setDeleteCandidate(post.id);}}/></>:null}
                 <Button label={tr("viewInteractions")} variant="ghost"
@@ -394,52 +421,39 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                   onPress={()=>setDeleteCandidate(null)}/>
               </View>
             </Card>:null}
-          </Card>
-        </>:mediaSection==="PHOTOS"?<>
+          </Card>:null}
+        </>:null}
+        {mediaSection==="PHOTOS"?<>
           <Card style={styles.compactCard}>
             <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("phase5Photos")}</AppText>
-            <AppText variant="caption" muted>{tr("phase5PhotoHint")}</AppText>
-            <Button label={tr("addPhoto")} variant="secondary" disabled={!canWrite||busy}
-              onPress={()=>{newPost();void selectPhoto();}}/>
-            {data.posts.filter(post=>!!post.imageUrl).length===0?
-              <AppText muted>{tr("phase5NoPhotos")}</AppText>:
-              <View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{data.posts.filter(post=>!!post.imageUrl).map(post=>
-                <Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")}
-                  onPress={()=>router.push({pathname:"/posts/[postId]",params:{postId:post.id}})}
-                  style={styles.photoTile}>
-                  <Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl!}}
-                    style={styles.photoImage} resizeMode="cover"/>
-                </Pressable>)}</View>}
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{photos.length} {t("tm93.photos")}</AppText><Button variant="ghost" label={photoOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPhotoOldest(v=>!v)}/></View>
+            {!photos.length?<AppText muted>{tr("phase5NoPhotos")}</AppText>:photoGroups.map(([month,items])=><View key={month} style={{gap:4}}><AppText variant="caption" weight="semibold" forceLtr>{month}</AppText><View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{items.map(post=><Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")} onPress={()=>setPhotoViewer(post.id)} style={styles.photoTile}><Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl!}} style={styles.photoImage} resizeMode="cover"/></Pressable>)}</View></View>)}
           </Card>
-        </>:<>
+        </>:mediaSection==="ANNOUNCEMENTS"?<>
           <Card testID="tm6-announcement-composer" style={styles.compactCard}>
             <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("privateAnnouncements")}</AppText>
-            <Button label={tr("newAnnouncement")} disabled={!canWrite||busy}
-              onPress={()=>{setError(null);setAnnouncementOpen(true);}} variant="ghost"/>
-            {announcementOpen?<Modal visible animationType="slide" onRequestClose={closeAnnouncement}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("newAnnouncement")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeAnnouncement} style={styles.menuButton}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("announcementHelp")}</AppText>
+            <AppText variant="caption" muted>{t("tm6.membersOnly")}</AppText>
+            {announcementOpen?<Modal visible animationType="slide" onRequestClose={closeAnnouncement}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{announcementEditing?l("Edit announcement","ویرایش اعلان","اعلان سم کړئ"):tr("newAnnouncement")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeAnnouncement} style={styles.menuButton}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("announcementHelp")}</AppText>
               <AppText variant="caption" weight="semibold">{t("tm6.membersOnly")}</AppText>
-            <TextField compact label={tr("announcementTitle")} value={announcementTitle} maxLength={120} onChangeText={setAnnouncementTitle}/>
-            <TextField compact label={tr("announcementBody")} value={announcementBody} maxLength={2000} multiline onChangeText={setAnnouncementBody}/>
-            <Button label={tr("sendAnnouncement")} disabled={!canWrite||busy||announcementTitle.trim().length<2||announcementBody.trim().length<2}
-              loading={busy} onPress={()=>void execute(()=>teamGrowthApi.createAnnouncement(token,team.id,{
-                title:announcementTitle.trim(),body:announcementBody.trim(),
-              }),()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementOpen(false);})}/>
+            <TextField compact label={tr("announcementTitle")} value={announcementTitle} maxLength={120} onChangeText={setAnnouncementTitle}/><AppText variant="caption" muted forceLtr>{announcementTitle.length}/120</AppText>
+            <TextField compact label={tr("announcementBody")} value={announcementBody} maxLength={2000} multiline onChangeText={setAnnouncementBody}/><AppText variant="caption" muted forceLtr>{announcementBody.length}/2000</AppText>
+            <Button label={announcementEditing?l("Save changes","ذخیره تغییرات","بدلونونه خوندي کړئ"):tr("sendAnnouncement")} disabled={!canWrite||busy||announcementTitle.trim().length<2||announcementBody.trim().length<2}
+              loading={busy} onPress={()=>void execute(()=>{const input={title:announcementTitle.trim(),body:announcementBody.trim()};return announcementEditing?teamGrowthApi.updateAnnouncement(token,team.id,announcementEditing,input):teamGrowthApi.createAnnouncement(token,team.id,input);},()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementEditing(null);setAnnouncementOpen(false);})}/>
               <Button label={t("common.cancel")} variant="ghost"
                 onPress={closeAnnouncement} disabled={busy}/>
             </ScrollView></SafeAreaView></Modal>:null}
           </Card>
-          <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("privateAnnouncements")}</AppText>
+          <Card style={styles.mediaList}>
             <Button label={tr("memberView")} variant="secondary" onPress={()=>router.push({
               pathname:"/teams/[teamId]/announcements",params:{teamId:team.id},
             })}/>
-            <AppText variant="caption" muted>{t("tm6.sentAnnouncements",{count:data.announcements.length})}</AppText>
-            {!data.announcements.length?<AppText muted>{tr("noAnnouncements")}</AppText>:null}
-            {data.announcements.map(a=><View key={a.id} style={styles.item}>
-              <AppText weight="bold">{a.title}</AppText>
+            <TextField compact hideLabel label={l("Search announcements","جستجوی اعلان‌ها","اعلانونه ولټوئ")} value={announcementQuery} onChangeText={setAnnouncementQuery} maxLength={120}/><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("tm6.sentAnnouncements",{count:filteredAnnouncements.length})}</AppText><Button variant="ghost" label={announcementOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setAnnouncementOldest(v=>!v)}/></View>
+            {!filteredAnnouncements.length?<AppText muted>{data.announcements.length?t("tm6.noMatches"):tr("noAnnouncements")}</AppText>:null}
+            {filteredAnnouncements.map(a=><View key={a.id} style={styles.item}>
+              <Pressable accessibilityRole="button" onPress={()=>setAnnouncementDetail(a.id)} style={{gap:4,paddingVertical:4}}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="megaphone-outline" size={17} color={colors.primary}/><AppText weight="semibold" style={{flex:1,fontSize:14}}>{a.title}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.textMuted}/></View>
               <AppText variant="caption" muted>{date(a.createdAt)}</AppText>
-              <AppText>{a.body}</AppText>
-              <Button label={tr("delete")} variant="ghost" disabled={!canWrite||busy}
-                onPress={()=>setAnnouncementToDelete(a.id)}/>
+              <AppText numberOfLines={2} style={{fontSize:13,lineHeight:19}}>{a.body}</AppText></Pressable>
+              <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button label={tr("edit")} variant="ghost" disabled={!canWrite||busy} onPress={()=>editAnnouncement(a)}/><Button label={tr("delete")} variant="ghost" disabled={!canWrite||busy} onPress={()=>setAnnouncementToDelete(a.id)}/></View>
               {announcementToDelete===a.id?<View testID="tm6-announcement-delete-confirm"
                 style={styles.confirmBox}>
                 <AppText style={{color:colors.danger}}>{t("tm6.confirmAnnouncementDelete")}</AppText>
@@ -454,7 +468,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               </View>:null}
             </View>)}
           </Card>
-        </>}
+        </>:null}
+        {viewedPhoto?<Modal visible animationType="fade" onRequestClose={()=>setPhotoViewer(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><Button variant="ghost" label={t("common.cancel")} onPress={()=>setPhotoViewer(null)}/><AppText weight="semibold" style={{flex:1,textAlign:"center"}} forceLtr>{viewedPhotoIndex+1}/{photos.length}</AppText><Button variant="ghost" label={l("Share","اشتراک‌گذاری","شریکول")} onPress={()=>sharePost(viewedPhoto)}/></View><ScrollView contentContainerStyle={{padding:10,gap:8}}><Image source={{uri:resolveMediaImageUrl(viewedPhoto.imageUrl)??viewedPhoto.imageUrl!}} style={{width:"100%",height:Math.min(width,360)}} resizeMode="contain"/><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Button variant="secondary" label={t("tm5.previous")} disabled={viewedPhotoIndex<=0} onPress={()=>setPhotoViewer(photos[viewedPhotoIndex-1]?.id??null)}/><View style={{flex:1}}/><Button variant="secondary" label={t("tm5.next")} disabled={viewedPhotoIndex>=photos.length-1} onPress={()=>setPhotoViewer(photos[viewedPhotoIndex+1]?.id??null)}/></View><AppText>{viewedPhoto.body}</AppText><AppText variant="caption" muted>{date(viewedPhoto.publishedAt)}</AppText><Button variant="secondary" label={l("Open original post","باز کردن پست اصلی","اصلي پوسټ پرانیزئ")} onPress={()=>{setPhotoViewer(null);setPostDetail(viewedPhoto.id);}}/><Button variant="ghost" label={tr("removePhoto")} disabled={!canWrite||busy} onPress={()=>confirmRemovePhoto(viewedPhoto)}/><Button variant="ghost" label={tr("editPost")} disabled={!canWrite||busy} onPress={()=>{setPhotoViewer(null);editPost(viewedPhoto);}}/></ScrollView></SafeAreaView></Modal>:null}
+        {viewedPost?<Modal visible animationType="slide" onRequestClose={()=>setPostDetail(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:16}}>{team.name}</AppText><Button variant="ghost" label={t("common.cancel")} onPress={()=>setPostDetail(null)}/></View><ScrollView contentContainerStyle={{padding:10,gap:8}}><AppText variant="caption" muted>{date(viewedPost.publishedAt)}</AppText><AppText>{viewedPost.body}</AppText>{viewedPost.imageUrl?<Image source={{uri:resolveMediaImageUrl(viewedPost.imageUrl)??viewedPost.imageUrl}} style={styles.mediaImage} resizeMode="contain"/>:null}<AppText variant="caption" muted>{t("tm6.likes",{count:viewedPost.likeCount??0})} · {t("tm6.comments",{count:viewedPost.commentCount??0})}</AppText><Button variant="secondary" label={tr("viewInteractions")} onPress={()=>{setPostDetail(null);router.push({pathname:"/posts/[postId]/comments",params:{postId:viewedPost.id}});}}/><View style={styles.actions}><Button variant="ghost" label={tr("editPost")} disabled={!canWrite||busy} onPress={()=>{setPostDetail(null);editPost(viewedPost);}}/><Button variant="ghost" label={l("Share","اشتراک‌گذاری","شریکول")} onPress={()=>sharePost(viewedPost)}/></View></ScrollView></SafeAreaView></Modal>:null}
+        {viewedAnnouncement?<Modal visible animationType="slide" onRequestClose={()=>setAnnouncementDetail(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:16}}>{tr("privateAnnouncements")}</AppText><Button variant="ghost" label={t("common.cancel")} onPress={()=>setAnnouncementDetail(null)}/></View><ScrollView contentContainerStyle={{padding:12,gap:10}}><AppText variant="caption" muted>{t("tm6.membersOnly")}</AppText><AppText weight="semibold" style={{fontSize:17,lineHeight:24}}>{viewedAnnouncement.title}</AppText><AppText variant="caption" muted>{date(viewedAnnouncement.createdAt)}</AppText><AppText>{viewedAnnouncement.body}</AppText><Button variant="secondary" label={tr("edit")} disabled={!canWrite||busy} onPress={()=>editAnnouncement(viewedAnnouncement)}/></ScrollView></SafeAreaView></Modal>:null}
       </>:null}
 
       {tab==="statistics"?<View testID="tm7-analytics" style={styles.analyticsWorkspace}>
@@ -641,7 +658,7 @@ const styles=StyleSheet.create({
   compactCard:{padding:10,gap:6,borderRadius:8},
   smallLabel:{fontSize:13,lineHeight:18},
   tabLabel:{fontSize:11,lineHeight:15,textAlign:"center"},
-  postCard:{borderWidth:1,borderColor:colors.border,borderRadius:8,padding:8,gap:5,backgroundColor:colors.surface},
+  postCard:{borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingVertical:8,gap:5,backgroundColor:colors.surface},
   postLogo:{width:30,height:30,borderRadius:15},
   metricGrid:{flexWrap:"wrap",gap:6},
   ring:{width:100,height:100,position:"relative",alignItems:"center",justifyContent:"center"},
