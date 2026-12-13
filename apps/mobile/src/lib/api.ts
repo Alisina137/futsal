@@ -131,7 +131,8 @@ import type {
 import {validCriticalResponse,isSafeRead} from "./api-response-policy";
 import { fetch as expoFetch } from "expo/fetch";
 import { File, Paths } from "expo-file-system";
-import { cachedApiRead, coalescedPublicLiveRead, invalidateApiCacheAfterMutation } from "./api-cache";
+import { cachedApiRead, invalidateApiCacheAfterMutation } from "./api-cache";
+import {coalescedPublicLiveRead} from "./api-cache";
 import { apiQueryParams } from "./api-query";
 import {API_PROBE_TIMEOUT_MS} from "./api-reachability";
 import {createStartupGate, isRenderApi, waitForGate} from "./api-startup";
