@@ -80,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setAccountAccessListener((event, accessToken) => {
       if(!accessToken||currentSession.current?.accessToken!==accessToken)return;
-      if(event==="ACCOUNT_SUSPENDED")setAccessState("suspended");
+      if(event==="ACCOUNT_SUSPENDED"){setApiCacheUserScope(null,null);setAccessState("suspended");}
       else void clearSession().catch(()=>undefined);
     });
     return () => setAccountAccessListener(null);
@@ -103,7 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (epoch !== actorEpoch.current || currentSession.current?.refreshToken !== snapshot.refreshToken) return "unchanged";
         const outcome = classifySessionFailure(error);
-        if (outcome === "suspended") setAccessState("suspended");
+        if (outcome === "suspended"){setApiCacheUserScope(null,null);setAccessState("suspended");}
         if (outcome === "signed_out") await clearSession();
         return outcome;
       }
@@ -150,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { user } = await authApi.me(snapshot.accessToken);
       if (!stillCurrent()) return "unchanged";
+      setApiCacheUserScope(snapshot.user.id,snapshot.accessToken);
       setAccessState("active");
       const currentRoles = [...snapshot.user.roles].sort().join(",");
       const nextRoles = [...user.roles].sort().join(",");
@@ -162,6 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!stillCurrent()) return "unchanged";
       if (error instanceof ApiRequestError && error.isTransient) return "offline";
       if (isSuspendedError(error)) {
+        setApiCacheUserScope(null,null);
         setAccessState("suspended");
         return "suspended";
       }

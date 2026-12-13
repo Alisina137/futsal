@@ -210,3 +210,42 @@ test("Group E scroll restoration clamps to real viewport and ignores malformed o
  assert.equal(n.clampScrollOffset(NaN,900,300),0);
  assert.equal(n.clampScrollOffset(-20,900,300),0);
 });
+
+test("Group F workload: 500 warm public returns avoid repeated network reads; live reads stay live",async t=>{
+ const a=await adapter(),p="/api/v1/venues?province=Kabul",live="/api/v1/teams/discover";
+ let publicCalls=0,liveCalls=0;const payload={venues:Array.from({length:40},(_,i)=>({id:"v"+i,name:"Venue "+i,city:"Kabul"}))};
+ const loader=async()=>{publicCalls++;return payload;};
+ const t0=performance.now();const cold=await a.cachedApiRead(p,undefined,loader);
+ const warmStart=performance.now();
+ for(let i=0;i<500;i++)assert.equal(await a.cachedApiRead(p,undefined,loader),cold);
+ const warmElapsedMs=performance.now()-warmStart;
+ assert.equal(publicCalls,1);
+ for(let i=0;i<20;i++)await a.cachedApiRead(live,undefined,async()=>++liveCalls);
+ assert.equal(liveCalls,20);
+ t.diagnostic(JSON.stringify({scope:"synthetic node adapter, not Android frame time",coldAndWarmRequests:501,publicNetworkCalls:publicCalls,avoidedPublicCalls:500,liveRequests:20,liveNetworkCalls:liveCalls,warmElapsedMs:Math.round(warmElapsedMs*100)/100,totalElapsedMs:Math.round((performance.now()-t0)*100)/100}));
+});
+test("Group F stress: repeated scopes, forced refresh, overlapping reads and mutations cannot leak data",async()=>{
+ const a=await adapter(),p="/api/v1/venues?province=Kabul";
+ for(let i=0;i<20;i++){
+  const token="test-token-"+i;a.setApiCacheUserScope("test-user-"+i,token);
+  const first=await a.dashboardLiveRead(token,"player-career",async()=>({actor:i}));
+  assert.equal(first.actor,i);assert.equal(a.getDashboardSnapshot(token,"player-career").actor,i);
+  assert.equal(a.getDashboardSnapshot("test-token-"+(i-1),"player-career"),null);
+  let count=0;const read=()=>a.cachedApiRead(p,undefined,async()=>{count++;return {i};},{force:true});
+  const results=await Promise.all(Array.from({length:20},read));assert.equal(count,1);assert.ok(results.every(r=>r.i===i));
+  await a.invalidateApiCacheAfterMutation("/api/v1/admin/venues/x",token);
+  assert.equal(a.getApiReadSnapshot(p),null);assert.equal(a.getDashboardSnapshot(token,"player-career"),null);
+ }
+ a.setApiCacheUserScope("test-user","test-token");
+ await a.dashboardLiveRead("test-token","player-career",async()=>({secret:"fixture"}));
+ a.setApiCacheUserScope(null,null);
+ assert.equal(a.getDashboardSnapshot("test-token","player-career"),null);
+ await assert.rejects(a.dashboardLiveRead("test-token","player-career",async()=>({})),{code:"REQUEST_CANCELLED"});
+});
+test("Group F protected reads never become public cache entries",async()=>{
+ const a=await adapter();a.setApiCacheUserScope("test","token");
+ for(const p of ["/api/v1/admin/users","/api/v1/owner/analytics","/api/v1/staff/reservations","/api/v1/bookings/me","/api/v1/venues/x/availability","/api/v1/teams/x","/api/v1/teams/discover","/api/v1/players/x","/api/v1/competitions/x","/api/v1/social/feed","/api/v1/feed/following","/api/v1/notifications","/api/v1/users/me"]){
+  assert.equal(a.apiReadPolicy(p,"token"),null,p);assert.equal(a.apiReadPolicy(p),null,p);
+  assert.equal(a.getApiReadSnapshot(p,"token"),null,p);
+ }
+});

@@ -12,7 +12,7 @@ export function usePublicCacheRevalidation(path:string|null,intervalMs:number,re
  const online=isOnline&&apiReachable!==false;
  const latest=useRef({online,refresh});latest.current={online,refresh};
  const previousRecovery=useRef({reconnectVersion,apiReconnectVersion});
- const runningRef=useRef(false);
+ const runningRef=useRef<Promise<void>|null>(null);
  useFocusEffect(useCallback(()=>{
   if(!path)return;
   let active=true,running=false,queued=false;
@@ -20,10 +20,15 @@ export function usePublicCacheRevalidation(path:string|null,intervalMs:number,re
   const tick=async()=>{
    if(!active||!foreground()||!latest.current.online)return;
    if(running){queued=true;return;}
-   if(runningRef.current)return;
-   running=true;runningRef.current=true;
-   try{await latest.current.refresh();}catch{/* screen owns feedback */}
-   finally{running=false;runningRef.current=false;if(active&&queued){queued=false;void tick();}}
+   running=true;
+   const prior=runningRef.current;
+   try{
+    if(prior)await prior;
+    if(!active||!foreground()||!latest.current.online)return;
+    const next=Promise.resolve().then(()=>latest.current.refresh()).catch(()=>undefined);
+    runningRef.current=next;
+    try{await next;}finally{if(runningRef.current===next)runningRef.current=null;}
+   }finally{running=false;if(active&&queued){queued=false;void tick();}}
   };
   const previous=previousRecovery.current;
   previousRecovery.current={reconnectVersion,apiReconnectVersion};

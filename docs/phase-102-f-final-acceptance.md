@@ -1,0 +1,9 @@
+# Phase 102 F — final automated acceptance and release
+## Part 16: security and regression
+- All existing regression, browser acceptance, role access, recovery and dependency checks remain mandatory. Added repeated account switch/mutation stress and policy coverage for sensitive data. Suspension immediately revokes cache scope; successful live account check restores it. Revalidation no longer drops a focus-triggered request merely because an old refresh is still running.
+## Part 17: performance evidence
+- Executable Node adapter workload: 501 cold/warm reads of the same public query, exactly 1 underlying loader invocation required; 20 protected reads must invoke the live loader 20 times. Record measured test timings as diagnostic output, not physical-device latency. Stress 20 account scopes and 20 overlapping forced reads per scope. Existing memory and persistent bounds tests remain.
+- Android-only scroll, real startup, frame time, and RAM cannot be measured from GitHub-hosted Node/browser tests. The 10-case device matrix and explicit evidence validator are provided; never mark operator evidence as passed automatically.
+- Capture at least 10 cold opens and warm returns on a named Android device, jank and peak memory, plus account and release identity. Use authorized staging fixture accounts only. Run `node scripts/verify-phase102-device-performance.mjs <report.json> <full-api-commit> <android-update-id>` on completed evidence.
+## Part 18: release
+- Exact main candidate, full CI, live Render backend smoke and compatible Android preview OTA are required. No native dependencies or schema changes. No claim of instant server-push synchronization: existing polling is eventual. Multi-page/live-sensitive screens retain conservative network authorization and freshness behavior. Device acceptance is separate from automated release.

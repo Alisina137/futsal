@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "device": {
+    "model": "",
+    "androidVersion": "",
+    "runtime": "",
+    "channel": "",
+    "updateId": "",
+    "apiVersion": "",
+    "testedAt": "",
+    "environment": ""
+  },
+  "measurements": {
+    "coldOpenMs": [],
+    "warmReturnMs": [],
+    "scrollJankPercent": null,
+    "peakMemoryMiB": null
+  },
+  "cases": [
+    {
+      "id": "F01",
+      "domain": "Warm public venue details",
+      "task": "Open a venue, return, reopen within 2 minutes; compare first meaningful content with cold opening.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F02",
+      "domain": "Public feed",
+      "task": "Open and reopen within freshness window; verify immediate content, then confirm changed content after refresh.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F03",
+      "domain": "Team and competition directory",
+      "task": "Set filters, load pages, open details, return; verify filters, scroll and safe live revalidation.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F04",
+      "domain": "Player and team manager",
+      "task": "Return to overview, activities and career/roster; confirm no other actor/team data and live permissions.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F05",
+      "domain": "Owner, staff, competition admin and referee",
+      "task": "Check scoped dashboard and current assignments; confirm live inventory and write permissions.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F06",
+      "domain": "Mutation and remote change",
+      "task": "Change public content in an authorized staging account and verify another device receives it on foreground/poll; no instant-push requirement.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F07",
+      "domain": "Network recovery",
+      "task": "Airplane mode, resume, reconnect, forced refresh; check live protected operations fail closed.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F08",
+      "domain": "Account switch and suspension",
+      "task": "Sign out/in as another fixture account, revoke role or suspend fixture account; no cross-account data or actions.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F09",
+      "domain": "Scroll and responsiveness",
+      "task": "Measure 10 warm returns and venue-list scroll jank on the named Android device; record timing and frame evidence.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    },
+    {
+      "id": "F10",
+      "domain": "Release identity and locales",
+      "task": "Verify exact update ID, runtime, API commit; test Dari, Pashto and English navigation.",
+      "status": "pending",
+      "observation": "",
+      "evidence": ""
+    }
+  ]
+}
