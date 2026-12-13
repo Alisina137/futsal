@@ -1,7 +1,7 @@
 import { Router,raw,type Request,type Response,type NextFunction } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { and,count,desc,eq,inArray,isNull,or,sql,lte,gt } from "drizzle-orm";
+import { and,asc,count,desc,eq,inArray,isNull,isNotNull,or,sql,lte,gt } from "drizzle-orm";
 import type { Database } from "@leaguekick/database";
 import {
   competitions,competitionMatches,competitionTeams,playerMatchStats,playerProfiles,roleSubscriptions,
@@ -272,6 +272,29 @@ export class TeamManagerPhase3Service{
 
   // Public feed pages share the same gate as highlights and cannot reveal draft
   // or non-public team posts. Offset is bounded by the validated route schema.
+  async managerMediaPosts(userId:string,teamId:string,query:{offset:number;limit:number;filter:"ALL"|"PHOTOS"|"TEXT";q:string;oldest:boolean}){
+    return this.db.transaction(async tx=>{
+      await this.access(userId,teamId,"MANAGER",tx);
+      const base=and(eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),eq(socialPosts.status,"PUBLISHED"));
+      const where=and(base,query.filter==="PHOTOS"?isNotNull(socialPosts.imageUrl):query.filter==="TEXT"?isNull(socialPosts.imageUrl):undefined,
+        query.q?sql<boolean>`position(lower(${query.q}) in lower(${socialPosts.body}))>0`:undefined);
+      const order=query.oldest?asc:desc;
+      const [rows,totals,filtered]=await Promise.all([
+        tx.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,publishedAt:socialPosts.publishedAt}).from(socialPosts)
+          .where(where).orderBy(order(socialPosts.publishedAt),order(socialPosts.id)).offset(query.offset).limit(query.limit),
+        tx.select({posts:count(),photos:sql<number>`count(*) filter (where ${socialPosts.imageUrl} is not null)`.mapWith(Number)}).from(socialPosts).where(base),
+        tx.select({total:count()}).from(socialPosts).where(where)
+      ]);
+      const ids=rows.map(p=>p.id);
+      const [likes,comments]=ids.length?await Promise.all([
+        tx.select({postId:socialPostLikes.postId,total:count()}).from(socialPostLikes).where(inArray(socialPostLikes.postId,ids)).groupBy(socialPostLikes.postId),
+        tx.select({postId:socialPostComments.postId,total:count()}).from(socialPostComments).where(and(inArray(socialPostComments.postId,ids),isNull(socialPostComments.hiddenAt))).groupBy(socialPostComments.postId)
+      ]):[[],[]];
+      const likeCounts=new Map(likes.map(v=>[v.postId,v.total])),commentCounts=new Map(comments.map(v=>[v.postId,v.total]));
+      const total=filtered[0]?.total??0;
+      return {posts:rows.map(p=>({...p,publishedAt:p.publishedAt.toISOString(),likeCount:likeCounts.get(p.id)??0,commentCount:commentCounts.get(p.id)??0})),total,postTotal:totals[0]?.posts??0,photoTotal:totals[0]?.photos??0,hasMore:query.offset+rows.length<total};
+    },{isolationLevel:"repeatable read",accessMode:"read only"});
+  }
   async publicPosts(teamId:string,offset:number,limit:number){
     return this.db.transaction(async tx=>{
     const [team]=await tx.select({status:teams.status,offlineVenueId:teams.offlineVenueId,
@@ -720,6 +743,7 @@ export function createTeamManagerPhase3Router(service:TeamManagerPhase3Service,t
     catch(error){next(error);}
   });
   router.get("/teams/:teamId/manager/growth",auth,respond((u,t)=>service.workspace(u,t)));
+  router.get("/teams/:teamId/manager/media-posts",auth,respond((u,t,r)=>service.managerMediaPosts(u,t,z.object({offset:z.coerce.number().int().min(0).max(100000).default(0),limit:z.coerce.number().int().min(1).max(50).default(24),filter:z.enum(["ALL","PHOTOS","TEXT"]).default("ALL"),q:z.string().trim().max(100).default(""),oldest:z.enum(["true","false"]).default("false").transform(v=>v==="true")}).parse(r.query))));
   router.post("/teams/:teamId/manager/posts",auth,limit,respond((u,t,r)=>service.createPost(u,t,postInput.parse(r.body)),201));
   router.put("/teams/:teamId/manager/posts/:id",auth,limit,
     respond((u,t,r)=>service.updatePost(u,t,uuid.parse(r.params.id),postInput.parse(r.body))));
