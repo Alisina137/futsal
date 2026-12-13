@@ -24,6 +24,12 @@ try{
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await assert.rejects(applyAssignmentMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
  // This destructive rehearsal is restricted to the disposable CI database by the guard above.
+ const phase97Present=(await pool.query("select to_regclass('public.team_announcement_recipients') is not null as present")).rows[0].present;
+ if(phase97Present){
+   await pool.query("drop table public.team_announcement_recipients");
+   await pool.query("alter table public.team_announcements drop column category,drop column priority,drop column status,drop column pinned,drop column notify_members,drop column require_acknowledgment,drop column audience,drop column selected_recipient_ids,drop column recipient_snapshot,drop column scheduled_at,drop column published_at,drop column notification_pending,drop column last_reminded_at");
+   await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797170400000");
+ }
  const phase96Column=(await pool.query("select is_nullable,column_default from information_schema.columns where table_schema='public' and table_name='player_dashboard_preferences' and column_name='public_career_details'")).rows[0];
  assert.equal(phase96Column?.is_nullable,"NO");assert.equal(phase96Column?.column_default,"false");
  await pool.query("alter table public.player_dashboard_preferences drop column public_career_details");
@@ -104,6 +110,11 @@ try{
    const phase96Sql=readFileSync(new URL("../../../packages/database/drizzle/0053_phase96_public_career_consent.sql",import.meta.url),"utf8");
    for(const statement of phase96Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
    await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase96Sql).digest("hex"),1797166800000]);
+   if(phase97Present){
+     const phase97Sql=readFileSync(new URL("../../../packages/database/drizzle/0054_phase97_team_communications.sql",import.meta.url),"utf8");
+     for(const statement of phase97Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
+     await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase97Sql).digest("hex"),1797170400000]);
+   }
    await restore.query("commit");
  } catch(error) {await restore.query("rollback");throw error;} finally{restore.release();}
  await verifyAssignmentRelease(pool,url,target);
