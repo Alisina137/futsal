@@ -245,6 +245,8 @@ try{
  const current43=await overview43.overview(player43);
  assert.equal(current43.stats.goals,2);assert.equal(current43.stats.matches,1);assert.equal(current43.nextMatch?.id,next43);
  assert.equal(current43.preferences.defaultTeamId,managed);
+ assert.equal(current43.nextMatch?.competitionId,cup40);assert.equal(current43.nextMatch?.roundNumber,2);assert.equal(current43.nextMatch?.lineupStatus,"NOT_SELECTED");assert.ok(current43.nextMatch?.competitionName);assert.ok(current43.recentMatches[0]?.opponentName);assert.equal(current43.recentMatches[0]?.competitionId,cup40);assert.ok(current43.activities.find(x=>x.id===activity41)?.updatedAt);assert.equal(current43.selectedShirtNumber,null);
+ console.log("Phase 100 PostgreSQL overview: fixture detail, personal lineup, official opponents and RSVP revision passed.");
  // Phase 98 A/B: authenticated manager-only verified identity and fixture detail.
  const scoped98=await growth42.workspace(owner39,managed);
  const player98=scoped98.stats.analytics.players.find(x=>x.userId===player43&&x.matchId===match40);
