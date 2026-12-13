@@ -39,7 +39,7 @@ assert(detail.includes('["OVERVIEW","PLAYERS","STANDINGS"]')
   &&detail.includes('testID="match-player-stats"')
   &&detail.includes("stat.yellowCards")
   &&detail.includes("stat.redCards")
-  &&detail.includes("competition.standings.filter(")
+  &&detail.includes("[...competition.standings]")&&detail.includes("row.goalDifference")&&detail.includes("row.points")
   &&detail.includes('competition.matchDetail.highlightsUnavailable'),
   "Details show only recorded statistics and explicit unavailable highlights, never imaginary injury/video events.");
 assert(sections.includes('testID="competition-registration-cta"')

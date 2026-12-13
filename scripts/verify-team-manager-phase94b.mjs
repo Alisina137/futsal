@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const root="apps/mobile/src/",app="apps/mobile/app/(app)/",b=read(app+"booking/team.tsx"),confirm=read(app+"booking/confirm.tsx"),m=read(app+"competitions/[competitionId]/matches/[matchId].tsx"),c=read(root+"components/team-manager/TeamCompetitionOps.tsx"),d=read(root+"components/team-manager/TeamManagerDashboard.tsx"),o=read(root+"components/team-manager/TeamManagerOverviewPanel.tsx"),l=read("packages/localization/src/index.ts");
+for(const marker of ['venueApi.search','availableOnly:true','venueApi.availabilityLive','matchingTeamBookingSlot','isCurrentVenueAvailability','availability?.timeline','disabled={busy||!offer}','originTeamId:teamId','pathname:"/booking/confirm"'])assert.ok(b.includes(marker),marker);
+for(const marker of ['stageBookingActivity','receipt.status==="CONFIRMED"','expectedPriceAfn:expectedPrice','idempotencyKey:key.current','expectedEndsAt:params.endsAt','useCompletedBack'])assert.ok(confirm.includes(marker),marker);
+for(const marker of ['CompactActionHeader','competitionApi.match(competitionId,matchId)','managerUserId===session.user.id','teamApi.roster','teamOperationsApi.list','managerMatch.canWrite','stageManagerLineup','row.goalDifference','testID="competition-match-scoreboard"'])assert.ok(m.includes(marker),marker);
+assert.ok(!m.includes("enterResult("));
+for(const marker of ['tm94-lineup-picker','replaceLineupStarter','lineupEditable','lineupPicker==="BENCH"','substitutes.length>=25','requestedMatch.lineupLocked','teamOperationsApi.lineup','finishLineup','activityPrefill.teamId===team.id','saveConflicts.length>0'])assert.ok(c.includes(marker),marker);
+assert.ok(d.includes("takeBookingActivity(userId,selectedId)")&&d.includes("takeManagerLineup(userId,selectedId)")&&o.includes('pathname:"/booking/team"'));
+for(const key of ["bookVenue","availableVenues","selectTime","reviewBooking","unavailable","managerOnly","addToProgram","bookedTraining","matchDetails","selectPlayer","removeStarter"])assert.equal(l.split('"tm94.'+key+'"').length-1,3,key);
+console.log("Phase 94 Overview Group B: compact live booking, explicit scoped prefill, verified match details and interactive eligible lineup.");

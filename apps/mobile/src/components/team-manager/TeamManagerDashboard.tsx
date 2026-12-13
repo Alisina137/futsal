@@ -22,6 +22,8 @@ import {teamManagerMobileLayout} from "../../lib/team-manager-mobile-layout";
 import {SafeAreaView} from "react-native-safe-area-context";
 import { TextField } from "../ui/TextField";
 import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
+import {takeBookingActivity,pendingBookingTeam,type BookingActivityDraft} from "../../lib/team-manager-booking";
+import {takeManagerLineup,pendingLineupTeam} from "../../lib/team-manager-lineup";
 import {InvitePlayerFields} from "./InvitePlayerFields";
 import {inviteShirtNumber} from "../../lib/team-manager-overview-editors";
 import { TeamCompetitionOps } from "./TeamCompetitionOps";
@@ -108,6 +110,7 @@ export function TeamManagerDashboard(){
   const [overviewOpsErrorKey,setOverviewOpsErrorKey]=useState<string|null>(null);
   const [overviewOpsReload,setOverviewOpsReload]=useState(0);
   const [lineupFocus,setLineupFocus]=useState<string|null>(null);
+  const [bookingActivity,setBookingActivity]=useState<BookingActivityDraft|null>(null);
   const [matchSection,setMatchSection]=useState<"OFFICIAL"|"FRIENDLIES"|"LINEUPS">("OFFICIAL");
   const [competitionFocus,setCompetitionFocus]=useState<"MINE"|"INVITATIONS"|null>(null);
   // Loaded data is scoped to the current account and selected team.
@@ -177,7 +180,7 @@ export function TeamManagerDashboard(){
     if(section!=="matches")setLineupFocus(null);
     if(isAboutTeamSection(section))setLastAboutTeamTab(section);
     setTab(section);
-    if(section!=="schedule")setNewActivityFocus(false);
+    if(section!=="schedule"){setNewActivityFocus(false);setBookingActivity(null);}
   };
   const openCompetitionSection=(section:"MINE"|"INVITATIONS")=>{
     setCompetitionFocus(section);
@@ -202,7 +205,7 @@ export function TeamManagerDashboard(){
       if(!active)return;
       const owned=mine.teams.filter(item=>item.managerUserId===userId);
       setTeams(owned);setTeamsActor(token);
-      setSelectedId(previous=>owned.some(item=>item.id===previous)?previous:owned[0]?.id??null);
+      setSelectedId(previous=>{const target=pendingBookingTeam(userId)??pendingLineupTeam(userId);return owned.some(item=>item.id===target)?target:owned.some(item=>item.id===previous)?previous:owned[0]?.id??null;});
     }).catch(e=>{
       if(active)setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));
     }).finally(()=>{if(active)setLoadingTeams(false);});
@@ -236,7 +239,7 @@ export function TeamManagerDashboard(){
     setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
     setLineupFocus(null);setMatchSection("OFFICIAL");setCompetitionFocus(null);
     setPlayerSection("ROSTER");setPlayerSearch("");setPlayerPosition("ALL");
-    setRequestHistory(false);setInviteHistory(false);setGuestToRemove(null);setPlayerEditor(null);setGuestMenu(null);setNewActivityFocus(false);
+    setRequestHistory(false);setInviteHistory(false);setGuestToRemove(null);setPlayerEditor(null);setGuestMenu(null);setNewActivityFocus(false);setBookingActivity(null);
   },[userId]);
 
   // Reset per-team drafts while preserving the chosen dashboard destination.
@@ -256,7 +259,7 @@ export function TeamManagerDashboard(){
     setName("");setCity("");setLogoUrl("");setPrivacy("PUBLIC");setProfile(initialProfile);
     setError(null);setMessage(null);resetGuest();
     setPlayerSection("ROSTER");setPlayerSearch("");setPlayerPosition("ALL");
-    setRequestHistory(false);setInviteHistory(false);setGuestToRemove(null);setPlayerEditor(null);setGuestMenu(null);setNewActivityFocus(false);
+    setRequestHistory(false);setInviteHistory(false);setGuestToRemove(null);setPlayerEditor(null);setGuestMenu(null);setNewActivityFocus(false);setBookingActivity(null);
   },[selectedId]);
 
   useEffect(()=>{
@@ -400,6 +403,13 @@ export function TeamManagerDashboard(){
   // The team-scoped server license is authoritative, even if billing read fails.
   const teamKey=token&&selectedId?token+":"+selectedId:null;
   const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&focused&&!loading;
+  useEffect(()=>{
+    if(!canWrite||!userId||!selectedId)return;
+    const draft=takeBookingActivity(userId,selectedId);
+    if(draft){setBookingActivity(draft);setNewActivityFocus(true);chooseTab("schedule");return;}
+    const match=takeManagerLineup(userId,selectedId);
+    if(match){setLineupFocus(match);setMatchSection("LINEUPS");chooseTab("matches");}
+  },[canWrite,userId,selectedId]);
   const visibleTeams=teamsActor===token?teams:[];
   const selectedTeam=visibleTeams.find(item=>item.id===selectedId);
   const attentionReady=attentionKey===teamKey;
@@ -860,8 +870,8 @@ export function TeamManagerDashboard(){
       {(tab==="competitions"||tab==="matches"||tab==="schedule")&&token?<TeamCompetitionOps
         tab={tab} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab}
         matchSection={matchSection} onMatchSectionChange={setMatchSection}
-        focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)}
-        focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} onConsumedNewActivity={()=>setNewActivityFocus(false)} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}
+        focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)} onOverviewLineupDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}
+        focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} activityPrefill={bookingActivity} onConsumedNewActivity={()=>{setNewActivityFocus(false);setBookingActivity(null);}} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}
 
       {(tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES")&&token?
         <TeamGrowthPanel tab={tab} team={team} token={token} canWrite={canWrite}/>:null}

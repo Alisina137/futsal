@@ -10,7 +10,7 @@ const ownerRoots=new Set(["/owner","/owner/overview","/owner/bookings","/owner/s
 const authPaths=new Set(["/login","/register","/forgot-password","/reset-password"]);
 const fixedParents:Record<string,string>={
  "/search":"/home","/support":"/settings","/roles":"/settings","/notifications/preferences":"/notifications",
- "/booking/confirm":"/venues","/booking/recurring":"/venues","/booking/series":"/bookings",
+ "/booking/team":"/dashboard","/booking/confirm":"/venues","/booking/recurring":"/venues","/booking/series":"/bookings",
  "/posts/create":"/home","/venues/following":"/venues","/venues/nearby":"/venues","/venues/offline-maps":"/venues","/venues/popular":"/venues",
  "/teams/create":"/teams","/teams/following":"/teams","/teams/invitations":"/teams","/teams/my":"/teams","/teams/popular":"/teams",
  "/competitions/following":"/competitions","/competitions/live":"/competitions","/competitions/my":"/competitions","/competitions/ongoing":"/competitions","/competitions/popular":"/competitions","/competitions/registration":"/competitions",

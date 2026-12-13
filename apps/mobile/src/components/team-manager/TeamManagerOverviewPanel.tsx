@@ -106,7 +106,7 @@ export function TeamManagerOverviewPanel({
           {icon:"person-add-outline",label:t("tm93.invite"),action:onInvite,disabled:!canWrite},
           {icon:"calendar-outline",label:t("tm93.activity"),action:onNewActivity,disabled:!canWrite},
           {icon:"trophy-outline",label:t("tm93.competition"),action:()=>onOpen("competitions"),disabled:false},
-          {icon:"location-outline",label:t("tm93.booking"),action:()=>router.push("/venues"),disabled:false},
+          {icon:"location-outline",label:t("tm93.booking"),action:()=>router.push({pathname:"/booking/team",params:{teamId:team.id}}),disabled:false},
         ] as const).map(item=><Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label} disabled={item.disabled} onPress={item.action} style={[styles.quickAction,fontScale>1.25&&{flexBasis:"45%"},item.disabled&&{opacity:.45}]}>
           <View style={styles.quickIcon}><Ionicons name={item.icon} size={17} color={colors.primary}/></View>
           <AppText variant="caption" style={styles.metricLabel}>{item.label}</AppText>
@@ -145,7 +145,7 @@ export function TeamManagerOverviewPanel({
         <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
           <Button label={tr("viewMatch")} style={styles.button} variant="secondary"
             onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",
-              params:{competitionId:next.competitionId,matchId:next.id}})}/>
+              params:{competitionId:next.competitionId,matchId:next.id,managerTeamId:team.id}})}/>
           {fixture&&fixture.status==="SCHEDULED"?<Button label={tr("manageLineup")}
             style={styles.button} disabled={!canWrite} onPress={()=>onLineup(next.id)}/>:null}
         </View>

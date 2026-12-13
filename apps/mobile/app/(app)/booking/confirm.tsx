@@ -1,3 +1,5 @@
+import {stageBookingActivity} from "../../../src/lib/team-manager-booking";
+import {CompactActionHeader,CompactActionButton} from "../../../src/components/ui/CompactActionEditor";
 import {smartBack} from "../../../src/lib/smart-back";
 import {useSmartBackGuard,useCompletedBack} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -23,9 +25,10 @@ import {useNetwork} from "../../../src/providers/NetworkProvider";
 export default function BookingConfirmScreen(){
   const params=useLocalSearchParams<{
     venueId:string;areaId:string;venueName:string;startsAt:string;
-    endsAt:string;priceAfn:string;timeZone:string;
+    endsAt:string;priceAfn:string;timeZone:string;originTeamId?:string;
   }>();
   const {session}=useAuth();
+  const teamBooking=!!params.originTeamId&&!!session?.user.roles.includes("TEAM_MANAGER");
   const {t,language,isRTL}=useLocale();
   const copy=groupCText[language];
   const [receipt,setReceipt]=useState<BookingDto|null>(null);
@@ -87,14 +90,15 @@ export default function BookingConfirmScreen(){
   if(receipt&&receipt.playerUserId===session?.user.id){
     const when=formatBookingSlot(receipt.startsAt,language,params.timeZone);
     const until=formatBookingSlot(receipt.endsAt,language,params.timeZone);
-    return <Screen style={styles.page}>
+    return <Screen compact={teamBooking} style={teamBooking?{gap:8}:styles.page}>
       <FeedbackPanel tone={receipt.status==="CONFIRMED"?"success":"info"} title={copy.bookingReceived} description={receipt.status==="CONFIRMED"?copy.bookingConfirmed:copy.bookingPending}/>
       <Card><AppText variant="bodyLarge" weight="bold">{receipt.venueName}</AppText><AppText>{when?.date} · {when?.time} – {until?.time}</AppText><AppText weight="bold" forceLtr>{receipt.priceAfn} AFN</AppText><AppText variant="caption" muted>{t("booking.reserves.reference")}: {receipt.id.slice(0,8).toUpperCase()}</AppText></Card>
+      {teamBooking&&receipt.status==="CONFIRMED"&&Date.parse(receipt.startsAt)>Date.now()?<CompactActionButton label={t("tm94.addToProgram")} onPress={()=>{if(session&&params.originTeamId&&stageBookingActivity(session.user.id,params.originTeamId,receipt))router.replace("/dashboard");}}/>:null}
       <Button label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")}/>
     </Screen>;
   }
-  return <Screen style={styles.page}>
-    <View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
+  return <Screen compact={teamBooking} fixedContent={teamBooking?<CompactActionHeader title={t("booking.confirmTitle")} busy={busy} onClose={()=>smartBack()}/>:undefined} style={teamBooking?{gap:8}:styles.page}>
+    {!teamBooking?<View style={[styles.heading,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <View style={styles.headingIcon}>
         <Ionicons name="calendar-outline" size={24} color={colors.primary}/>
       </View>
@@ -102,9 +106,9 @@ export default function BookingConfirmScreen(){
         <AppText variant="title" weight="bold">{t("booking.confirmTitle")}</AppText>
         <AppText variant="caption" muted>{t("booking.summaryIntro")}</AppText>
       </View>
-    </View>
+    </View>:null}
 
-    <Card style={styles.summaryCard} testID="booking-confirm-summary">
+    <Card style={teamBooking?{padding:10,gap:6}:styles.summaryCard} testID="booking-confirm-summary">
       <View style={[styles.venueRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.venueIcon}>
           <Ionicons name="football-outline" size={22} color={colors.primary}/>
@@ -164,7 +168,7 @@ export default function BookingConfirmScreen(){
 
     <View style={styles.noteSection}>
       <TextField
-        label={t("booking.noteOptional")}
+        compact={teamBooking} label={t("booking.noteOptional")}
         placeholder={t("booking.noteOptional")}
         value={note}
         onChangeText={setNote}
@@ -200,6 +204,7 @@ export default function BookingConfirmScreen(){
         onPress={()=>void confirm()}
         style={({pressed})=>[
           styles.confirmButton,
+          teamBooking&&{minHeight:44,borderRadius:8,paddingVertical:5},
           !canConfirm&&styles.confirmDisabled,
           pressed&&canConfirm&&styles.confirmPressed,
         ]}
