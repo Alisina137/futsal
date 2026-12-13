@@ -18,16 +18,12 @@ for(const label of ["activity","career","schedule","statistics","achievements","
   "competitions","matches","bookings"]){
   assert.equal(lang.split('"pd1.tab.'+label+'"').length-1,3);
 }
-assert.ok(dash.includes('testID="player-overview-content"'));
-assert.ok(dash.includes('testID="player-dashboard-tab-content"')&&
-  dash.includes('minHeight:viewportHeight'),
-  "Tab selection must preserve page scroll when content becomes shorter.");
-assert.ok(dash.includes('testID="player-overview-stats"'));
-assert.ok(dash.includes('styles.overviewHero')&&dash.includes('styles.overviewSection'));
-assert.ok(dash.includes('styles.matchBanner')&&dash.includes('data.stats.matches'));
-assert.ok(dash.includes('pendingInvites.length>0')&&dash.includes('pendingRequests.length>0'));
-assert.ok(dash.includes('data.activities.slice(0,3)')&&dash.includes('matches.slice(0,3).map(match=>'));
-assert.ok(dash.includes('data.whatsappGroups?.[selected.id]'));
+const overview=read("apps/mobile/src/components/player/PlayerOverview.tsx");
+assert.ok(dash.includes("<PlayerOverview"));
+assert.ok(dash.includes('testID="player-dashboard-tab-content"')&&dash.includes('minHeight:viewportHeight'));
+for(const marker of ['testID="player-overview-content"','testID="player-overview-stats"','testID="player-dashboard-quick-actions"','pd100-attention','pd100-next-match','pd100-agenda','pd100-recent','unansweredActivities','futureActivities','officialForm','p.data.whatsappGroups?.[team.id]','p.onRsvp(a,v)'])assert.ok(overview.includes(marker),marker);
+assert.ok(overview.indexOf('player-dashboard-quick-actions')<overview.indexOf('player-overview-stats'));
+assert.ok(dash.includes('setActivityTab("schedule");choose("activity")')&&dash.includes('setActivityTab("matches");choose("activity")')&&dash.includes('setCareerTab("statistics");choose("career")'));
 const choose=dash.slice(dash.indexOf("const choose=(id:Section)"),dash.indexOf("useFocusEffect(useCallback",dash.indexOf("const choose=(id:Section)")));
 assert.ok(!choose.includes("scrollTo({y")&&!choose.includes("router.push("));
 console.log("Player Overview and five-tab nested Activity/Career navigation verified: data-backed cards, RTL-focused subtabs and intact routes.");
