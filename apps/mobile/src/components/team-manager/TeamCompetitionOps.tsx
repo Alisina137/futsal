@@ -11,7 +11,7 @@ import {
 } from "../../lib/api";
 import { formatCompetitionDateTime } from "../../lib/date-time";
 import {advanceCalendarDate,findScheduleConflicts,
-  overlapsCalendarPeriod,kabulDay,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
+  overlapsCalendarPeriod,kabulDay,calendarWeekStart,matchFilterAllows,unansweredPlayerCount} from "../../lib/team-manager-schedule";
 import { useLocale } from "../../providers/LocaleProvider";
 import { AppText } from "../ui/AppText";
 import { Button } from "../ui/Button";
@@ -19,14 +19,19 @@ import { Card } from "../ui/Card";
 import { DateTimePickerField } from "../ui/DateTimePickerField";
 import { DirectoryFilterSelect } from "../social/DirectoryFilterSelect";
 import { DataLoadingState } from "../ui/DataLoadingState";
+import {OptionSelect} from "../ui/OptionSelect";
+import {useSmartBackGuard} from "../../hooks/useSmartBackGuard";
+import {careerCalendarDate,careerCalendarDayLabel} from "../../lib/player-career-view";
 import { TextField } from "../ui/TextField";
 
 type Tab="competitions"|"matches"|"schedule";
 const upcoming=(match:TeamOpsMatch)=>match.status==="SCHEDULED"&&!!match.startsAt&&Date.parse(match.startsAt)>Date.now();
 const emptyActivity:TeamActivityInput={kind:"TRAINING",title:"",notes:null,location:null,startsAt:"",endsAt:""};
-function Options({options,current,set}:{options:{id:string;label:string}[];current:string;set:(id:string)=>void}){
+function Options({options,current,set,label}:{options:{id:string;label:string}[];current:string;set:(id:string)=>void;label?:string}){
+  const {isRTL}=useLocale();
+  if(label)return <OptionSelect label={label} value={current} onChange={set} options={options.map(x=>({value:x.id,label:x.label}))}/>;
   return <ScrollView horizontal showsHorizontalScrollIndicator={false}
-    contentContainerStyle={{gap:spacing.sm,alignItems:"center",paddingVertical:spacing.xs}}>
+    contentContainerStyle={{gap:spacing.xs,alignItems:"center",paddingVertical:spacing.xs,flexDirection:isRTL?"row-reverse":"row"}}>
     {options.map(item=><Pressable key={item.id} accessibilityRole="button"
       accessibilityState={{selected:current===item.id}} onPress={()=>set(item.id)}
       style={[styles.chip,current===item.id&&styles.chipActive]}>
@@ -250,6 +255,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const validActivityTimes=!!activity.startsAt&&!!activity.endsAt&&
     Number.isFinite(Date.parse(activity.startsAt))&&Number.isFinite(Date.parse(activity.endsAt))&&
     Date.parse(activity.startsAt)>clock&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
+  useSmartBackGuard(Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&JSON.stringify(rosterIds)!==JSON.stringify(requestedCompetition.rosterUserIds)),busy);
   const lineupReady=lineupValid&&starters.length===5&&
     new Set([...starters,...substitutes]).size===starters.length+substitutes.length&&
     (captainId===null||[...starters,...substitutes].includes(captainId));
@@ -349,7 +355,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 <AppText variant="caption" muted>{t("tm4.incompleteRosters")}</AppText>
               </View>
             </View>
-            <Options current={filter} set={setFilter}
+            <Options label={t("tm4.myCompetitions")} current={filter} set={setFilter}
               options={["ALL","PENDING","UPCOMING","IN_PROGRESS","COMPLETED"].map(id=>({id,label:tr("filter."+id)}))}/>
             {!registrationsShown.length?<View style={styles.compEmpty}>
               <Ionicons name="trophy-outline" size={28} color={colors.textMuted}/>
@@ -366,6 +372,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                   <SmallStatus status={competitionStatus(c.status)}/>
                   <SmallStatus status={registrationStatus(c.registrationStatus)}/>
                 </View>
+                <AppText variant="caption" weight="semibold" style={{color:c.rosterUserIds.length?colors.primary:colors.textMuted}}>{tr("competitionRoster")}: {c.rosterUserIds.length}</AppText>
                 <AppText variant="caption" muted>{t("tm4.feeStatus")}: {t(`tm4.fee.${c.feeStatus}` as never)}</AppText>
                 <AppText variant="caption" muted>{tr("deadline")}: {date(deadline)}</AppText>
                 {incomplete?<AppText variant="caption" style={{color:colors.warning}}>
@@ -379,7 +386,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                   <CompetitionLink id={c.id} label={tr("details")}/>
                   {c.registrationStatus==="ACCEPTED"?<Button
                     label={c.rosterLocked?t("tm4.viewRoster"):incomplete?t("tm4.completeRoster"):tr("competitionRoster")}
-                    variant="secondary" onPress={()=>openRoster(c)}/>:null}
+                    variant={c.rosterLocked?"secondary":"primary"} onPress={()=>openRoster(c)}/>:null}
                   {canWithdraw(c.id)?<Button variant="secondary" label={t("tm4.withdraw")}
                     disabled={!canWrite||busy} onPress={()=>setWithdrawId(c.id)}/>:null}
                 </View>
@@ -510,6 +517,17 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               {lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}
             </AppText>
           </View>
+          <View testID="tm91-lineup-preview" style={styles.pitch}>
+            <View style={styles.pitchLine}/><View style={styles.pitchCircle}/>
+            {[0,1,2,3,4].map((index)=>{
+              const member=team.members.find(p=>p.userId===starters[index]);
+              const locations=[{left:"42%",top:"76%"},{left:"42%",top:"51%"},{left:"9%",top:"30%"},{left:"75%",top:"30%"},{left:"42%",top:"6%"}] as const;
+              return <View key={index} style={[styles.pitchSlot,locations[index]]}>
+                <View style={styles.pitchNumber}><AppText weight="bold" style={{color:colors.primary}}>{member?.shirtNumber??"–"}</AppText></View>
+                <AppText variant="caption" numberOfLines={1} style={styles.pitchName}>{member?.publicDisplayName??"—"}</AppText>
+              </View>;
+            })}
+          </View>
           {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
             <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedMatch.lineupLocked===true}
               onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
@@ -523,7 +541,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           </View>)}
           <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
           <AppText weight="semibold">{tr("captain")}</AppText>
-          <Options current={captainId??"NONE"} set={id=>{if(canWrite&&!busy&&!requestedMatch.lineupLocked)setCaptainId(id==="NONE"?null:id);}}
+          <Options label={tr("captain")} current={captainId??"NONE"} set={id=>{if(canWrite&&!busy&&!requestedMatch.lineupLocked)setCaptainId(id==="NONE"?null:id);}}
             options={[{id:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)).map(x=>({id:x.userId,label:x.publicDisplayName}))]}/>
           <Button label={t("common.save")} loading={busy} disabled={!canWrite||busy||!matchCompetition?.rosterUserIds.length||
             !upcoming(requestedMatch)||!requestedMatch.startsAt||requestedMatch.lineupLocked===true||!lineupValid}
@@ -552,7 +570,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           })}
         </Card>:null}
         {matchSection==="OFFICIAL"?<Card testID="tm5-official-matches"><AppText variant="bodyLarge" weight="bold">{tr("officialMatches")}</AppText>
-          <Options current={matchFilter} set={setMatchFilter}
+          <Options label={tr("officialMatches")} current={matchFilter} set={setMatchFilter}
             options={["ALL","UPCOMING","LIVE","FINISHED","POSTPONED","CANCELLED"].map(id=>({
               id,label:t(`tm5.matchStatus.${id}` as never),
             }))}/>
@@ -561,10 +579,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             const home=match.homeTeamId===team.id;
             const score=match.homeScore===null||match.awayScore===null?null:`${match.homeScore} : ${match.awayScore}`;
             return <View key={match.id} style={styles.item}>
-              <AppText weight="bold">{team.name} · {match.opponentName??tr("unknownOpponent")}</AppText>
+              <View style={[styles.fixtureRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="bold" style={styles.fixtureName}>{team.name}</AppText><AppText variant="title" weight="bold" style={{color:colors.primary}}>{score?(home?score:`${match.awayScore} : ${match.homeScore}`):"VS"}</AppText><AppText weight="bold" style={styles.fixtureName}>{match.opponentName??tr("unknownOpponent")}</AppText></View>
               <AppText variant="caption" muted>{match.competitionName} · {match.stage} · {tr("round")} {match.round}</AppText>
               <AppText variant="caption" muted>{date(match.startsAt)} · {match.status.replaceAll("_"," ")}</AppText>
-              {score?<AppText weight="semibold" style={{color:colors.primary}}>{home?score:`${match.awayScore} : ${match.homeScore}`}</AppText>:null}
+              {upcoming(match)?<AppText variant="caption" style={{color:match.lineupReady?colors.success:colors.warning}}>{match.lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText>:null}
               <View style={styles.controls}>
                 <Button label={tr("details")} variant="secondary"
                   onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",
@@ -584,10 +602,24 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
             options={["DAY","WEEK","MONTH"].map(id=>({id,label:tr("calendar."+id)}))}/>
           <View style={[styles.flexRow,{justifyContent:"space-between",flexDirection:isRTL?"row-reverse":"row"}]}>
             <Button label={t("tm5.previous")} variant="secondary" onPress={()=>moveCursor(-1)}/>
-            <AppText weight="semibold">{date(cursor.toISOString())}</AppText>
+            <AppText weight="semibold" style={{flex:1,textAlign:"center"}}>{careerCalendarDate(kabulDay(cursor.toISOString()),language)}</AppText>
             <Button label={t("tm5.next")} variant="secondary" onPress={()=>moveCursor(1)}/>
           </View>
-          <Button label={tr("today")} variant="ghost" onPress={()=>setCursor(new Date())}/>
+          {view==="WEEK"?<View testID="tm91-week-strip" style={[styles.weekStrip,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            {Array.from({length:7},(_,index)=>{
+              const first=calendarWeekStart(cursor.toISOString(),language);
+              const day=new Date(first+"T12:00:00Z");day.setUTCDate(day.getUTCDate()+index);
+              const key=kabulDay(day.toISOString());const label=careerCalendarDayLabel(key,language);
+              const event=allActivity.some(a=>overlapsCalendarPeriod(a.startsAt,a.endsAt,day.toISOString(),"DAY",language))||matches.some(m=>m.startsAt&&m.status!=="CANCELLED"&&overlapsCalendarPeriod(m.startsAt,m.endsAt,day.toISOString(),"DAY",language));
+              return <Pressable key={key} accessibilityRole="button" accessibilityLabel={careerCalendarDate(key,language)} accessibilityState={{selected:key===dateKey}} onPress={()=>{setCursor(day);setView("DAY");}} style={[styles.weekDay,key===dateKey&&styles.weekActive]}>
+                <AppText variant="caption" numberOfLines={1}>{label.weekday}</AppText><AppText weight="bold">{label.number}</AppText><View style={[styles.eventDot,{backgroundColor:event?colors.primary:"transparent"}]}/>
+              </Pressable>;
+            })}
+          </View>:null}
+          <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            <Button label={tr("today")} variant="ghost" onPress={()=>setCursor(new Date())}/>
+            <Button label={tr("newActivity")} disabled={!canWrite} onPress={()=>{setProgramSection("ACTIVITIES");startActivity();}}/>
+          </View>
           {[...scheduledMatches.map(m=>({type:"MATCH" as const,at:m.startsAt!,m})),
             ...schedule.map(a=>({type:"ACTIVITY" as const,at:a.startsAt,a}))]
             .sort((a,b)=>a.at.localeCompare(b.at)).map(entry=>entry.type==="MATCH"?
@@ -600,6 +632,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 <AppText weight="semibold">{entry.a.title} · {tr("kind."+entry.a.kind)}</AppText>
                 <AppText variant="caption" muted>{date(entry.a.startsAt)} – {date(entry.a.endsAt)}</AppText>
                 {entry.a.location?<AppText variant="caption" muted>{entry.a.location}</AppText>:null}
+                <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
+                  {(["AVAILABLE","UNAVAILABLE","UNSURE"] as const).map(value=><AppText key={value} variant="caption" muted>{tr("rsvp."+value)}: {entry.a.rsvps.filter(x=>x.availability===value).length}</AppText>)}
+                  <AppText variant="caption" muted>{t("tm5.noResponse")}: {unansweredPlayerCount(activeMembers.map(m=>m.userId),entry.a.rsvps.map(x=>x.userId))}</AppText>
+                </View>
                 <Button label={t("tm5.availability")} variant="secondary"
                   onPress={()=>{setFocusedActivity(entry.a.id);setProgramSection("AVAILABILITY");}}/>
               </View>)}
@@ -615,7 +651,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           </View>
           {showActivity?<View style={styles.activityForm}>
             <AppText weight="semibold">{editingActivity?t("tm5.editActivity"):tr("newActivity")}</AppText>
-            <Options current={activity.kind} set={v=>setActivityValue("kind",v as TeamActivityInput["kind"])}
+            <Options label={tr("manageActivities")} current={activity.kind} set={v=>setActivityValue("kind",v as TeamActivityInput["kind"])}
               options={["TRAINING","MEETING","FRIENDLY","OTHER"].map(id=>({id,label:tr("kind."+id)}))}/>
             <TextField label={tr("activityTitle")} value={activity.title} onChangeText={v=>setActivityValue("title",v)}/>
             <TextField label={tr("activityNotes")} value={activity.notes??""} multiline
@@ -711,6 +747,18 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   </View>;
 }
 const styles=StyleSheet.create({
+  fixtureRow:{alignItems:"center",gap:spacing.sm,backgroundColor:colors.surfaceMuted,borderRadius:radius.md,padding:spacing.sm},
+  fixtureName:{flex:1,minWidth:0,textAlign:"center"},
+  pitch:{height:250,backgroundColor:"#217A48",borderWidth:2,borderColor:"#D7F5E1",borderRadius:radius.md,position:"relative",overflow:"hidden"},
+  pitchLine:{position:"absolute",top:"50%",width:"100%",height:1,backgroundColor:"#D7F5E1"},
+  pitchCircle:{position:"absolute",top:"37%",left:"38%",width:"24%",height:"26%",borderWidth:1,borderColor:"#D7F5E1",borderRadius:100},
+  pitchSlot:{position:"absolute",alignItems:"center",width:"16%",gap:2},
+  pitchNumber:{height:32,width:32,borderRadius:16,backgroundColor:colors.surface,alignItems:"center",justifyContent:"center"},
+  pitchName:{color:"#FFFFFF",textAlign:"center",fontSize:10},
+  weekStrip:{gap:2,justifyContent:"space-between"},
+  weekDay:{flex:1,minWidth:0,alignItems:"center",paddingVertical:spacing.sm,borderRadius:radius.sm,gap:2},
+  weekActive:{backgroundColor:colors.primarySoft},
+  eventDot:{width:5,height:5,borderRadius:3},
   lineupBanner:{flexDirection:"row",alignItems:"center",gap:spacing.sm,padding:spacing.sm,
     borderRadius:radius.md,backgroundColor:colors.surfaceMuted,borderWidth:1,borderColor:colors.border},
   activityForm:{gap:spacing.md,padding:spacing.md,borderRadius:radius.md,
@@ -725,12 +773,12 @@ const styles=StyleSheet.create({
   compTabSelected:{borderColor:colors.primary,backgroundColor:colors.primarySoft},
   compCount:{minWidth:24,alignItems:"center",paddingHorizontal:spacing.xs,
     paddingVertical:spacing.xs,borderRadius:radius.pill,backgroundColor:colors.primarySoft},
-  compCard:{gap:spacing.md},
+  compCard:{gap:spacing.sm,padding:12},
   compSummary:{gap:spacing.sm},
   compSummaryCell:{flex:1,minWidth:0,alignItems:"center",gap:spacing.xs,
     padding:spacing.sm,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surfaceMuted,borderRadius:radius.md},
-  compItem:{gap:spacing.sm,paddingVertical:spacing.md,
+  compItem:{gap:spacing.sm,paddingVertical:spacing.sm,
     borderTopWidth:1,borderColor:colors.border},
   compEmpty:{gap:spacing.sm,alignItems:"center",paddingVertical:spacing.lg},
   compDanger:{gap:spacing.sm,padding:spacing.md,borderRadius:radius.md,

@@ -32,6 +32,11 @@ assert.equal(total.players.find(p=>p.userId==="alex")?.goals,2);
 assert.equal(total.players.some(p=>p.userId==="cheater"),false);
 assert.equal(total.players.some(p=>p.userId==="orphan"),false);
 assert.deepEqual(total.trend.map(m=>m.id),["w","d","l"],"Undated fixture does not invent a recent date");
+assert.deepEqual(total.monthly,[{month:"2025-04",goalsFor:0,goalsAgainst:2},{month:"2026-10",goalsFor:4,goalsAgainst:2}]);
+const longHistory={matches:Array.from({length:12},(_,i)=>fixture("m"+i,"compA",`2026-10-${String(i+1).padStart(2,"0")}T10:00:00Z`,2,1)),players:[]};
+const complete=scopedTeamAnalytics(longHistory,home,all);
+assert.equal(complete.trend.length,10);
+assert.deepEqual(complete.monthly,[{month:"2026-10",goalsFor:24,goalsAgainst:12}],"Monthly totals must include all verified dated matches.");
 assert.deepEqual(analyticsSeasons(details.matches),["2026","2025"]);
 const competition=scopedTeamAnalytics(details,home,{...all,competitionId:"compA"});
 assert.deepEqual(competition.stats,{played:3,wins:2,draws:1,losses:0,

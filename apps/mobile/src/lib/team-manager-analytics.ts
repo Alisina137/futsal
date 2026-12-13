@@ -78,7 +78,16 @@ export function scopedTeamAnalytics(details:AnalyticsDetails,teamId:string,
   trend.sort((a,b)=>b.startsAt.localeCompare(a.startsAt)||b.id.localeCompare(a.id));
   const stats:AnalyticsStats={played:matches.length,wins,draws,losses,goalsFor,goalsAgainst,
     goalDifference:goalsFor-goalsAgainst,winRate:matches.length?Math.round(wins*100/matches.length):0};
-  return {stats,players:[...players.values()],trend:trend.slice(0,10),
+  // Monthly chart aggregates every dated, scoped finalized fixture, not the ten-match preview.
+  const months=new Map<string,{month:string;goalsFor:number;goalsAgainst:number}>();
+  for(const match of trend){
+    const month=kabulDay(match.startsAt).slice(0,7);
+    const row=months.get(month)??{month,goalsFor:0,goalsAgainst:0};
+    row.goalsFor+=match.goalsFor;row.goalsAgainst+=match.goalsAgainst;
+    months.set(month,row);
+  }
+  const monthly=[...months.values()].sort((a,b)=>a.month.localeCompare(b.month));
+  return {stats,players:[...players.values()],trend:trend.slice(0,10),monthly,
     matchingCompetitionIds:new Set(matches.map(m=>m.competitionId))};
 }
 export function rankTeamPlayers(players:AnalyticsPlayer[],

@@ -91,27 +91,6 @@ export function TeamManagerOverviewPanel({
   };
 
   return <View testID="team-manager-phase2-overview" style={styles.root}>
-    <Card style={styles.identity}>
-      <View style={[styles.identityRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        {teamImage?<Image source={{uri:teamImage}} style={styles.teamLogo}/>:
-          <View style={[styles.teamLogo,styles.logoEmpty]}>
-            <Ionicons name="shield-checkmark-outline" size={30} color={colors.primary}/>
-          </View>}
-        <View style={styles.identityText}>
-          <AppText variant="bodyLarge" weight="bold" numberOfLines={2}>{team.name}</AppText>
-          <AppText variant="caption" muted>{team.city}</AppText>
-          <AppText variant="caption" weight="semibold" style={{color:canWrite?colors.success:colors.warning}}>
-            {tr("managementStatus")}: {canWrite?tr("active"):tr("readOnly")}
-          </AppText>
-        </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={tr("publicProfile")}
-          onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}
-          style={styles.profileIcon}>
-          <Ionicons name="open-outline" size={21} color={colors.primary}/>
-        </Pressable>
-      </View>
-    </Card>
-
     <View testID="team-manager-phase2-metrics" style={styles.metrics}>
       <Metric icon="people-outline" label={tr("activePlayers")} value={team.rosterCount}/>
       <Metric icon="calendar-outline" label={tr("upcomingMatches")}
@@ -121,14 +100,21 @@ export function TeamManagerOverviewPanel({
       <Metric icon="alert-circle-outline" label={tr("needsAttention")} value={total}/>
     </View>
 
-    <Card style={styles.record}>
-      <View style={[styles.headerRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <AppText variant="bodyLarge" weight="bold">{tr("officialRecord")}</AppText>
-        <Button label={tr("viewAnalytics")} variant="ghost" onPress={()=>onOpen("statistics")}/>
+    <Card style={styles.quickActions}>
+      <AppText variant="bodyLarge" weight="bold">{t("tm1.quickActions")}</AppText>
+      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <Button label={t("tm1.invitePlayer")} variant="secondary" style={styles.button}
+          onPress={()=>onPlayersSection("INVITATIONS")}/>
+        <Button label={tr("teamProgram")} variant="secondary" style={styles.button}
+          onPress={()=>onOpen("schedule")}/>
       </View>
-      <AppText weight="semibold">{t("tm1.wins")}: {overview.stats.wins} · {tr("draws")}: {overview.stats.draws} · {tr("losses")}: {overview.stats.losses}</AppText>
-      <AppText variant="caption" muted>{tr("winRate")}: {overview.stats.winRate}% · {tr("completedMatches")}: {overview.stats.played}</AppText>
-      <AppText variant="caption" muted>{tr("verifiedOnly")}</AppText>
+      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <Button label={t("tm1.findCompetition")} variant="secondary" style={styles.button}
+          onPress={()=>onOpen("competitions")}/>
+        <Button label={t("tm1.bookVenue")} variant="secondary" style={styles.button}
+          onPress={()=>router.push("/venues")}/>
+      </View>
+      <Button label={t("tm1.editTeam")} variant="ghost" onPress={()=>onOpen("settings")}/>
     </Card>
 
     <Card testID="team-manager-phase2-next-match" style={styles.nextMatch}>
@@ -199,27 +185,24 @@ export function TeamManagerOverviewPanel({
       </View>:null}
     </Card>
 
-    <Card style={styles.quickActions}>
-      <AppText variant="bodyLarge" weight="bold">{t("tm1.quickActions")}</AppText>
-      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Button label={t("tm1.invitePlayer")} variant="secondary" style={styles.button}
-          onPress={()=>onOpen("players")}/>
-        <Button label={tr("teamProgram")} variant="secondary" style={styles.button}
-          onPress={()=>onOpen("schedule")}/>
+    <Card style={styles.record}>
+      <View style={[styles.headerRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        <AppText variant="bodyLarge" weight="bold">{tr("officialRecord")}</AppText>
+        <Button label={tr("viewAnalytics")} variant="ghost" onPress={()=>onOpen("statistics")}/>
       </View>
-      <View style={[styles.buttons,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Button label={t("tm1.findCompetition")} variant="secondary" style={styles.button}
-          onPress={()=>onOpen("competitions")}/>
-        <Button label={t("tm1.bookVenue")} variant="secondary" style={styles.button}
-          onPress={()=>router.push("/venues")}/>
+      <AppText weight="semibold">{t("tm1.wins")}: {overview.stats.wins} · {tr("draws")}: {overview.stats.draws} · {tr("losses")}: {overview.stats.losses}</AppText>
+      <View style={[styles.resultTrack,{flexDirection:isRTL?"row-reverse":"row"}]}>
+        {([["wins",overview.stats.wins,colors.success],["draws",overview.stats.draws,colors.warning],["losses",overview.stats.losses,colors.danger]] as const).filter(([,n])=>n>0).map(([key,n,color])=><View key={key} style={{flex:n,backgroundColor:color}}/>)}
       </View>
-      <Button label={t("tm1.editTeam")} variant="ghost" onPress={()=>onOpen("settings")}/>
+      <AppText variant="caption" muted>{tr("winRate")}: {overview.stats.winRate}% · {tr("completedMatches")}: {overview.stats.played}</AppText>
+      <AppText variant="caption" muted>{tr("verifiedOnly")}</AppText>
     </Card>
+
   </View>;
 }
 
 const styles=StyleSheet.create({
-  root:{gap:spacing.md},
+  root:{gap:spacing.sm},
   identity:{padding:spacing.md},
   identityRow:{alignItems:"center",gap:spacing.md},
   identityText:{flex:1,minWidth:0,gap:spacing.xs},
@@ -228,12 +211,13 @@ const styles=StyleSheet.create({
   profileIcon:{width:44,height:44,borderRadius:radius.md,backgroundColor:colors.primarySoft,
     alignItems:"center",justifyContent:"center"},
   metrics:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  metric:{flexBasis:"46%",flexGrow:1,minHeight:118,alignItems:"center",justifyContent:"center",
+  metric:{flexBasis:"21%",minWidth:72,flexGrow:1,minHeight:86,alignItems:"center",justifyContent:"center",
     padding:spacing.sm,gap:spacing.xs,backgroundColor:colors.surface,borderWidth:1,
     borderColor:colors.border,borderRadius:radius.lg},
   headerRow:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
-  record:{gap:spacing.sm},
-  nextMatch:{gap:spacing.md},
+  resultTrack:{height:10,backgroundColor:colors.surfaceMuted,borderRadius:radius.pill,overflow:"hidden",gap:2},
+  record:{gap:spacing.sm,padding:12},
+  nextMatch:{gap:spacing.sm,padding:12},
   fixtureTeams:{alignItems:"center",justifyContent:"space-around",gap:spacing.sm},
   fixtureTeam:{flex:1,alignItems:"center",gap:spacing.xs,minWidth:0},
   fixtureLogo:{width:46,height:46,borderRadius:radius.md,backgroundColor:colors.primarySoft},
@@ -241,7 +225,7 @@ const styles=StyleSheet.create({
   buttons:{gap:spacing.sm,alignItems:"stretch"},
   button:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},
   lineupStatus:{flexDirection:"row",gap:spacing.xs,alignItems:"center"},
-  attentionCard:{gap:spacing.sm},
+  attentionCard:{gap:spacing.sm,padding:12},
   attentionRow:{alignItems:"center",gap:spacing.sm,paddingVertical:spacing.sm,
     borderTopWidth:1,borderTopColor:colors.border,minHeight:55},
   attentionBody:{flex:1,minWidth:0},
@@ -251,6 +235,6 @@ const styles=StyleSheet.create({
     borderRadius:radius.pill,backgroundColor:colors.primarySoft,paddingVertical:spacing.xs},
   emptyAttention:{alignItems:"center",gap:spacing.sm,paddingVertical:spacing.lg},
   partialError:{gap:spacing.sm},
-  quickActions:{gap:spacing.sm},
+  quickActions:{gap:spacing.xs,padding:12},
   pressed:{opacity:.7},
 });
