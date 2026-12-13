@@ -12,10 +12,11 @@ import {ApiRequestError,marketingApi,resolveMediaImageUrl,teamApi,teamGrowthApi,
   type TeamGrowthData,type TeamGrowthPost} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
 import {kabulDay,calendarMonthKey} from "../../lib/team-manager-schedule";
+import {TeamAnalyticsPlayers} from "./TeamAnalyticsPlayers";
 import {MediaPhotoSurface} from "./MediaPhotoSurface";
 import {TeamAnnouncementWorkspace} from "./TeamAnnouncementWorkspace";
-import {analyticsSeasons,rankTeamPlayers,scopedTeamAnalytics,
-  type AnalyticsFilters,type AnalyticsRange} from "../../lib/team-manager-analytics";
+import {analyticsSeasons,rankedPlayerMetrics,teamSideSummary,scopedTeamAnalytics,
+  type AnalyticsFilters,type AnalyticsRange,type PlayerMetric} from "../../lib/team-manager-analytics";
 import {DirectoryFilterSelect} from "../social/DirectoryFilterSelect";
 import {useLocale} from "../../providers/LocaleProvider";
 import {useAuth} from "../../providers/AuthProvider";
@@ -27,20 +28,16 @@ import {DateTimePickerField} from "../ui/DateTimePickerField";
 import {OptionSelect} from "../ui/OptionSelect";
 import {useSmartBackGuard} from "../../hooks/useSmartBackGuard";
 import {TextField} from "../ui/TextField";
-import {managerRingSegments,managerChartPage} from "../../lib/team-manager-mobile-layout";
+import {managerChartPage} from "../../lib/team-manager-mobile-layout";
 import {CompactActionEditor,CompactActionButton} from "../ui/CompactActionEditor";
 import {challengeDirection,challengeDraftValid,challengePendingWith} from "../../lib/team-manager-matches";
 import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
 
 type Tab="media"|"statistics"|"matches";
 function Button(props:ComponentProps<typeof BaseButton>){return <BaseButton {...props} style={{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6,borderWidth:1,...props.style}} labelStyle={{fontSize:13,lineHeight:18,...props.labelStyle}}/>;}
-const resultColors=[colors.success,colors.warning,colors.danger];
-function ResultRing({counts,total,label}:{counts:number[];total:number;label:string}){
-  return <View testID="tm7-distribution" accessible accessibilityLabel={label} style={styles.ring}>{managerRingSegments(counts).map((value,i)=><View key={i} style={[styles.ringSegment,{transform:[{rotate:(i*6)+"deg"}]}]}><View style={{width:4,height:12,borderRadius:1,backgroundColor:resultColors[value]??colors.surfaceMuted}}/></View>)}<View style={styles.ringCenter}><AppText weight="bold" style={{fontSize:19,lineHeight:24}}>{total}</AppText></View></View>;
-}
-function Counter({label,value}:{label:string;value:number|string}){
-  return <View style={styles.stat}><AppText weight="bold" style={{color:colors.primary,fontSize:18,lineHeight:24}}>{value}</AppText>
-    <AppText variant="caption" muted style={{textAlign:"center"}}>{label}</AppText></View>;
+const resultColors=[colors.success,colors.textMuted,colors.danger];
+function Counter({label,value,color}:{label:string;value:number|string;color?:string}){
+ return <View style={styles.summaryMetric}><AppText weight="semibold" forceLtr style={{fontSize:18,lineHeight:24,color:color??colors.text}}>{value}</AppText><AppText variant="caption" muted>{label}</AppText></View>;
 }
 function Options({items,current,onChange,label}:{items:{id:string;name:string}[];current:string;onChange:(id:string)=>void;label?:string}){
   const {isRTL}=useLocale();
@@ -140,8 +137,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [statCompetition,setStatCompetition]=useState("ALL");
   const [statSeason,setStatSeason]=useState("ALL");
   const [statRange,setStatRange]=useState<AnalyticsRange>("ALL");
-  const [statMetric,setStatMetric]=useState<"GOALS"|"ASSISTS"|"APPEARANCES">("GOALS");
-  const [statSearch,setStatSearch]=useState("");
+  const [statMetric,setStatMetric]=useState<PlayerMetric>("GOALS");
+  const [statFiltersOpen,setStatFiltersOpen]=useState(false);
   const [chartPage,setChartPage]=useState(0);
   useEffect(()=>setChartPage(0),[statCompetition,statSeason,statRange,team.id,scope]);
 
@@ -157,9 +154,9 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
     mutationRef.current=false;uploadRef.current=false;
     setData(null);setLoadedDataKey(null);setMediaResult(null);setMediaRequest({key:"",offset:0,retry:0});
-    setStatSection("PERFORMANCE");setStatCompetition("ALL");
+    setStatFiltersOpen(false);setStatSection("PERFORMANCE");setStatCompetition("ALL");
     setStatSeason("ALL");setStatRange("ALL");setStatMetric("GOALS");
-    setStatSearch("");
+    
   },[team.id,draftKey,scope]);
   useEffect(()=>{
     let active=true;setDraftAvailable(false);
@@ -307,8 +304,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   useSmartBackGuard(Boolean(showChallengeForm||composerOpen),busy||uploading||draftBusy);
   const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=activeMedia?.posts.find(p=>p.id===postEditing)??data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
-  const filteredPlayers=rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)
-    .filter(player=>player.displayName.toLowerCase().includes(statSearch.trim().toLowerCase()));
+  const analyticsPlayers=scoped?.players??[];
+  const analyticsScopeLabel=[statCompetition==="ALL"?t("tm7.allCompetitions"):data?.stats.competitionHistory.find(c=>c.id===statCompetition)?.name??t("tm7.unknownCompetition"),statSeason==="ALL"?t("tm7.allSeasons"):statSeason,statRange==="ALL"?t("tm7.allDates"):t(`tm7.range.${statRange}` as never)].join(" · ");
+  const homeSummary=scoped?teamSideSummary(scoped.matches,team.id,"HOME"):null;
+  const awaySummary=scoped?teamSideSummary(scoped.matches,team.id,"AWAY"):null;
   const statHistory=(data?.stats.competitionHistory??[]).filter(c=>
     (statCompetition==="ALL"||c.id===statCompetition)&&
     (statSeason==="ALL"&&statRange==="ALL"||
@@ -451,10 +450,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
       </>:null}
 
       {tab==="statistics"?<View testID="tm7-analytics" style={styles.analyticsWorkspace}>
-        <Options current={statSection} onChange={id=>setStatSection(id as typeof statSection)} items={[{id:"PERFORMANCE",name:tr("stats.PERFORMANCE")},{id:"PLAYERS",name:t("tm93.players")},{id:"TRENDS",name:t("tm7.trends")},{id:"HISTORY",name:t("tm93.history")}]}/>
+        <View accessibilityRole="tablist" style={{flexDirection:isRTL?"row-reverse":"row",flexWrap:fontScale>1.25?"wrap":"nowrap",gap:2}}>{[{id:"PERFORMANCE",name:tr("stats.PERFORMANCE")},{id:"PLAYERS",name:t("tm93.players")},{id:"TRENDS",name:t("tm7.trends")},{id:"HISTORY",name:t("tm93.history")}].map(item=><Pressable key={item.id} accessibilityRole="tab" accessibilityState={{selected:statSection===item.id}} onPress={()=>setStatSection(item.id as typeof statSection)} style={[styles.analyticsTab,fontScale>1.25&&{flexBasis:"45%"},statSection===item.id&&{borderBottomColor:colors.primary}]}><AppText weight="medium" style={{fontSize:12,lineHeight:16,textAlign:"center",color:statSection===item.id?colors.primary:colors.textMuted}}>{item.name}</AppText></Pressable>)}</View>
         <Card testID="tm7-filters" style={styles.analyticsFilters}>
-          <AppText variant="caption" muted>{t("tm7.verifiedOnly")}</AppText>
-          {analytics?<View style={styles.analyticsFilters}>
+          <Pressable accessibilityRole="button" accessibilityLabel={l("Analytics filters","فلترهای تحلیل","د تحلیل فلټرونه")} accessibilityState={{expanded:statFiltersOpen}} onPress={()=>setStatFiltersOpen(v=>!v)} style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",minHeight:44}]}><Ionicons name="options-outline" color={colors.primary} size={17}/><View style={{flex:1,minWidth:0,gap:2}}><AppText weight="medium" style={{fontSize:13}}>{l("Filters","فلترها","فلټرونه")}</AppText><AppText variant="caption" muted>{analyticsScopeLabel}</AppText></View><Ionicons name={statFiltersOpen?"chevron-up":"chevron-down"} color={colors.textMuted} size={15}/></Pressable>
+          {analytics?statFiltersOpen?<View style={{gap:6}}> <AppText variant="caption" muted>{t("tm7.verifiedOnly")}</AppText>
             <DirectoryFilterSelect testID="tm7-competition-select" compact
               label={t("tm7.competition")} allLabel={t("tm7.allCompetitions")}
               value={statCompetition==="ALL"?"":statCompetition}
@@ -481,49 +480,31 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
             {statCompetition!=="ALL"||statSeason!=="ALL"||statRange!=="ALL"?
               <Button label={t("tm7.clearFilters")} variant="secondary"
                 onPress={()=>{setStatCompetition("ALL");setStatSeason("ALL");setStatRange("ALL");}}/>:null}
-          </View>:<AppText variant="caption" muted>{t("tm7.updateRequired")}</AppText>}
+          </View>:null:<AppText variant="caption" muted>{t("tm7.updateRequired")}</AppText>}
         </Card>
         {statSection==="PERFORMANCE"&&statistics?<View testID="tm7-performance" style={styles.analyticsWorkspace}>
           <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <Counter label={tr("played")} value={statistics.played}/>
-            <Counter label={tr("winRate")} value={statistics.winRate+"%"}/>
+            <Counter label={tr("winRate")} value={statistics.played?statistics.winRate+"%":"—"}/>
             <Counter label={tr("goalsFor")} value={statistics.goalsFor}/>
-            <Counter label={tr("goalDifference")} value={statistics.goalDifference}/>
+            <Counter label={tr("wins")} value={statistics.wins} color={colors.success}/>
+            <Counter label={tr("draws")} value={statistics.draws} color={colors.textMuted}/>
+            <Counter label={tr("losses")} value={statistics.losses} color={colors.danger}/>
           </View>
           <Card style={styles.analyticsFilters}>
-            <AppText weight="bold">{t("tm7.resultDistribution")}</AppText>
-            {statistics.played>0?<View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><ResultRing counts={[statistics.wins,statistics.draws,statistics.losses]} total={statistics.played} label={tr("wins")+": "+statistics.wins+", "+tr("draws")+": "+statistics.draws+", "+tr("losses")+": "+statistics.losses}/><View style={{flex:1,minWidth:0,gap:6}}>{[{label:tr("wins"),value:statistics.wins},{label:tr("draws"),value:statistics.draws},{label:tr("losses"),value:statistics.losses}].map((item,i)=><View key={item.label} style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{width:7,height:7,borderRadius:4,backgroundColor:resultColors[i]}}/><AppText variant="caption" style={{flex:1}}>{item.label}</AppText><AppText weight="semibold" style={styles.smallLabel}>{item.value}</AppText></View>)}</View></View>:<AppText muted>{t("tm7.noVerifiedMatches")}</AppText>}
-            <AppText variant="caption" muted>{tr("goalsAgainst")}: {statistics.goalsAgainst}</AppText>
+            <AppText weight="semibold" style={{fontSize:15}}>{t("tm7.resultDistribution")}</AppText>
+            {statistics.played>0?<><View testID="tm7-distribution" accessible accessibilityLabel={tr("wins")+": "+statistics.wins+", "+tr("draws")+": "+statistics.draws+", "+tr("losses")+": "+statistics.losses} style={[styles.distribution,{flexDirection:isRTL?"row-reverse":"row",height:12}]}>{[statistics.wins,statistics.draws,statistics.losses].map((v,i)=>v>0?<View key={i} style={{flex:v,backgroundColor:resultColors[i]}}/>:null)}</View><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between",flexWrap:"wrap"}]}>{[{label:tr("wins"),value:statistics.wins},{label:tr("draws"),value:statistics.draws},{label:tr("losses"),value:statistics.losses}].map((m,i)=><AppText key={m.label} variant="caption" style={{color:resultColors[i]}}>{m.value} {m.label}</AppText>)}</View></>:<AppText muted>{t("tm7.noVerifiedMatches")}</AppText>}
+            <View style={styles.analyticsDivider}/><AppText weight="semibold" style={{fontSize:15}}>{l("Scoring performance","عملکرد گلزنی","د ګولونو کارکردګي")}</AppText>
+            <View style={[styles.metricGrid,{flexDirection:isRTL?"row-reverse":"row"}]}><Counter label={tr("goalsFor")} value={statistics.goalsFor}/><Counter label={tr("goalsAgainst")} value={statistics.goalsAgainst}/><Counter label={tr("goalDifference")} value={(statistics.goalDifference>0?"+":"")+statistics.goalDifference}/><Counter label={l("Scored / match","گل در بازی","ګول پر لوبه")} value={statistics.played?(statistics.goalsFor/statistics.played).toFixed(2):"—"}/><Counter label={l("Conceded / match","گل خورده در بازی","خوړلي ګولونه پر لوبه")} value={statistics.played?(statistics.goalsAgainst/statistics.played).toFixed(2):"—"}/></View>
             <AppText variant="caption" muted>{tr("officialStatsHint")}</AppText>
-            <AppText weight="bold">{tr("titles")}: {statCompetition==="ALL"&&statSeason==="ALL"&&statRange==="ALL"?
-              data.stats.championships:t("tm7.titlesAllTime")}</AppText>
           </Card>
-          {monthly.length?<Card style={styles.analyticsFilters}>{renderGoalsChart()}</Card>:null}
-          {scoped?.trend.length?<Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}><AppText weight="semibold" style={{flex:1,minWidth:90,fontSize:15}}>{t("tm7.recentForm")}</AppText>{[...scoped.trend.slice(0,5)].reverse().map(match=><View key={match.id} accessibilityLabel={t(`tm7.result.${match.result}` as never)} style={styles.trendChip}><AppText variant="caption" weight="bold" style={{color:match.result==="WIN"?colors.success:match.result==="DRAW"?colors.warning:colors.danger}}>{t(`tm7.short.${match.result}` as never)}</AppText></View>)}</View></Card>:null}
-          <Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{t("tm93.topScorers")}</AppText><Button variant="ghost" label={t("tm93.players")} onPress={()=>{setStatMetric("GOALS");setStatSection("PLAYERS");}}/></View>{rankTeamPlayers(scoped?.players??data.stats.players??[],"GOALS").filter(p=>p.goals>0).slice(0,3).map((p,i)=><View key={p.userId} style={[styles.item,styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted>{i+1}</AppText><AppText style={{flex:1,fontSize:13}}>{p.displayName}</AppText><AppText weight="semibold">{p.goals}</AppText></View>)}{!rankTeamPlayers(scoped?.players??data.stats.players??[],"GOALS").some(p=>p.goals>0)?<AppText variant="caption" muted>{tr("noPlayerStats")}</AppText>:null}</Card>
+          {homeSummary&&awaySummary?<Card style={styles.analyticsFilters}><AppText weight="semibold" style={{fontSize:15}}>{l("Home vs away","میزبان و مهمان","کور او بهر")}</AppText><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{l("Side","موقعیت","ځای")}</AppText>{[tr("played"),tr("wins"),tr("draws"),tr("losses")].map((v,i)=><AppText key={i} variant="caption" muted style={{flex:1,textAlign:"center",fontSize:11}}>{v}</AppText>)}</View>{[{label:l("Home","میزبان","کور"),v:homeSummary},{label:l("Away","مهمان","بهر"),v:awaySummary}].map(m=><View key={m.label} style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingVertical:6}]}><AppText weight="medium" style={{flex:1,fontSize:13}}>{m.label}</AppText>{[m.v.played,m.v.wins,m.v.draws,m.v.losses].map((v,i)=><AppText key={i} forceLtr style={{flex:1,textAlign:"center",fontSize:13}}>{v}</AppText>)}</View>)}</Card>:null}
+          {scoped?.trend.length?<Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap"}]}><AppText weight="semibold" style={{flex:1,minWidth:90,fontSize:15}}>{t("tm7.recentForm")}</AppText>{[...scoped.trend.slice(0,5)].reverse().map(match=><Pressable key={match.id} accessibilityRole="button" accessibilityLabel={t(`tm7.result.${match.result}` as never)} onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:match.competitionId,matchId:match.id,managerTeamId:team.id}})} style={[styles.trendChip,{minHeight:44,minWidth:44}]}><AppText variant="caption" weight="bold" style={{color:match.result==="WIN"?colors.success:match.result==="DRAW"?colors.textMuted:colors.danger}}>{t(`tm7.short.${match.result}` as never)}</AppText></Pressable>)}</View></Card>:null}
+          <Card style={styles.analyticsFilters}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{l("Player leaders","بازیکنان برتر","غوره لوبغاړي")}</AppText><Button variant="ghost" label={t("tm93.players")} onPress={()=>{setStatMetric("GOALS");setStatSection("PLAYERS");}}/></View>{([{metric:"GOALS",label:t("tm93.topScorers")},{metric:"ASSISTS",label:l("Top assists","بیشترین پاس گل","ډېر ګول پاسونه")},{metric:"APPEARANCES",label:l("Most appearances","بیشترین بازی","ډېرې لوبې")}] as {metric:PlayerMetric;label:string}[]).map(m=>{const p=rankedPlayerMetrics(analyticsPlayers,m.metric)[0];return <Pressable key={m.metric} accessibilityRole="button" onPress={()=>{setStatMetric(m.metric);setStatSection("PLAYERS");}} style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row",minHeight:44,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingVertical:5}]}><Ionicons name="person-outline" size={17} color={colors.textMuted}/><View style={{flex:1,minWidth:0}}><AppText weight="medium" style={{fontSize:13}}>{p&&p.value!=null&&p.value>0?p.player.displayName:"—"}</AppText><AppText variant="caption" muted>{m.label}</AppText></View><AppText weight="semibold" forceLtr>{p&&p.value!=null&&p.value>0?p.value:"—"}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={14} color={colors.textMuted}/></Pressable>;})}</Card>
+          <AppText variant="caption" muted>{tr("titles")}: {statCompetition==="ALL"&&statSeason==="ALL"&&statRange==="ALL"?data.stats.championships:t("tm7.titlesAllTime")} · {l("Verified knockout titles; full history upgrade follows.","قهرمانی‌های تأییدشده حذفی؛ تکمیل تاریخچه در مرحله بعد.","تایید شوي حذفي اتلولۍ؛ بشپړ تاریخ په بل پړاو کې.")}</AppText>
         </View>:null}
 
-        {statSection==="PLAYERS"?<Card testID="tm7-players" style={styles.analyticsFilters}>
-          <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("playerLeaders")}</AppText>
-          <TextField compact hideLabel testID="tm7-player-search" label={t("tm7.searchPlayer")}
-            value={statSearch} onChangeText={setStatSearch} maxLength={100}/>
-          <Options label={t("tm7.rankBy")} current={statMetric} onChange={id=>setStatMetric(id as typeof statMetric)}
-            items={["GOALS","ASSISTS","APPEARANCES"].map(id=>({
-              id,name:t(`tm7.metric.${id}` as never),
-            }))}/>
-          <AppText variant="caption" muted>{t("tm7.playersFound",{count:filteredPlayers.length})}</AppText>
-          {!filteredPlayers.length?<AppText muted>{tr("noPlayerStats")}</AppText>:null}
-          {filteredPlayers.map((p,index)=><View key={p.userId} style={styles.item}>
-            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <View style={styles.rankBadge}><AppText weight="bold" style={{color:colors.primary}}>
-                {index+1}</AppText></View>
-              <AppText weight="semibold" style={{flex:1}}>{p.displayName}</AppText>
-            </View>
-            <AppText variant="caption" muted>{tr("played")}: {p.matches} · {tr("goals")}: {p.goals} · {tr("assists")}: {p.assists}</AppText>
-            <AppText variant="caption" muted>{tr("yellow")}: {p.yellowCards} · {tr("red")}: {p.redCards} · {tr("cleanSheets")}: {p.cleanSheets} · {tr("bestPlayer")}: {p.playerOfMatch}</AppText>
-          </View>)}
-          <AppText variant="caption" muted>{t("tm7.playerScopeHint")}</AppText>
-        </Card>:null}
+        {statSection==="PLAYERS"?(scoped?<TeamAnalyticsPlayers key={scope} players={analyticsPlayers} rows={scoped.playerRows} matches={scoped.matches} competitions={data.stats.competitionHistory} teamId={team.id} metric={statMetric} onMetric={setStatMetric} scopeLabel={analyticsScopeLabel}/>:<AppText muted>{t("tm7.updateRequired")}</AppText>):null}
 
         {statSection==="TRENDS"?<Card testID="tm7-trends" style={styles.analyticsFilters}>
           {renderGoalsChart()}
@@ -637,6 +618,9 @@ const styles=StyleSheet.create({
   postCard:{borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingVertical:8,gap:5,backgroundColor:colors.surface},
   postLogo:{width:30,height:30,borderRadius:15},
   metricGrid:{flexWrap:"wrap",gap:6},
+  summaryMetric:{flexBasis:"30%",flexGrow:1,minWidth:0,backgroundColor:colors.surfaceMuted,borderRadius:6,padding:8,gap:3},
+  analyticsTab:{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:"transparent"},
+  analyticsDivider:{height:StyleSheet.hairlineWidth,backgroundColor:colors.border,marginVertical:4},
   ring:{width:100,height:100,position:"relative",alignItems:"center",justifyContent:"center"},
   ringSegment:{position:"absolute",top:0,left:0,width:100,height:100,alignItems:"center"},
   ringCenter:{width:70,height:70,alignItems:"center",justifyContent:"center"},
