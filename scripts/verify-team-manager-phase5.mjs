@@ -29,7 +29,7 @@ check(ops,[
  'saveConflicts.length>0','validActivityTimes',
  'managerAttendanceCounts(activeMembers.map(m=>m.userId),item.rsvps)',
  'testID="tm5-delete-confirm"',
- 'overlapsCalendarPeriod(iso,end,cursor.toISOString(),view,language)',
+ 'overlapsCalendarPeriod(iso,end,cursor.toISOString(),"DAY",language)',
  'advanceCalendarDate(value.toISOString(),view,delta,language)',
  'DateTimePickerField','teamOperationsApi.deleteActivity','teamOperationsApi.lineup',
 ],"Team Competition Ops");

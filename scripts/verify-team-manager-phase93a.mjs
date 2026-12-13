@@ -4,7 +4,7 @@ const base="apps/mobile/src/components/team-manager/",d=read(base+"TeamManagerDa
 for(const marker of ['<Screen showHeader compact fixedContent','testID="tm93-main-tabs"','testID="tm93-about-tabs"','testID="tm-players-subtabs"','tm93-roster-filters','teamManagerMobileLayout(width,fontScale)','hideLabel compact value={playerPosition}','avatar:{width:32,height:32','onClose={closePlayerEditor}','setPlayerEditor("INVITE")','setPlayerEditor("GUEST")','focusNewActivity={newActivityFocus}','respondToPlayerRequest(request.id,true)','respondToPlayerRequest(request.id,false)','tm-guest-delete-confirm','selectedTeamRef.current','onChange={switchTeam}'])assert.ok(d.includes(marker),marker);
 assert.ok(!d.includes('navRef.current?.scrollTo')&&!d.includes('<ScrollView horizontal'));
 for(const marker of ['metricColumns','styles.quickIcon','action:onNewActivity','action:onInvite','formatLocalDateTimeParts(next.startsAt,language)','styles.resultTrack'])assert.ok(o.includes(marker),marker);
-assert.ok(c.includes('setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.()'));
+assert.ok(c.includes('if(!fromProgram){setProgramSection("ACTIVITIES")')&&c.includes('startActivity();onConsumedNewActivity?.()'));
 const l=read("packages/localization/src/index.ts");
 for(const key of ["invites","guests","status","invite","activity","competition","booking"])assert.equal(l.split('"tm93.'+key+'"').length-1,3);
 console.log("Phase 93 Group A: scoped compact controls, non-scrolling tabs, responsive roster, guarded editors and direct shortcuts.");
