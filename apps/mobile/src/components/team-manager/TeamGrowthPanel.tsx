@@ -120,6 +120,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const mediaOldest=mediaSection==="PHOTOS"?photoOldest:postOldest;
   const mediaKey=JSON.stringify([scope,refresh,mediaSection,mediaFilter,mediaQuery,mediaOldest]);
   const mediaOffset=mediaRequest.key===mediaKey?mediaRequest.offset:0;
+  useEffect(()=>{setMediaRequest(old=>old.key===mediaKey?old:{key:mediaKey,offset:0,retry:0});},[mediaKey]);
   useEffect(()=>{
     if(tab!=="media"||mediaSection==="ANNOUNCEMENTS")return;
     let active=true;setMediaLoading(true);setMediaError(false);
@@ -248,7 +249,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   }
   function editPost(post:TeamGrowthPost){
     setPostEditing(post.id);setPostBody(post.body);setImageUrl(post.imageUrl);
-    setPhotoMode(false);setPreviewPost(false);setComposerOpen(true);setMediaSection("POSTS");
+    setPhotoMode(false);setPreviewPost(false);setComposerOpen(true);
   }
   function resetPost(){setPostBody("");setImageUrl(null);setPostEditing(null);setPreviewPost(false);setPhotoMode(false);}
   async function saveDraft(){
