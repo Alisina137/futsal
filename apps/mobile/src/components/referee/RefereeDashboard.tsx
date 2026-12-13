@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import {TimeOfDayPickerField} from "../ui/TimeOfDayPickerField";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -71,7 +72,7 @@ export function RefereeDashboard(){
   currentDraft.current=draft;
   const [settingsExitTarget,setSettingsExitTarget]=useState<Main|null>(null);
   const [busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true);
-  const [error,setError]=useState<string|null>(null),[message,setMessage]=useState<string|null>(null);
+  const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
   const [activeCenterMatch,setActiveCenterMatch]=useState<RefereeMatch|null>(null);
   const [centerUnsafe,setCenterUnsafe]=useState(false);
   const [centerSaving,setCenterSaving]=useState(false);
