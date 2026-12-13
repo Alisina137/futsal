@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const dash=read("apps/mobile/src/components/team-manager/TeamManagerDashboard.tsx");
+const profile=read("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx");
 const route=read("apps/api/src/modules/team/team-manager-phase1.routes.ts");
 const api=read("apps/mobile/src/lib/api.ts");
 const locales=read("packages/localization/src/index.ts");
@@ -9,23 +10,22 @@ const workflow=read(".github/workflows/team-manager-phase2.yml");
 const must=(source,need,label)=>need.forEach(marker=>
   assert.ok(source.includes(marker),label+": missing "+marker));
 must(dash,[
-  'testID="tm8-settings"','SettingsHeader id="PROFILE"','SettingsHeader id="MEMBERSHIP"',
+  'testID="tm8-settings"','testID="tm99-settings-tabs"','SettingsHeader id="MEMBERSHIP"',
   'SettingsHeader id="CONTACT"','SettingsHeader id="SUBSCRIPTION"',
   'SettingsHeader id="PERMISSIONS"',
-  'settingsSection==="PROFILE"','settingsSection==="MEMBERSHIP"',
+  'settingsTab==="PROFILE"','settingsSection==="MEMBERSHIP"',
   'settingsSection==="CONTACT"','settingsSection==="SUBSCRIPTION"',
   'settingsSection==="PERMISSIONS"',
   'accessibilityState={{expanded}}','setSettingsSection(value=>value===section?null:section)',
-  'testID="tm8-save-team-details"','testID="tm8-save-profile"',
+  'onSave={()=>void saveTeamDetails()}','savePlan?.dirty===true',
   'async function saveTeamDetails()','async function saveProfileSettings()',
   'await teamApi.update(token,target,{',
   'await teamManagerApi.updateProfile(token,target,draft)',
   'setSavedTeamDetails({name:updated.name','setSavedProfile(updated)',
   'setOverview(previous=>previous?{...previous,profile:updated}:previous)',
-  'testID="tm8-logo-gallery"','testID="tm8-logo-files"',
-  'testID="tm8-logo-preview"','testID="tm8-logo-remove-confirm"',
+  'setLogoUrl(image.imageUrl);setLogoPreview','onRemoveLogo={()=>Alert.alert',
   'ImagePicker.launchImageLibraryAsync','DocumentPicker.getDocumentAsync',
-  'marketingApi.uploadUserPostImage','teamManagerApi.updateLogo(token,target,image.imageUrl)',
+  'marketingApi.uploadUserPostImage','if(plan.managedLogo)',
   'teamManagerApi.updateLogo(token,target,imageUrl)',
   'testID="tm8-switch-confirm"','setPendingTeamSwitch(nextId)',
   'selectedTeamRef.current!==target',
@@ -36,6 +36,8 @@ must(dash,[
 assert.ok(!dash.includes('await teamApi.update(token!,selectedId!,{name:')&&
  !dash.includes('await teamManagerApi.updateProfile(token!,selectedId!,profile);'),
  "Team and profile writes must be independent, not a partial-success workflow");
+must(profile,['testID="tm99-profile"','testID="tm99-save-profile-tab"','testID="tm8-logo-gallery"','testID="tm8-logo-files"','testID="tm8-logo-preview"','p.expanded===s.field','disabled={!editable||!p.dirty||!p.valid}'],"Inline profile and single save");
+assert.ok(!profile.includes("<Modal"),"Profile options must expand inline.");
 must(route,[
   'export const teamLogoInput=','async updateLogo(userId:string,teamId:string',
   'await this.team(userId,teamId,true)','eq(socialUserPostImages.ownerUserId,userId)',
