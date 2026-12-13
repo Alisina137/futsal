@@ -60,3 +60,5 @@ jobs:
         working-directory: apps/mobile
         run: eas update --channel preview --platform android --environment preview --message "Phase 93 Group A Team Manager mobile-first foundation and players ($GITHUB_SHA)" --non-interactive --json
 
+
+# Retry after compact header regression alignment.
