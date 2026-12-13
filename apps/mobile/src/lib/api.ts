@@ -950,11 +950,12 @@ export type TeamGrowthHistory={id:string;name:string;status:string;format:string
   champion:boolean;rewards:{category:string;title:string;prize:string;description:string|null}[]};
 export type TeamAnalyticsMatch={
   id:string;competitionId:string;startsAt:string|null;status:string;
-  homeTeamId:string|null;awayTeamId:string|null;homeScore:number;awayScore:number;
+  homeTeamId:string|null;awayTeamId:string|null;homeScore:number;awayScore:number;opponentName?:string|null;
 };
 export type TeamAnalyticsPlayerRow={
   matchId:string;competitionId:string;startsAt:string|null;
   userId:string;displayName:string;appeared:boolean;goals:number;assists:number;
+  position?:string|null;imageUrl?:string|null;shirtNumber?:number|null;squadStatus?:string|null;publicProfile?:boolean;
   yellowCards:number;redCards:number;cleanSheet:boolean;playerOfMatch:boolean;
 };
 export type TeamAnalyticsDetails={matches:TeamAnalyticsMatch[];players:TeamAnalyticsPlayerRow[]};
