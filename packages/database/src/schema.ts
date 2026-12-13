@@ -1359,7 +1359,28 @@ export const teamAnnouncements=pgTable("team_announcements",{
   body:text("body").notNull(),
   createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
   updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
-},table=>[index("team_announcements_team_date_idx").on(table.teamId,table.createdAt)]);
+  category:varchar("category",{length:24}).notNull().default("GENERAL"),
+  priority:varchar("priority",{length:16}).notNull().default("NORMAL"),
+  status:varchar("status",{length:16}).notNull().default("SENT"),
+  pinned:boolean("pinned").notNull().default(false),
+  notifyMembers:boolean("notify_members").notNull().default(true),
+  requireAcknowledgment:boolean("require_acknowledgment").notNull().default(false),
+  audience:varchar("audience",{length:16}).notNull().default("ALL"),
+  selectedRecipientIds:jsonb("selected_recipient_ids").$type<string[]>().notNull().default([]),
+  recipientSnapshot:boolean("recipient_snapshot").notNull().default(false),
+  scheduledAt:timestamp("scheduled_at",{withTimezone:true}),
+  publishedAt:timestamp("published_at",{withTimezone:true}),
+  notificationPending:boolean("notification_pending").notNull().default(false),
+  lastRemindedAt:timestamp("last_reminded_at",{withTimezone:true}),
+},table=>[index("team_announcements_team_date_idx").on(table.teamId,table.createdAt),
+  index("team_announcements_schedule_idx").on(table.status,table.scheduledAt)]);
+export const teamAnnouncementRecipients=pgTable("team_announcement_recipients",{
+  announcementId:uuid("announcement_id").notNull().references(()=>teamAnnouncements.id,{onDelete:"cascade"}),
+  userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),
+  readAt:timestamp("read_at",{withTimezone:true}),
+  acknowledgedAt:timestamp("acknowledged_at",{withTimezone:true}),
+},table=>[primaryKey({columns:[table.announcementId,table.userId]}),
+  index("team_announcement_recipients_user_idx").on(table.userId,table.announcementId)]);
 
 export const playerDashboardPreferences=pgTable("player_dashboard_preferences",{
   userId:uuid("user_id").primaryKey().references(()=>users.id,{onDelete:"cascade"}),
