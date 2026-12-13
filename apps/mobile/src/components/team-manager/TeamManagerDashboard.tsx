@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -119,7 +120,7 @@ export function TeamManagerDashboard(){
   const [loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
-  const [message,setMessage]=useState<string|null>(null);
+  const [message,setMessage]=[null,useConfirmationToast()] as const;
   const [refresh,setRefresh]=useState(0);
   const [teamListRefresh,setTeamListRefresh]=useState(0);
   const [name,setName]=useState("");
