@@ -1,308 +1,111 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {CompactActionHeader} from "../../../src/components/ui/CompactActionEditor";
-import {smartBack} from "../../../src/lib/smart-back";
-import {colors,radius,spacing} from "@leaguekick/design-tokens";
-import type {PublicPlayerProfileDto} from "@leaguekick/contracts";
+import {colors} from "@leaguekick/design-tokens";
+import type {PublicPlayerProfileDto,PublicPlayerCareerRecord,PublicPlayerCareerDto} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
-import {useCallback,useRef,useState} from "react";
-import {Image,Pressable,StyleSheet,View} from "react-native";
-import {resolveMediaImageUrl,teamApi,teamPublicApi} from "../../../src/lib/api";
-import {publicPlayerVerifiedStats,
-  type PublicPlayerVerifiedSummary,type PublicPlayerVerifiedStat} from
-  "../../../src/lib/public-player-profile";
+import {useCallback,useMemo,useRef,useState} from "react";
+import {Image,Pressable,Share,StyleSheet,View,useWindowDimensions} from "react-native";
+import {resolveMediaImageUrl,teamApi} from "../../../src/lib/api";
+import {publicCareerChoices,publicCareerDefaultFilter,publicCareerRows,publicCareerTotals,type PublicCareerFilter} from "../../../src/lib/public-player-career-view";
+import {careerDateTime,careerPeriod} from "../../../src/lib/player-career-view";
 import {AppText} from "../../../src/components/ui/AppText";
-import {Button} from "../../../src/components/ui/Button";
-import {Card} from "../../../src/components/ui/Card";
+import {CompactActionButton,CompactActionHeader} from "../../../src/components/ui/CompactActionEditor";
+import {OptionSelect} from "../../../src/components/ui/OptionSelect";
 import {DataLoadingState} from "../../../src/components/ui/DataLoadingState";
 import {Screen} from "../../../src/components/ui/Screen";
 import {useLocale} from "../../../src/providers/LocaleProvider";
+import {smartBack} from "../../../src/lib/smart-back";
 
-function StatTile({label,value,icon,compact=false}:{
-  label:string;value:number;icon:keyof typeof Ionicons.glyphMap;compact?:boolean;
-}){
-  return <View style={[styles.statTile,compact&&{paddingVertical:8,gap:3,borderRadius:8}]}>
-    <Ionicons name={icon} size={compact?15:19} color={colors.primary}/>
-    <AppText variant={compact?"bodyLarge":"title"} weight="bold" style={styles.statValue}>{value}</AppText>
-    <AppText variant="caption" muted style={styles.statLabel}>{label}</AppText>
-  </View>;
+type Tab="OVERVIEW"|"MATCHES"|"STATISTICS"|"CAREER";
+const tabs=["OVERVIEW","MATCHES","STATISTICS","CAREER"] as const;
+const emptyRecords:PublicPlayerCareerRecord[]=[];
+function IdentityImage({name,url,size=34}:{name:string;url:string|null;size?:number}){
+ const uri=resolveMediaImageUrl(url);return <View style={[styles.avatar,{width:size,height:size,borderRadius:size/2}]}>{uri?<Image source={{uri}} style={{width:size,height:size,borderRadius:size/2}} resizeMode="cover"/>:<AppText weight="semibold" style={{fontSize:size>=48?18:13,color:colors.primary}}>{name.trim().slice(0,2).toUpperCase()}</AppText>}</View>;
+}
+function Section({title,children,action}:{title:string;children:React.ReactNode;action?:React.ReactNode}){
+ const {isRTL}=useLocale();return <View style={styles.card}><View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,minWidth:0,fontSize:14,lineHeight:19}}>{title}</AppText>{action}</View>{children}</View>;
+}
+function Metric({value,label}:{value:number|string;label:string}){
+ return <View style={styles.metric}><AppText weight="semibold" forceLtr style={{color:colors.primary,fontSize:19,lineHeight:25}}>{value}</AppText><AppText variant="caption" muted style={{fontSize:11,lineHeight:15,textAlign:"center"}}>{label}</AppText></View>;
+}
+function Fact({label,value}:{label:string;value:string}){
+ const {isRTL}=useLocale();return <View style={[styles.fact,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{label}</AppText><AppText weight="medium" style={{flex:1,fontSize:13,lineHeight:18}}>{value}</AppText></View>;
+}
+function MatchRow({row,onOpen}:{row:PublicPlayerCareerRecord;onOpen:()=>void}){
+ const {t,isRTL,language}=useLocale();const ink=row.result==="WIN"?colors.success:row.result==="LOSS"?colors.danger:row.result==="DRAW"?colors.warning:colors.textMuted;
+ return <Pressable accessibilityRole="button" accessibilityLabel={row.competitionName+" · "+(row.opponentName??t("phase96.opponentUnavailable"))} onPress={onOpen} style={styles.matchRow}>
+  <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{width:5,height:34,borderRadius:3,backgroundColor:ink}}/><View style={{flex:1,minWidth:0,gap:2}}><AppText weight="semibold" style={{fontSize:13,lineHeight:18}}>{row.opponentName??t("phase96.opponentUnavailable")}</AppText><AppText variant="caption" muted>{row.teamName} · {row.competitionName}</AppText></View><View style={{alignItems:"center",gap:1}}><AppText weight="bold" forceLtr style={{fontSize:15}}>{row.teamScore===null||row.opponentScore===null?"—":row.teamScore+" – "+row.opponentScore}</AppText><AppText variant="caption" style={{color:ink,fontSize:11}}>{t(`pd3.result.${row.result}` as never)}</AppText></View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} color={colors.textMuted} size={16}/></View>
+  <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"wrap",gap:5}]}><AppText variant="caption" muted style={{flex:1}}>{careerDateTime(row.recordedAt,language)}</AppText><AppText variant="caption">{row.goals} {t("publicPlayer.goals")} · {row.assists} {t("publicPlayer.assists")}</AppText>{row.playerOfMatch?<Ionicons name="star" color={colors.warning} size={14}/>:null}</View>
+ </Pressable>;
+}
+function AwardRow({award}:{award:PublicPlayerCareerDto["achievements"][number]}){
+ const {t,isRTL,language}=useLocale();return <View style={[styles.fact,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name={award.kind==="CHAMPION"?"trophy-outline":"star-outline"} size={19} color={colors.warning}/><View style={{flex:1,minWidth:0,gap:2}}><AppText weight="medium" style={{fontSize:13}}>{t(`pd3.award.${award.label}` as never)}</AppText><AppText variant="caption" muted>{award.competitionName??""} · {careerDateTime(award.achievedAt,language)}</AppText></View>{award.matchId&&award.competitionId?<Pressable accessibilityRole="button" accessibilityLabel={t("tm2.details")} style={styles.iconAction} onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:award.competitionId!,matchId:award.matchId!}})}><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/></Pressable>:null}</View>;
 }
 
-/** Public player view: only public profile fields and verified published-match
- * stats. No invented biography, trophies, age, jersey or career totals. */
 export default function PublicPlayerProfileScreen(){
-  const {playerId,returnTo}=useLocalSearchParams<{playerId:string;returnTo?:string}>();
-  const compact=returnTo==="team-players";
-  const id=typeof playerId==="string"?playerId:"";
-  const {t,isRTL}=useLocale();
-  const row=isRTL?"row-reverse" as const:"row" as const;
-  const [player,setPlayer]=useState<PublicPlayerProfileDto|null>(null);
-  const [loading,setLoading]=useState(true);
-  const [error,setError]=useState<string|null>(null);
-  const [retry,setRetry]=useState(0);
-  const [verified,setVerified]=useState<{
-    total:PublicPlayerVerifiedSummary|null;teams:PublicPlayerVerifiedStat[];
-  }>({total:null,teams:[]});
-  const [statsLoading,setStatsLoading]=useState(false);
-  const [statsError,setStatsError]=useState(false);
-  const generation=useRef(0);
-
-  useFocusEffect(useCallback(()=>{
-    const request=++generation.current;
-    const controller=new AbortController();
-    setPlayer(null);setLoading(true);setError(null);
-    setStatsLoading(false);setStatsError(false);setVerified({total:null,teams:[]});
-    if(!id){
-      setError(t("teams.publicPlayerLoadError"));setLoading(false);
-      return()=>{generation.current++;controller.abort();};
-    }
-    void (async()=>{
-      try{
-        const result=await teamApi.publicPlayer(id,controller.signal);
-        if(generation.current!==request)return;
-        if(result.player.userId!==id)throw new Error("Public player response mismatch");
-        setPlayer(result.player);setLoading(false);
-        if(result.player.teams.length===0)return;
-        setStatsLoading(true);
-        const settled=await Promise.allSettled(result.player.teams.map(async team=>({
-          teamId:team.id,stats:(await teamPublicApi.highlights(team.id,id,controller.signal)).stats,
-        })));
-        if(generation.current!==request)return;
-        const ok=settled.filter((item):item is PromiseFulfilledResult<{
-          teamId:string;stats:Awaited<ReturnType<typeof teamPublicApi.highlights>>["stats"];
-        }>=>item.status==="fulfilled").map(item=>item.value);
-        setVerified(publicPlayerVerifiedStats(result.player,ok));
-        setStatsError(ok.length!==settled.length);
-        setStatsLoading(false);
-      }catch{
-        if(generation.current===request){
-          setPlayer(null);setError(t("teams.publicPlayerLoadError"));setLoading(false);
-          setStatsLoading(false);
-        }
-      }
-    })();
-    return()=>{generation.current++;controller.abort();};
-  },[id,t,retry]));
-
-  const header=compact?<CompactActionHeader title={t("publicPlayer.title")} onClose={()=>smartBack()}/>:undefined;
-  if(loading)return <Screen showHeader={!compact} compact={compact} fixedContent={header}><DataLoadingState variant="detail" minHeight={460}/></Screen>;
-  if(error||!player||player.userId!==id)
-    return <Screen showHeader={!compact} compact={compact} fixedContent={header}><Card style={styles.failure}>
-      <Ionicons name="person-circle-outline" size={44} color={colors.textMuted}/>
-      <AppText weight="bold" variant="bodyLarge">{t("publicPlayer.unavailable")}</AppText>
-      <AppText muted style={styles.center}>{error??t("teams.publicPlayerLoadError")}</AppText>
-      <Button label={t("common.retry")} onPress={()=>setRetry(value=>value+1)}/>
-    </Card></Screen>;
-
-  const image=resolveMediaImageUrl(player.imageUrl);
-  const initials=player.publicDisplayName.trim().slice(0,2).toUpperCase();
-  const firstTeam=player.teams[0]??null;
-  const teamStats=new Map(verified.teams.map(stat=>[stat.teamId,stat]));
-
-  return <Screen showHeader={!compact} compact={compact} fixedContent={header}>
-    <View testID="public-player-hero" style={styles.hero}>
-      {!compact?<View style={styles.cover}>
-        <View style={styles.decorLarge}/>
-        <View style={styles.decorSmall}/>
-        <Ionicons name="football-outline" size={106} color="rgba(255,255,255,.09)"
-          style={styles.decorBall}/>
-        <View style={[styles.coverTitle,{flexDirection:row}]}>
-          <Ionicons name="shield-checkmark-outline" size={19} color="#C5DCFF"/>
-          <AppText weight="semibold" style={styles.coverTitleText}>
-            {t("publicPlayer.title")}
-          </AppText>
-        </View>
-      </View>:null}
-      <View style={[styles.identity,compact&&{padding:10,gap:8}]}>
-        <View style={[styles.identityRow,{flexDirection:row},compact&&{marginTop:0,alignItems:"center",gap:8}]}>
-          <View style={compact?styles.compactAvatar:styles.avatarOuter}>
-            {image?<Image source={{uri:image}} style={styles.avatar} resizeMode="cover"/>:
-              <View style={styles.avatarFallback}>
-                <AppText variant={compact?"bodyLarge":"display"} weight="bold" style={styles.initials}>{initials}</AppText>
-              </View>}
-          </View>
-          <View style={styles.nameBlock}>
-            <AppText variant="title" weight="bold" numberOfLines={2}
-              style={[styles.playerName,{textAlign:isRTL?"right":"left"},compact&&{fontSize:16,lineHeight:22}]}>
-              {player.publicDisplayName}
-            </AppText>
-            <View style={[styles.position,{flexDirection:row}]}>
-              <Ionicons name="football" size={15} color={colors.primary}/>
-              <AppText variant="caption" weight="bold" style={styles.positionText}>
-                {t(`teams.position.${player.position}` as never)}
-              </AppText>
-            </View>
-          </View>
-        </View>
-        {firstTeam?<Pressable testID="public-player-primary-team"
-          accessibilityRole="button" accessibilityLabel={firstTeam.name}
-          onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:firstTeam.id}})}
-          style={({pressed})=>[styles.affiliation,{flexDirection:row},compact&&{minHeight:44,padding:6},pressed&&styles.pressed]}>
-          <Ionicons name="shield-outline" size={18} color={colors.primary}/>
-          <View style={{flex:1,gap:2}}>
-            <AppText variant="caption" muted>{t("publicPlayer.represents")}</AppText>
-            <AppText weight="semibold" numberOfLines={1}>{firstTeam.name}</AppText>
-          </View>
-          <View style={styles.roleBadge}>
-            <AppText variant="caption" weight="bold" style={{color:colors.primary}}>
-              {t(`teams.role.${firstTeam.role}` as never)}
-            </AppText>
-          </View>
-          <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={18}
-            color={colors.primary}/>
-        </Pressable>:null}
-      </View>
-    </View>
-
-    <View testID="public-player-verified-stats" style={styles.section}>
-      <View style={[styles.sectionHeader,{flexDirection:row}]}>
-        <Ionicons name="stats-chart-outline" color={colors.primary} size={22}/>
-        <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>
-          {t("publicPlayer.verifiedStats")}
-        </AppText>
-        {verified.total?<Ionicons name="checkmark-circle" color={colors.success} size={20}/>:null}
-      </View>
-      {verified.total?<View style={[styles.statsRow,{flexDirection:row}]}>
-        <StatTile compact={compact} label={t("publicPlayer.appearances")} icon="calendar-outline"
-          value={verified.total.appearances}/>
-        <StatTile compact={compact} label={t("publicPlayer.goals")} icon="football-outline"
-          value={verified.total.goals}/>
-        <StatTile compact={compact} label={t("publicPlayer.assists")} icon="flash-outline"
-          value={verified.total.assists}/>
-      </View>:<Card style={styles.statEmpty}>
-        <Ionicons name={statsError?"cloud-offline-outline":"bar-chart-outline"}
-          color={colors.textMuted} size={25}/>
-        <AppText muted style={{flex:1}}>
-          {statsLoading?t("publicPlayer.statsLoading"):
-            statsError?t("publicPlayer.statsUnavailable"):t("publicPlayer.statsEmpty")}
-        </AppText>
-      </Card>}
-      {statsError&&verified.total?<AppText variant="caption" muted>{t("publicPlayer.statsPartial")}</AppText>:null}
-      {statsError?<Button label={t("common.retry")} onPress={()=>setRetry(value=>value+1)}/>:null}
-      <AppText variant="caption" muted>{t("publicPlayer.statsExplanation")}</AppText>
-    </View>
-
-    <View testID="public-player-teams" style={styles.section}>
-      <View style={[styles.sectionHeader,{flexDirection:row}]}>
-        <Ionicons name="people-outline" color={colors.primary} size={22}/>
-        <AppText weight="bold" variant="bodyLarge" style={{flex:1}}>
-          {t("teams.currentTeams")}
-        </AppText>
-        <View style={styles.countPill}>
-          <AppText weight="semibold" variant="caption" style={{color:colors.primary}}>
-            {player.teams.length}
-          </AppText>
-        </View>
-      </View>
-      {player.teams.length===0?<Card style={styles.statEmpty}>
-        <Ionicons name="shield-outline" size={24} color={colors.textMuted}/>
-        <AppText muted style={{flex:1}}>{t("teams.noPublicTeams")}</AppText>
-      </Card>:null}
-      {player.teams.map(team=>{
-        const logo=resolveMediaImageUrl(team.logoUrl),stat=teamStats.get(team.id);
-        return <Pressable key={team.id} testID={"public-player-team-"+team.id}
-          accessibilityRole="button" accessibilityLabel={team.name}
-          onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}
-          style={({pressed})=>pressed&&styles.pressed}>
-          <Card style={[styles.teamCard,compact&&{padding:10,gap:6}]}>
-            <View style={[styles.teamRow,{flexDirection:row},compact&&{gap:6}]}>
-              <View style={[styles.teamLogoFrame,compact&&{width:34,height:34}]}>
-                {logo?<Image source={{uri:logo}} style={styles.teamLogo} resizeMode="cover"/>:
-                  <AppText variant="bodyLarge" weight="bold" style={{color:colors.primary}}>
-                    {team.name.trim().slice(0,2).toUpperCase()}
-                  </AppText>}
-              </View>
-              <View style={{flex:1,gap:spacing.xs}}>
-                <AppText weight="bold" variant={compact?"body":"bodyLarge"} numberOfLines={2}>
-                  {team.name}
-                </AppText>
-                <View style={[styles.teamMeta,{flexDirection:row}]}>
-                  <Ionicons name="location-outline" size={14} color={colors.textMuted}/>
-                  <AppText variant="caption" muted numberOfLines={1}>
-                    {team.city}
-                  </AppText>
-                </View>
-                <View style={[styles.roleChip,{flexDirection:row}]}>
-                  <Ionicons name="ribbon-outline" size={14} color={colors.primary}/>
-                  <AppText variant="caption" weight="semibold" style={{color:colors.primary}}>
-                    {t(`teams.role.${team.role}` as never)}
-                  </AppText>
-                </View>
-              </View>
-              <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={23}
-                color={colors.primary}/>
-            </View>
-            {stat?<View style={[styles.teamStatFooter,{flexDirection:row}]}>
-              <Ionicons name="checkmark-circle-outline" color={colors.success} size={16}/>
-              <AppText variant="caption" muted style={{flex:1}}>
-                {t("publicPlayer.teamStats",{played:stat.appearances,goals:stat.goals,
-                  assists:stat.assists})}
-              </AppText>
-            </View>:null}
-          </Card>
-        </Pressable>;
-      })}
-    </View>
-  </Screen>;
+ const {playerId,returnTo}=useLocalSearchParams<{playerId:string;returnTo?:string}>(),id=typeof playerId==="string"?playerId:"";
+ const {t,isRTL,language}=useLocale();const {fontScale,width}=useWindowDimensions();const row=isRTL?"row-reverse" as const:"row" as const;
+ const [player,setPlayer]=useState<PublicPlayerProfileDto|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0);
+ const [tab,setTab]=useState<Tab>("OVERVIEW"),[filter,setFilter]=useState<PublicCareerFilter>(publicCareerDefaultFilter),[limit,setLimit]=useState(12),[sharing,setSharing]=useState(false),[shareError,setShareError]=useState(false);
+ const generation=useRef(0),shareLock=useRef(false),selectedId=useRef(id);
+ useFocusEffect(useCallback(()=>{
+  const request=++generation.current;const controller=new AbortController();
+  if(selectedId.current!==id){selectedId.current=id;setTab("OVERVIEW");setFilter(publicCareerDefaultFilter);setLimit(12);}
+  setPlayer(null);setLoading(true);setError(null);setShareError(false);setSharing(false);shareLock.current=false;
+  if(!id){setError(t("teams.publicPlayerLoadError"));setLoading(false);return()=>{generation.current++;controller.abort();};}
+  void teamApi.publicPlayer(id,controller.signal).then(result=>{if(generation.current!==request)return;if(result.player.userId!==id)throw new Error("Public player response mismatch");setPlayer(result.player);}).catch(()=>{if(generation.current===request)setError(t("teams.publicPlayerLoadError"));}).finally(()=>{if(generation.current===request)setLoading(false);});
+  return()=>{generation.current++;controller.abort();};
+ },[id,t,retry]));
+ const career=player?.career,records=career?.records??emptyRecords;
+ const years=useMemo(()=>[...new Set(records.map(r=>careerPeriod(r.recordedAt,language).year))].filter(y=>y!=="0000").sort().reverse(),[records,language]);
+ const choices=useMemo(()=>publicCareerChoices(records),[records]);
+ const effectiveFilter:PublicCareerFilter={team:choices.teams.some(c=>c.id===filter.team)?filter.team:"ALL",competition:choices.competitions.some(c=>c.id===filter.competition)?filter.competition:"ALL",year:years.includes(filter.year)?filter.year:"ALL",result:tab==="MATCHES"?filter.result:"ALL"};
+ const filtered=useMemo(()=>publicCareerRows(records,effectiveFilter,v=>careerPeriod(v,language).year),[records,effectiveFilter.team,effectiveFilter.competition,effectiveFilter.year,effectiveFilter.result,language]);
+ const total=useMemo(()=>publicCareerTotals(records),[records]),selected=useMemo(()=>publicCareerTotals(filtered),[filtered]);
+ const recent=useMemo(()=>publicCareerRows(records,publicCareerDefaultFilter,v=>careerPeriod(v,language).year).slice(0,5),[records,language]);
+ const changeFilter=(key:keyof PublicCareerFilter,value:string)=>{setFilter(previous=>({...previous,[key]:value,...(key==="team"?{competition:"ALL"}:{})}));setLimit(12);};
+ const openMatch=(r:PublicPlayerCareerRecord)=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:r.competitionId,matchId:r.matchId}});
+ async function share(){
+  if(!player||shareLock.current)return;const request=generation.current;shareLock.current=true;setSharing(true);setShareError(false);
+  try{const current=await teamApi.publicPlayer(id);if(generation.current!==request||current.player.userId!==id)return;const p=current.player,totals=publicCareerTotals(p.career?.records??[]);
+   await Share.share({message:p.publicDisplayName+" · "+t(`teams.position.${p.position}` as never)+(p.career?.records.length?"\n"+t("publicPlayer.teamStats",{played:totals.matches,goals:totals.goals,assists:totals.assists}):"")+"\n"+(p.career?.recordLimitReached?t("phase96.recentLimit")+"\n":"")+"leaguekick://players/"+encodeURIComponent(p.userId)});
+  }catch{if(generation.current===request)setShareError(true);}finally{if(generation.current===request){shareLock.current=false;setSharing(false);}}
+ }
+ const header=<CompactActionHeader title={t("publicPlayer.title")} onClose={()=>smartBack()}/>;
+ const scrollKey="player:"+id+":"+tab+":"+(returnTo??"public");
+ if(loading)return <Screen compact fixedContent={header} restoreScrollKey={scrollKey} restoreScrollReady={false}><DataLoadingState variant="detail" minHeight={460}/></Screen>;
+ if(error||!player||player.userId!==id)return <Screen compact fixedContent={header}><Section title={t("publicPlayer.unavailable")}><AppText muted>{error??t("teams.publicPlayerLoadError")}</AppText><CompactActionButton label={t("common.retry")} onPress={()=>setRetry(value=>value+1)}/></Section></Screen>;
+ const firstTeam=player.teams[0]??null;
+ const teamRow=(team:PublicPlayerProfileDto["teams"][number])=><Pressable key={team.id} testID={"public-player-team-"+team.id} accessibilityRole="button" accessibilityLabel={team.name} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})} style={[styles.fact,{flexDirection:row}]}><IdentityImage name={team.name} url={team.logoUrl}/><View style={{flex:1,minWidth:0,gap:2}}><AppText weight="semibold" style={{fontSize:13}}>{team.name}</AppText><AppText variant="caption" muted>{team.city} · {t(`teams.role.${team.role}` as never)}</AppText></View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/></Pressable>;
+ const stats=(s:ReturnType<typeof publicCareerTotals>)=><View style={[styles.row,{flexDirection:row,flexWrap:fontScale>1.25||width<330?"wrap":"nowrap"}]}><Metric value={s.matches} label={t("publicPlayer.appearances")}/><Metric value={s.goals} label={t("publicPlayer.goals")}/><Metric value={s.assists} label={t("publicPlayer.assists")}/><Metric value={s.contributions} label={t("phase96.contributions")}/></View>;
+ const average=(n:number|null)=>n===null?"—":n.toFixed(2);
+ const noRecords=<AppText variant="caption" muted>{career?t("publicPlayer.statsEmpty"):t("publicPlayer.statsUnavailable")}</AppText>;
+ const selectedFilters=<View style={{gap:5}}><View style={[styles.row,{flexDirection:row,flexWrap:"wrap"}]}><OptionSelect compact hideLabel label={t("pd3.teamFilter")} value={effectiveFilter.team} onChange={v=>changeFilter("team",v)} containerStyle={{flex:1,minWidth:130}} options={[{value:"ALL",label:t("pd2.allTeams")},...choices.teams.map(x=>({value:x.id,label:x.name}))]}/><OptionSelect compact hideLabel label={t("pd3.seasonFilter")} value={effectiveFilter.year} onChange={v=>changeFilter("year",v)} containerStyle={{flex:1,minWidth:100}} options={[{value:"ALL",label:t("pd3.allTime")},...years.map(y=>({value:y,label:y}))]}/></View><View style={[styles.row,{flexDirection:row,flexWrap:"wrap"}]}><OptionSelect compact hideLabel label={t("pd3.competitionFilter")} value={effectiveFilter.competition} onChange={v=>changeFilter("competition",v)} containerStyle={{flex:1,minWidth:130}} options={[{value:"ALL",label:t("pd3.allCompetitions")},...choices.competitions.filter(x=>effectiveFilter.team==="ALL"||records.some(r=>r.teamId===effectiveFilter.team&&r.competitionId===x.id)).map(x=>({value:x.id,label:x.name}))]}/>{tab==="MATCHES"?<OptionSelect compact hideLabel label={t("phase96.result")} value={effectiveFilter.result} onChange={v=>changeFilter("result",v)} containerStyle={{flex:1,minWidth:95}} options={[{value:"ALL",label:t("phase96.allResults")},...["WIN","DRAW","LOSS","UNKNOWN"].map(v=>({value:v,label:t(`pd3.result.${v}` as never)}))]}/>:null}</View></View>;
+ return <Screen compact fixedContent={header} restoreScrollKey={scrollKey} restoreScrollReady={true}>
+  <View testID="public-player-hero" style={styles.card}>
+   <View style={[styles.row,{flexDirection:row}]}><IdentityImage name={player.publicDisplayName} url={player.imageUrl} size={54}/><View style={{flex:1,minWidth:0,gap:3}}><AppText weight="bold" style={{fontSize:17,lineHeight:23}}>{player.publicDisplayName}</AppText><AppText variant="caption" muted>{t(`teams.position.${player.position}` as never)}{firstTeam?" · "+firstTeam.city:""}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("phase96.shareProfile")} disabled={sharing} onPress={()=>void share()} style={styles.iconAction}><Ionicons name="share-social-outline" size={18} color={colors.primary}/></Pressable></View>
+   {firstTeam?<Pressable testID="public-player-primary-team" accessibilityRole="button" accessibilityLabel={firstTeam.name} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:firstTeam.id}})} style={[styles.fact,{flexDirection:row}]}><IdentityImage name={firstTeam.name} url={firstTeam.logoUrl} size={30}/><View style={{flex:1,minWidth:0}}><AppText variant="caption" muted>{t("publicPlayer.represents")}</AppText><AppText weight="medium" style={{fontSize:13}}>{firstTeam.name}</AppText></View><AppText variant="caption" muted>{t(`teams.role.${firstTeam.role}` as never)}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/></Pressable>:null}
+   {shareError?<AppText variant="caption" style={{color:colors.danger}}>{t("phase96.shareError")}</AppText>:null}
+  </View>
+  <View testID="phase96-player-tabs" accessibilityRole="tablist" style={[styles.tabs,{flexDirection:row,flexWrap:fontScale>1.25?"wrap":"nowrap"}]}>{tabs.map(v=><Pressable key={v} accessibilityRole="tab" accessibilityState={{selected:tab===v}} onPress={()=>{setTab(v);setLimit(12);}} style={[styles.tab,tab===v&&styles.tabSelected,fontScale>1.25&&{flexBasis:"45%"}]}><AppText weight={tab===v?"semibold":"regular"} style={{fontSize:12,lineHeight:17,textAlign:"center",color:tab===v?colors.primary:colors.textMuted}}>{t(`phase96.tab.${v}` as never)}</AppText></Pressable>)}</View>
+  {career?.recordLimitReached?<AppText variant="caption" muted>{t("phase96.recentLimit")}</AppText>:null}
+  {tab==="OVERVIEW"?<>
+   <View testID="public-player-verified-stats"><Section title={t("phase96.performance")} action={<Ionicons name="shield-checkmark-outline" size={17} color={colors.success}/>}>{records.length?<>{stats(total)}<Fact label={t("phase96.goalsPerMatch")} value={average(total.goalsPerMatch)}/><Fact label={t("phase96.assistsPerMatch")} value={average(total.assistsPerMatch)}/></>:noRecords}</Section></View>
+   <Section title={t("phase96.playerInformation")}><Fact label={t("teams.position")} value={t(`teams.position.${player.position}` as never)}/>{career?.detailsShared&&career.secondaryPosition?<Fact label={t("pd1.secondaryPosition")} value={t(`teams.position.${career.secondaryPosition}` as never)}/>:null}{career?.detailsShared&&career.preferredFoot?<Fact label={t("pd1.preferredFoot")} value={t(`pd1.foot.${career.preferredFoot}` as never)}/>:null}{firstTeam&&career?.memberships.find(m=>m.id===firstTeam.id)?.shirtNumber!=null?<Fact label={t("phase96.shirtNumber")} value={String(career.memberships.find(m=>m.id===firstTeam.id)!.shirtNumber)}/>:null}{career?.detailsShared&&career.biography?<><AppText variant="caption" muted>{t("pd1.biography")}</AppText><AppText style={{fontSize:13,lineHeight:19}}>{career.biography}</AppText></>:null}</Section>
+   <Section title={t("phase96.recentMatches")} action={<CompactActionButton variant="ghost" label={t("phase96.viewAll")} onPress={()=>{setFilter(publicCareerDefaultFilter);setTab("MATCHES");}}/>}>{recent.length?recent.map(r=><MatchRow key={r.matchId} row={r} onOpen={()=>openMatch(r)}/>):noRecords}</Section>
+   <Section title={t("phase96.achievements")} action={<CompactActionButton variant="ghost" label={t("phase96.viewAll")} onPress={()=>setTab("CAREER")}/>}>{career?.achievements.length?career.achievements.slice(0,3).map(a=><AwardRow key={a.id} award={a}/>):<AppText variant="caption" muted>{t("phase96.noAchievements")}</AppText>}</Section>
+  </>:null}
+  {tab==="MATCHES"?<Section title={t("phase96.tab.MATCHES")}>{selectedFilters}<AppText variant="caption" muted>{t("phase96.matchCount",{count:filtered.length})}</AppText>{filtered.length?filtered.slice(0,limit).map(r=><MatchRow key={r.matchId} row={r} onOpen={()=>openMatch(r)}/>):<AppText variant="caption" muted>{t("phase96.noFilteredMatches")}</AppText>}{filtered.length>limit?<CompactActionButton label={t("tm4.showMore")} variant="secondary" onPress={()=>setLimit(v=>v+12)}/>:null}</Section>:null}
+  {tab==="STATISTICS"?<>
+   {selectedFilters}<Section title={t("phase96.performance")}>{filtered.length?<>{stats(selected)}<Fact label={t("phase96.goalsPerMatch")} value={average(selected.goalsPerMatch)}/><Fact label={t("phase96.assistsPerMatch")} value={average(selected.assistsPerMatch)}/><Fact label={t("phase96.contributionsPerMatch")} value={average(selected.contributionsPerMatch)}/></>:noRecords}</Section>
+   {filtered.length?<><Section title={t("phase96.results")}><View style={[styles.row,{flexDirection:row}]}><Metric value={selected.wins} label={t("pd3.result.WIN")}/><Metric value={selected.draws} label={t("pd3.result.DRAW")}/><Metric value={selected.losses} label={t("pd3.result.LOSS")}/></View><View style={[styles.bar,{flexDirection:row}]}>{[{n:selected.wins,color:colors.success},{n:selected.draws,color:colors.warning},{n:selected.losses,color:colors.danger},{n:selected.unknown,color:colors.textMuted}].map((v,i)=>v.n>0?<View key={i} style={{flex:v.n,backgroundColor:v.color}}/>:null)}</View><Fact label={t("phase96.winRate")} value={selected.winRate===null?"—":selected.winRate.toFixed(0)+"%"}/>{selected.unknown?<Fact label={t("pd3.result.UNKNOWN")} value={String(selected.unknown)}/>:null}</Section>
+    <Section title={t("phase96.additionalStats")}><Fact label={t("phase96.yellowCards")} value={String(selected.yellowCards)}/><Fact label={t("phase96.redCards")} value={String(selected.redCards)}/>{player.position==="GOALKEEPER"||selected.cleanSheets>0?<Fact label={t("phase96.cleanSheets")} value={String(selected.cleanSheets)}/>:null}<Fact label={t("pd3.award.PLAYER_OF_MATCH")} value={String(selected.playerOfMatch)}/></Section></>:null}
+  </>:null}
+  {tab==="CAREER"?<>
+   <View testID="public-player-teams"><Section title={t("phase96.teamHistory")}>{career?.memberships.length?career.memberships.map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.name} onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:m.id}})} style={[styles.fact,{flexDirection:row}]}><IdentityImage name={m.name} url={m.logoUrl}/><View style={{flex:1,minWidth:0,gap:2}}><AppText weight="semibold" style={{fontSize:13}}>{m.name}</AppText><AppText variant="caption" muted>{m.current?t("publicPlayer.represents"):t("phase96.formerTeam")} · {t(`teams.role.${m.role}` as never)}{m.shirtNumber!==null?" · #"+m.shirtNumber:""}</AppText><AppText variant="caption" muted>{careerDateTime(m.joinedAt,language).split(" · ")[0]} – {m.leftAt?careerDateTime(m.leftAt,language).split(" · ")[0]:t("phase96.present")}</AppText>{records.some(r=>r.teamId===m.id)?<AppText variant="caption" muted>{(()=>{const s=publicCareerTotals(records.filter(r=>r.teamId===m.id));return t("publicPlayer.teamStats",{played:s.matches,goals:s.goals,assists:s.assists});})()}</AppText>:null}</View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.primary}/></Pressable>):player.teams.length?player.teams.map(teamRow):<AppText variant="caption" muted>{t("teams.noPublicTeams")}</AppText>}{career&&!career.detailsShared?<AppText variant="caption" muted>{t("phase96.formerPrivate")}</AppText>:null}</Section></View>
+   <Section title={t("phase96.competitionHistory")}>{choices.competitions.length?choices.competitions.map(c=>{const s=publicCareerTotals(records.filter(r=>r.competitionId===c.id));return <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={c.name} onPress={()=>router.push({pathname:"/competitions/[competitionId]",params:{competitionId:c.id}})} style={[styles.fact,{flexDirection:row}]}><Ionicons name="trophy-outline" size={18} color={colors.primary}/><View style={{flex:1,minWidth:0}}><AppText weight="medium" style={{fontSize:13}}>{c.name}</AppText><AppText variant="caption" muted>{t("publicPlayer.teamStats",{played:s.matches,goals:s.goals,assists:s.assists})}</AppText></View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.primary}/></Pressable>}):noRecords}</Section>
+   <Section title={t("phase96.achievements")}>{career?.achievements.length?career.achievements.slice(0,limit).map(a=><AwardRow key={a.id} award={a}/>):<AppText variant="caption" muted>{t("phase96.noAchievements")}</AppText>}{(career?.achievements.length??0)>limit?<CompactActionButton label={t("tm4.showMore")} variant="secondary" onPress={()=>setLimit(v=>v+12)}/>:null}</Section>
+  </>:null}
+  <AppText variant="caption" muted>{t("phase96.publicScope")}</AppText>
+ </Screen>;
 }
-
-const styles=StyleSheet.create({
-  hero:{backgroundColor:colors.surface,borderRadius:radius.lg,overflow:"hidden",
-    borderWidth:1,borderColor:colors.border},
-  cover:{height:146,backgroundColor:"#112B55",overflow:"hidden",position:"relative"},
-  decorLarge:{position:"absolute",height:230,width:230,borderRadius:115,
-    backgroundColor:"rgba(73,151,255,.16)",top:-100,right:-50},
-  decorSmall:{position:"absolute",height:190,width:190,borderRadius:95,
-    borderWidth:20,borderColor:"rgba(255,255,255,.07)",bottom:-120,left:-40},
-  decorBall:{position:"absolute",bottom:-24,right:22},
-  coverTitle:{alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.lg,paddingTop:spacing.md},
-  coverTitleText:{color:"#D5E7FF",letterSpacing:.6},
-  identity:{paddingHorizontal:spacing.md,paddingBottom:spacing.lg,gap:spacing.lg},
-  identityRow:{alignItems:"flex-end",gap:spacing.md,marginTop:-54},
-  avatarOuter:{width:112,height:112,borderRadius:56,borderWidth:5,
-    borderColor:colors.surface,backgroundColor:colors.surface,overflow:"hidden"},
-  compactAvatar:{width:48,height:48,borderRadius:24,overflow:"hidden",backgroundColor:colors.primarySoft},
-  avatar:{width:"100%",height:"100%"},
-  avatarFallback:{flex:1,alignItems:"center",justifyContent:"center",
-    backgroundColor:colors.primarySoft},
-  initials:{color:colors.primary},
-  nameBlock:{flex:1,minWidth:0,paddingBottom:spacing.sm,gap:spacing.xs},
-  playerName:{lineHeight:32,color:colors.text},
-  position:{alignSelf:"flex-start",alignItems:"center",gap:spacing.xs,
-    backgroundColor:colors.primarySoft,paddingHorizontal:spacing.sm,
-    minHeight:33,borderRadius:radius.pill},
-  positionText:{color:colors.primary},
-  affiliation:{minHeight:68,alignItems:"center",gap:spacing.sm,
-    padding:spacing.md,borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
-  roleBadge:{paddingVertical:4,paddingHorizontal:spacing.sm,
-    borderRadius:radius.pill,backgroundColor:colors.primarySoft},
-  section:{gap:spacing.sm},
-  sectionHeader:{alignItems:"center",gap:spacing.sm,paddingHorizontal:spacing.xs,
-    minHeight:40},
-  countPill:{backgroundColor:colors.primarySoft,minWidth:30,
-    alignItems:"center",justifyContent:"center",borderRadius:radius.pill,
-    paddingHorizontal:spacing.sm,minHeight:26},
-  statsRow:{gap:spacing.sm},
-  statTile:{flex:1,minWidth:0,alignItems:"center",gap:spacing.xs,
-    borderRadius:radius.lg,borderWidth:1,borderColor:colors.border,
-    backgroundColor:colors.surface,paddingVertical:spacing.md,
-    paddingHorizontal:spacing.xs},
-  statValue:{color:colors.text},
-  statLabel:{textAlign:"center"},
-  statEmpty:{flexDirection:"row",alignItems:"center",gap:spacing.md,
-    paddingVertical:spacing.lg},
-  teamCard:{gap:spacing.md,padding:spacing.md},
-  teamRow:{alignItems:"center",gap:spacing.md},
-  teamLogoFrame:{height:64,width:64,borderRadius:radius.md,
-    backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",
-    overflow:"hidden"},
-  teamLogo:{width:"100%",height:"100%"},
-  teamMeta:{alignItems:"center",gap:spacing.xs},
-  roleChip:{alignSelf:"flex-start",alignItems:"center",gap:spacing.xs,
-    paddingVertical:4,paddingHorizontal:spacing.sm,
-    borderRadius:radius.pill,backgroundColor:colors.primarySoft},
-  teamStatFooter:{alignItems:"center",gap:spacing.sm,
-    borderTopWidth:1,borderTopColor:colors.border,paddingTop:spacing.sm},
-  failure:{alignItems:"center",gap:spacing.md,paddingVertical:spacing.xl},
-  center:{textAlign:"center"},
-  pressed:{opacity:.82},
-});
+const styles=StyleSheet.create({card:{backgroundColor:colors.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border,borderRadius:8,padding:10,gap:7},row:{alignItems:"center",gap:6},avatar:{backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",overflow:"hidden"},fact:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingVertical:6,minHeight:34,alignItems:"center",gap:6},iconAction:{width:44,height:44,alignItems:"center",justifyContent:"center"},tabs:{backgroundColor:colors.surface,gap:3,borderBottomWidth:StyleSheet.hairlineWidth,borderColor:colors.border},tab:{flex:1,minWidth:0,minHeight:44,padding:3,alignItems:"center",justifyContent:"center",borderBottomWidth:2,borderBottomColor:"transparent"},tabSelected:{borderBottomColor:colors.primary},metric:{flex:1,minWidth:60,alignItems:"center",gap:2,paddingVertical:4},matchRow:{gap:4,paddingVertical:7,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,minHeight:60},bar:{height:7,borderRadius:4,overflow:"hidden",backgroundColor:colors.surfaceMuted}});
