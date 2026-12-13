@@ -2,7 +2,7 @@ import fs from "node:fs";
 const read=(path)=>fs.readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const assert=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const dash=read("apps/mobile/src/components/team-manager/TeamManagerDashboard.tsx");
-const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx");
+const panel=read("apps/mobile/src/components/team-manager/TeamGrowthPanel.tsx")+read("apps/mobile/src/components/team-manager/TeamAnnouncementWorkspace.tsx");
 const routes=read("apps/api/src/modules/team/team-manager-phase3.routes.ts");
 const client=read("apps/mobile/src/lib/api.ts");
 const schema=read("packages/database/src/schema.ts");
