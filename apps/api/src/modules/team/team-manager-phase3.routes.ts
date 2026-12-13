@@ -160,7 +160,7 @@ export class TeamManagerPhase3Service{
   async workspace(userId:string,teamId:string){
     return this.db.transaction(async tx=>{
     await this.access(userId,teamId,"MANAGER",tx);
-    const [posts,announcements,challenges,matches,playerStats,competitionsHistory]=await Promise.all([
+    const [posts,announcements,challenges,matches,playerStats,competitionsHistory,analyticsRoster]=await Promise.all([
       tx.select({id:socialPosts.id,body:socialPosts.body,imageUrl:socialPosts.imageUrl,
         publishedAt:socialPosts.publishedAt}).from(socialPosts)
         .where(and(eq(socialPosts.entityType,"TEAM"),eq(socialPosts.entityId,teamId),eq(socialPosts.status,"PUBLISHED")))
@@ -182,7 +182,7 @@ export class TeamManagerPhase3Service{
         yellowCards:playerMatchStats.yellowCards,redCards:playerMatchStats.redCards,
         appeared:playerMatchStats.appeared,cleanSheet:playerMatchStats.cleanSheet,
         playerOfMatch:playerMatchStats.playerOfMatch,matchStatus:competitionMatches.status,
-        displayName:playerProfiles.publicDisplayName})
+        displayName:playerProfiles.publicDisplayName,position:playerProfiles.position,imageUrl:playerProfiles.imageUrl,visibility:playerProfiles.visibility})
         .from(playerMatchStats).innerJoin(competitionMatches,eq(playerMatchStats.matchId,competitionMatches.id))
         .leftJoin(playerProfiles,eq(playerMatchStats.playerUserId,playerProfiles.userId))
         .where(eq(playerMatchStats.teamId,teamId)),
@@ -191,8 +191,10 @@ export class TeamManagerPhase3Service{
         rewards:competitions.rewards,registrationStatus:competitionTeams.status})
         .from(competitionTeams).innerJoin(competitions,eq(competitionTeams.competitionId,competitions.id))
         .where(eq(competitionTeams.teamId,teamId)).orderBy(desc(competitions.createdAt)),
+      tx.select({userId:teamMemberships.userId,status:teamMemberships.status,shirtNumber:teamMemberships.shirtNumber,role:teamMemberships.role}).from(teamMemberships).where(eq(teamMemberships.teamId,teamId)),
     ]);
-    const opponentIds=[...new Set(challenges.flatMap(c=>[c.fromTeamId,c.toTeamId]).filter(id=>id!==teamId))];
+    const opponentIds=[...new Set([...challenges.flatMap(c=>[c.fromTeamId,c.toTeamId]),...matches.flatMap(m=>[m.homeTeamId,m.awayTeamId])].filter((id):id is string=>!!id&&id!==teamId))];
+    const rosterById=new Map(analyticsRoster.map(m=>[m.userId,m]));
     const opponents=opponentIds.length?await tx.select({id:teams.id,name:teams.name}).from(teams)
       .where(inArray(teams.id,opponentIds)):[];
     const byId=new Map(opponents.map(x=>[x.id,x.name]));
@@ -257,11 +259,15 @@ export class TeamManagerPhase3Service{
               startsAt:m.startsAt?.toISOString()??null,status:m.status,
               homeTeamId:m.homeTeamId,awayTeamId:m.awayTeamId,
               homeScore:m.homeScore!,awayScore:m.awayScore!,
+              opponentName:byId.get((m.homeTeamId===teamId?m.awayTeamId:m.homeTeamId)??"")??null,
             })),
           players:playerStats.filter(p=>["COMPLETED","CORRECTED"].includes(p.matchStatus))
             .map(p=>({matchId:p.matchId,competitionId:p.competitionId,
               startsAt:p.startsAt?.toISOString()??null,
               userId:p.userId,displayName:p.displayName??"Player",
+              position:p.position??null,imageUrl:p.visibility==="PUBLIC"?p.imageUrl:null,
+              shirtNumber:rosterById.get(p.userId)?.shirtNumber??null,
+              squadStatus:rosterById.get(p.userId)?.status??null,publicProfile:p.visibility==="PUBLIC",
               appeared:p.appeared,goals:p.goals,assists:p.assists,
               yellowCards:p.yellowCards,redCards:p.redCards,
               cleanSheet:p.cleanSheet,playerOfMatch:p.playerOfMatch})),
