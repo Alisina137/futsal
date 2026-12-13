@@ -49,7 +49,7 @@ for(const marker of ['playerPreferencesValid(preferences)',
 // 8.7 — Every API requires authorization and data is tied to actor.
 for(const marker of ['session?.user.emailVerified===true',
   '(session?.user.roles.length??0)===0',
-  'const data=loadedActor===session?.user.id?storedData:null',
+  'const liveData=loadedActor===session?.user.id&&loadedToken===token?storedData:null',
   'const stillCurrent=()=>actorIdRef.current===actorId'])
   has(dashboard,marker,"access control");
 for(const [source,markers] of [
