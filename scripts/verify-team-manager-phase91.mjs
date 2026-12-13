@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const base="apps/mobile/src/components/team-manager/";
-const d=read(base+"TeamManagerDashboard.tsx"),o=read(base+"TeamManagerOverviewPanel.tsx"),c=read(base+"TeamCompetitionOps.tsx"),g=read(base+"TeamGrowthPanel.tsx");
+const d=read(base+"TeamManagerDashboard.tsx"),o=read(base+"TeamManagerOverviewPanel.tsx"),c=read(base+"TeamCompetitionOps.tsx"),g=read(base+"TeamGrowthPanel.tsx")+read(base+"TeamAnnouncementWorkspace.tsx");
 for(const marker of ['fixedContent={<>','compactNav','onChange={switchTeam}','testID="tm-players-workspace"','value={playerPosition}','closeSettings','useBackInterceptor(70','setPendingTeamSwitch(nextId)'])assert.ok(d.includes(marker),marker);
 for(const marker of ['styles.resultTrack','onPlayersSection("INVITATIONS")','team-manager-phase2-action-center','attentionComplete?attention.reduce'])assert.ok(o.includes(marker),marker);
 assert.ok(o.indexOf('styles.quickActions}>')<o.indexOf('testID="team-manager-phase2-next-match"'));
