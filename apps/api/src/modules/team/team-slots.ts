@@ -65,16 +65,17 @@ export class TeamSlotsService{
     const now=this.now();
     const [owned,rows,baseActive]=await Promise.all([
       this.db.select({id:teams.id}).from(teams).where(and(eq(teams.managerUserId,userId),
-        eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),sql`${teams.claimedAt} IS NOT NULL`))),
+        eq(teams.status,"ACTIVE"),or(isNull(teams.offlineVenueId),sql`${teams.claimedAt} IS NOT NULL`))).orderBy(asc(teams.createdAt),asc(teams.id)),
       this.db.select({slot:teamExtraSubscriptions,teamName:teams.name})
         .from(teamExtraSubscriptions).leftJoin(teams,eq(teamExtraSubscriptions.teamId,teams.id))
         .where(eq(teamExtraSubscriptions.userId,userId)).orderBy(asc(teamExtraSubscriptions.requestedAt)),
       teamRolePaid(this.db,userId,now),
     ]);
     const assigned=new Set(rows.filter(x=>!!x.slot.teamId).map(x=>x.slot.teamId));
-    const baseUsed=owned.some(x=>!assigned.has(x.id));
+    const baseTeamId=owned.find(x=>!assigned.has(x.id))?.id??null;
+    const baseUsed=baseTeamId!==null;
     const unusedPaid=rows.some(x=>!x.slot.teamId&&isPaid(x.slot,now));
-    return {baseActive,monthlyPriceAfn:EXTRA_TEAM_PRICE_AFN,ownedTeams:owned.length,
+    return {baseActive,baseTeamId,monthlyPriceAfn:EXTRA_TEAM_PRICE_AFN,ownedTeams:owned.length,
       canCreate:baseActive&&(!baseUsed||unusedPaid),
       slots:rows.map(x=>displaySlot(x.slot,x.teamName,now))};
   }
