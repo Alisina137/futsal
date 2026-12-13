@@ -62,7 +62,7 @@ export function TeamAnnouncementWorkspace({teamId,token,userId,canWrite,items,on
     if(picked.canceled||!picked.assets[0]||scopeRef.current!==scope||!mounted.current)return;
     const file=picked.assets[0],mimeType=file.mimeType??(/\.pdf$/i.test(file.name)?"application/pdf":/\.png$/i.test(file.name)?"image/png":"image/jpeg");
     if(file.size!=null&&file.size>2*1024*1024||!["image/jpeg","image/png","application/pdf"].includes(mimeType))throw Error("invalid");
-    setLocalAttachment({uri:file.uri,filename:file.name,mimeType,size:file.size});setRemoveAttachment(false);setError(null);
+    setLocalAttachment({uri:file.uri,filename:file.name,mimeType,...(file.size!=null?{size:file.size}:{})});setRemoveAttachment(false);setError(null);
   }catch{if(scopeRef.current===scope)setError(l("Choose a JPG, PNG or PDF up to 2 MB.","فایل JPG، PNG یا PDF تا ۲ مگابایت انتخاب کنید.","تر ۲ مېګابایټو JPG، PNG یا PDF وټاکئ."));}
  }
  async function download(id:string){
