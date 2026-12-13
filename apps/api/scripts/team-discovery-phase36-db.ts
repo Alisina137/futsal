@@ -262,6 +262,18 @@ try{
  const former98=(await growth42.workspace(owner39,managed)).stats.analytics.players.find(x=>x.userId===player43);
  assert.equal(former98?.squadStatus,"REMOVED");assert.equal(former98?.imageUrl,null);assert.equal(former98?.publicProfile,false);
  console.log("Phase 98 AB PostgreSQL manager scope, current/former identity, private photo gating and verified rows passed.");
+ // Phase 98 CD: use an isolated completed league and a match not involving the manager's team.
+ const league98=(await one("insert into competitions(venue_id,created_by_user_id,name,format,status,published,max_teams,starts_at,completed_at) values($1,$2,$3,'LEAGUE','COMPLETED',true,3,$4,$4) returning id",[venue40,owner39,stamp+" league98",new Date(now.getTime()-86400000)])).id;
+ await pool.query("insert into competition_teams(competition_id,team_id,status) values($1,$2,'ACCEPTED'),($1,$3,'ACCEPTED'),($1,$4,'ACCEPTED')",[league98,managed,second,rival42]);
+ await pool.query("insert into competition_matches(competition_id,stage,round_number,slot_number,home_team_id,away_team_id,starts_at,status,home_score,away_score) values($1,'LEAGUE',1,1,$2,$3,$5,'COMPLETED',3,0),($1,'LEAGUE',2,1,$2,$4,$5,'COMPLETED',2,0),($1,'LEAGUE',3,1,$3,$4,$5,'COMPLETED',4,0)",[league98,managed,second,rival42,new Date(now.getTime()-86400000)]);
+ const history98=(await growth42.workspace(owner39,managed)).stats.competitionHistory.find(c=>c.id===league98);
+ assert.equal(history98?.finish,"CHAMPION");assert.equal(history98?.position,1);assert.equal(history98?.standings.length,3);
+ assert.equal(history98?.standings.find(s=>s.teamId===second)?.played,2);
+ await pool.query("update competition_teams set status='WITHDRAWN' where competition_id=$1 and team_id=$2",[league98,managed]);
+ assert.equal((await growth42.workspace(owner39,managed)).stats.competitionHistory.find(c=>c.id===league98)?.champion,false);
+ await pool.query("delete from competitions where id=$1",[league98]);
+ console.log("Phase 98 CD PostgreSQL verified full league table and withdrawn-registration exclusion.");
+
 
  console.log("Phase 43 PostgreSQL lifetime career, current membership, fixture privacy and preference gates passed.");
  // Phase 44: authorization and entitlement enforcement at the shared repository boundary.
