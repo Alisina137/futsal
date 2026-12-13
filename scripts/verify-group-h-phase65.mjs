@@ -5,11 +5,12 @@ import {classifySessionFailure} from "../apps/mobile/src/lib/session-recovery.ts
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const store=new Map();
 globalThis.__phase65Storage={getItem:async k=>store.get(k)??null,setItem:async(k,v)=>{store.set(k,v);},getAllKeys:async()=>[...store.keys()],multiRemove:async ks=>{for(const k of ks)store.delete(k);},removeItem:async k=>{store.delete(k);}};
-const source=read("apps/mobile/src/lib/api-cache.ts").replace('import AsyncStorage from "@react-native-async-storage/async-storage";','const AsyncStorage=globalThis.__phase65Storage;');
+const source=read("apps/mobile/src/lib/api-cache.ts").replace('import AsyncStorage from "@react-native-async-storage/async-storage";','const AsyncStorage=globalThis.__phase65Storage;').replace('"./api-cache-core"',JSON.stringify(new URL("../apps/mobile/src/lib/api-cache-core.ts",import.meta.url).href));
 const cache=await import("data:text/javascript;base64,"+Buffer.from(stripTypeScriptTypes(source)).toString("base64"));
 const path="/api/v1/venues";
 cache.setApiCacheUserScope("A","token-A");
 let finish;const old=cache.cachedApiRead(path,"token-A",()=>new Promise(r=>{finish=r;}));
+await Promise.resolve();
 cache.setApiCacheUserScope("B","token-B");finish({actor:"A"});
 await assert.rejects(old,{code:"REQUEST_CANCELLED"});
 assert.deepEqual(await cache.cachedApiRead(path,"token-B",async()=>({actor:"B"})),{actor:"B"});
@@ -24,6 +25,7 @@ await assert.rejects(()=>cache.cachedApiRead(path,undefined,async()=>{throw erro
 store.set(key,JSON.stringify({value:{recent:true},cachedAt:Date.now()-6*60_000}));
 assert.deepEqual(await cache.cachedApiRead(path,undefined,async()=>{throw error;}),{recent:true});
 for(let i=0;i<65;i++)await cache.cachedApiRead(path+"?p="+i,undefined,async()=>({i}));
+await new Promise(resolve=>setImmediate(resolve));
 assert.ok([...store.keys()].filter(k=>k.includes("|public|")).length<=50);
 assert.equal(classifySessionFailure({code:"ADMIN_ACCESS_REVOKED",status:403}),"signed_out");
 const session=read("apps/api/src/modules/auth/token.service.ts"),team=read("apps/api/src/modules/team/team-slots.ts"),manual=read("apps/api/src/modules/manual-team/manual-team.service.ts"),push=read("apps/api/src/modules/notifications/notification.repository.ts"),bridge=read("apps/mobile/src/components/PushNotificationsBridge.tsx"),admin=read("apps/mobile/app/(app)/admin/index.tsx");
