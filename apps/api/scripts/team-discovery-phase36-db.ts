@@ -7,6 +7,7 @@ import {TeamManagerPhase1Service} from "../src/modules/team/team-manager-phase1.
 import {TeamManagerPhase2Service} from "../src/modules/team/team-manager-phase2.routes.js";
 import {TeamManagerPhase3Service} from "../src/modules/team/team-manager-phase3.routes.js";
 import {TeamService} from "../src/modules/team/team.service.js";
+import {TeamSlotsService} from "../src/modules/team/team-slots.js";
 import {PlayerDashboardPhase1Service} from "../src/modules/team/player-dashboard-phase1.routes.js";
 import {PlayerDashboardPhase2Service} from "../src/modules/team/player-dashboard-phase2.routes.js";
 import {PlayerDashboardPhase3Service} from "../src/modules/team/player-dashboard-phase3.routes.js";
@@ -92,11 +93,20 @@ try{
  await assert.rejects(()=>settings.updateProfile(owner39,managed,draft),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
  await pool.query("insert into role_subscriptions(user_id,role,status,monthly_price_afn,active_until) values($1,'TEAM_MANAGER','ACTIVE',300,$2)",[owner39,new Date(now.getTime()+86400000)]);
  assert.equal((await settings.overview(owner39,managed)).canWrite,true);
+ const capacity99=new TeamSlotsService(db,()=>now);
+ const activeCapacity99=await capacity99.capacity(owner39);
+ assert.equal(activeCapacity99.baseTeamId,managed);assert.equal(activeCapacity99.baseActive,true);
+ const saved99=await settings.updateProfile(owner39,managed,{...draft,contactPhone:"+93700123456",allowJoinRequests:true});
+ assert.equal(saved99.profile.description,draft.description);assert.equal(saved99.profile.contactPhone,"+93700123456");assert.equal(saved99.profile.allowJoinRequests,true);
+
  assert.equal((await settings.updateProfile(owner39,managed,draft)).profile.allowJoinRequests,false);
  assert.equal((await repo.updateTeam(managed,{name:stamp+" saved",updatedAt:now},owner39))?.name,stamp+" saved");
  await assert.rejects(()=>repo.updateTeam(managed,{name:"unauthorized",updatedAt:now},a),{code:"TEAM_MANAGER_REQUIRED"});
  await pool.query("update role_subscriptions set active_until=$2 where user_id=$1",[owner39,new Date(now.getTime()-1000)]);
  assert.equal((await settings.overview(owner39,managed)).canWrite,false);
+ const expiredCapacity99=await capacity99.capacity(owner39);
+ assert.equal(expiredCapacity99.baseTeamId,managed);assert.equal(expiredCapacity99.baseActive,false);
+ console.log("Phase 99 B PostgreSQL base entitlement identity survives expiry and management profile writes retain profile fields.");
  await assert.rejects(()=>settings.updateLogo(owner39,managed,{imageUrl:null}),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
  await assert.rejects(()=>repo.updateTeam(managed,{name:"expired",updatedAt:now},owner39),{code:"TEAM_SUBSCRIPTION_REQUIRED"});
  await pool.query("update teams set manager_user_id=$2 where id=$1",[managed,a]);
