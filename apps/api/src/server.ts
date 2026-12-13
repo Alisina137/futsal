@@ -108,7 +108,8 @@ const bookingRepository = new DrizzleBookingRepository(db);
 const booking = new BookingService(bookingRepository, undefined, notificationService, timetable);
 const marketingRepository = new DrizzleMarketingRepository(db);
 const marketing = new MarketingService(marketingRepository, booking, undefined, notificationService);
-const mediaLoop=createWorkerLoop("media",()=>marketing.refreshScheduledMedia(),60_000);
+const teamManagerPhase3=new TeamManagerPhase3Service(db,undefined,notificationService);
+const mediaLoop=createWorkerLoop("media",async()=>{await marketing.refreshScheduledMedia();await teamManagerPhase3.dispatchDueAnnouncements();},60_000);
 const mediaLifecycleTimer=setInterval(()=>void mediaLoop.tick(),60_000);
 mediaLifecycleTimer.unref();
 void mediaLoop.tick();
@@ -141,7 +142,7 @@ const app = createApp({
   teamSlots:new TeamSlotsService(db),
   teamManagerPhase1:new TeamManagerPhase1Service(db),
   teamManagerPhase2:new TeamManagerPhase2Service(db,undefined,notificationService),
-  teamManagerPhase3:new TeamManagerPhase3Service(db,undefined,notificationService),
+  teamManagerPhase3,
   playerDashboardPhase1:new PlayerDashboardPhase1Service(db,teamService),
   playerDashboardPhase2:new PlayerDashboardPhase2Service(db,teamService),
   playerDashboardPhase3:new PlayerDashboardPhase3Service(db,teamService),
