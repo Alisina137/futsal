@@ -29,7 +29,7 @@ export function OptionSelect<T extends string>({label,value,options,onChange,tes
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label}
       accessibilityValue={{text:[current,supportingAccessibilityText].filter(Boolean).join(", ")}} accessibilityState={{expanded:open,disabled}} disabled={disabled}
       onPress={()=>setOpen(true)}
-      style={({pressed})=>[styles.field,compact&&styles.compactField,supportingContent&&styles.fieldWithSupporting,{flexDirection:direction},inlineLabel&&styles.inlineField,disabled&&{opacity:.55},pressed&&styles.pressed]}>
+      style={({pressed})=>[styles.field,compact&&styles.compactField,supportingContent?styles.fieldWithSupporting:null,{flexDirection:direction},inlineLabel&&styles.inlineField,disabled&&{opacity:.55},pressed&&styles.pressed]}>
       {leadingIcon?<Ionicons name={leadingIcon} size={compact?16:19} color={colors.textMuted}/>:null}
       {supportingContent?<View style={styles.valueStack}>
         <AppText weight="semibold" numberOfLines={2} style={styles.stackedValue}>{current}</AppText>
