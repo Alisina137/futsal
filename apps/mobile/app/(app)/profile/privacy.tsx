@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../src/providers/ConfirmationToastProvider";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Alert,AppState,Share,View} from "react-native";
 import {router,useFocusEffect} from "expo-router";
@@ -27,7 +28,7 @@ function PrivacyContent(){
  const [password,setPassword]=useState("");
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
- const [notice,setNotice]=useState("");
+ const [notice,setNotice]=["",useConfirmationToast()] as const;
  const [data,setData]=useState("");
  const focused=useRef(false),epoch=useRef(0),loadSerial=useRef(0),lock=useRef(false);
  const token=session?.accessToken;
