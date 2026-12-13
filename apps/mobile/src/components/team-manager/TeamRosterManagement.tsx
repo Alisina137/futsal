@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors} from "@leaguekick/design-tokens";
@@ -49,7 +50,7 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
  useFocusEffect(useCallback(()=>{
   const current=++generation.current;active.current=true;setBusy(lock.current);setTeam(null);setWritable(false);setLoading(true);setError(null);
   if(!token||!permitted){setLoading(false);setError(t("tm94.managerOnly"));return()=>{active.current=false;generation.current++;};}
-  void Promise.all([teamApi.roster(token,teamId),teamManagerApi.overview(token,teamId)]).then(([result,overview])=>{
+  void Promise.all([dashboardLiveRead(token,"manager-roster:"+teamId,()=>teamApi.roster(token,teamId)),dashboardLiveRead(token,"manager-overview:"+teamId,()=>teamManagerApi.overview(token,teamId))]).then(([result,overview])=>{
    if(generation.current!==current)return;
    if(!rosterScopeAllowed(result.team,teamId,actorId,roleKey.split(","))){setError(t("tm94.managerOnly"));return;}
    setTeam(result.team);setWritable(overview.canWrite===true);

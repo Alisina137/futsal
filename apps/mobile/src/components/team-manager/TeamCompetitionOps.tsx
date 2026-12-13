@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, spacing, radius } from "@leaguekick/design-tokens";
@@ -170,7 +171,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
 
   useEffect(()=>{
     let active=true;setLoading(true);setError(null);setLoadedScope(null);
-    void teamOperationsApi.list(token,team.id).then(result=>{if(active){setData(result);setLoadedScope(scope);}})
+    void dashboardLiveRead(token,"manager-operations:"+team.id,()=>teamOperationsApi.list(token,team.id)).then(result=>{if(active){setData(result);setLoadedScope(scope);}})
       .catch(e=>{if(active){setError(e instanceof ApiRequestError?e.message:t("tm2.loadFailed"));setData(null);}})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};

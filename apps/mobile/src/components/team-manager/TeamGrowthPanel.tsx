@@ -1,3 +1,4 @@
+import {dashboardLiveRead} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -168,7 +169,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   useEffect(()=>{
     let current=true;
     setLoading(true);setError(null);setData(null);setLoadedDataKey(null);
-    void teamGrowthApi.list(token,team.id)
+    void dashboardLiveRead(token,"manager-growth:"+team.id,()=>teamGrowthApi.list(token,team.id))
       .then(value=>{if(current){setData(value);setLoadedDataKey(draftKey);}})
       .catch(err=>{if(current){setData(null);setError(err instanceof ApiRequestError?err.message:t("tm3.loadError"));}})
       .finally(()=>{if(current)setLoading(false);});

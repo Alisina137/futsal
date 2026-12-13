@@ -88,7 +88,7 @@ export function OwnerDashboard(){
       const cachedCompetitions=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof competitionApi.ownerList>>,typeof status>(token,"owner-competitions:"+venueId,"owner-status",status,prove);
       const cachedAnalytics=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof ownerApi.analytics>>,typeof status>(token,"owner-analytics:"+venueId+":"+date,"owner-status",status,prove);
       if(cachedCompetitions||cachedAnalytics){
-        setLoaded(previous=>previous?.token===token&&previous.date===date&&previous.status?.venue?.id===venueId?previous:{token,date,status,statusError:null,snapshot:{day:null,pending:null,competitions:cachedCompetitions?.competitions??null,analytics:ownerOverviewAnalytics(cachedAnalytics,addDays(date,-6),date),failures:["calendar","pending"]}}});
+        setLoaded(previous=>previous?.token===token&&previous.date===date&&previous.status?.venue?.id===venueId?previous:{token,date,status,statusError:null,snapshot:{day:null,pending:null,competitions:cachedCompetitions?.competitions??null,analytics:ownerOverviewAnalytics(cachedAnalytics,addDays(date,-6),date),failures:["calendar","pending"]}});
       }
       const settled=await Promise.allSettled([
         dashboardLiveRead(token,"owner-calendar:"+venueId+":"+date,()=>ownerApi.timetableCalendar(token,date,date,null),false),

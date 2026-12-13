@@ -25,7 +25,7 @@ for(const marker of [
   'const [activityTab,setActivityTab]=useState<ActivityTab>("schedule")',
   'const [careerTab,setCareerTab]=useState<CareerTab>("statistics")',
   'setLoadedActor(null);setLoadedToken(null);setData(null);setDirectory([])',
-  'const data=loadedActor===session?.user.id?storedData:null',
+  'const liveData=loadedActor===session?.user.id&&loadedToken===token?storedData:null',
 ])assert.ok(dash.includes(marker),"Player Phase 1 navigation/scope missing "+marker);
 assert.ok(!dash.includes('const moreTabs:')&&!dash.includes('tab==="more"'),
   "The former More menu must not remain in main player navigation");
