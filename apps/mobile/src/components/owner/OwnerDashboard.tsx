@@ -150,7 +150,7 @@ export function OwnerDashboard(){
     <DataLoadingState variant="dashboard" minHeight={430}/>
   </Screen>;
 
-  return <Screen embedded refreshing={loading&&!!current} onRefresh={()=>void load()}>
+  return <Screen embedded refreshing={loading&&!!current} onRefresh={()=>void load()} restoreScrollKey="owner-overview" restoreScrollReady={!loading&&!!current}>
     <View testID="owner-phase1-overview" style={styles.hero}>
       <View style={[styles.heroRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.heroIcon}>

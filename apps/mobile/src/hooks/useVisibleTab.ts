@@ -12,11 +12,15 @@ export function useVisibleTab<T extends string>(active:T){
   const viewport=useRef(0);
   const content=useRef(0);
   const cells=useRef(new Map<T,{x:number;width:number}>());
+  const last=useRef<{selected:T;x:number;node:ScrollView}|null>(null);
   const focus=useCallback((selected:T,animated=false)=>{
     const cell=cells.current.get(selected);
     if(!cell||viewport.current<=0)return;
     const x=Math.max(0,Math.min(Math.max(0,content.current-viewport.current),
       cell.x+cell.width/2-viewport.current/2));
+    const node=scrollRef.current;if(!node)return;
+    if(!animated&&last.current?.node===node&&last.current.selected===selected&&Math.abs(last.current.x-x)<1)return;
+    last.current={node,selected,x};
     scrollRef.current?.scrollTo({x,y:0,animated});
   },[]);
   useEffect(()=>{

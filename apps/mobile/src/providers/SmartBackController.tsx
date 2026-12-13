@@ -14,7 +14,7 @@ export function SmartBackController(){
  const action=useRef<()=>boolean>(()=>true),lastAction=useRef(0),fallbackFrom=useRef<string|null>(null);
  const {current,previous}=focusedStackEntries(state as unknown as BackState|undefined);
  useLayoutEffect(()=>{
-  if(lastScope.current!==scope){history.current.clear();last.current=undefined;lastScope.current=scope;lastAction.current=0;fallbackFrom.current=null;setNavigationViewScope(scope);}
+  if(lastScope.current!==scope){history.current.clear();last.current=undefined;lastScope.current=scope;lastAction.current=0;fallbackFrom.current=null;setNavigationViewScope(scope,(session?.user.id??"anonymous")+":"+[...roles].sort().join(","));}
   const path=normalizeBackPath(pathname);
   if(current&&path){
     const suppress=fallbackFrom.current!==null&&last.current?.key===fallbackFrom.current&&(current.key!==last.current.key||path!==last.current.path);

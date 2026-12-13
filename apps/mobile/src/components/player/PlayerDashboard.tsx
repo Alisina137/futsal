@@ -418,7 +418,7 @@ export function PlayerDashboard(){
       selected={activityTab} onSelect={setActivityTab}/>:null}
     {tab==="career"?<SectionNavigation kind="career" items={careerTabs}
       selected={careerTab} onSelect={setCareerTab}/>:null}
-    </>} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={tab==="overview"?"player-overview":undefined} restoreScrollReady={!loading&&!!liveData} style={{paddingTop:spacing.sm}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {/* Keep the outer ScrollView from clamping upward when switching between

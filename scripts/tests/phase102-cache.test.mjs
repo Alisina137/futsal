@@ -189,3 +189,24 @@ test("Group D unchanged public refresh reuses references; changed data replaces 
  const changed=await a.cachedApiRead(p,undefined,async()=>({items:[2]}),{force:true});
  assert.notEqual(changed,first);assert.deepEqual(changed.items,[2]);
 });
+
+test("Group E navigation preferences are actor scoped, bounded and collision safe",async()=>{
+ const n=await import("../../apps/mobile/src/lib/navigation-view-state.ts");
+ n.setNavigationViewScope("a:active","a");const key=n.navigationViewKey("a","/teams","q");
+ n.writeNavigationView(key,"first");assert.equal(n.readNavigationView(key,""),"first");
+ assert.notEqual(n.navigationViewKey("a","/a:b","c"),n.navigationViewKey("a","/a","b:c"));
+ n.setNavigationViewScope("b:active","b");n.writeNavigationView(key,"late");assert.equal(n.readNavigationView(key,""),"");
+ const k=n.navigationViewKey("b","/teams","q");n.writeNavigationView(k,"keep");
+ for(let i=0;i<n.NAVIGATION_VIEW_LIMIT;i++){n.readNavigationView(k,"");n.writeNavigationView(n.navigationViewKey("b","/teams",String(i)),i);}
+ assert.equal(n.readNavigationView(k,""),"keep");
+ n.setNavigationViewScope("b:suspended","b");assert.equal(n.readNavigationView(k,""),"");
+});
+test("Group E scroll restoration clamps to real viewport and ignores malformed offsets",async()=>{
+ const n=await import("../../apps/mobile/src/lib/navigation-view-state.ts");
+ assert.equal(n.clampScrollOffset(600,500,300),200);
+ assert.equal(n.clampScrollOffset(70,900,300),70);
+ assert.equal(n.clampScrollOffset(70,0,300),null);
+ assert.equal(n.clampScrollOffset(70,900,0),null);
+ assert.equal(n.clampScrollOffset(NaN,900,300),0);
+ assert.equal(n.clampScrollOffset(-20,900,300),0);
+});

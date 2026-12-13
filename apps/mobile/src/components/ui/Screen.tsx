@@ -1,6 +1,6 @@
 import {useFocusEffect,usePathname} from "expo-router";
 import {useAuth} from "../../providers/AuthProvider";
-import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
+import {navigationViewKey,readNavigationView,writeNavigationView,clampScrollOffset,validScrollOffset} from "../../lib/navigation-view-state";
 import {useOwnerDesktopWorkspace} from "../owner/OwnerWorkspaceContext";
 import { colors, layout, spacing } from "@leaguekick/design-tokens";
 import {useCallback,useEffect,useRef,useState,type Ref,type ReactNode} from "react";
@@ -45,18 +45,26 @@ export function Screen({ children, style, showHeader = false, compact=false, fix
   const {session}=useAuth();const pathname=usePathname();
   // Only directory/overview routes use shared scroll restoration. Form screens and explicit scroll refs retain their own behavior.
   const restoreScroll=Platform.OS==="android"&&!scrollRef&&(!!restoreScrollKey||["/home","/venues","/bookings","/notifications","/search","/settings","/owner/overview","/owner/bookings","/owner/schedule"].includes(pathname));
-  const focusedScroll=useRef(false),pendingOffset=useRef<number|null>(null),contentHeight=useRef(0);
+  const focusedScroll=useRef(false),pendingOffset=useRef<number|null>(null),contentHeight=useRef(0),viewportHeight=useRef(0),currentOffset=useRef(0);
   const actorScope=(session?.user.id??"anonymous")+":"+(session?.user.roles??[]).slice().sort().join(",");
   const scrollKey=useRef("");
   const restoreReady=useRef(restoreScrollReady);restoreReady.current=restoreScrollReady;
-  const restorePending=()=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current!==null&&contentHeight.current>=pendingOffset.current){const target=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y:target,animated:false});}};
+  const restorePending=()=>{
+    if(!focusedScroll.current||!restoreReady.current||pendingOffset.current===null||!nativeScroll.current)return;
+    const target=clampScrollOffset(pendingOffset.current,contentHeight.current,viewportHeight.current);
+    if(target===null)return;
+    pendingOffset.current=null;currentOffset.current=target;
+    nativeScroll.current.scrollTo({y:target,animated:false});
+  };
+  const saveOffset=()=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current===null&&scrollKey.current)writeNavigationView(scrollKey.current,currentOffset.current);};
   useFocusEffect(useCallback(()=>{
     focusedScroll.current=restoreScroll;
     scrollKey.current=navigationViewKey(actorScope,pathname,restoreScrollKey?"screenScroll:"+restoreScrollKey:"screenScroll");
-    const y=restoreScroll?readNavigationView(scrollKey.current,0):0;
-    pendingOffset.current=restoreScrollKey?Math.max(0,y):y>0?y:null;
+    const y=restoreScroll?validScrollOffset(readNavigationView(scrollKey.current,0)):0;
+    currentOffset.current=y;
+    pendingOffset.current=restoreScrollKey?y:y>0?y:null;
     const frame=requestAnimationFrame(restorePending);
-    return()=>{cancelAnimationFrame(frame);focusedScroll.current=false;pendingOffset.current=null;};
+    return()=>{cancelAnimationFrame(frame);saveOffset();focusedScroll.current=false;pendingOffset.current=null;};
   },[pathname,restoreScroll,actorScope,restoreScrollKey]));
 
   useEffect(()=>{if(restoreScrollReady){const frame=requestAnimationFrame(restorePending);return()=>cancelAnimationFrame(frame);}},[restoreScrollReady]);
@@ -67,12 +75,15 @@ export function Screen({ children, style, showHeader = false, compact=false, fix
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         ref={attachScroll}
-        scrollEventThrottle={32}
-        onScroll={event=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current===null)writeNavigationView(scrollKey.current,Math.max(0,event.nativeEvent.contentOffset.y));}}
+        scrollEventThrottle={64}
+        onScroll={event=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current===null)currentOffset.current=validScrollOffset(event.nativeEvent.contentOffset.y);}}
+        onLayout={event=>{viewportHeight.current=event.nativeEvent.layout.height;restorePending();}}
         onContentSizeChange={(_w,h)=>{contentHeight.current=h;restorePending();}}
+        onMomentumScrollEnd={saveOffset}
+        onScrollEndDrag={saveOffset}
         scrollEnabled={!interactionLocked}
         stickyHeaderIndices={stickyHeaderIndices}
-        onScrollBeginDrag={onScrollBeginDrag}
+        onScrollBeginDrag={()=>{if(focusedScroll.current)pendingOffset.current=null;onScrollBeginDrag?.();}}
         refreshControl={onRefresh?<RefreshControl enabled={!interactionLocked} refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]}/>:undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

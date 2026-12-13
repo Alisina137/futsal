@@ -6,7 +6,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { RoleSubscriptionOfferDto, TeamDto, TeamInvitationDto, TeamJoinRequestDto, TeamListItemDto, TeamPrivacy } from "@leaguekick/contracts";
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Image, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { ApiRequestError, authApi, notificationApi, marketingApi, resolveMediaImageUrl, teamApi, teamManagerApi,
   teamOperationsApi,type TeamOperations,type TeamGuestPlayer, type TeamManagerOverview, type TeamManagerProfileDetails, type TeamCapacity } from "../../lib/api";
@@ -402,13 +402,13 @@ export function TeamManagerDashboard(){
   const visibleTeams=teamsActor===token?teams:[];
   const selectedTeam=visibleTeams.find(item=>item.id===selectedId);
   const attentionReady=attentionKey===teamKey;
-  const pending=requests.filter(item=>item.status==="PENDING");
-  const outstanding=invitations.filter(item=>item.status==="PENDING");
-  const playersMatching=team?.members.filter(member=>
+  const pending=useMemo(()=>requests.filter(item=>item.status==="PENDING"),[requests]);
+  const outstanding=useMemo(()=>invitations.filter(item=>item.status==="PENDING"),[invitations]);
+  const playersMatching=useMemo(()=>team?.members.filter(member=>
     (playerPosition==="ALL"||member.position===playerPosition)&&
     (member.publicDisplayName.toLocaleLowerCase().includes(playerSearch.trim().toLocaleLowerCase())||
       (member.shirtNumber!==null&&String(member.shirtNumber).includes(playerSearch.trim())))
-  )??[];
+  )??[],[team,playerPosition,playerSearch]);
   const requestRows=requestHistory?requests.filter(item=>item.status!=="PENDING"):pending;
   const invitationRows=inviteHistory?invitations.filter(item=>item.status!=="PENDING"):outstanding;
   const openPlayerSection=(section:typeof playerSection)=>{

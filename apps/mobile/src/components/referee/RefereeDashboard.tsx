@@ -373,7 +373,7 @@ export function RefereeDashboard(){
     </Card>;
   }
   return <Screen showHeader refreshing={loading&&!!data}
-    onRefresh={()=>setRefresh(value=>value+1)}>
+    onRefresh={()=>setRefresh(value=>value+1)} restoreScrollKey={main==="overview"?"referee-overview":undefined} restoreScrollReady={!loading&&!!data}>
     <ScrollView ref={navRef} horizontal showsHorizontalScrollIndicator={false}
       style={styles.nav} onLayout={e=>{navViewport.current=e.nativeEvent.layout.width;focusTab(main);}}
       onContentSizeChange={w=>{navWidth.current=w;focusTab(main);}}
