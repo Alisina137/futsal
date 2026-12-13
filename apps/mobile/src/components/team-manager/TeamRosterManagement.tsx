@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors} from "@leaguekick/design-tokens";
 import type {TeamDto} from "@leaguekick/contracts";
@@ -41,7 +42,7 @@ export function TeamRosterManagement({teamId}:{teamId:string}){
  const [query,setQuery]=useState(""),[position,setPosition]=useState<string>("ALL");
  const [editor,setEditor]=useState<Editor|null>(null),[draft,setDraft]=useState(""),[captainDraft,setCaptainDraft]=useState<string|null>(null),[captainSearch,setCaptainSearch]=useState("");
  const [inviteIdentifier,setInviteIdentifier]=useState(""),[inviteRole,setInviteRole]=useState<InviteRole>("PLAYER"),[inviteNumber,setInviteNumber]=useState("");
- const [busy,setBusy]=useState(false),[actionError,setActionError]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false),[actionError,setActionError]=useState<string|null>(null),[notice,setNotice]=[null,useConfirmationToast()] as const;
  const generation=useRef(0),active=useRef(false),lock=useRef(false);
  const permitted=!!token&&roles.includes("TEAM_MANAGER")&&!!teamId;
  const roleKey=roles.slice().sort().join(",");
