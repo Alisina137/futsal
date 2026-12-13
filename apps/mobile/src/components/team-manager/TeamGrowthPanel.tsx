@@ -111,6 +111,25 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [challengeFilter,setChallengeFilter]=useState<"PENDING"|"ACCEPTED"|"HISTORY"|"ALL">(()=>readNavigationView(friendlyViewKey,"PENDING"));
   const [cancelChallengeId,setCancelChallengeId]=useState<string|null>(null);
   const [mediaSection,setMediaSection]=useState<"POSTS"|"PHOTOS"|"ANNOUNCEMENTS">("POSTS");
+  const [mediaRequest,setMediaRequest]=useState({key:"",offset:0,retry:0});
+  const [mediaResult,setMediaResult]=useState<{key:string;posts:TeamGrowthPost[];total:number;postTotal:number;photoTotal:number;hasMore:boolean}|null>(null);
+  const [mediaLoading,setMediaLoading]=useState(false),[mediaError,setMediaError]=useState(false);
+  const mediaQuery=mediaSection==="PHOTOS"?"":postQuery.trim();
+  const mediaFilter=mediaSection==="PHOTOS"?"PHOTOS":postFilter;
+  const mediaOldest=mediaSection==="PHOTOS"?photoOldest:postOldest;
+  const mediaKey=JSON.stringify([scope,refresh,mediaSection,mediaFilter,mediaQuery,mediaOldest]);
+  const mediaOffset=mediaRequest.key===mediaKey?mediaRequest.offset:0;
+  useEffect(()=>{
+    if(tab!=="media"||mediaSection==="ANNOUNCEMENTS")return;
+    let active=true;setMediaLoading(true);setMediaError(false);
+    const timer=setTimeout(()=>{void teamGrowthApi.mediaPosts(token,team.id,{offset:mediaOffset,filter:mediaFilter,q:mediaQuery,oldest:mediaOldest}).then(value=>{
+      if(active&&scopeRef.current===scope)setMediaResult(old=>({...value,key:mediaKey,posts:mediaOffset&&old?.key===mediaKey?[...old.posts.filter(p=>!value.posts.some(n=>n.id===p.id)),...value.posts]:value.posts}));
+    }).catch(()=>{if(active)setMediaError(true);}).finally(()=>{if(active)setMediaLoading(false);});},mediaQuery?250:0);
+    return()=>{active=false;clearTimeout(timer);};
+  },[tab,mediaSection,mediaKey,mediaOffset,mediaRequest.retry,token,team.id,scope,mediaFilter,mediaQuery,mediaOldest]);
+  const activeMedia=mediaResult?.key===mediaKey?mediaResult:null;
+  function moreMedia(){if(!activeMedia?.hasMore||mediaLoading)return;setMediaRequest({key:mediaKey,offset:activeMedia.posts.length,retry:0});}
+  function retryMedia(){setMediaRequest(old=>({key:mediaKey,offset:mediaOffset,retry:old.retry+1}));}
   const [deleteCandidate,setDeleteCandidate]=useState<string|null>(null);
   const [postMenu,setPostMenu]=useState<string|null>(null);
   const currentTeam=useRef(team.id);
@@ -135,7 +154,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter(readNavigationView(friendlyViewKey,"PENDING"));
     setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
     mutationRef.current=false;uploadRef.current=false;
-    setData(null);setLoadedDataKey(null);
+    setData(null);setLoadedDataKey(null);setMediaResult(null);setMediaRequest({key:"",offset:0,retry:0});
     setStatSection("PERFORMANCE");setStatCompetition("ALL");
     setStatSeason("ALL");setStatRange("ALL");setStatMetric("GOALS");
     setStatSearch("");
@@ -266,16 +285,14 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   function newPost(){resetPost();setComposerOpen(true);setMediaSection("POSTS");}
   function newPhoto(){resetPost();setPhotoMode(true);setComposerOpen(true);void selectPhoto();}
   function newAnnouncement(){setAnnouncementOpen(true);}
-  function sharePost(post:TeamGrowthPost){void Share.share({message:[team.name,post.body].filter(Boolean).join("\n\n")}).catch(()=>{});}
+  function sharePost(post:TeamGrowthPost){void Share.share({message:[team.name,post.body,post.imageUrl?resolveMediaImageUrl(post.imageUrl):null].filter(Boolean).join("\n\n")}).catch(()=>{});}
   function confirmRemovePhoto(post:TeamGrowthPost){if(!post.body.trim()){Alert.alert(tr("phase5ConfirmDelete"),l("This photo is the entire post. Delete the post instead.","این عکس تمام پست است. خود پست را حذف کنید.","دا عکس ټول پوسټ دی. پوسټ ړنګ کړئ."));return;}Alert.alert(tr("removePhoto"),l("Remove only the image and keep the text?","فقط عکس حذف شود و متن باقی بماند؟","یوازې عکس لرې او متن وساتل شي؟"),[{text:t("common.cancel"),style:"cancel"},{text:tr("removePhoto"),style:"destructive",onPress:()=>void execute(()=>teamGrowthApi.updatePost(token,team.id,post.id,{body:post.body,imageUrl:null}),()=>setPhotoViewer(null))}]);}
-  const shownPosts=useMemo(()=>(data?.posts??[]).filter(post=>
-    (postFilter==="ALL"||postFilter==="PHOTOS"&&!!post.imageUrl||postFilter==="TEXT"&&!post.imageUrl)&&
-    post.body.toLowerCase().includes(postQuery.trim().toLowerCase())).sort((a,b)=>(postOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,postFilter,postQuery,postOldest]);
-  const photos=useMemo(()=>(data?.posts??[]).filter(p=>!!p.imageUrl).sort((a,b)=>(photoOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,photoOldest]);
+  const shownPosts=mediaSection==="POSTS"?activeMedia?.posts??[]:[];
+  const photos=mediaSection==="PHOTOS"?activeMedia?.posts??[]:shownPosts.filter(p=>!!p.imageUrl);
   const photoGroups=useMemo(()=>{const groups=new Map<string,TeamGrowthPost[]>();for(const p of photos){const key=calendarMonthKey(p.publishedAt,language);groups.set(key,[...(groups.get(key)??[]),p]);}return [...groups.entries()];},[photos,language]);
   const viewedPhotoIndex=photos.findIndex(p=>p.id===photoViewer);
   const viewedPhoto=photos[viewedPhotoIndex];
-  const viewedPost=data?.posts.find(p=>p.id===postDetail);
+  const viewedPost=activeMedia?.posts.find(p=>p.id===postDetail)??data?.posts.find(p=>p.id===postDetail);
   const analytics=data?.stats.analytics;
   const analyticsFilters:AnalyticsFilters=useMemo(()=>({competitionId:statCompetition,season:statSeason,range:statRange}),[statCompetition,statSeason,statRange]);
   const scoped=useMemo(()=>analytics?scopedTeamAnalytics(analytics,team.id,analyticsFilters):null,[analytics,team.id,analyticsFilters]);
@@ -286,7 +303,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const chart=managerChartPage(monthly,chartPage,width,fontScale);
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
   useSmartBackGuard(Boolean(showChallengeForm||composerOpen),busy||uploading||draftBusy);
-  const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
+  const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=activeMedia?.posts.find(p=>p.id===postEditing)??data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
   const filteredPlayers=rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)
     .filter(player=>player.displayName.toLowerCase().includes(statSearch.trim().toLowerCase()));
@@ -328,7 +345,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
           </View>
           {draftAvailable&&mediaSection==="POSTS"?<Card style={styles.compactCard}><View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button testID="tm6-restore-draft" variant="secondary" label={t("tm6.resumeDraft")} loading={draftBusy} onPress={()=>void restoreDraft()}/><Button variant="ghost" label={t("tm6.discardDraft")} disabled={draftBusy} onPress={()=>void discardDraft()}/></View><AppText variant="caption" muted>{t("tm6.draftDeviceHint")}</AppText></Card>:null}
         </View>
-        <Options items={[{id:"POSTS",name:t("tm93.posts")+" ("+data.posts.length+")"},{id:"PHOTOS",name:t("tm93.photos")+" ("+photos.length+")"},{id:"ANNOUNCEMENTS",name:t("tm93.announcements")+" ("+data.announcements.length+")"}]}
+        <Options items={[{id:"POSTS",name:t("tm93.posts")+" ("+(activeMedia?.postTotal??mediaResult?.postTotal??data.posts.length)+")"},{id:"PHOTOS",name:t("tm93.photos")+" ("+(activeMedia?.photoTotal??mediaResult?.photoTotal??data.posts.filter(p=>!!p.imageUrl).length)+")"},{id:"ANNOUNCEMENTS",name:t("tm93.announcements")+" ("+data.announcements.length+")"}]}
           current={mediaSection} onChange={id=>{setMediaSection(id as typeof mediaSection);setPostMenu(null);}}/>
         {mediaSection==="POSTS"||composerOpen?<>
           {composerOpen?<Modal visible animationType="slide" onRequestClose={closeComposer}>
@@ -370,13 +387,15 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
               disabled={busy||uploading||draftBusy} onPress={closeComposer}/>
           </Card></ScrollView></SafeAreaView></Modal>:null}
           {mediaSection==="POSTS"?<Card testID="tm6-published-posts" style={styles.mediaList}>
-            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("publishedPosts")} ({data.posts.length})</AppText>
+            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("publishedPosts")} ({activeMedia?.postTotal??data.posts.length})</AppText>
             <TextField compact hideLabel testID="tm6-post-search" label={t("tm6.searchPosts")}
               value={postQuery} onChangeText={setPostQuery} maxLength={100}/>
             <Options label={t("tm6.filter.ALL")} current={postFilter} onChange={next=>setPostFilter(next as typeof postFilter)}
               items={["ALL","PHOTOS","TEXT"].map(id=>({id,name:t(`tm6.filter.${id}` as never)}))}/>
-            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("tm6.results",{count:shownPosts.length})}</AppText><Button variant="ghost" label={postOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPostOldest(v=>!v)}/></View>
-            {!shownPosts.length?<AppText muted>{data.posts.length?t("tm6.noMatches"):tr("noPosts")}</AppText>:null}
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("tm6.results",{count:activeMedia?.total??0})}</AppText><Button variant="ghost" label={postOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPostOldest(v=>!v)}/></View>
+            {mediaLoading&&!activeMedia?<DataLoadingState variant="list" minHeight={150}/>:null}
+            {mediaError?<Button label={t("common.retry")} variant="secondary" onPress={retryMedia}/>:null}
+            {!mediaLoading&&!mediaError&&!shownPosts.length?<AppText muted>{activeMedia?.postTotal?t("tm6.noMatches"):tr("noPosts")}</AppText>:null}
             {shownPosts.map(post=><View style={styles.postCard} key={post.id}>
               <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 {teamLogo?<Image source={{uri:teamLogo}} style={styles.postLogo}/>:<Ionicons name="shield-checkmark-outline" size={20} color={colors.primary}/>}
@@ -399,6 +418,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                   onPress={()=>router.push({pathname:"/posts/[postId]/comments",params:{postId:post.id}})}/>
               </View>
             </View>)}
+            {activeMedia?.hasMore?<Button label={l("Load more","بیشتر","نور")} variant="secondary" loading={mediaLoading} disabled={mediaLoading} onPress={moreMedia}/>:null}
             {deleteCandidate?<Card style={{borderColor:colors.danger}}>
               <AppText weight="semibold">{tr("phase5ConfirmDelete")}</AppText>
               <View style={styles.actions}>
@@ -415,9 +435,10 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
         {mediaSection==="PHOTOS"?<>
           <Card style={styles.compactCard}>
             <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("phase5Photos")}</AppText>
-            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{photos.length} {t("tm93.photos")}</AppText><Button variant="ghost" label={photoOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPhotoOldest(v=>!v)}/></View>
-            {!photos.length?<AppText muted>{tr("phase5NoPhotos")}</AppText>:photoGroups.map(([month,items])=><View key={month} style={{gap:4}}><AppText variant="caption" weight="semibold" forceLtr>{month}</AppText><View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{items.map(post=><Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")} onPress={()=>setPhotoViewer(post.id)} style={styles.photoTile}><Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl!}} style={styles.photoImage} resizeMode="cover"/></Pressable>)}</View></View>)}
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{activeMedia?.total??0} {t("tm93.photos")}</AppText><Button variant="ghost" label={photoOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setPhotoOldest(v=>!v)}/></View>
+            {mediaLoading&&!activeMedia?<DataLoadingState variant="list" minHeight={150}/>:null}{mediaError?<Button label={t("common.retry")} variant="secondary" onPress={retryMedia}/>:null}{!photos.length&&!mediaLoading&&!mediaError?<AppText muted>{tr("phase5NoPhotos")}</AppText>:photoGroups.map(([month,items])=><View key={month} style={{gap:4}}><AppText variant="caption" weight="semibold" forceLtr>{month}</AppText><View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{items.map(post=><Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")} onPress={()=>setPhotoViewer(post.id)} style={styles.photoTile}><Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl!}} style={styles.photoImage} resizeMode="cover"/></Pressable>)}</View></View>)}
           </Card>
+          {activeMedia?.hasMore?<Button label={l("Load more","بیشتر","نور")} variant="secondary" loading={mediaLoading} disabled={mediaLoading} onPress={moreMedia}/>:null}
         </>:mediaSection==="ANNOUNCEMENTS"?<>
           <TeamAnnouncementWorkspace key={scope} teamId={team.id} token={token} userId={session?.user.id??""} canWrite={canWrite}
             items={data.announcements} createRequested={announcementOpen} onCreateHandled={()=>setAnnouncementOpen(false)}
