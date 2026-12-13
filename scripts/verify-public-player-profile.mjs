@@ -13,36 +13,15 @@ function includes(s,tokens,scope){
   for(const token of tokens)assert.ok(s.includes(token),scope+" missing: "+token);
 }
 includes(profile,[
-  'testID="public-player-hero"',
-  'testID="public-player-verified-stats"',
-  'testID="public-player-teams"',
-  'testID="public-player-primary-team"',
-  'testID={"public-player-team-"+team.id}',
-  'resolveMediaImageUrl(player.imageUrl)','resolveMediaImageUrl(team.logoUrl)',
-  'style={styles.cover}','style={compact?styles.compactAvatar:styles.avatarOuter}',
-  'player.publicDisplayName','player.position',
-  't(`teams.position.${player.position}` as never)',
-  't(`teams.role.${team.role}` as never)',
-  't("teams.currentTeams")',
-  'router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})',
-  'useFocusEffect(useCallback(()=>{',
-  'const request=++generation.current',
-  'setPlayer(null);setLoading(true);setError(null)',
-  'if(result.player.userId!==id)throw',
-  'if(generation.current!==request)return',
-  'return()=>{generation.current++;controller.abort();}',
-  'teamApi.publicPlayer(id,controller.signal)',
-  'teamPublicApi.highlights(team.id,id,controller.signal)',
-  'Promise.allSettled(',
-  'publicPlayerVerifiedStats(result.player,ok)',
-  'setStatsError(ok.length!==settled.length)',
-  'verified.total?',
-  't("publicPlayer.statsUnavailable")',
-  't("publicPlayer.statsEmpty")',
-  't("publicPlayer.statsExplanation")',
-  'setRetry(value=>value+1)',
+  'testID="public-player-hero"','testID="public-player-verified-stats"','testID="public-player-teams"','testID="public-player-primary-team"',
+  'testID={"public-player-team-"+team.id}','resolveMediaImageUrl(url)','url={player.imageUrl}','url={team.logoUrl}','CompactActionHeader',
+  'player.publicDisplayName','player.position','t(`teams.position.${player.position}` as never)','t(`teams.role.${team.role}` as never)',
+  'router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})','useFocusEffect(useCallback(()=>{','const request=++generation.current',
+  'setPlayer(null);setLoading(true);setError(null)','if(result.player.userId!==id)throw','if(generation.current!==request)return',
+  'return()=>{generation.current++;controller.abort();}','teamApi.publicPlayer(id,controller.signal)','publicCareerTotals(records)',
+  'publicCareerRows(records','t("publicPlayer.statsUnavailable")','t("publicPlayer.statsEmpty")','t("phase96.publicScope")','setRetry(value=>value+1)',
   'onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:firstTeam.id}})}',
-], "Public Player profile hero / accessible real data");
+], "Public Player profile compact identity / verified career");
 includes(source,[
   'permitted=new Set(player.teams.map(team=>team.id))',
   'candidate.userId===player.userId',
@@ -78,7 +57,7 @@ assert.ok(!profile.includes("fakeStats")&&!profile.includes("dummyPlayer"),
 assert.ok(client.includes('new URLSearchParams({playerId})'));
 assert.ok(server.includes('playerId?eq(playerMatchStats.playerUserId,playerId):undefined'));
 assert.ok(repo.includes('!publicRoster||record.privacy==="PUBLIC"'));
-assert.ok(profile.includes('controller.abort()')&&profile.includes('publicPlayer.statsPartial'));
+assert.ok(profile.includes('controller.abort()')&&profile.includes('recordLimitReached'));
 const cache=read("apps/mobile/src/lib/api-cache.ts");
 assert.ok(cache.includes('if (pathname === "/api/v1/teams/mine") return null;'));
 console.log("Public player profile verified: modern hero, resolved images, current-team cards, verified-only stats, safe fallback/retry, locale, revalidation and privacy.");

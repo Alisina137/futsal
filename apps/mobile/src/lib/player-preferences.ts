@@ -15,8 +15,8 @@ export function normalizePlayerPreferences(input:PlayerPreferenceDraft):PlayerPr
 }
 export function playerPreferencesChanged(current:PlayerPreferenceDraft,saved:PlayerPreferenceDraft){
   const a=normalizePlayerPreferences(current),b=normalizePlayerPreferences(saved);
-  return (Object.keys(a) as Array<keyof PlayerPreferenceDraft>)
-    .some(key=>a[key]!==b[key]);
+  return (Array.from(new Set([...Object.keys(a),...Object.keys(b)])) as Array<keyof PlayerPreferenceDraft>)
+    .some(key=>key==="publicCareerDetails"?(a[key]??false)!==(b[key]??false):a[key]!==b[key]);
 }
 export function playerPreferencesValid(input:PlayerPreferenceDraft){
   const clean=normalizePlayerPreferences(input);
