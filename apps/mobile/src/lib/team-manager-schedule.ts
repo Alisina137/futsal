@@ -116,3 +116,49 @@ export function matchFilterAllows(status:string,filter:string,startsAt:string|nu
   if(filter==="TODAY")return !!startsAt&&kabulDay(startsAt)===today;
   return false;
 }
+
+/** Calendar grid shares the same Kabul civil day and locale-month policy as the agenda. */
+export function managerMonthGrid(focusIso:string,language:string){
+  const month=calendarMonthKey(focusIso,language);
+  const start=dayAsUtcNoon(kabulDay(focusIso));
+  for(let i=0;i<32;i++){
+    const prior=new Date(start);prior.setUTCDate(prior.getUTCDate()-1);
+    if(calendarMonthKey(prior.toISOString(),language)!==month)break;
+    start.setUTCDate(start.getUTCDate()-1);
+  }
+  const cursor=dayAsUtcNoon(calendarWeekStart(start.toISOString(),language));
+  const weeks:Array<Array<{day:string;inMonth:boolean}>>=[];
+  for(let row=0;row<6;row++){
+    const week=Array.from({length:7},()=>{
+      const day=kabulDay(cursor.toISOString());
+      const inMonth=calendarMonthKey(cursor.toISOString(),language)===month;
+      cursor.setUTCDate(cursor.getUTCDate()+1);
+      return {day,inMonth};
+    });
+    if(!week.some(item=>item.inMonth))break;
+    weeks.push(week);
+  }
+  return weeks;
+}
+/** Preserve unknown fixture dates without guessing and group real timestamps by Kabul day. */
+export function groupByManagerDay<T>(rows:readonly T[],timestamp:(row:T)=>string|null){
+  const groups=new Map<string,T[]>();
+  for(const row of rows){
+    const iso=timestamp(row);
+    const key=iso&&Number.isFinite(Date.parse(iso))?kabulDay(iso):"UNSCHEDULED";
+    const values=groups.get(key)??[];values.push(row);groups.set(key,values);
+  }
+  return [...groups.entries()].sort(([a],[b])=>a==="UNSCHEDULED"?1:b==="UNSCHEDULED"?-1:a.localeCompare(b)).map(([day,items])=>({day,rows:[...items].sort((a,b)=>(timestamp(a)??"").localeCompare(timestamp(b)??""))}));
+}
+/** Count each active member exactly once; exclude departed players and invalid responses. */
+export function managerAttendanceCounts(memberIds:readonly string[],responses:readonly {userId:string;availability:string}[]){
+  const members=new Set(memberIds);
+  const valid=new Map<string,string>();
+  for(const response of responses)if(members.has(response.userId)&&["AVAILABLE","UNAVAILABLE","UNSURE"].includes(response.availability))valid.set(response.userId,response.availability);
+  const counts=[0,0,0,0];
+  for(const id of members){
+    const index=["AVAILABLE","UNAVAILABLE","UNSURE"].indexOf(valid.get(id)??"");
+    counts[index<0?3:index]!++;
+  }
+  return counts;
+}

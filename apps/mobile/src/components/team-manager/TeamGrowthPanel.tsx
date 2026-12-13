@@ -81,6 +81,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [challengeVenue,setChallengeVenue]=useState("");
   const [challengeMessage,setChallengeMessage]=useState("");
   const [showChallengeForm,setShowChallengeForm]=useState(false);
+  const closeChallenge=()=>{
+    if(busy)return;
+    const discard=()=>{setChallengeTarget("");setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);setError(null);};
+    if(challengeTarget||challengeSearch.trim()||challengeTime||challengeVenue.trim()||challengeMessage.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();
+  };
   const [challengeFilter,setChallengeFilter]=useState<"PENDING"|"ACCEPTED"|"HISTORY"|"ALL">("PENDING");
   const [cancelChallengeId,setCancelChallengeId]=useState<string|null>(null);
   const [mediaSection,setMediaSection]=useState<"POSTS"|"PHOTOS"|"ANNOUNCEMENTS">("POSTS");
@@ -574,35 +579,32 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
       </View>:null}
 
       {tab==="matches"?<>
-        <Card><AppText variant="bodyLarge" weight="bold">{tr("friendlyChallenges")}</AppText>
-          <AppText variant="caption" muted>{tr("friendlyHelp")}</AppText>
-          <Button label={tr("newChallenge")} disabled={!canWrite} onPress={()=>setShowChallengeForm(x=>!x)}/>
-          {showChallengeForm?<View style={{gap:spacing.md}}>
-            <TextField label={tr("findOpponent")} value={challengeSearch} onChangeText={setChallengeSearch}/>
-            <Options label={tr("findOpponent")} items={discovery.map(c=>({id:c.id,name:c.name+" · "+c.city}))}
-              current={challengeTarget} onChange={setChallengeTarget}/>
+        <Card style={styles.friendlyCard}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("friendlyChallenges")}</AppText><Button label={tr("newChallenge")} variant="ghost" style={styles.friendlyAction} labelStyle={styles.friendlyLabel} disabled={!canWrite||busy} onPress={()=>{setError(null);setShowChallengeForm(true);}}/></View>
+          {showChallengeForm?<Modal visible animationType="slide" onRequestClose={closeChallenge}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("newChallenge")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeChallenge} style={styles.menuButton}><Ionicons name="close" size={20} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:8,padding:10}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("friendlyHelp")}</AppText>
+            <TextField compact label={tr("findOpponent")} value={challengeSearch} onChangeText={setChallengeSearch}/>
+            <OptionSelect compact label={tr("findOpponent")} options={discovery.map(c=>({value:c.id,label:c.name+" · "+c.city}))} value={challengeTarget} onChange={setChallengeTarget}/>
             {challengeTarget?<AppText variant="caption" muted>{tr("chosen")}: {teams.find(x=>x.id===challengeTarget)?.name}</AppText>:null}
             <DateTimePickerField label={tr("proposedTime")} value={challengeTime} minimumDate={new Date(Date.now()+30*60_000)}
               onChange={setChallengeTime}/>
-            <TextField label={tr("venueName")} value={challengeVenue} onChangeText={setChallengeVenue}/>
-            <TextField label={tr("challengeMessage")} value={challengeMessage} multiline onChangeText={setChallengeMessage}/>
+            <TextField compact label={tr("venueName")} value={challengeVenue} onChangeText={setChallengeVenue}/>
+            <TextField compact label={tr("challengeMessage")} value={challengeMessage} multiline onChangeText={setChallengeMessage}/>
             <Button label={tr("sendChallenge")} loading={busy} disabled={!canWrite||busy||!challengeTarget||
               !challengeTime||Date.parse(challengeTime)<Date.now()+30*60_000}
               onPress={()=>void execute(()=>teamGrowthApi.challenge(token,team.id,{
                 toTeamId:challengeTarget,proposedAt:challengeTime,
                 venueName:challengeVenue.trim()||null,message:challengeMessage.trim()||null,
-              }),()=>{setChallengeTarget("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);})}/>
-          </View>:null}
-          <Options label={t("tm5.friendlyPending")} items={[
-            {id:"PENDING",name:t("tm5.friendlyPending")},
-            {id:"ACCEPTED",name:t("tm5.friendlyAccepted")},
-            {id:"HISTORY",name:t("tm5.friendlyHistory")},
-            {id:"ALL",name:t("tm5.matchStatus.ALL")},
-          ]} current={challengeFilter} onChange={v=>setChallengeFilter(v as typeof challengeFilter)}/>
+              }),()=>{setChallengeTarget("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setChallengeSearch("");setShowChallengeForm(false);})}/>
+            <Button label={t("common.cancel")} variant="ghost" onPress={closeChallenge} disabled={busy}/>
+          </ScrollView></SafeAreaView></Modal>:null}
+          <OptionSelect compact label={t("tm5.friendlyPending")} hideLabel options={[
+            {value:"PENDING",label:t("tm5.friendlyPending")},
+            {value:"ACCEPTED",label:t("tm5.friendlyAccepted")},
+            {value:"HISTORY",label:t("tm5.friendlyHistory")},
+            {value:"ALL",label:t("tm5.matchStatus.ALL")},
+          ]} value={challengeFilter} onChange={v=>setChallengeFilter(v as typeof challengeFilter)}/>
           {!filteredChallenges.length?<AppText muted>{tr("noChallenges")}</AppText>:null}
-          {filteredChallenges.map(c=><View key={c.id} style={styles.item}>
-            <AppText weight="semibold">{c.opponentName}</AppText>
-            <AppText variant="caption" muted>{date(c.proposedAt)} · {tr("status."+c.status)}</AppText>
+          {filteredChallenges.map(c=><View key={c.id} style={styles.friendlyItem}>
+            <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="shield-outline" size={20} color={colors.primary}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.friendlyLabel}>{c.opponentName}</AppText><AppText variant="caption" muted>{date(c.proposedAt)}</AppText></View><AppText variant="caption" style={{flexShrink:1,color:c.status==="ACCEPTED"?colors.success:c.status==="PENDING"?colors.warning:colors.textMuted}}>{tr("status."+c.status)}</AppText></View>
             {c.venueName?<AppText variant="caption">{c.venueName}</AppText>:null}
             {c.message?<AppText>{c.message}</AppText>:null}
             {c.status==="ACCEPTED"?<AppText variant="caption" muted>{t("tm5.friendlyAcceptedHint")}</AppText>:null}
@@ -635,6 +637,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   </View>;
 }
 const styles=StyleSheet.create({
+  friendlyCard:{padding:10,gap:6,borderRadius:8},
+  friendlyItem:{borderWidth:1,borderColor:colors.border,borderRadius:8,padding:8,gap:5},
+  friendlyLabel:{fontSize:13,lineHeight:18},
+  friendlyAction:{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6},
+  friendlyScreen:{flex:1,backgroundColor:colors.background},
   composerScreen:{flex:1,backgroundColor:colors.background,paddingTop:spacing.lg},
   menuButton:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"},
   monthColumn:{width:64,alignItems:"center",gap:spacing.xs},

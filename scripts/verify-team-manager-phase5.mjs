@@ -27,7 +27,7 @@ check(ops,[
  'testID="tm5-program-availability"','testID="tm5-activity-conflict"',
  'findScheduleConflicts({...activity,excludeActivityId:editingActivity}',
  'saveConflicts.length>0','validActivityTimes',
- 'unansweredPlayerCount(activeMembers.map(m=>m.userId),item.rsvps.map(x=>x.userId))',
+ 'managerAttendanceCounts(activeMembers.map(m=>m.userId),item.rsvps)',
  'testID="tm5-delete-confirm"',
  'overlapsCalendarPeriod(iso,end,cursor.toISOString(),view,language)',
  'advanceCalendarDate(value.toISOString(),view,delta,language)',
