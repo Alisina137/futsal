@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDirectoryItemDto,TeamInvitationDto,TeamListItemDto,PlayerPosition} from "@leaguekick/contracts";
 import {router,useFocusEffect} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {Image,Pressable,ScrollView,StyleSheet,View,useWindowDimensions,type LayoutChangeEvent} from "react-native";
+import {Alert,Image,Modal,Pressable,ScrollView,StyleSheet,View,useWindowDimensions,type LayoutChangeEvent} from "react-native";
 import {ApiRequestError,playerDashboardApi,teamApi,resolveMediaImageUrl,
   type PlayerDashboardOverview,type PlayerDashboardPreferences} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
@@ -19,6 +19,8 @@ import {TextField} from "../ui/TextField";
 import {PlayerActivityTabs} from "./PlayerActivityTabs";
 import {PlayerCareerTabs} from "./PlayerCareerTabs";
 import {WhatsAppGroupButton} from "../ui/WhatsAppGroupButton";
+import {OptionSelect} from "../ui/OptionSelect";
+import {useBackInterceptor} from "../../hooks/useSmartBackGuard";
 import {useVisibleTab} from "../../hooks/useVisibleTab";
 import {normalizePlayerPreferences,playerPreferencesChanged,playerPreferencesValid}
   from "../../lib/player-preferences";
@@ -96,6 +98,16 @@ function SectionNavigation<T extends NestedTab>({kind,items,selected,onSelect}:{
     </ScrollView>
   </View>;
 }
+function SettingRow({label,value,icon,onPress}:{label:string;value?:string|undefined;icon:keyof typeof Ionicons.glyphMap;onPress:()=>void}){
+  const {isRTL}=useLocale();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+    style={({pressed})=>[styles.settingLink,{flexDirection:isRTL?"row-reverse":"row"},pressed&&styles.optionPressed]}>
+    <Ionicons name={icon} size={20} color={colors.primary}/>
+    <AppText weight="medium" style={{flex:1}}>{label}</AppText>
+    {value?<AppText variant="caption" muted numberOfLines={2} style={{maxWidth:"36%"}}>{value}</AppText>:null}
+    <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={18} color={colors.textMuted}/>
+  </Pressable>;
+}
 function Stat({value,label,icon}:{value:number;label:string;icon:keyof typeof Ionicons.glyphMap}){
   return <View style={styles.stat}>
     <View style={styles.statIcon}><Ionicons name={icon} size={19} color={colors.primary}/></View>
@@ -112,14 +124,15 @@ function OverviewTitle({icon,label}:{icon:keyof typeof Ionicons.glyphMap;label:s
 }
 export function PlayerDashboard(){
   const {session}=useAuth(),{t,isRTL,language}=useLocale();
-  const {height:viewportHeight}=useWindowDimensions();
+  const {height:viewportHeight,width,fontScale}=useWindowDimensions();
+  const compactTabs=width>=360&&fontScale<=1.15&&!isRTL;
   const token=session?.accessToken;
   const tokenRef=useRef(token);tokenRef.current=token;
   const actionRef=useRef(false);
   const tr=(key:string)=>t(`pd1.${key}` as never);
   const date=(s:string)=>language==="en"?formatCompetitionDateTime(s,language):careerDateTime(s,language);
   const [tab,setTab]=useState<Section>("overview");
-  const [activityTab,setActivityTab]=useState<ActivityTab>("competitions");
+  const [activityTab,setActivityTab]=useState<ActivityTab>("schedule");
   const [careerTab,setCareerTab]=useState<CareerTab>("statistics");
   const [storedData,setData]=useState<PlayerDashboardOverview|null>(null);
   const [loadedActor,setLoadedActor]=useState<string|null>(null);
@@ -141,6 +154,8 @@ export function PlayerDashboard(){
   const [teamPanel,setTeamPanel]=useState<"MINE"|"INVITES"|"REQUESTS"|"FIND">("MINE");
   const [busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true);
   const [error,setError]=useState<string|null>(null),[message,setMessage]=useState<string|null>(null);
+  const [teamMenu,setTeamMenu]=useState<string|null>(null);
+  const [settingsEditor,setSettingsEditor]=useState<"biography"|"location"|"playing"|null>(null);
   const [confirmLeave,setConfirmLeave]=useState<string|null>(null);
   const [confirmDecline,setConfirmDecline]=useState<string|null>(null);
   const [confirmCancelRequest,setConfirmCancelRequest]=useState<string|null>(null);
@@ -156,7 +171,7 @@ export function PlayerDashboard(){
   useEffect(()=>{const id=requestAnimationFrame(()=>focusTab(tab));return()=>cancelAnimationFrame(id);},[tab,focusTab]);
   const choose=(id:Section)=>{
     if(id!==tab)setTab(id);
-    focusTab(id,true);setConfirmLeave(null);
+    focusTab(id,true);setConfirmLeave(null);setTeamMenu(null);
   };
   // Restore the previous nested section when returning from another tab.
   useEffect(()=>{
@@ -168,9 +183,9 @@ export function PlayerDashboard(){
     setPreferences(emptyPreferences);setSavedPreferences(emptyPreferences);
     setSettingsError(null);setSettingsMessage(null);setTeamPanel("MINE");
     setTeamQuery("");setMemberQuery("");setRequestFilter("ALL");
-    setProvinceFilter("");setConfirmLeave(null);setConfirmDecline(null);
+    setProvinceFilter("");setConfirmLeave(null);setTeamMenu(null);setSettingsEditor(null);setConfirmDecline(null);
     setConfirmCancelRequest(null);setDirectoryError(null);setDirectoryLoading(false);
-    setActivityTab("competitions");setCareerTab("statistics");
+    setActivityTab("schedule");setCareerTab("statistics");
     setError(null);setMessage(null);
   },[session?.user.id,token]);
 
@@ -214,6 +229,23 @@ export function PlayerDashboard(){
     }finally{if(stillCurrent()){actionRef.current=false;setBusy(null);}}
   }
   const settingsDirty=playerPreferencesChanged(preferences,savedPreferences);
+  const closeSettingsEditor=()=>{
+    if(busy)return;
+    if(!settingsDirty){setSettingsEditor(null);return;}
+    Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[
+      {text:t("phase88.keepEditing"),style:"cancel"},
+      {text:t("phase88.discard"),style:"destructive",onPress:()=>{discardPreferences();setSettingsEditor(null);}}
+    ]);
+  };
+  useBackInterceptor(60,()=>{
+    if(busy)return true;
+    if(confirmLeave||confirmDecline||confirmCancelRequest||teamMenu){
+      setConfirmLeave(null);setConfirmDecline(null);setConfirmCancelRequest(null);setTeamMenu(null);return true;
+    }
+    if(tab==="teams"&&teamPanel!=="MINE"){setTeamPanel("MINE");return true;}
+    if(tab!=="overview"){choose("overview");return true;}
+    return false;
+  });
   const editPreferences=(patch:Partial<PlayerDashboardPreferences>)=>{
     preferencesDirtyRef.current=true;
     setPreferences(current=>({...current,...patch}));
@@ -239,6 +271,7 @@ export function PlayerDashboard(){
       setSavedPreferences(result.preferences);
       setPreferences(result.preferences);
       setSettingsMessage(t("pd1.saved"));
+      setSettingsEditor(null);
       setRefresh(value=>value+1);
     }catch(e){
       if(actorIdRef.current===actorId&&tokenRef.current===token)
@@ -272,8 +305,7 @@ export function PlayerDashboard(){
     .filter(x=>x.status==="PENDING"&&Date.parse(x.expiresAt)>Date.now())
     .sort((a,b)=>Date.parse(a.expiresAt)-Date.parse(b.expiresAt));
   const pendingRequests=data?.requests.filter(x=>x.status==="PENDING")??[];
-  const memberTeams=teams.filter(x=>[x.name,x.city].some(v=>
-    (v??"").toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase())))
+  const memberTeams=teams.filter(x=>x.name.toLocaleLowerCase().includes(memberQuery.trim().toLocaleLowerCase()))
     .sort((a,b)=>Number(b.id===selected?.id)-Number(a.id===selected?.id));
   const visibleRequests=(data?.requests??[]).filter(x=>
     requestFilter==="ALL"||(requestFilter==="PENDING"?x.status==="PENDING":x.status!=="PENDING"));
@@ -282,14 +314,14 @@ export function PlayerDashboard(){
   const matches=data?.recentMatches??[];
   const discover=directory.filter(x=>x.status==="ACTIVE"&&
     (!provinceFilter||x.city===provinceFilter)&&
-    (!teamQuery.trim()||[x.name,x.city].some(v=>v.toLowerCase().includes(teamQuery.trim().toLowerCase()))))
+    (!teamQuery.trim()||x.name.toLocaleLowerCase().includes(teamQuery.trim().toLowerCase())))
     .slice(0,50);
   const cities=[...new Set(directory.map(x=>x.city).filter(Boolean))].sort();
   const profile=data?.profile;
   const hasManager=session?.user.roles.includes("TEAM_MANAGER")??false;
   const hasOwner=session?.user.roles.includes("VENUE_OWNER")??false;
 
-  return <Screen showHeader>
+  return <Screen showHeader fixedContent={<>
     <View style={[styles.identityRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <View style={styles.identityAvatar}>
         {profile?.imageUrl?<Image source={{uri:resolveMediaImageUrl(profile.imageUrl)??profile.imageUrl}} style={styles.avatarImage}/>:
@@ -317,13 +349,13 @@ export function PlayerDashboard(){
       onLayout={e=>{navViewport.current=e.nativeEvent.layout.width;focusTab(tab);}}
       onContentSizeChange={width=>{navWidth.current=width;focusTab(tab);}}
       contentContainerStyle={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm,
-        paddingHorizontal:spacing.sm,paddingVertical:spacing.xs,alignItems:"center"}}>
+        paddingHorizontal:0,paddingVertical:spacing.xs,alignItems:"center",flexGrow:1}}>
       {sections.map(item=><Pressable key={item.id} accessibilityRole="tab"
         accessibilityState={{selected:tab===item.id}}
         onLayout={(e:LayoutChangeEvent)=>{cells.current[item.id]=e.nativeEvent.layout;if(tab===item.id)focusTab(tab);}}
-        onPress={()=>choose(item.id)} style={[styles.navTab,tab===item.id&&styles.navActive]}>
+        onPress={()=>choose(item.id)} style={[styles.navTab,compactTabs&&[styles.navTabCompact,{width:Math.floor((Math.min(width,720)-64)/5)}],tab===item.id&&styles.navActive]}>
         <Ionicons name={item.icon} color={tab===item.id?colors.primary:colors.textMuted} size={18}/>
-        <AppText variant="caption" weight="semibold" style={tab===item.id?{color:colors.primary}:undefined}>
+        <AppText variant="caption" weight="semibold" numberOfLines={2} style={[{textAlign:"center",fontSize:11},tab===item.id?{color:colors.primary}:undefined]}>
           {tr("tab."+item.id)}
         </AppText>
       </Pressable>)}
@@ -332,7 +364,7 @@ export function PlayerDashboard(){
       selected={activityTab} onSelect={setActivityTab}/>:null}
     {tab==="career"?<SectionNavigation kind="career" items={careerTabs}
       selected={careerTab} onSelect={setCareerTab}/>:null}
-
+    </>} style={{paddingTop:spacing.sm}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {message?<Card style={{backgroundColor:colors.primarySoft}}>
@@ -343,64 +375,18 @@ export function PlayerDashboard(){
     {loading?<DataLoadingState variant="dashboard" minHeight={440}/>:data?<>
       {tab==="overview"?<View testID="player-overview-content" style={styles.overview}>
         <View style={styles.overviewHero}>
-          <View style={[styles.overviewIdentity,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            {profile?.imageUrl?<Image source={{uri:resolveMediaImageUrl(profile.imageUrl)??profile.imageUrl}}
-              style={styles.overviewAvatar}/>:
-              <View style={[styles.overviewAvatar,styles.overviewAvatarEmpty]}>
-                <Ionicons name="person-outline" size={30} color={colors.primary}/>
-              </View>}
-            <View style={styles.overviewIdentityText}>
-              <AppText variant="caption" muted>{tr("playerDashboard")}</AppText>
-              <AppText variant="title" weight="bold" numberOfLines={2}>
-                {profile?.publicDisplayName??session?.user.displayName??tr("playerDashboard")}
-              </AppText>
-              <View style={[styles.overviewLine,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <Ionicons name="shield-checkmark-outline" size={17} color={colors.primary}/>
-                <AppText weight="semibold" numberOfLines={2} style={{flex:1}}>
-                  {selected?.name??tr("noCurrentTeam")}</AppText>
-              </View>
-            </View>
-          </View>
           <View style={[styles.overviewChips,{flexDirection:isRTL?"row-reverse":"row"}]}>
             {profile?.position?<View style={styles.overviewChip}>
               <Ionicons name="football-outline" size={14} color={colors.primary}/>
-              <AppText variant="caption" weight="semibold">
-                {t(`teams.position.${profile.position}` as never)}</AppText>
+              <AppText variant="caption" weight="semibold">{t(`teams.position.${profile.position}` as never)}</AppText>
             </View>:null}
             {selectedRole?<View style={styles.overviewChip}>
-              <Ionicons name="person-outline" size={14} color={colors.primary}/>
-              <AppText variant="caption" weight="semibold">
-                {t(`teams.role.${selectedRole}` as never)}</AppText>
+              <AppText variant="caption" weight="semibold">{t(`teams.role.${selectedRole}` as never)}</AppText>
             </View>:null}
+            <Button label={tr("editProfile")} variant="ghost" style={{flex:1}} onPress={()=>router.push("/profile/player")}/>
           </View>
-          <View style={[styles.overviewActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button label={tr("editProfile")} style={styles.overviewAction}
-              variant="secondary" icon={<Ionicons name="create-outline" size={18} color={colors.primary}/>}
-              onPress={()=>router.push("/profile/player")}/>
-            <Button label={tr("myTeams")} style={styles.overviewAction}
-              variant="secondary" icon={<Ionicons name="people-outline" size={18} color={colors.primary}/>}
-              onPress={()=>choose("teams")}/>
-          </View>
-          {selected&&data.whatsappGroups?.[selected.id]?
-            <WhatsAppGroupButton url={data.whatsappGroups[selected.id]!}/>:null}
+          {selected&&data.whatsappGroups?.[selected.id]?<WhatsAppGroupButton url={data.whatsappGroups[selected.id]!}/>:null}
         </View>
-        <View testID="player-overview-stats" style={styles.stats}>
-          <Stat label={tr("matchesPlayed")} value={data.stats.matches} icon="football-outline"/>
-          <Stat label={tr("goals")} value={data.stats.goals} icon="radio-button-on-outline"/>
-          <Stat label={tr("assists")} value={data.stats.assists} icon="git-merge-outline"/>
-          <Stat label={tr("awards")} value={data.stats.awards} icon="trophy-outline"/>
-        </View>
-        <Card testID="player-dashboard-quick-actions" style={styles.overviewSection}>
-          <OverviewTitle icon="flash-outline" label={tr("quickActions")}/>
-          <View style={[styles.overviewActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button label={tr("openProgram")} variant="secondary" style={styles.overviewAction}
-              onPress={()=>{setActivityTab("schedule");choose("activity");}}/>
-            <Button label={tr("openCareer")} variant="secondary" style={styles.overviewAction}
-              onPress={()=>{setCareerTab("statistics");choose("career");}}/>
-            <Button label={tr("openNotifications")} variant="secondary"
-              style={styles.overviewAction} onPress={()=>router.push("/notifications")}/>
-          </View>
-        </Card>
         <Card style={styles.overviewSection}>
           <OverviewTitle icon="calendar-outline" label={tr("nextMatch")}/>
           {data.nextMatch?<View style={styles.sectionBody}>
@@ -424,6 +410,23 @@ export function PlayerDashboard(){
             <Ionicons name="calendar-clear-outline" size={22} color={colors.textMuted}/>
             <AppText muted style={{flex:1}}>{tr("noNextMatch")}</AppText>
           </View>}
+        </Card>
+        <View testID="player-overview-stats" style={styles.stats}>
+          <Stat label={tr("matchesPlayed")} value={data.stats.matches} icon="football-outline"/>
+          <Stat label={tr("goals")} value={data.stats.goals} icon="radio-button-on-outline"/>
+          <Stat label={tr("assists")} value={data.stats.assists} icon="git-merge-outline"/>
+          <Stat label={tr("awards")} value={data.stats.awards} icon="trophy-outline"/>
+        </View>
+        <Card testID="player-dashboard-quick-actions" style={styles.overviewSection}>
+          <OverviewTitle icon="flash-outline" label={tr("quickActions")}/>
+          <View style={[styles.overviewActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            <Button label={tr("openProgram")} variant="secondary" style={styles.overviewAction}
+              onPress={()=>{setActivityTab("schedule");choose("activity");}}/>
+            <Button label={tr("openCareer")} variant="secondary" style={styles.overviewAction}
+              onPress={()=>{setCareerTab("statistics");choose("career");}}/>
+            <Button label={tr("openNotifications")} variant="secondary"
+              style={styles.overviewAction} onPress={()=>router.push("/notifications")}/>
+          </View>
         </Card>
         <Card style={styles.overviewSection}>
           <OverviewTitle icon="notifications-outline" label={tr("needsAttention")}/>
@@ -470,11 +473,12 @@ export function PlayerDashboard(){
         </Card>
         <Card style={styles.overviewSection}>
           <OverviewTitle icon="stats-chart-outline" label={tr("recentPerformance")}/>
+          <Button label={tr("openCareer")} variant="ghost" onPress={()=>{setCareerTab("history");choose("career");}}/>
           {matches.length===0?<View style={[styles.overviewEmpty,{flexDirection:isRTL?"row-reverse":"row"}]}>
             <Ionicons name="stats-chart-outline" size={22} color={colors.textMuted}/>
             <AppText muted style={{flex:1}}>{tr("noRecentMatches")}</AppText>
           </View>:null}
-          {matches.map(match=><View key={match.matchId} style={styles.overviewItem}>
+          {matches.slice(0,3).map(match=><View key={match.matchId} style={styles.overviewItem}>
             <AppText variant="caption" muted>
               {match.startsAt?date(match.startsAt):tr("unscheduled")}</AppText>
             <View style={[styles.performanceRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -492,27 +496,15 @@ export function PlayerDashboard(){
       </View>:null}
 
       {tab==="teams"?<>
-        <Choice selected={teamPanel} onSelect={v=>{
-            setTeamPanel(v as typeof teamPanel);setConfirmDecline(null);setConfirmCancelRequest(null);
-          }}
-          items={["MINE","INVITES","REQUESTS","FIND"].map(id=>({id,label:tr("teamPanel."+id)}))}/>
-        <View testID="player-team-summary" style={[styles.teamSummary,
-          {flexDirection:isRTL?"row-reverse":"row"}]}>
-          {([
-            {id:"MINE",count:teams.length,icon:"shield-outline"},
-            {id:"INVITES",count:pendingInvites.length,icon:"mail-unread-outline"},
-            {id:"REQUESTS",count:pendingRequests.length,icon:"hourglass-outline"},
-          ] as const).map(item=><Pressable key={item.id} accessibilityRole="button"
-            accessibilityLabel={tr("teamPanel."+item.id)+": "+item.count}
-            accessibilityState={{selected:teamPanel===item.id}}
-            onPress={()=>setTeamPanel(item.id)}
-            style={[styles.teamSummaryCard,teamPanel===item.id&&styles.teamSummaryActive]}>
-            <Ionicons name={item.icon} size={20} color={colors.primary}/>
-            <AppText forceLtr variant="bodyLarge" weight="bold"
-              style={styles.teamSummaryNumber}>{item.count}</AppText>
-            <AppText variant="caption" numberOfLines={2}
-              style={styles.teamSummaryLabel}>{tr("teamPanel."+item.id)}</AppText>
-          </Pressable>)}
+        <View testID="player-team-summary">
+          <Choice selected={teamPanel} onSelect={v=>{
+            setTeamPanel(v as typeof teamPanel);setConfirmDecline(null);setConfirmCancelRequest(null);setTeamMenu(null);
+          }} items={[
+            {id:"MINE",label:tr("teamPanel.MINE")+" ("+teams.length+")"},
+            {id:"INVITES",label:tr("teamPanel.INVITES")+" ("+pendingInvites.length+")"},
+            {id:"REQUESTS",label:tr("teamPanel.REQUESTS")+" ("+pendingRequests.length+")"},
+            {id:"FIND",label:tr("teamPanel.FIND")}
+          ]}/>
         </View>
         {teamPanel==="MINE"?<>
           <View style={[styles.teamListHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -547,6 +539,11 @@ export function PlayerDashboard(){
                       {team.city}</AppText>
                   </View>
                 </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr("tab.more")}
+                  accessibilityState={{expanded:teamMenu===team.id}} style={styles.alertButton}
+                  onPress={()=>{setTeamMenu(teamMenu===team.id?null:team.id);setConfirmLeave(null);}}>
+                  <Ionicons name="ellipsis-vertical" size={20} color={colors.textMuted}/>
+                </Pressable>
               </View>
               <View style={[styles.teamBadges,{flexDirection:isRTL?"row-reverse":"row"}]}>
                 <View style={styles.memberRoleBadge}>
@@ -572,7 +569,7 @@ export function PlayerDashboard(){
                   icon={<Ionicons name="calendar-outline" size={18} color={colors.primary}/>}
                   onPress={()=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId:team.id}})}/>
               </View>
-              {!isDefault?<Button label={tr("makeDefault")} variant="secondary"
+              {!isDefault&&teamMenu===team.id?<Button label={tr("makeDefault")} variant="secondary"
                 style={styles.teamFullButton} icon={<Ionicons name="star-outline" size={18}
                   color={colors.primary}/>} disabled={busy!==null}
                 loading={busy==="default:"+team.id}
@@ -580,7 +577,7 @@ export function PlayerDashboard(){
               {data.whatsappGroups?.[team.id]?<View style={[styles.teamWhatsAppRow,{alignItems:isRTL?"flex-end":"flex-start"}]}>
                 <WhatsAppGroupButton url={data.whatsappGroups[team.id]!}/>
               </View>:null}
-              {team.managerUserId!==session?.user.id?<View style={styles.teamFooter}>
+              {team.managerUserId!==session?.user.id&&teamMenu===team.id?<View style={styles.teamFooter}>
                 {confirmLeave===team.id?<View style={styles.leaveConfirm}>
                   <AppText style={{color:colors.danger}}>{tr("confirmLeave")}</AppText>
                   <View style={[styles.teamActionGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -684,8 +681,8 @@ export function PlayerDashboard(){
         {teamPanel==="FIND"?<>
           <Card>
             <TextField label={tr("searchTeams")} value={teamQuery} onChangeText={setTeamQuery}/>
-            <Choice selected={provinceFilter} onSelect={setProvinceFilter}
-              items={[{id:"",label:tr("allProvinces")},...cities.map(city=>({id:city,label:city}))]}/>
+            <OptionSelect label={tr("province")} value={provinceFilter} onChange={setProvinceFilter}
+              options={[{value:"",label:tr("allProvinces")},...cities.map(city=>({value:city,label:city}))]}/>
             <AppText variant="caption" muted>{tr("findHint")}</AppText>
             {!canRequestJoin?<View style={styles.teamNotice}>
               <Ionicons name="information-circle-outline" color={colors.primary} size={20}/>
@@ -737,59 +734,54 @@ export function PlayerDashboard(){
       {tab==="settings"?<View testID="player-settings-panel" style={styles.settingsPanel}>
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="person-circle-outline" label={tr("playerProfile")}/>
-          <AppText variant="caption" muted>{tr("profileHint")}</AppText>
-          <Button label={tr("editProfile")} variant="secondary"
+          <SettingRow icon="person-outline" label={tr("editProfile")} onPress={()=>router.push("/profile/player")}/>
+          <SettingRow icon="eye-outline" label={tr("privacyStatus")}
+            value={t(`teams.profileVisibility.${profile?.visibility??"PUBLIC"}` as never)}
             onPress={()=>router.push("/profile/player")}/>
-          <View style={[styles.settingsRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name={profile?.visibility==="PRIVATE"?"lock-closed-outline":"eye-outline"}
-              size={18} color={colors.primary}/>
-            <AppText variant="caption" style={{flex:1}}>
-              {tr("privacyStatus")}: {t(`teams.profileVisibility.${profile?.visibility??"PUBLIC"}` as never)}
-            </AppText>
-          </View>
-          <AppText variant="caption" muted>{tr("publicProfilePrivacyHint")}</AppText>
+          <SettingRow icon="document-text-outline" label={tr("biography")} onPress={()=>setSettingsEditor("biography")}/>
+          <SettingRow icon="location-outline" label={tr("province")} value={preferences.province??undefined} onPress={()=>setSettingsEditor("location")}/>
+          <SettingRow icon="options-outline" label={tr("careerPreferences")} onPress={()=>setSettingsEditor("playing")}/>
+          <OptionSelect label={tr("defaultTeam")} value={preferences.defaultTeamId??""}
+            onChange={id=>{if(!busy)void saveDefaultTeam(id);}}
+            options={[{value:"",label:tr("automatic")},...teams.map(x=>({value:x.id,label:x.name}))]}/>
         </Card>
-        <Card testID="player-preference-editor" style={styles.settingsCard}>
-          <OverviewTitle icon="options-outline" label={tr("careerPreferences")}/>
-          <View style={[styles.settingsRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Ionicons name={settingsDirty?"create-outline":"checkmark-circle-outline"}
-              size={18} color={settingsDirty?colors.warning:colors.success}/>
-            <AppText variant="caption" weight="semibold" style={{flex:1}}>
-              {settingsDirty?tr("unsavedPreferences"):tr("preferencesCurrent")}
-            </AppText>
+        {settingsEditor?<Modal transparent visible animationType="fade" onRequestClose={closeSettingsEditor}>
+          <View style={styles.editorBackdrop}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")}
+              style={StyleSheet.absoluteFill} onPress={closeSettingsEditor}/>
+            <View accessibilityViewIsModal style={styles.editorSheet}>
+              <ScrollView keyboardShouldPersistTaps="handled" style={{flexGrow:0}} contentContainerStyle={{gap:spacing.sm}}>
+                <View testID="player-preference-editor" style={{gap:spacing.sm}}>
+                  <OverviewTitle icon="options-outline" label={tr(settingsEditor==="biography"?"biography":settingsEditor==="location"?"province":"careerPreferences")}/>
+                  <AppText variant="caption" muted>{settingsDirty?tr("unsavedPreferences"):tr("preferencesCurrent")}</AppText>
+                  {settingsEditor==="biography"?<><TextField label={tr("biography")} multiline value={preferences.biography??""}
+                    onChangeText={v=>editPreferences({biography:v})} maxLength={500}/>
+                    <AppText variant="caption" muted forceLtr>{(preferences.biography??"").length}/500</AppText></>:null}
+                  {settingsEditor==="location"?<>
+                    <TextField label={tr("province")} value={preferences.province??""} maxLength={80} onChangeText={v=>editPreferences({province:v})}/>
+                    <TextField label={tr("district")} value={preferences.district??""} maxLength={80} onChangeText={v=>editPreferences({district:v})}/>
+                  </>:null}
+                  {settingsEditor==="playing"?<>
+                    <OptionSelect label={tr("secondaryPosition")} value={preferences.secondaryPosition??""}
+                      onChange={v=>editPreferences({secondaryPosition:v?v as PlayerPosition:null})}
+                      options={[{value:"",label:tr("none")},...positions.map(id=>({value:id,label:t(`teams.position.${id}` as never)}))]}/>
+                    <OptionSelect label={tr("preferredFoot")} value={preferences.preferredFoot??""}
+                      onChange={v=>editPreferences({preferredFoot:v?v as "LEFT"|"RIGHT"|"BOTH":null})}
+                      options={["","LEFT","RIGHT","BOTH"].map(id=>({value:id,label:tr(id?"foot."+id:"none")}))}/>
+                  </>:null}
+                  <AppText variant="caption" muted>{tr("privacyHint")}</AppText>
+                  {settingsError?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{settingsError}</AppText>:null}
+                  <View style={[styles.settingsActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
+                    <Button label={tr("savePreferences")} style={styles.settingsAction}
+                      loading={busy==="preferences"} disabled={busy!==null||!settingsDirty} onPress={()=>void savePreferences()}/>
+                    <Button label={settingsDirty?tr("discardPreferences"):t("common.cancel")} variant="secondary"
+                      style={styles.settingsAction} disabled={busy!==null} onPress={closeSettingsEditor}/>
+                  </View>
+                </View>
+              </ScrollView>
+            </View>
           </View>
-          <TextField label={tr("biography")} multiline value={preferences.biography??""}
-            onChangeText={v=>editPreferences({biography:v})} maxLength={500}/>
-          <TextField label={tr("province")} value={preferences.province??""} maxLength={80}
-            onChangeText={v=>editPreferences({province:v})}/>
-          <TextField label={tr("district")} value={preferences.district??""} maxLength={80}
-            onChangeText={v=>editPreferences({district:v})}/>
-          <AppText weight="semibold">{tr("secondaryPosition")}</AppText>
-          <Choice selected={preferences.secondaryPosition??""} onSelect={value=>
-            editPreferences({secondaryPosition:value?value as PlayerPosition:null})}
-            items={[{id:"",label:tr("none")},
-              ...positions.map(id=>({id,label:t(`teams.position.${id}` as never)}))]}/>
-          <AppText weight="semibold">{tr("preferredFoot")}</AppText>
-          <Choice selected={preferences.preferredFoot??""} onSelect={value=>
-            editPreferences({preferredFoot:value?value as "LEFT"|"RIGHT"|"BOTH":null})}
-            items={["","LEFT","RIGHT","BOTH"].map(id=>({id,label:tr(id?"foot."+id:"none")}))}/>
-          <AppText variant="caption" muted>{tr("privacyHint")}</AppText>
-          <View style={[styles.settingsActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-            <Button label={tr("savePreferences")} style={styles.settingsAction}
-              loading={busy==="preferences"} disabled={busy!==null||!settingsDirty}
-              onPress={()=>void savePreferences()}/>
-            <Button label={tr("discardPreferences")} style={styles.settingsAction}
-              variant="secondary" disabled={!settingsDirty||busy!==null}
-              onPress={discardPreferences}/>
-          </View>
-        </Card>
-        <Card style={styles.settingsCard}>
-          <OverviewTitle icon="shield-outline" label={tr("defaultTeam")}/>
-          <AppText variant="caption" muted>{tr("defaultTeamHelp")}</AppText>
-          <Choice selected={preferences.defaultTeamId??""}
-            onSelect={id=>void saveDefaultTeam(id)}
-            items={[{id:"",label:tr("automatic")},...teams.map(x=>({id:x.id,label:x.name}))]}/>
-        </Card>
+        </Modal>:null}
         {settingsError?<Card testID="player-settings-error">
           <AppText accessibilityRole="alert" style={{color:colors.danger}}>{settingsError}</AppText>
           <Button variant="secondary" label={t("common.retry")}
@@ -808,19 +800,14 @@ export function PlayerDashboard(){
               {session?.user.emailVerified?t("security.emailVerified"):t("security.emailUnverified")}
             </AppText>
           </View>
-          <Button label={session?.user.emailVerified?t("security.emailChange"):t("security.emailAdd")}
-            variant="secondary" onPress={()=>router.push("/profile/email")}/>
-          <Button label={t("security.credentials")} variant="secondary"
-            onPress={()=>router.push("/profile/credentials")}/>
-          <Button label={tr("accountPreferences")} variant="secondary"
-            onPress={()=>router.push("/profile/account")}/>
+          <SettingRow icon="mail-outline" label={session?.user.emailVerified?t("security.emailChange"):t("security.emailAdd")} onPress={()=>router.push("/profile/email")}/>
+          <SettingRow icon="lock-closed-outline" label={t("security.credentials")} onPress={()=>router.push("/profile/credentials")}/>
+          <SettingRow icon="person-circle-outline" label={tr("accountPreferences")} onPress={()=>router.push("/profile/account")}/>
         </Card>
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="notifications-outline" label={tr("notificationSettings")}/>
-          <Button label={tr("openNotificationPreferences")} variant="secondary"
-            onPress={()=>router.push("/notifications/preferences")}/>
-          <Button label={tr("openNotifications")} variant="secondary"
-            onPress={()=>router.push("/notifications")}/>
+          <SettingRow icon="notifications-outline" label={tr("openNotificationPreferences")} onPress={()=>router.push("/notifications/preferences")}/>
+          <SettingRow icon="mail-unread-outline" label={tr("openNotifications")} onPress={()=>router.push("/notifications")}/>
         </Card>
         {(hasManager||hasOwner)?<Button label={tr("otherRoleDashboard")} variant="secondary"
           onPress={()=>router.push(hasManager?"/dashboard":"/owner/competitions")}/>:null}
@@ -833,8 +820,11 @@ export function PlayerDashboard(){
   </Screen>;
 }
 const styles=StyleSheet.create({
-  settingsPanel:{gap:spacing.md},
-  settingsCard:{gap:spacing.md},
+  settingLink:{minHeight:50,alignItems:"center",gap:spacing.sm,borderTopWidth:1,borderColor:colors.border,paddingVertical:spacing.xs},
+  editorBackdrop:{flex:1,justifyContent:"center",padding:spacing.md,backgroundColor:colors.overlay},
+  editorSheet:{maxHeight:"85%",width:"100%",maxWidth:480,alignSelf:"center",backgroundColor:colors.surface,borderRadius:radius.lg,padding:spacing.md},
+  settingsPanel:{gap:spacing.sm},
+  settingsCard:{gap:spacing.xs,padding:spacing.sm},
   settingsRow:{alignItems:"center",gap:spacing.sm},
   settingsActions:{gap:spacing.sm,flexWrap:"wrap"},
   settingsAction:{flexGrow:1,flexBasis:150,minWidth:125},
@@ -844,9 +834,10 @@ const styles=StyleSheet.create({
   avatarImage:{width:"100%",height:"100%"},
   alertButton:{width:44,height:44,alignItems:"center",justifyContent:"center"},
   badge:{position:"absolute",top:5,right:6,width:8,height:8,borderRadius:4,backgroundColor:colors.danger},
-  nav:{borderTopWidth:1,borderBottomWidth:1,borderColor:colors.border,flexGrow:0},
-  navTab:{alignItems:"center",gap:spacing.xs,paddingVertical:spacing.sm,paddingHorizontal:spacing.md,
-    borderBottomWidth:3,borderBottomColor:"transparent",minWidth:83,minHeight:55,
+  nav:{borderBottomWidth:1,borderColor:colors.border,backgroundColor:colors.background,flexGrow:0,flexShrink:0},
+  navTabCompact:{minWidth:0,paddingHorizontal:2},
+  navTab:{alignItems:"center",gap:2,paddingVertical:spacing.xs,paddingHorizontal:spacing.sm,
+    borderBottomWidth:2,borderBottomColor:"transparent",minWidth:65,minHeight:48,
     borderTopLeftRadius:radius.sm,borderTopRightRadius:radius.sm},
   navActive:{backgroundColor:colors.primarySoft,borderBottomColor:colors.primary,borderRadius:radius.sm},
   // The selector stays 56px tall; Pressables never inherit screen height.
@@ -866,9 +857,9 @@ const styles=StyleSheet.create({
   teamCountBadge:{minWidth:30,height:30,paddingHorizontal:spacing.sm,borderRadius:radius.pill,
     backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
   teamCountText:{color:colors.primary,textAlign:"center"},
-  memberTeamCard:{gap:spacing.md,padding:spacing.md,borderRadius:radius.lg},
+  memberTeamCard:{gap:spacing.sm,padding:12,borderRadius:radius.md},
   memberTeamHeader:{alignItems:"center",gap:spacing.md},
-  memberTeamLogo:{width:70,height:70,borderRadius:radius.md,
+  memberTeamLogo:{width:52,height:52,borderRadius:radius.md,
     backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center",
     overflow:"hidden",borderWidth:1,borderColor:colors.border},
   directoryTeamLogo:{width:60,height:60,borderRadius:radius.md,
@@ -885,7 +876,7 @@ const styles=StyleSheet.create({
   defaultTeamText:{color:colors.primary},
   teamDivider:{height:1,backgroundColor:colors.border},
   teamActionGrid:{gap:spacing.sm,flexWrap:"wrap",alignItems:"stretch"},
-  teamActionButton:{flexGrow:1,flexBasis:137,minWidth:120,minHeight:54,
+  teamActionButton:{flexGrow:1,flexBasis:137,minWidth:100,minHeight:50,
     paddingHorizontal:spacing.sm},
   teamFullButton:{width:"100%",minHeight:50},
   teamWhatsAppRow:{width:"100%"},
@@ -915,14 +906,12 @@ const styles=StyleSheet.create({
     borderRadius:radius.md,overflow:"hidden"},
   moreNavScroll:{flexGrow:0,minHeight:56},
   moreNavRow:{alignItems:"center",gap:spacing.xs,padding:spacing.xs},
-  moreNavItem:{flexShrink:0,minWidth:105,minHeight:48,alignItems:"center",justifyContent:"center",
+  moreNavItem:{flexShrink:0,minWidth:78,minHeight:48,alignItems:"center",justifyContent:"center",
     gap:3,borderRadius:radius.sm,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surface,paddingHorizontal:spacing.md,paddingVertical:spacing.xs},
   moreNavActive:{backgroundColor:colors.primarySoft,borderColor:colors.primary},
-  overview:{gap:spacing.md},
-  overviewHero:{gap:spacing.md,padding:spacing.md,
-    backgroundColor:"#EDF4FF",borderWidth:1,borderColor:"#C8D9F8",
-    borderRadius:radius.lg},
+  overview:{gap:spacing.sm},
+  overviewHero:{gap:spacing.xs,padding:spacing.xs,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:radius.md},
   overviewIdentity:{alignItems:"center",gap:spacing.md},
   overviewAvatar:{height:72,width:72,borderRadius:radius.lg,overflow:"hidden"},
   overviewAvatarEmpty:{alignItems:"center",justifyContent:"center",backgroundColor:colors.surface,
@@ -934,18 +923,18 @@ const styles=StyleSheet.create({
     backgroundColor:colors.surface,borderColor:colors.border,borderWidth:1,
     borderRadius:radius.sm,paddingVertical:spacing.xs,paddingHorizontal:spacing.sm},
   overviewActions:{gap:spacing.sm,flexWrap:"wrap"},
-  overviewAction:{flexGrow:1,flexBasis:185,minWidth:155,paddingHorizontal:spacing.sm},
+  overviewAction:{flexGrow:1,flexBasis:88,minWidth:80,paddingHorizontal:spacing.xs},
   stats:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
-  stat:{flexGrow:1,flexBasis:"40%",minWidth:125,backgroundColor:colors.surface,
-    borderWidth:1,borderColor:colors.border,borderRadius:radius.lg,minHeight:130,
-    alignItems:"center",gap:spacing.xs,padding:spacing.md},
+  stat:{flexGrow:1,flexBasis:"20%",minWidth:68,backgroundColor:colors.surface,
+    borderWidth:1,borderColor:colors.border,borderRadius:radius.md,minHeight:88,
+    alignItems:"center",gap:spacing.xs,padding:spacing.xs},
   statIcon:{width:35,height:35,backgroundColor:colors.primarySoft,
     borderRadius:radius.md,alignItems:"center",justifyContent:"center"},
   statValue:{color:colors.primary,textAlign:"center"},
   statLabel:{textAlign:"center"},
-  overviewSection:{gap:spacing.md},
+  overviewSection:{gap:spacing.sm,padding:12,borderRadius:radius.md},
   overviewHeading:{flexDirection:"row",alignItems:"center",gap:spacing.sm},
-  headingIcon:{width:36,height:36,alignItems:"center",justifyContent:"center",
+  headingIcon:{width:30,height:30,alignItems:"center",justifyContent:"center",
     backgroundColor:colors.primarySoft,borderRadius:radius.md},
   sectionBody:{gap:spacing.md},
   matchBanner:{flexDirection:"row",alignItems:"center",gap:spacing.sm,padding:spacing.sm,
@@ -956,7 +945,7 @@ const styles=StyleSheet.create({
   vsLabel:{fontSize:12,color:colors.primary},
   overviewEmpty:{flexDirection:"row",alignItems:"center",gap:spacing.sm,padding:spacing.md,
     borderRadius:radius.md,backgroundColor:colors.surfaceMuted},
-  overviewItem:{borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.md,
+  overviewItem:{borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.sm,
     gap:spacing.sm},
   performanceRow:{gap:spacing.sm,flexWrap:"wrap"},
   performancePill:{flexDirection:"row",gap:spacing.xs,alignItems:"center",

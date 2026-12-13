@@ -11,6 +11,7 @@ import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
+import {OptionSelect} from "../ui/OptionSelect";
 import {DataLoadingState} from "../ui/DataLoadingState";
 
 type Tab="statistics"|"achievements"|"history";
@@ -38,9 +39,10 @@ function ownTotals(rows:PlayerCareerMatch[]):PlayerCareerTotals{
   result.winRate=decided?Math.round(result.wins*100/decided):0;
   return result;
 }
-function Picker({selected,onChange,options}:{selected:string;onChange:(next:string)=>void;
-  options:Array<{id:string;label:string}>}){
+function Picker({selected,onChange,options,label}:{selected:string;onChange:(next:string)=>void;
+  options:Array<{id:string;label:string}>;label?:string}){
   const {isRTL}=useLocale();
+  if(label)return <OptionSelect label={label} value={selected} onChange={onChange} options={options.map(x=>({value:x.id,label:x.label}))}/>;
   return <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
     style={styles.pickerScroll}
     contentContainerStyle={{gap:spacing.sm,flexDirection:isRTL?"row-reverse":"row",
@@ -139,16 +141,13 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
   const filters=<View style={{gap:spacing.sm}}>
     {filteredScope?<Button label={tr("clearFilters")} variant="secondary"
       onPress={resetFilters}/>:null}
-    <AppText weight="semibold">{tr("teamFilter")}</AppText>
-    <Picker selected={teamId} onChange={changeTeam} options={[
+    <Picker label={tr("teamFilter")} selected={teamId} onChange={changeTeam} options={[
       {id:"ALL",label:tr("allTeams")},...(data?.teams??[]).map(x=>({id:x.id,label:x.name})),
     ]}/>
-    <AppText weight="semibold">{tr("competitionFilter")}</AppText>
-    <Picker selected={competitionId} onChange={setCompetitionId} options={[
+    <Picker label={tr("competitionFilter")} selected={competitionId} onChange={setCompetitionId} options={[
       {id:"ALL",label:tr("allCompetitions")},...competitionOptions.map(x=>({id:x.id,label:x.name})),
     ]}/>
-    <AppText weight="semibold">{tr("seasonFilter")}</AppText>
-    <Picker selected={season} onChange={setSeason} options={[
+    <Picker label={tr("seasonFilter")} selected={season} onChange={setSeason} options={[
       {id:"ALL",label:tr("allTime")},...years.map(x=>({id:String(x),label:String(x)})),
     ]}/>
   </View>;
@@ -191,12 +190,24 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
         <View style={styles.grid}>
           {([
             ["matches",totals.matches],["goals",totals.goals],["assists",totals.assists],
-            ["wins",totals.wins],["draws",totals.draws],["losses",totals.losses],
-            ["winRate",totals.winRate+"%"],["yellowCards",totals.yellowCards],["redCards",totals.redCards],
-            ["cleanSheets",totals.cleanSheets],["playerOfMatch",totals.playerOfMatch],
           ] as Array<[string,string|number]>).map(([key,value])=>
             <Score key={key} label={tr("stat."+key)} value={value}/>)}
         </View>
+        <Card style={{gap:spacing.sm,padding:12}}>
+          <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            <AppText weight="bold" style={{flex:1}}>{tr("stat.winRate")}</AppText>
+            <AppText weight="bold" style={{color:colors.primary}}>{totals.winRate}%</AppText>
+          </View>
+          <View style={[styles.resultBar,{flexDirection:isRTL?"row-reverse":"row"}]}>
+            {totals.wins+totals.draws+totals.losses>0?([
+              [totals.wins,colors.success],[totals.draws,colors.warning],[totals.losses,colors.danger]
+            ] as const).filter(([n])=>n>0).map(([n,color])=><View key={color} style={{flex:n,backgroundColor:color}}/>):null}
+          </View>
+          <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}>
+            {([["wins",totals.wins,colors.success],["draws",totals.draws,colors.warning],["losses",totals.losses,colors.danger]] as const).map(([key,n,color])=>
+              <AppText key={key} variant="caption" weight="medium" style={{color}}>{tr("stat."+key)}: {n}</AppText>)}
+          </View>
+        </Card>
         {totals.unknownResults>0?<Card><AppText variant="caption" muted>
           {tr("unknownScores")}: {totals.unknownResults}</AppText></Card>:null}
         {visible.length>0?<Card>
@@ -227,11 +238,17 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
             </View>
           </ScrollView>:null}
         </Card>
+        <Card style={{gap:spacing.xs,padding:12}}>
+          {([["yellowCards",totals.yellowCards],["redCards",totals.redCards],["cleanSheets",totals.cleanSheets],["playerOfMatch",totals.playerOfMatch]] as const).map(([key,n])=>
+            <View key={key} style={[styles.detailRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
+              <AppText style={{flex:1}}>{tr("stat."+key)}</AppText><AppText weight="bold">{n}</AppText>
+            </View>)}
+        </Card>
       </>:null}
       {tab==="history"?<>
         <Card testID="player-career-history">
           <AppText variant="bodyLarge" weight="bold">{tr("matchHistory")}</AppText>
-          <Picker selected={historyResult} onChange={v=>setHistoryResult(v as CareerResult|"ALL")}
+          <Picker label={tr("resultFilter.ALL")} selected={historyResult} onChange={v=>setHistoryResult(v as CareerResult|"ALL")}
             options={["ALL","WIN","DRAW","LOSS","UNKNOWN"].map(id=>({
               id,label:tr("resultFilter."+id),
             }))}/>
@@ -260,7 +277,7 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
         <Card>
           <AppText variant="bodyLarge" weight="bold">{tr("trophyCabinet")}</AppText>
           <AppText variant="caption" muted>{tr("achievementHint")}</AppText>
-          <Picker selected={achievementType} onChange={setAchievementType}
+          <Picker label={tr("trophyCabinet")} selected={achievementType} onChange={setAchievementType}
             options={["ALL","CHAMPION","PLAYER_OF_MATCH","MILESTONE"].map(k=>({
               id:k,label:tr("kind."+k),
             }))}/>
@@ -307,7 +324,9 @@ const styles=StyleSheet.create({
     paddingHorizontal:spacing.md,paddingVertical:spacing.sm},
   pillActive:{backgroundColor:colors.primarySoft,borderColor:colors.primary},
   grid:{flexDirection:"row",gap:spacing.sm,flexWrap:"wrap"},
-  stat:{flexGrow:1,flexBasis:"27%",minWidth:90,padding:spacing.md,
+  resultBar:{height:12,borderRadius:radius.pill,overflow:"hidden",backgroundColor:colors.surfaceMuted,gap:2},
+  detailRow:{minHeight:40,alignItems:"center",gap:spacing.sm,borderBottomWidth:1,borderColor:colors.border},
+  stat:{flexGrow:1,flexBasis:"27%",minWidth:80,padding:spacing.sm,
     alignItems:"center",gap:spacing.xs,backgroundColor:colors.surface,
     borderRadius:radius.lg,borderWidth:1,borderColor:colors.border},
   chartViewport:{flexGrow:0},
@@ -318,8 +337,8 @@ const styles=StyleSheet.create({
     borderRadius:radius.sm,justifyContent:"flex-end",overflow:"hidden"},
   bar:{width:"100%",backgroundColor:colors.primary,borderRadius:radius.sm},
   chartLabel:{fontSize:10,textAlign:"center"},
-  history:{borderTopWidth:1,borderColor:colors.border,marginTop:spacing.md,
-    paddingTop:spacing.md,gap:spacing.xs},
+  history:{borderTopWidth:1,borderColor:colors.border,marginTop:spacing.sm,
+    paddingTop:spacing.sm,gap:spacing.xs},
   award:{borderTopWidth:1,borderColor:colors.border,paddingTop:spacing.md,
     marginTop:spacing.md,gap:spacing.sm},
   awardIcon:{width:54,height:54,borderRadius:radius.lg,alignItems:"center",

@@ -22,7 +22,7 @@ for(const marker of [
   'tab==="career"?<SectionNavigation',
   '<PlayerActivityTabs tab={activityTab}',
   '<PlayerCareerTabs tab={careerTab}',
-  'const [activityTab,setActivityTab]=useState<ActivityTab>("competitions")',
+  'const [activityTab,setActivityTab]=useState<ActivityTab>("schedule")',
   'const [careerTab,setCareerTab]=useState<CareerTab>("statistics")',
   'setLoadedActor(null);setData(null);setDirectory([])',
   'const data=loadedActor===session?.user.id?storedData:null',

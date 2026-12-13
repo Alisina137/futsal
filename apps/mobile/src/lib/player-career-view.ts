@@ -119,3 +119,10 @@ export function careerMonthShift(cursor:string,direction:number){
   while(length<32&&month(shift(target,length))===month(target))length++;
   return shift(target,Math.min(ordinal,length-1));
 }
+
+/** Same safe calendar fallback as the agenda heading. */
+export function careerCalendarDayLabel(day:string,language:CareerLanguage){
+ const value=new Date(day+"T12:00:00Z");
+ if(!Number.isFinite(value.getTime()))return {number:day,weekday:""};
+ return {number:calendarFormat(language,{day:"numeric"}).format(value),weekday:calendarFormat(language,{weekday:"short"}).format(value)};
+}

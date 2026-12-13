@@ -14,7 +14,7 @@ for(const marker of [
  'const discardPreferences=()=>',
  'testID="player-preference-editor"',
  'testID="player-settings-panel"',
- 'selected={preferences.defaultTeamId??""}',
+ 'value={preferences.defaultTeamId??""}',
  'const result=await playerDashboardApi.updatePreferences(token!,{defaultTeamId:id||null})',
  'setPreferences(draft=>({...draft,defaultTeamId:result.preferences.defaultTeamId}))',
  'router.push("/profile/player")',

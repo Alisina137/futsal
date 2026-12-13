@@ -3,7 +3,7 @@ import {useAuth} from "../../providers/AuthProvider";
 import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
 import {useOwnerDesktopWorkspace} from "../owner/OwnerWorkspaceContext";
 import { colors, layout, spacing } from "@leaguekick/design-tokens";
-import {useCallback,useRef,useState,type Ref} from "react";
+import {useCallback,useRef,useState,type Ref,type ReactNode} from "react";
 import {ScrollInteractionContext} from "./ScrollInteractionContext";
 import {createScrollInteractionLock} from "../../lib/scroll-interaction-lock";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
@@ -14,6 +14,7 @@ import { PublicTopNavigation } from "./PublicTopNavigation";
 
 type ScreenProps = ViewProps & {
   showHeader?: boolean;
+  fixedContent?: ReactNode;
   publicNav?: boolean;
   embedded?: boolean;
   scrollRef?: Ref<ScrollView>;
@@ -23,7 +24,7 @@ type ScreenProps = ViewProps & {
   onScrollBeginDrag?:()=>void;
 };
 
-export function Screen({ children, style, showHeader = false, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,...viewProps }: ScreenProps) {
+export function Screen({ children, style, showHeader = false, fixedContent, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
   const [interactionLocked,setInteractionLocked]=useState(false);
   const nativeScroll=useRef<ScrollView|null>(null);
@@ -56,6 +57,7 @@ export function Screen({ children, style, showHeader = false, publicNav = false,
   const content = <>
     {!embedded && showHeader ? <AppHeader/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
+    {fixedContent?<View style={[styles.fixed,{paddingHorizontal:pagePadding(width)}]}>{fixedContent}</View>:null}
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView
         ref={attachScroll}
@@ -91,6 +93,7 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
+  fixed:{width:"100%",maxWidth:layout.contentMaxWidth,alignSelf:"center",gap:spacing.xs,backgroundColor:colors.background},
   content: {
     width: "100%",
     maxWidth: layout.contentMaxWidth,

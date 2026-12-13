@@ -26,7 +26,7 @@ assert.ok(dash.includes('testID="player-overview-stats"'));
 assert.ok(dash.includes('styles.overviewHero')&&dash.includes('styles.overviewSection'));
 assert.ok(dash.includes('styles.matchBanner')&&dash.includes('data.stats.matches'));
 assert.ok(dash.includes('pendingInvites.length>0')&&dash.includes('pendingRequests.length>0'));
-assert.ok(dash.includes('data.activities.slice(0,3)')&&dash.includes('matches.map(match=>'));
+assert.ok(dash.includes('data.activities.slice(0,3)')&&dash.includes('matches.slice(0,3).map(match=>'));
 assert.ok(dash.includes('data.whatsappGroups?.[selected.id]'));
 const choose=dash.slice(dash.indexOf("const choose=(id:Section)"),dash.indexOf("useFocusEffect(useCallback",dash.indexOf("const choose=(id:Section)")));
 assert.ok(!choose.includes("scrollTo({y")&&!choose.includes("router.push("));

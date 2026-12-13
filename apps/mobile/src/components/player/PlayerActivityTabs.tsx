@@ -6,12 +6,13 @@ import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Pressable,ScrollView,StyleSheet,View} from "react-native";
 import {ApiRequestError,bookingApi,playerActivityApi,teamOperationsApi,
   type PlayerActivities,type PlayerTeamEvent,type TeamAvailability} from "../../lib/api";
-import {careerCalendarDate,careerDateTime,careerMonthShift,careerPeriod} from "../../lib/player-career-view";
+import {careerCalendarDate,careerCalendarDayLabel,careerDateTime,careerMonthShift,careerPeriod} from "../../lib/player-career-view";
 import {overlapsCalendarPeriod} from "../../lib/team-manager-schedule";
 import {useLocale} from "../../providers/LocaleProvider";
 import {AppText} from "../ui/AppText";
 import {Button} from "../ui/Button";
 import {Card} from "../ui/Card";
+import {OptionSelect} from "../ui/OptionSelect";
 import {DataLoadingState} from "../ui/DataLoadingState";
 
 export type PlayerActivityTab="competitions"|"matches"|"schedule"|"bookings";
@@ -72,8 +73,9 @@ export function actualScheduleConflicts(events:ScheduleItem[]){
   }
   return conflictIds;
 }
-function Options({values,selected,onChange}:{values:{id:string;label:string}[];selected:string;onChange:(id:string)=>void}){
+function Options({values,selected,onChange,label}:{values:{id:string;label:string}[];selected:string;onChange:(id:string)=>void;label?:string}){
   const {isRTL}=useLocale();
+  if(label)return <OptionSelect label={label} value={selected} onChange={onChange} options={values.map(x=>({value:x.id,label:x.label}))}/>;
   return <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}
     style={styles.filterStrip}
     contentContainerStyle={{flexDirection:isRTL?"row-reverse":"row",
@@ -248,12 +250,12 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
     {success?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{success}</AppText></Card>:null}
     {pageLoading?<DataLoadingState variant="list" minHeight={340}/>:
       (tab==="bookings"?bookingActor===token:!!data)?<>
-      {tab!=="bookings"?<Options values={teamOptions} selected={teamFilter} onChange={setTeamFilter}/>:null}
+      {tab!=="bookings"?<Options label={t("pd3.teamFilter")} values={teamOptions} selected={teamFilter} onChange={setTeamFilter}/>:null}
 
       {tab==="competitions"?<>
-        <Options selected={competitionFilter} onChange={setCompetitionFilter}
+        <Options label={t("pd1.tab.competitions")} selected={competitionFilter} onChange={setCompetitionFilter}
           values={["ALL","UPCOMING","IN_PROGRESS","COMPLETED","HISTORY"].map(id=>({id,label:tr("competition."+id)}))}/>
-        <Options selected={rosterFilter} onChange={setRosterFilter}
+        <Options label={tr("rosterFilter.ALL")} selected={rosterFilter} onChange={setRosterFilter}
           values={["ALL","ON_ROSTER","NOT_SELECTED"].map(id=>({
             id,label:tr("rosterFilter."+id),
           }))}/>
@@ -277,7 +279,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
       </>:null}
 
       {tab==="matches"?<>
-        <Options selected={matchFilter} onChange={setMatchFilter}
+        <Options label={t("pd1.tab.matches")} selected={matchFilter} onChange={setMatchFilter}
           values={["UPCOMING","LIVE","COMPLETED","POSTPONED","FRIENDLIES","ALL"].map(id=>({
             id,label:tr("match."+id),
           }))}/>
@@ -330,7 +332,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
               {tr("upcomingConflicts")}: {upcomingConflictCount}</AppText>
           </View>
         </View>
-        <Options selected={scheduleFilter} onChange={setScheduleFilter}
+        <Options label={tr("scheduleFilter.ALL")} selected={scheduleFilter} onChange={setScheduleFilter}
           values={["ALL","RESPONSE","CONFLICTS"].map(id=>({
             id,label:tr("scheduleFilter."+id),
           }))}/>
@@ -339,14 +341,30 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
           <AppText weight="semibold">{careerCalendarDate(cursor,language)}</AppText>
           <Button label="›" variant="secondary" onPress={()=>moved(1)}/>
         </View>
+        {view==="WEEK"?<View style={[styles.weekStrip,{flexDirection:isRTL?"row-reverse":"row"}]}>
+          {Array.from({length:7},(_,i)=>{
+            const dayOfWeek=new Date(cursor+"T12:00:00Z").getUTCDay();
+            const day=shiftDay(cursor,i-(isRTL?(dayOfWeek+1)%7:(dayOfWeek+6)%7));
+            const {number,weekday}=careerCalendarDayLabel(day,language);
+            const hasEvent=events.some(event=>overlapsCalendarPeriod(event.startsAt,event.endsAt,day+"T12:00:00Z","DAY",language));
+            return <Pressable key={day} accessibilityRole="button" accessibilityLabel={careerCalendarDate(day,language)}
+              accessibilityState={{selected:day===cursor}} onPress={()=>{setCursor(day);setView("DAY");}}
+              style={[styles.weekDay,day===cursor&&{backgroundColor:colors.primarySoft}]}>
+              <AppText variant="caption" numberOfLines={1}>{weekday}</AppText>
+              <AppText weight="bold" style={{color:colors.primary}}>{number}</AppText>
+              <View style={[styles.eventDot,{backgroundColor:hasEvent?colors.primary:"transparent"}]}/>
+            </Pressable>;
+          })}
+        </View>:null}
         <Button label={tr("today")} variant="ghost"
           onPress={()=>setCursor(kabulDay(new Date().toISOString()))}/>
         <AppText variant="caption" muted>{tr("conflictsHint")}</AppText>
         {!visibleEvents.length?<AppText muted>{tr("noEvents")}</AppText>:null}
-        {visibleEvents.map(a=>{
+        {visibleEvents.map((a,index)=>{
           const activity=a.activityId?activityById.get(a.activityId):null;
           return <View style={styles.item} key={a.key}>
-            <View style={styles.rows}>
+            {index===0||kabulDay(visibleEvents[index-1]!.startsAt)!==kabulDay(a.startsAt)?<AppText variant="caption" weight="bold" style={{color:colors.primary}}>{careerCalendarDate(kabulDay(a.startsAt),language)}</AppText>:null}
+            <View style={[styles.rows,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <Ionicons name={a.kind==="MATCH"?"football-outline":a.kind==="BOOKING"?"location-outline":
                 a.kind==="TRAINING"?"fitness-outline":"calendar-outline"} size={18} color={colors.primary}/>
               <AppText weight="semibold" style={{flex:1}}>{a.title}</AppText>
@@ -379,7 +397,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
       </Card>:null}
 
       {tab==="bookings"?<>
-        <Options selected={bookingFilter} onChange={setBookingFilter}
+        <Options label={t("pd1.tab.bookings")} selected={bookingFilter} onChange={setBookingFilter}
           values={["UPCOMING","COMPLETED","CANCELLED","ALL"].map(id=>({id,label:tr("booking."+id)}))}/>
         <Card>
           <AppText variant="bodyLarge" weight="bold">{tr("myBookings")}</AppText>
@@ -417,6 +435,9 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   </View>;
 }
 const styles=StyleSheet.create({
+  weekStrip:{gap:2,alignItems:"stretch"},
+  weekDay:{flex:1,minWidth:0,minHeight:50,alignItems:"center",justifyContent:"center",borderRadius:radius.sm,paddingVertical:spacing.xs},
+  eventDot:{width:5,height:5,borderRadius:3},
   filterStrip:{flexGrow:0,flexShrink:0},
   scheduleSummary:{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm},
   summaryPill:{flexDirection:"row",alignItems:"center",gap:spacing.xs,
@@ -425,7 +446,7 @@ const styles=StyleSheet.create({
   filter:{minHeight:44,justifyContent:"center",borderWidth:1,borderColor:colors.border,backgroundColor:colors.surface,
     paddingHorizontal:spacing.md,paddingVertical:spacing.sm,borderRadius:radius.pill},
   filterActive:{borderColor:colors.primary,backgroundColor:colors.primarySoft},
-  item:{borderTopWidth:1,borderColor:colors.border,marginTop:spacing.md,paddingTop:spacing.md,gap:spacing.sm},
+  item:{borderTopWidth:1,borderColor:colors.border,marginTop:spacing.sm,paddingTop:spacing.sm,gap:spacing.xs},
   rows:{flexDirection:"row",gap:spacing.sm,alignItems:"center",flexWrap:"wrap"},
   rowHeader:{alignItems:"center",justifyContent:"space-between",gap:spacing.sm},
   chip:{color:colors.primary,backgroundColor:colors.primarySoft,borderRadius:radius.sm,padding:spacing.xs},

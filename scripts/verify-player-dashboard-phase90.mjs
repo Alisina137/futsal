@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
+const d=read("apps/mobile/src/components/player/PlayerDashboard.tsx"),a=read("apps/mobile/src/components/player/PlayerActivityTabs.tsx"),c=read("apps/mobile/src/components/player/PlayerCareerTabs.tsx"),s=read("apps/mobile/src/components/ui/Screen.tsx");
+for(const marker of ['fixedContent={<>','compactTabs','useState<ActivityTab>("schedule")','testID="player-team-summary"','teamMenu===team.id','setSettingsEditor("biography")','onRequestClose={closeSettingsEditor}','useBackInterceptor(60','matches.slice(0,3)','data.whatsappGroups?.[selected.id]'])assert.ok(d.includes(marker),marker);
+assert.ok(s.includes('fixedContent?: ReactNode'));
+assert.ok(d.indexOf('label={tr("nextMatch")}')<d.indexOf('testID="player-overview-stats"'));
+for(const marker of ['<OptionSelect','styles.weekStrip','overlapsCalendarPeriod(event.startsAt,event.endsAt','teamOperationsApi.rsvp','bookingApi.cancel'])assert.ok(a.includes(marker),marker);
+for(const marker of ['<OptionSelect','styles.resultBar','styles.detailRow','careerMonthlyTrend(visible,metric,language)','if(data?.visibility!=="PUBLIC")return'])assert.ok(c.includes(marker),marker);
+console.log("Phase 90 dashboard redesign presentation and existing safety controls verified.");
