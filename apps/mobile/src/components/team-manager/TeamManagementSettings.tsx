@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors} from "@leaguekick/design-tokens";
 import type {PublicVenueDto,RoleSubscriptionOfferDto} from "@leaguekick/contracts";
 import {useEffect,useState,useRef} from "react";
-import {Alert,Image,Pressable,StyleSheet,View} from "react-native";
+import {Image,Pressable,StyleSheet,View} from "react-native";
 import {useLocale} from "../../providers/LocaleProvider";
 import {resolveMediaImageUrl,venueApi,type TeamCapacity,type TeamManagerProfileDetails} from "../../lib/api";
 import {formatLocalDateTimeParts} from "../../lib/date-time";
@@ -28,7 +28,7 @@ export function TeamManagementSettings(p:Props){
  const [billingRequest,setBillingRequest]=useState<{slotId?:string}|null>(null),[reference,setReference]=useState("");
  const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const license=selectedTeamLicense(p.teamId,p.capacity,p.offer,p.canWrite);
- const status=(v:string)=>({ACTIVE:l("Active","فعال","فعال"),PENDING:l("Pending approval","در انتظار تأیید","د تایید په تمه"),EXPIRED:l("Expired","منقضی","پای ته رسېدلی"),CANCELLED:l("Cancelled","لغوشده","لغوه شوی"),NONE:l("Not subscribed","بدون اشتراک","ګډون نشته"),UNKNOWN:l("Not verified","تأیید نشده","نه دی تایید شوی")}[v]??v);
+ const status=(v:string)=>(({ACTIVE:l("Active","فعال","فعال"),PENDING:l("Pending approval","در انتظار تأیید","د تایید په تمه"),EXPIRED:l("Expired","منقضی","پای ته رسېدلی"),CANCELLED:l("Cancelled","لغوشده","لغوه شوی"),NONE:l("Not subscribed","بدون اشتراک","ګډون نشته"),UNKNOWN:l("Not verified","تأیید نشده","نه دی تایید شوی")} as Record<string,string>)[v]??v);
  const date=(v:string|null)=>v?formatLocalDateTimeParts(v,language).date:"—";
  const remaining=license.expiry&&Number.isFinite(Date.parse(license.expiry))?Math.max(0,Math.ceil((Date.parse(license.expiry)-Date.now())/86400000)):null;
  useEffect(()=>{let active=true;setSelectedVenue(null);setSelectedVenueError(false);if(p.profile.homeVenueId)void venueApi.get(p.profile.homeVenueId).then(v=>{if(active)setSelectedVenue(v.venue);}).catch(()=>{if(active)setSelectedVenueError(true);});return()=>{active=false;};},[p.profile.homeVenueId,venueRetry]);
