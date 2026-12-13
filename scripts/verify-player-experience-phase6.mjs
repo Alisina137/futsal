@@ -12,7 +12,7 @@ for(const marker of [
  'setActivityTab("schedule");choose("activity")',
  'setCareerTab("statistics");choose("career")',
  'router.push("/notifications")',
- 'const data=loadedActor===session?.user.id?storedData:null',
+ 'const liveData=loadedActor===session?.user.id&&loadedToken===token?storedData:null',
  'actorIdRef.current===actorId',
  'minHeight:viewportHeight',
  'flexDirection:isRTL?"row-reverse":"row"',

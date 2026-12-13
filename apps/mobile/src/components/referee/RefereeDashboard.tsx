@@ -431,7 +431,7 @@ export function RefereeDashboard(){
     </Card>:null}
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={tr("retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/></Card>:null}
-    {loading?(preview?.id===userId?<Card testID="referee-warm-own-summary"><AppText weight="semibold">{preview.name}</AppText><RefStat value={preview.completed} label={tr("stat.completed")}/><AppText variant="caption" muted>{tr("overview.refresh")}</AppText></Card>:<DataLoadingState variant="dashboard" minHeight={460}/>):data?<>
+    {loading?(preview&&preview.id===userId?<Card testID="referee-warm-own-summary"><AppText weight="semibold">{preview.name}</AppText><RefStat value={preview.completed} label={tr("stat.completed")}/><AppText variant="caption" muted>{tr("overview.refresh")}</AppText></Card>:<DataLoadingState variant="dashboard" minHeight={460}/>):data?<>
       {main==="overview"?<>
         <Card testID="referee-overview-identity">
           <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
