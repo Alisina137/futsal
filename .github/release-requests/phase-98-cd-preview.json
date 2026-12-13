@@ -1,0 +1,8 @@
+{
+  "phase": 98,
+  "group": "CD",
+  "candidate": "b9c508035c208c0bebb4a7ca0114925664c6f1e1",
+  "runtime": "1.1.0",
+  "channel": "preview",
+  "platform": "android"
+}
