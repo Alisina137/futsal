@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import {ManagerCompetitionDetail} from "../../../src/components/team-manager/ManagerCompetitionDetail";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionDto,CompetitionMediaPostDto,CompetitionParticipationDto,SocialFollowStateDto,TeamListItemDto} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
@@ -29,6 +30,12 @@ import {useAuth} from "../../../src/providers/AuthProvider";
 import {useLocale} from "../../../src/providers/LocaleProvider";
 
 export default function CompetitionDetailScreen(){
+  const {competitionId,managerMode,teamId,roster}=useLocalSearchParams<{competitionId:string;managerMode?:string;teamId?:string;roster?:string}>();
+  const {session}=useAuth();
+  if(managerMode==="1"&&typeof teamId==="string"&&typeof competitionId==="string")return <ManagerCompetitionDetail key={(session?.accessToken??"anonymous")+":"+teamId+":"+competitionId+":"+roster} teamId={teamId} competitionId={competitionId} initialRoster={roster==="1"}/>;
+  return <PublicCompetitionDetailScreen/>;
+}
+function PublicCompetitionDetailScreen(){
   const {competitionId,focusRegistration,tab,stage,subtab}=useLocalSearchParams<{
     competitionId:string;focusRegistration?:string;tab?:string;stage?:string;subtab?:string;
   }>();

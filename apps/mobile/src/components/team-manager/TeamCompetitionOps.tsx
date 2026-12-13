@@ -2,6 +2,10 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, spacing, radius } from "@leaguekick/design-tokens";
 import type { CompetitionDiscoveryItem, CompetitionParticipationDto, TeamDto } from "@leaguekick/contracts";
 import { router } from "expo-router";
+import {CompetitionRosterFields} from "./CompetitionRosterFields";
+import {competitionRosterEligibility,managerRosterEditable,registrationAvailability,rosterDeadline,rosterSelectionChanged,sortManagerCompetitions,validCompetitionRoster} from "../../lib/team-manager-competitions";
+import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
+import {useAuth} from "../../providers/AuthProvider";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
@@ -59,11 +63,12 @@ function OperationEditor({title,busy,error,onClose,children}:{title:string;busy:
 function AttendanceBar({counts}:{counts:number[]}){
   const {isRTL}=useLocale();return <View testID="tm93-attendance-bar" style={[styles.attendanceBar,{flexDirection:isRTL?"row-reverse":"row"}]}>{counts.map((n,i)=>n>0?<View key={i} style={{flex:n,backgroundColor:[colors.success,colors.danger,colors.warning,colors.textMuted][i]}}/>:null)}</View>;
 }
-function CompetitionLink({id,label,tab}:{id:string;label:string;tab?:string}){
+function CompetitionLink({id,label,tab,teamId}:{id:string;label:string;tab?:string;teamId?:string}){
   return <Button label={label} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel}
     onPress={()=>router.push({pathname:"/competitions/[competitionId]",
-      params:{competitionId:id,...(tab?{tab}:{})}})}/>;
+      params:{competitionId:id,...(tab?{tab}:{}),...(teamId?{managerMode:"1",teamId}:{})}})}/>;
 }
+function CompetitionCrest({logo}:{logo?:string|null|undefined}){const uri=resolveMediaImageUrl(logo);return <View style={styles.compCrest}>{uri?<Image source={{uri}} style={{width:36,height:36,borderRadius:7}}/>:<Ionicons name="trophy-outline" size={19} color={colors.primary}/>}</View>;}
 function SmallStatus({status}:{status:string}){
   return <View style={styles.status}><AppText variant="caption" weight="semibold" style={{color:colors.primary}}>{status.replaceAll("_"," ")}</AppText></View>;
 }
@@ -78,6 +83,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   onMatchSectionChange:(section:"OFFICIAL"|"FRIENDLIES"|"LINEUPS")=>void;
 }){
   const {t,language,isRTL}=useLocale();
+  const {session}=useAuth();
+  const viewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","competition:"+team.id);
+  const savedView=()=>readNavigationView(viewKey,{section:"MINE" as "MINE"|"INVITATIONS"|"DISCOVER",filter:"ALL",search:"",province:"ALL"});
   const {fontScale}=useWindowDimensions();
   const [competitionMenu,setCompetitionMenu]=useState<string|null>(null);
   const [data,setData]=useState<TeamOperations|null>(null);
@@ -93,21 +101,21 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const [participations,setParticipations]=useState<CompetitionParticipationDto[]>([]);
   const [participationReady,setParticipationReady]=useState(false);
   const [withdrawId,setWithdrawId]=useState<string|null>(null);
-  const [competitionSection,setCompetitionSection]=useState<"MINE"|"INVITATIONS"|"DISCOVER">("MINE");
+  const [competitionSection,setCompetitionSection]=useState<"MINE"|"INVITATIONS"|"DISCOVER">(()=>savedView().section);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
   const [note,setNote]=useState<string|null>(null);
   const [reload,setReload]=useState(0);
-  const [filter,setFilter]=useState("ALL");
-  const [search,setSearch]=useState("");
+  const [filter,setFilter]=useState(()=>savedView().filter);
+  const [search,setSearch]=useState(()=>savedView().search);
   const searchRef=useRef("");
   const scope=token+":"+team.id;
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const actionRef=useRef(false);
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
   searchRef.current=search.trim();
-  const [province,setProvince]=useState("ALL");
+  const [province,setProvince]=useState(()=>savedView().province);
   const [matchFilter,setMatchFilter]=useState("UPCOMING");
   const [programSection,setProgramSection]=useState<"CALENDAR"|"ACTIVITIES"|"AVAILABILITY">("CALENDAR");
   const [deleteActivityId,setDeleteActivityId]=useState<string|null>(null);
@@ -189,8 +197,8 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     return()=>{active=false;};
   },[tab,token,team.id,reload]);
   useEffect(()=>{
-    setCompetitionSection("MINE");setFilter("ALL");setSearch("");
-    setAppliedSearch("");setProvince("ALL");setDiscoveryPage(1);
+    const saved=savedView();setCompetitionSection(saved.section);setFilter(saved.filter);setSearch(saved.search);
+    setAppliedSearch(saved.search.trim());setProvince(saved.province);setDiscoveryPage(1);
     setAvailable([]);setWithdrawId(null);setCompetitionMenu(null);setFocusedCompetition(null);setFocusedMatch(null);
     setRosterIds([]);setStarters([]);setSubstitutes([]);setCaptainId(null);
     setNote(null);setError(null);setBusy(false);actionRef.current=false;
@@ -202,6 +210,8 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     onConsumedCompetitionFocus?.();
   },[tab,focusCompetitionSection,onConsumedCompetitionFocus]);
 
+  useEffect(()=>{if(tab==="competitions"&&loadedScope===scope&&!loading)writeNavigationView(viewKey,{section:competitionSection,filter,search,province});},[tab,loadedScope,scope,loading,viewKey,competitionSection,filter,search,province]);
+  const confirmCompetition=(title:string,name:string,fn:()=>Promise<unknown>,destructive=false)=>Alert.alert(title,name+" · "+team.name,[{text:t("common.cancel"),style:"cancel"},{text:title,style:destructive?"destructive":"default",onPress:()=>void execute(fn)}]);
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
     if(busy||actionRef.current||!canWrite||loading||loadedScope!==scope)return;
     actionRef.current=true;
@@ -262,9 +272,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   }
   const lineupEligible=team.members.filter(x=>matchCompetition?.rosterUserIds.includes(x.userId));
   const lineupSelected=[...starters,...substitutes];
-  const memberIds=new Set(team.members.map(x=>x.userId));
+  const memberIds=competitionRosterEligibility(team.members,scopedData?.activeMemberIds);
   const eligibleIds=new Set(lineupEligible.map(x=>x.userId));
   const invalidRoster=rosterIds.filter(id=>!memberIds.has(id));
+  const rosterEditable=!!requestedCompetition&&managerRosterEditable(requestedCompetition,canWrite,clock);
   const invalidLineup=lineupSelected.filter(id=>!eligibleIds.has(id));
   const lineupValid=invalidLineup.length===0&&starters.length<=5&&substitutes.length<=25&&new Set(lineupSelected).size===lineupSelected.length&&(!captainId||lineupSelected.includes(captainId));
   const dateKey=kabulDay(cursor.toISOString());
@@ -284,7 +295,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const validActivityTimes=!!activity.startsAt&&!!activity.endsAt&&
     Number.isFinite(Date.parse(activity.startsAt))&&Number.isFinite(Date.parse(activity.endsAt))&&
     Date.parse(activity.startsAt)>clock&&Date.parse(activity.endsAt)>Date.parse(activity.startsAt);
-  useSmartBackGuard(Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&JSON.stringify(rosterIds)!==JSON.stringify(requestedCompetition.rosterUserIds)),busy);
+  useSmartBackGuard(Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)),busy);
   const lineupEditable=!!requestedMatch&&canWrite&&!requestedMatch.lineupLocked&&upcoming(requestedMatch)&&!!matchCompetition?.rosterUserIds.length;
   const lineupReady=lineupValid&&starters.length===5&&
     new Set([...starters,...substitutes]).size===starters.length+substitutes.length&&
@@ -317,7 +328,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
     if(busy)return;
     if(kind==="LINEUP"&&lineupPicker!==null){setLineupPicker(null);setLineupQuery("");return;}
     const dismiss=()=>{setError(null);if(kind==="ROSTER")setFocusedCompetition(null);else if(kind==="LINEUP")finishLineup();else finishActivity();};
-    const dirty=kind==="ROSTER"?JSON.stringify(rosterIds)!==JSON.stringify(requestedCompetition?.rosterUserIds??[]):kind==="LINEUP"?JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch?.lineup?.starters??[],requestedMatch?.lineup?.substitutes??[],requestedMatch?.lineup?.captainUserId??null]):JSON.stringify(activity)!==JSON.stringify(edited?{kind:edited.kind,title:edited.title,notes:edited.notes,location:edited.location,startsAt:edited.startsAt,endsAt:edited.endsAt}:emptyActivity);
+    const dirty=kind==="ROSTER"?rosterSelectionChanged(requestedCompetition?.rosterUserIds??[],rosterIds):kind==="LINEUP"?JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch?.lineup?.starters??[],requestedMatch?.lineup?.substitutes??[],requestedMatch?.lineup?.captainUserId??null]):JSON.stringify(activity)!==JSON.stringify(edited?{kind:edited.kind,title:edited.title,notes:edited.notes,location:edited.location,startsAt:edited.startsAt,endsAt:edited.endsAt}:emptyActivity);
     if(!dirty){dismiss();return;}Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:dismiss}]);
   };
   const setActivityValue=<K extends keyof TeamActivityInput,>(key:K,value:TeamActivityInput[K])=>
@@ -375,8 +386,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               accessibilityState={{selected:competitionSection===item.id}}
               onPress={()=>{setCompetitionSection(item.id);setFocusedCompetition(null);setWithdrawId(null);}}
               style={[styles.compTab,fontScale>1.25&&{flexBasis:"30%"},competitionSection===item.id&&styles.compTabSelected]}>
-              <Ionicons name={item.icon} size={14}
-                color={competitionSection===item.id?colors.primary:colors.textMuted}/>
+              
               <AppText weight="semibold" variant="caption"
                 style={[styles.tabLabel,competitionSection===item.id&&{color:colors.primary}]}>{item.title}</AppText>
               {item.count!==null?<View style={styles.compCount}>
@@ -395,18 +405,17 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               <AppText muted>{tr("noRegistrations")}</AppText>
               <Button label={t("tm4.discover")} variant="secondary" onPress={()=>setCompetitionSection("DISCOVER")}/>
             </View>:null}
-            {registrationsShown.map(c=>{
-              const deadline=c.registrationClosesAt??c.startsAt;
+            {sortManagerCompetitions(registrationsShown).map(c=>{
+              const deadline=rosterDeadline(c);
               const incomplete=c.registrationStatus==="ACCEPTED"&&c.rosterUserIds.length===0;
               return <View key={c.id} style={styles.compItem}>
-                <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><Ionicons name="trophy-outline" size={20} color={colors.primary}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{c.name}</AppText><AppText variant="caption" muted>{t(`competition.format.${c.format}` as never)} · {c.venueName}</AppText></View>{canWithdraw(c.id)?<Pressable accessibilityRole="button" accessibilityLabel={t("tm4.withdraw")} accessibilityState={{expanded:competitionMenu===c.id}} onPress={()=>setCompetitionMenu(competitionMenu===c.id?null:c.id)} style={styles.iconAction}><Ionicons name="ellipsis-vertical" size={16} color={colors.textMuted}/></Pressable>:null}</View>
+                <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><CompetitionCrest logo={c.logoUrl}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{c.name}</AppText><AppText variant="caption" muted>{t(`competition.format.${c.format}` as never)} · {c.venueName}</AppText></View>{canWithdraw(c.id)?<Pressable accessibilityRole="button" accessibilityLabel={t("tm4.withdraw")} accessibilityState={{expanded:competitionMenu===c.id}} onPress={()=>setCompetitionMenu(competitionMenu===c.id?null:c.id)} style={styles.iconAction}><Ionicons name="ellipsis-vertical" size={16} color={colors.textMuted}/></Pressable>:null}</View>
                 <AppText variant="caption" muted>{date(c.startsAt)}</AppText>
                 <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
                   <SmallStatus status={competitionStatus(c.status)}/>
                   <SmallStatus status={registrationStatus(c.registrationStatus)}/>
                 </View>
-                <AppText variant="caption" weight="semibold" style={{color:c.rosterUserIds.length?colors.primary:colors.textMuted}}>{tr("competitionRoster")}: {c.rosterUserIds.length}</AppText>
-                <AppText variant="caption" muted>{t("tm4.feeStatus")}: {t(`tm4.fee.${c.feeStatus}` as never)}</AppText>
+                <View style={[styles.compFacts,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{flex:1,minWidth:0,gap:2}}><AppText variant="caption" muted>{tr("competitionRoster")}</AppText><AppText weight="semibold" style={styles.smallLabel}>{c.rosterUserIds.length}</AppText></View><View style={{flex:1,minWidth:0,gap:2}}><AppText variant="caption" muted>{t("tm4.feeStatus")}</AppText><AppText weight="medium" style={{fontSize:13,color:["PAID","WAIVED"].includes(c.feeStatus)?colors.success:colors.warning}}>{t(`tm4.fee.${c.feeStatus}` as never)}</AppText></View></View>
                 <AppText variant="caption" muted>{tr("deadline")}: {date(deadline)}</AppText>
                 {incomplete?<AppText variant="caption" style={{color:colors.warning}}>
                   {t("tm4.rosterRequired")}
@@ -416,9 +425,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 </AppText>:null}
                 {c.rosterLocked?<AppText variant="caption" muted>{tr("rosterLocked")}</AppText>:null}
                 <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                  <CompetitionLink id={c.id} label={tr("details")}/>
+                  <CompetitionLink id={c.id} teamId={team.id} label={tr("details")}/>
                   {c.registrationStatus==="ACCEPTED"?<Button
-                    label={c.rosterLocked?t("tm4.viewRoster"):incomplete?t("tm4.completeRoster"):tr("competitionRoster")}
+                    style={{flex:1,minWidth:0}} label={c.rosterLocked?t("tm4.viewRoster"):incomplete?t("tm4.completeRoster"):tr("competitionRoster")}
                     variant={c.rosterLocked?"secondary":"primary"} onPress={()=>openRoster(c)}/>:null}
                   {canWithdraw(c.id)&&competitionMenu===c.id?<Button variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} label={t("tm4.withdraw")}
                     disabled={!canWrite||busy} onPress={()=>{setWithdrawId(c.id);setCompetitionMenu(null);}}/>:null}
@@ -445,44 +454,22 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               <AppText muted>{t("tm4.noInvitations")}</AppText>
             </View>:null}
             {invitations.map(c=><View key={c.id} style={styles.compItem}>
-              <AppText weight="bold" variant="bodyLarge">{c.name}</AppText>
-              <AppText variant="caption" muted>{c.venueName} · {date(c.startsAt)}</AppText>
+              <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><CompetitionCrest logo={c.logoUrl}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{c.name}</AppText><AppText variant="caption" muted>{t(`competition.format.${c.format}` as never)} · {c.venueName}</AppText></View></View><AppText variant="caption" muted>{date(c.startsAt)}</AppText>
               <SmallStatus status={registrationStatus(c.registrationStatus)}/>
               <AppText variant="caption" muted>{tr("deadline")}: {date(c.registrationClosesAt??c.startsAt)}</AppText>
               <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                <CompetitionLink id={c.id} label={tr("details")}/>
+                <CompetitionLink id={c.id} teamId={team.id} label={tr("details")}/>
                 <Button label={tr("accept")} disabled={!canWrite||busy} loading={busy}
-                  onPress={()=>void execute(()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"ACCEPTED"}))}/>
+                  onPress={()=>confirmCompetition(tr("accept"),c.name,()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"ACCEPTED"}))}/>
                 <Button label={tr("decline")} variant="secondary" disabled={!canWrite||busy}
-                  onPress={()=>void execute(()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"REJECTED"}))}/>
+                  onPress={()=>confirmCompetition(tr("decline"),c.name,()=>competitionApi.respondInvitation(token,c.id,team.id,{status:"REJECTED"}),true)}/>
               </View>
             </View>)}
           </Card>:null}
 
-          {requestedCompetition&&competitionSection==="MINE"?<OperationEditor title={tr("competitionRoster")} busy={busy} error={error} onClose={()=>closeEditor("ROSTER")}><Card testID="tm4-roster-editor" style={styles.compCard}>
-            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("competitionRoster")}</AppText>
-            <AppText weight="semibold">{requestedCompetition.name}</AppText>
-            <AppText variant="caption" muted>{tr("rosterHint")}</AppText>
-            <AppText variant="caption" muted>{tr("deadline")}: {date(requestedCompetition.registrationClosesAt??requestedCompetition.startsAt)}</AppText>
-            <AppText variant="caption" muted>{t("tm4.currentRoster",{count:rosterIds.length})}</AppText>
-            {team.members.map(player=><Pressable key={player.userId} style={[styles.rowCell,{flexDirection:isRTL?"row-reverse":"row"}]}
-              disabled={!canWrite||requestedCompetition.rosterLocked}
-              accessibilityRole="checkbox" accessibilityState={{checked:rosterIds.includes(player.userId)}}
-              onPress={()=>setRosterIds(prev=>prev.includes(player.userId)?prev.filter(id=>id!==player.userId):prev.length>=40?prev:[...prev,player.userId])}>
-              <Ionicons name={rosterIds.includes(player.userId)?"checkbox":"square-outline"} size={22} color={colors.primary}/>
-              <AppText style={{flex:1}}>{player.publicDisplayName} {player.shirtNumber!==null?`#${player.shirtNumber}`:""}</AppText>
-            </Pressable>)}
-            {invalidRoster.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
-              <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!canWrite||busy||requestedCompetition.rosterLocked}
-                onPress={()=>setRosterIds(ids=>ids.filter(id=>memberIds.has(id)))}/></View>:null}
-            <AppText muted variant="caption">{tr("selected")}: {rosterIds.length}/40</AppText>
-            {!requestedCompetition.rosterLocked?<Button label={t("common.save")}
-              disabled={!canWrite||busy||invalidRoster.length>0} loading={busy}
-              onPress={()=>void execute(()=>teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds),
-                ()=>setFocusedCompetition(null))}/>:null}
-            <Button label={t("common.cancel")} variant="ghost" onPress={()=>closeEditor("ROSTER")}/>
-            {requestedCompetition.rosterLocked?<AppText muted>{tr("rosterLocked")}</AppText>:null}
-          </Card></OperationEditor>:null}
+          {requestedCompetition&&competitionSection==="MINE"?<CompactActionEditor title={tr("competitionRoster")} busy={busy} error={error} onClose={()=>closeEditor("ROSTER")} footer={rosterEditable?<CompactActionButton label={t("tm95b.saveRoster")} disabled={!canWrite||busy||invalidRoster.length>0||!validCompetitionRoster(rosterIds,memberIds)||!rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)} loading={busy} onPress={()=>{if(managerRosterEditable(requestedCompetition,canWrite)&&validCompetitionRoster(rosterIds,memberIds))void execute(()=>teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds),()=>setFocusedCompetition(null));}}/>:null}>
+            <CompetitionRosterFields key={requestedCompetition.id} competition={requestedCompetition} team={team} ids={rosterIds} eligible={memberIds} editable={rosterEditable} busy={busy} onChange={setRosterIds}/>
+          </CompactActionEditor>:null}
 
           {competitionSection==="DISCOVER"?<Card testID="tm4-discover" style={styles.compCard}>
             <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("findTitle")}</AppText>
@@ -512,21 +499,20 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               <AppText muted>{tr("noAvailable")}</AppText>
             </View>:null}
             {discovery.map(c=>{
-              const cutoff=c.registrationClosesAt??c.startsAt;
+              const cutoff=rosterDeadline(c);
               const expired=!!cutoff&&Date.parse(cutoff)<=Date.now();
               const full=c.acceptedTeams>=c.maxTeams;
               return <View key={c.id} style={styles.compItem}>
-                <AppText weight="semibold" variant="bodyLarge">{c.name}</AppText>
-                <AppText variant="caption" muted>{c.venueName} · {c.province}</AppText>
+                <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><CompetitionCrest logo={c.logoUrl}/><View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={styles.smallLabel}>{c.name}</AppText><AppText variant="caption" muted>{c.venueName} · {c.province}</AppText></View></View>
                 <AppText variant="caption" muted>{t(`competition.format.${c.format}` as never)} · {date(c.startsAt)}</AppText>
                 <AppText variant="caption" muted>{tr("deadline")}: {date(cutoff)}</AppText>
                 <AppText variant="caption" muted>{t("tm4.fee")}: {c.registrationFeeAfn} AFN</AppText>
-                <AppText variant="caption" muted>{t("tm4.capacity",{accepted:c.acceptedTeams,max:c.maxTeams})}</AppText>
+                <AppText variant="caption" muted>{t("tm4.capacity",{accepted:c.acceptedTeams,max:c.maxTeams})}</AppText><View style={[styles.capacityTrack,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={{height:5,borderRadius:4,backgroundColor:colors.primary,width:`${Math.min(100,c.maxTeams>0?c.acceptedTeams/c.maxTeams*100:0)}%`}}/></View>
                 <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                  <CompetitionLink id={c.id} label={tr("details")}/>
+                  <CompetitionLink id={c.id} teamId={team.id} label={tr("details")}/>
                   <Button label={full?t("tm4.full"):expired?t("tm4.closed"):tr("register")}
-                    disabled={!canWrite||busy||expired||full} loading={busy}
-                    onPress={()=>void execute(()=>competitionApi.register(token,c.id,team.id))}/>
+                    disabled={!canWrite||busy||expired||full||!registrationAvailability(c,clock)} loading={busy}
+                    onPress={()=>confirmCompetition(tr("register"),c.name,()=>competitionApi.register(token,c.id,team.id))}/>
                 </View>
               </View>;
             })}
@@ -803,7 +789,10 @@ const styles=StyleSheet.create({
   activityForm:{gap:8,padding:10,borderRadius:8,backgroundColor:colors.surface},
   availabilityTile:{flex:1,flexBasis:"44%",minWidth:0,gap:spacing.xs,alignItems:"center",justifyContent:"center",
     borderWidth:1,borderColor:colors.border,borderRadius:radius.md,padding:spacing.xs},
-  compSection:{gap:spacing.md},
+  compCrest:{width:36,height:36,borderRadius:7,backgroundColor:colors.primarySoft,alignItems:"center",justifyContent:"center"},
+  compFacts:{borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border,paddingTop:6,gap:8},
+  capacityTrack:{height:5,borderRadius:4,backgroundColor:colors.surfaceMuted,overflow:"hidden"},
+  compSection:{gap:8},
   compTabs:{gap:4,alignItems:"stretch"},
   compTab:{flex:1,minWidth:0,minHeight:44,alignItems:"center",justifyContent:"center",gap:2,padding:3,borderRadius:6,backgroundColor:colors.surface},
   compTabSelected:{backgroundColor:colors.primarySoft},
@@ -814,7 +803,7 @@ const styles=StyleSheet.create({
     padding:spacing.sm,borderWidth:1,borderColor:colors.border,
     backgroundColor:colors.surfaceMuted,borderRadius:radius.md},
   compItem:{gap:5,padding:8,backgroundColor:colors.surface,borderWidth:1,borderColor:colors.border,borderRadius:8},
-  compEmpty:{gap:spacing.sm,alignItems:"center",paddingVertical:spacing.lg},
+  compEmpty:{gap:6,alignItems:"center",paddingVertical:12},
   compDanger:{gap:spacing.sm,padding:spacing.md,borderRadius:radius.md,
     borderWidth:1,borderColor:colors.danger},
   item:{borderTopWidth:1,borderColor:colors.border,paddingVertical:6,gap:5},

@@ -856,7 +856,7 @@ export const notificationApi = {
 
 
 export type TeamOpsCompetition={
-  id:string;name:string;format:string;status:string;published:boolean;venueName:string;venueId:string;
+  id:string;name:string;format:string;status:string;published:boolean;venueName:string;venueId:string;logoUrl?:string|null;
   registrationStatus:string;feeStatus:string;registrationClosesAt:string|null;startsAt:string|null;endsAt:string|null;
   rosterUserIds:string[];rosterLocked:boolean;
 };

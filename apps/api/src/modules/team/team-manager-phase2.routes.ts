@@ -123,7 +123,7 @@ export class TeamManagerPhase2Service{
     const active=new Set(await this.activePlayers(teamId,tx));
     const [participations,fixtures,rosters,lineups,activities,responses]=await Promise.all([
       tx.select({id:competitions.id,name:competitions.name,format:competitions.format,
-        status:competitions.status,published:competitions.published,
+        status:competitions.status,published:competitions.published,logoUrl:competitions.logoUrl,
         venueName:venues.name,venueId:competitions.venueId,
         registrationStatus:competitionTeams.status,feeStatus:competitionTeams.feeStatus,
         registrationClosesAt:competitions.registrationClosesAt,startsAt:competitions.startsAt,endsAt:competitions.endsAt})

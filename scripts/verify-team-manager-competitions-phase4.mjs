@@ -26,7 +26,7 @@ must(ops,[
   'testID="tm4-province-select"',
   'registrations.filter(c=>c.registrationStatus!=="INVITED")',
   'registrationStatus(c.registrationStatus)','competitionStatus(c.status)',
-  'c.registrationClosesAt??c.startsAt',
+  'rosterDeadline(c)',
   'c.registrationStatus==="ACCEPTED"&&!c.rosterLocked&&c.rosterUserIds.length===0',
   'closingSoon(deadline)',
   'teamOperationsApi.roster(token,team.id,requestedCompetition.id,rosterIds)',
