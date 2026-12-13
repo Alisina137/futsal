@@ -32,6 +32,6 @@ assert.ok(!modal.includes("style={styles.sheet} accessible"));
 assert.ok(analytics.includes("businessMetricGroups[group].map")&&analytics.includes("useMemo(()=>adminNumberFormatter(language,1)")&&read("apps/mobile/src/components/admin/admin-analytics-display.ts").includes("new Intl.NumberFormat"));
 assert.ok(root.includes("if(!fontsReady||!ready)")&&root.includes("fonts and locale ready"));
 assert.ok(protectedLayout.indexOf('if(status==="hydrating"')<protectedLayout.indexOf("return <Stack"));
-assert.ok(header.includes("style={styles.header}")&&header.includes("style={styles.drawerHeader}")&&header.includes("accessibilityViewIsModal"));
+assert.ok(header.includes("style={[styles.header,compact&&styles.compactHeader]}")&&header.includes("style={styles.drawerHeader}")&&header.includes("accessibilityViewIsModal"));
 assert.ok(read("apps/mobile/app/(app)/admin/index.tsx").includes("width >= 980*Math.max(1,fontScale)"));
 console.log("Phase 67: responsive breakpoints, all 18 metrics, typed translations, accessibility and hydration safeguards verified.");
