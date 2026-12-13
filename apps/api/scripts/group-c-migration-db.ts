@@ -24,6 +24,10 @@ try{
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
  await assert.rejects(applyAssignmentMigration(pool,url),/GROUP_C_TARGET_MISMATCH/);
  // This destructive rehearsal is restricted to the disposable CI database by the guard above.
+ const phase96Column=(await pool.query("select is_nullable,column_default from information_schema.columns where table_schema='public' and table_name='player_dashboard_preferences' and column_name='public_career_details'")).rows[0];
+ assert.equal(phase96Column?.is_nullable,"NO");assert.equal(phase96Column?.column_default,"false");
+ await pool.query("alter table public.player_dashboard_preferences drop column public_career_details");
+ await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797166800000");
  await pool.query("drop table public.booking_payment_receipts");
  await pool.query("delete from drizzle.__drizzle_migrations where created_at=1797080400000");
  // Remove 0051 first so the exact historical prefix remains valid.
@@ -97,10 +101,15 @@ try{
    const phase87Sql=readFileSync(new URL("../../../packages/database/drizzle/0052_phase87_booking_payment_receipts.sql",import.meta.url),"utf8");
    for(const statement of phase87Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
    await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase87Sql).digest("hex"),1797080400000]);
+   const phase96Sql=readFileSync(new URL("../../../packages/database/drizzle/0053_phase96_public_career_consent.sql",import.meta.url),"utf8");
+   for(const statement of phase96Sql.split("--> statement-breakpoint"))if(statement.trim())await restore.query(statement);
+   await restore.query("insert into drizzle.__drizzle_migrations(hash,created_at) values($1,$2)",[createHash("sha256").update(phase96Sql).digest("hex"),1797166800000]);
    await restore.query("commit");
  } catch(error) {await restore.query("rollback");throw error;} finally{restore.release();}
  await verifyAssignmentRelease(pool,url,target);
  assert.equal(await applyAssignmentMigration(pool,url,target),"already_applied");
+ const restoredConsent=(await pool.query("select count(*)::int as opted_in from public.player_dashboard_preferences where public_career_details=true")).rows[0];
+ assert.equal(restoredConsent?.opted_in,0);
  await verifyScopedAuthOnDisposableDatabase(db,pool,url);
  console.log("Phase 74 session scope migration verified: exact target, additive upgrade and idempotency.");
  console.log("Phase 65 push binding migration verified: fixed target, additive upgrade, idempotency and previous release compatibility.");
