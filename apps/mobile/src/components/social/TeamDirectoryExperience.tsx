@@ -359,7 +359,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   </View>:null;
   return <SafeAreaView style={styles.safe} edges={["top","left","right","bottom"]}>
     <AppHeader/><PublicTopNavigation/>
-    <FlatList ref={listRef} onScroll={scrollState.onScroll} onContentSizeChange={scrollState.onContentSizeChange} scrollEventThrottle={32} key={twoColumns?"two":"one"} testID="teams-results-grid"
+    <FlatList ref={listRef} onScroll={scrollState.onScroll} onContentSizeChange={scrollState.onContentSizeChange} scrollEventThrottle={32} onLayout={scrollState.onLayout} onScrollBeginDrag={scrollState.onScrollBeginDrag} onScrollEndDrag={scrollState.onScrollEndDrag} onMomentumScrollEnd={scrollState.onMomentumScrollEnd} key={twoColumns?"two":"one"} testID="teams-results-grid"
       data={isOnline&&hasResolved&&!loading&&!error?teams:[]} keyExtractor={team=>team.id} numColumns={twoColumns?2:1}
       renderItem={({item,index})=>render(item,index)} ListHeaderComponent={header} ListFooterComponent={footer}
       contentContainerStyle={[styles.page,{paddingHorizontal:pagePadding(windowWidth)}]}

@@ -8,3 +8,5 @@
 - Shared horizontal tab focus avoids repeated identical native scroll calls; explicit animated actions remain.
 - Memoize team-manager roster filtering and pending request/invitation calculations. Existing virtualized directory lists and memoized cards remain.
 - Tests cover scope, late writes, LRU and scroll bounds; existing regression suite remains mandatory. Physical-device frame/memory measurements and remaining route-level optimization belong to final acceptance. No migration or native runtime change.
+
+- Virtualized team and competition directories now use layout-clamped scroll restoration and save offsets on gesture completion/focus exit rather than every scroll event, while retaining existing filters, pagination and loading guards.
