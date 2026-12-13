@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {BookingDto,TeamListItemDto} from "@leaguekick/contracts";
@@ -104,7 +105,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const [busy,setBusy]=useState<string|null>(null);
   const [activityError,setActivityError]=useState<string|null>(null);
   const [bookingError,setBookingError]=useState<string|null>(null);
-  const [success,setSuccess]=useState<string|null>(null);
+  const [success,setSuccess]=[null,useConfirmationToast()] as const;
   const [reload,setReload]=useState(0);
   const [teamFilter,setTeamFilter]=useState("ALL");
   const [competitionFilter,setCompetitionFilter]=useState("ALL");
