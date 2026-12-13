@@ -59,3 +59,5 @@ jobs:
       - name: Publish Phase 90 Android preview
         working-directory: apps/mobile
         run: eas update --channel preview --platform android --environment preview --message "Phase 90 Player dashboard redesign ($GITHUB_SHA)" --non-interactive --json
+
+# Retry following Phase 90 navigation-default regression alignment.
