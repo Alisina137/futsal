@@ -235,6 +235,14 @@ try{
  const current43=await overview43.overview(player43);
  assert.equal(current43.stats.goals,2);assert.equal(current43.stats.matches,1);assert.equal(current43.nextMatch?.id,next43);
  assert.equal(current43.preferences.defaultTeamId,managed);
+ // Phase 98 A/B: authenticated manager-only verified identity and fixture detail.
+ const scoped98=await growth42.workspace(owner39,managed);
+ const player98=scoped98.stats.analytics.players.find(x=>x.userId===player43&&x.matchId===match40);
+ assert.equal(player98?.goals,2);assert.equal(player98?.squadStatus,"ACTIVE");
+ assert.equal(scoped98.stats.analytics.players.some(x=>x.matchId===next43),false);
+ assert.ok(scoped98.stats.analytics.matches.find(x=>x.id===match40)?.opponentName);
+ await assert.rejects(()=>growth42.workspace(owner42,managed),{code:"TEAM_MANAGER_REQUIRED"});
+
  const schedule43=await activity43.activities(player43);
  assert.equal(schedule43.matches.find(x=>x.id===next43)?.lineupStatus,"NOT_SELECTED");
  assert.equal(schedule43.activities.find(x=>x.id===activity41)?.updatedAt!==undefined,true);
@@ -251,6 +259,10 @@ try{
  await assert.rejects(()=>overview43.savePreferences(player43,{defaultTeamId:managed}),{code:"DEFAULT_TEAM_NOT_MEMBER"});
  await pool.query("update player_profiles set visibility='PRIVATE' where user_id=$1",[player43]);
  assert.equal((await career43.career(player43)).visibility,"PRIVATE");
+ const former98=(await growth42.workspace(owner39,managed)).stats.analytics.players.find(x=>x.userId===player43);
+ assert.equal(former98?.squadStatus,"REMOVED");assert.equal(former98?.imageUrl,null);assert.equal(former98?.publicProfile,false);
+ console.log("Phase 98 AB PostgreSQL manager scope, current/former identity, private photo gating and verified rows passed.");
+
  console.log("Phase 43 PostgreSQL lifetime career, current membership, fixture privacy and preference gates passed.");
  // Phase 44: authorization and entitlement enforcement at the shared repository boundary.
  await pool.query("update team_memberships set status='ACTIVE',left_at=null where team_id=$1 and user_id=$2",[managed,player43]);
