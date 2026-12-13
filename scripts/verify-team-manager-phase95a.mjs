@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const read=p=>readFileSync(p,"utf8"),root="apps/mobile/src/",app="apps/mobile/app/(app)/";
+const d=read(root+"components/team-manager/TeamManagerDashboard.tsx"),m=read(root+"components/team-manager/TeamRosterManagement.tsx"),r=read(app+"teams/[teamId]/manage.tsx"),p=read(app+"players/[playerId].tsx"),s=read(root+"components/ui/Screen.tsx"),l=read("packages/localization/src/index.ts");
+assert.ok(d.indexOf('testID="tm95-manage-roster-link"')<d.indexOf('testID="tm93-roster-filters"'));
+for(const k of ['returnTo:"team-players"','restoreScrollKey={tab==="players"','onClose={closePlayerEditor}','teamApi.revokeInvitation','teamManagerApi.deleteGuest'])assert.ok(d.includes(k),k);
+assert.ok(r.includes('returnTo==="team-players"')&&r.includes('<TeamRosterManagement')&&r.includes('LegacyManageTeamScreen'));
+for(const k of ['teamApi.roster','teamManagerApi.overview','overview.canWrite===true','rosterScopeAllowed','rosterTargetAllowed','teamApi.updateMember','teamApi.setCaptain','teamApi.transferManager','teamApi.removeMember','teamApi.invite','InvitePlayerFields','CompactActionEditor','lock.current','generation.current','testID="tm95-captain-summary"','testID="tm95-roster-members"','minHeight:44','width:32,height:32'])assert.ok(m.includes(k),k);
+for(const k of ['teamApi.update(','teamApi.joinRequests','teamApi.teamInvitations'])assert.ok(!m.includes(k),k);
+assert.ok(p.includes('returnTo==="team-players"')&&p.includes('CompactActionHeader')&&p.includes('teamApi.publicPlayer(id,controller.signal)'));
+assert.ok(s.includes('restoreScrollKey')&&s.includes('restoreReady.current'));
+for(const k of ["manageRoster","changeCaptain","noCaptain","playerActions","editShirt","saved","invitationSent"])assert.equal(l.split('"tm95.'+k+'"').length-1,3,k);
+console.log("Phase 95A Players: focused roster actions, team scope, compact destinations, locale and scroll guards verified");

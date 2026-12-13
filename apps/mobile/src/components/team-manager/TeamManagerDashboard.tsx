@@ -621,7 +621,7 @@ export function TeamManagerDashboard(){
   },()=>{resetGuest();setPlayerEditor(null);});
 
   if(loadingTeams&&teamsActor!==token)return <Screen showHeader compact><DataLoadingState variant="dashboard" minHeight={500}/></Screen>;
-  return <Screen showHeader compact fixedContent={<>
+  return <Screen showHeader compact restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} fixedContent={<>
     {visibleTeams.length>0?<View style={[styles.teamSelector,{flexDirection:isRTL?"row-reverse":"row"}]}>
       {selectedTeam?.logoUrl?<Image source={{uri:resolveMediaImageUrl(selectedTeam.logoUrl)??selectedTeam.logoUrl}} style={styles.teamIcon}/>:<Ionicons name="shield-outline" size={22} color={colors.primary}/>}
       <View style={{flex:1,minWidth:0,gap:0}}>
@@ -647,7 +647,7 @@ export function TeamManagerDashboard(){
       {aboutTeamTabs.map(item=><Pressable key={item.id} accessibilityRole="tab"
         accessibilityLabel={t(item.key)} accessibilityState={{selected:tab===item.id}}
         onPress={()=>chooseTab(item.id)} style={[styles.subItem,!compactNav&&styles.wideTab,tab===item.id&&styles.subActive]}>
-        <Ionicons name={item.icon} size={14} color={tab===item.id?colors.primary:colors.textMuted}/>
+        
         <AppText variant="caption" weight="medium" style={[styles.navLabel,tab===item.id&&{color:colors.primary}]}>{t(item.key)}</AppText>
       </Pressable>)}
     </View>:null}
@@ -728,8 +728,8 @@ export function TeamManagerDashboard(){
             accessibilityState={{selected:playerSection===item.id}}
             onPress={()=>setPlayerSection(item.id)}
             style={[styles.playersTab,!compactNav&&styles.wideTab,playerSection===item.id&&styles.playersTabActive]}>
-            <AppText weight="medium" variant="caption" style={[styles.navLabel,{color:playerSection===item.id?colors.onPrimary:colors.text}]}>{item.label}</AppText>
-            <AppText variant="caption" style={[styles.navLabel,{color:playerSection===item.id?colors.onPrimary:colors.textMuted}]}>{item.count??"—"}</AppText>
+            <AppText weight="medium" variant="caption" style={[styles.navLabel,{color:playerSection===item.id?colors.primary:colors.text}]}>{item.label}</AppText>
+            <AppText variant="caption" style={[styles.navLabel,{color:playerSection===item.id?colors.primary:colors.textMuted}]}>{item.count??"—"}</AppText>
           </Pressable>)}
         </View>
 
@@ -738,6 +738,7 @@ export function TeamManagerDashboard(){
               <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{t("tmPlayers.roster")} ({team.rosterCount})</AppText>
               <Button label={t("teams.invite")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} onPress={startInvite} disabled={!canWrite}/>
             </View>
+          <Pressable testID="tm95-manage-roster-link" accessibilityRole="button" accessibilityLabel={t("tm1.manageMembers")} onPress={()=>router.push({pathname:"/teams/[teamId]/manage",params:{teamId:team.id,returnTo:"team-players"}})} style={[styles.rosterManageLink,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="people-outline" size={16} color={colors.primary}/><AppText weight="medium" style={{flex:1,minWidth:0,fontSize:13,lineHeight:18}}>{t("tm1.manageMembers")}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.textMuted}/></Pressable>
           <View testID="tm93-roster-filters" style={{gap:6,flexDirection:inlineFilters?(isRTL?"row-reverse":"row"):"column"}}>
             <TextField testID="tm-players-search" label={t("tmPlayers.searchHint")} hideLabel compact
               placeholder={t("tmPlayers.search")} value={playerSearch} containerStyle={inlineFilters?{flex:1.2}: {}}
@@ -747,12 +748,12 @@ export function TeamManagerDashboard(){
           </View>
           <AppText variant="caption" muted>{t("tmPlayers.results",{count:playersMatching.length})}</AppText>
           {!playersMatching.length?<View style={styles.playersEmpty}>
-            <Ionicons name="search-outline" color={colors.textMuted} size={28}/>
+            <Ionicons name="search-outline" color={colors.textMuted} size={18}/>
             <AppText muted>{t("tmPlayers.noMatches")}</AppText>
             <Button label={t("tmPlayers.clearFilters")} variant="secondary"
               onPress={()=>{setPlayerSearch("");setPlayerPosition("ALL");}}/>
           </View>:null}
-          {playersMatching.map(member=><Pressable key={member.userId} accessibilityRole="button" accessibilityLabel={member.publicDisplayName} onPress={()=>router.push({pathname:"/players/[playerId]",params:{playerId:member.userId}})} style={styles.playerRow}>
+          {playersMatching.map(member=><Pressable key={member.userId} accessibilityRole="button" accessibilityLabel={member.publicDisplayName} onPress={()=>router.push({pathname:"/players/[playerId]",params:{playerId:member.userId,returnTo:"team-players"}})} style={styles.playerRow}>
             <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>
               {member.imageUrl?<Image style={styles.avatar}
                 source={{uri:resolveMediaImageUrl(member.imageUrl)??member.imageUrl}}/>:
@@ -768,9 +769,7 @@ export function TeamManagerDashboard(){
               <Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={14} color={colors.textMuted}/>
             </View>
           </Pressable>)}
-          <Button label={t("tm1.manageMembers")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} onPress={()=>router.push({
-            pathname:"/teams/[teamId]/manage",params:{teamId:team.id},
-          })}/>
+
         </Card>:null}
 
         {playerSection==="REQUESTS"?<Card testID="tm-players-requests" style={styles.playersCard}>
@@ -781,8 +780,7 @@ export function TeamManagerDashboard(){
           {attentionReady&&attentionLoaded.requests&&requestRows.length===0?
             <AppText muted>{requestHistory?t("tmPlayers.noHistory"):t("tm1.noRequests")}</AppText>:null}
           {requestRows.map(request=><View key={request.id} style={styles.divider}>
-            <AppText weight="semibold">{request.requesterDisplayName}</AppText>
-            <AppText variant="caption" muted>{formatCompetitionDateTime(request.createdAt,language)}</AppText>
+            <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={styles.avatar}><Ionicons name="person-outline" size={15} color={colors.primary}/></View><View style={{flex:1,minWidth:0,gap:1}}><AppText weight="semibold" style={styles.smallLabel}>{request.requesterDisplayName}</AppText><AppText variant="caption" muted>{formatCompetitionDateTime(request.createdAt,language)}</AppText></View></View>
             {request.status!=="PENDING"?<AppText variant="caption"
               style={{color:colors.primary}}>{t(`tmPlayers.requestStatus.${request.status}` as never)}</AppText>:null}
             {request.status==="PENDING"?<View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
@@ -805,17 +803,14 @@ export function TeamManagerDashboard(){
           {attentionReady&&attentionLoaded.invitations&&invitationRows.length===0?
             <AppText muted>{inviteHistory?t("tmPlayers.noHistory"):t("tm1.noInvites")}</AppText>:null}
           {invitationRows.map(inv=><View key={inv.id} style={styles.divider}>
-            <AppText weight="semibold">{inv.invitedPublicDisplayName}</AppText>
-            <AppText variant="caption" muted>
-              {t(`teams.role.${inv.role}` as never)} · {formatCompetitionDateTime(inv.createdAt,language)}
-            </AppText>
+            <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}><View style={styles.avatar}><Ionicons name="mail-outline" size={15} color={colors.primary}/></View><View style={{flex:1,minWidth:0,gap:1}}><AppText weight="semibold" style={styles.smallLabel}>{inv.invitedPublicDisplayName}</AppText><AppText variant="caption" muted>{t(`teams.role.${inv.role}` as never)} · {formatCompetitionDateTime(inv.createdAt,language)}</AppText></View></View>
             <AppText variant="caption" style={{color:colors.primary}}>
               {t(`tmPlayers.invitationStatus.${inv.status}` as never)}
             </AppText>
             {inv.status==="PENDING"?<>
               <AppText variant="caption" muted>{t("tmPlayers.expires")}: {formatCompetitionDateTime(inv.expiresAt,language)}</AppText>
               <Button label={t("tm1.revoke")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} disabled={!canWrite||busy}
-                onPress={()=>void perform(()=>teamApi.revokeInvitation(token!,team.id,inv.id))}/>
+                onPress={()=>Alert.alert(t("teams.revokeInvitation"),inv.invitedPublicDisplayName,[{text:t("common.cancel"),style:"cancel"},{text:t("teams.revokeInvitation"),style:"destructive",onPress:()=>void perform(()=>teamApi.revokeInvitation(token!,team.id,inv.id))}])}/>
             </>:null}
           </View>)}
         </Card>:null}
@@ -845,22 +840,12 @@ export function TeamManagerDashboard(){
             </View>:null}
           </View>)}
         </Card>:null}
-        {playerEditor==="GUEST"?<Modal visible animationType="slide" onRequestClose={closePlayerEditor}>
-          <SafeAreaView style={styles.editorScreen}>
-            <View style={[styles.editorHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
-              <AppText weight="semibold" style={{flex:1,fontSize:15,lineHeight:20}}>{editingGuest?t("tmPlayers.editGuest"):t("tm1.addGuest")}</AppText>
-              <Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closePlayerEditor} style={styles.teamHeaderAction}><Ionicons name="close" size={20} color={colors.textMuted}/></Pressable>
-            </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>
-              {error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}
-                <TextField compact label={t("tm1.playerName")} value={guestName} onChangeText={setGuestName} maxLength={100}/>
-                <OptionSelect compact label={t("tm1.position")} value={guestPosition} onChange={setGuestPosition} options={positions.map(id=>({value:id,label:t(`teams.position.${id}` as never)}))}/>
-                <TextField compact label={t("teams.shirtNumber")} value={guestJersey} onChangeText={setGuestJersey} keyboardType="number-pad" forceLtr maxLength={2}/>
-                {!validJersey?<AppText variant="caption" style={{color:colors.danger}}>{t("teams.shirtNumberInvalid")}</AppText>:null}
-                <Button label={editingGuest?t("common.save"):t("tm1.addGuest")} loading={busy} disabled={!canWrite||busy||guestName.trim().length<2||!validJersey} onPress={()=>void saveGuest()}/>
-            </ScrollView>
-          </SafeAreaView>
-        </Modal>:null}
+        {playerEditor==="GUEST"?<CompactActionEditor title={editingGuest?t("tmPlayers.editGuest"):t("tm1.addGuest")} busy={busy} error={error} onClose={closePlayerEditor} footer={<CompactActionButton label={editingGuest?t("common.save"):t("tm1.addGuest")} loading={busy} disabled={!canWrite||busy||guestName.trim().length<2||!validJersey} onPress={()=>void saveGuest()}/>}>
+          <TextField compact label={t("tm1.playerName")} value={guestName} onChangeText={setGuestName} maxLength={100} editable={!busy}/>
+          <OptionSelect compact label={t("tm1.position")} value={guestPosition} onChange={setGuestPosition} disabled={busy} options={positions.map(id=>({value:id,label:t(`teams.position.${id}` as never)}))}/>
+          <TextField compact label={t("teams.shirtNumber")} value={guestJersey} onChangeText={setGuestJersey} keyboardType="number-pad" forceLtr maxLength={2} editable={!busy}/>
+          {!validJersey?<AppText variant="caption" style={{color:colors.danger}}>{t("teams.shirtNumberInvalid")}</AppText>:null}
+        </CompactActionEditor>:null}
       </View>:null}
 
       {playerEditor==="INVITE"?<CompactActionEditor title={t("tm1.invitePlayer")} busy={busy} error={error} onClose={closePlayerEditor} footer={<CompactActionButton testID="tm-players-send-invite" label={t("teams.sendInvite")} loading={busy} disabled={!canWrite||busy||inviteIdentifier.trim().length<3||inviteNumber===undefined} onPress={()=>{if(inviteNumber===undefined)return;void perform(()=>teamApi.invite(token!,team.id,{identifier:inviteIdentifier.trim(),role:inviteRole,shirtNumber:inviteNumber}),()=>{setInviteIdentifier("");setInviteJersey("");setPlayerEditor(null);});}}/>}>
@@ -1074,7 +1059,7 @@ export function TeamManagerDashboard(){
         <Card><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{t("tm1.permissions")}</AppText>
           <AppText variant="caption" muted>{t("tm1.permissionsHint")}</AppText>
           <SettingsButton label={t("tm1.manageMembers")} variant="secondary" onPress={()=>router.push({
-            pathname:"/teams/[teamId]/manage",params:{teamId:team.id},
+            pathname:"/teams/[teamId]/manage",params:{teamId:team.id,returnTo:"team-players"},
           })}/>
           <SettingsButton label={t("tm1.notifications")} variant="secondary" onPress={()=>router.push("/settings")}/>
         </Card>
@@ -1094,7 +1079,8 @@ const styles=StyleSheet.create({
   smallLabel:{fontSize:13,lineHeight:18},
   compactAction:{flex:1,minWidth:0,minHeight:44,paddingHorizontal:6,paddingVertical:4,borderRadius:6},
   smallButton:{minHeight:44,paddingHorizontal:6,paddingVertical:4,borderWidth:0,borderRadius:6},
-  playerRow:{minHeight:44,paddingVertical:6,borderTopWidth:1,borderColor:colors.border},
+  rosterManageLink:{minHeight:44,gap:6,alignItems:"center",paddingHorizontal:8,borderRadius:6,borderWidth:StyleSheet.hairlineWidth,borderColor:colors.border,backgroundColor:colors.primarySoft},
+  playerRow:{minHeight:44,paddingVertical:4,borderTopWidth:StyleSheet.hairlineWidth,borderColor:colors.border},
   editorScreen:{flex:1,backgroundColor:colors.background},
   editorHeader:{paddingHorizontal:10,alignItems:"center",borderBottomWidth:1,borderColor:colors.border},
   teamHeaderAction:{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"},
@@ -1111,11 +1097,11 @@ const styles=StyleSheet.create({
   settingsDanger:{gap:spacing.sm,padding:spacing.md,borderWidth:1,
     borderColor:colors.danger,borderRadius:radius.md},
   playersWorkspace:{gap:8},
-  playersTabs:{gap:4,alignItems:"stretch"},
+  playersTabs:{gap:3,alignItems:"stretch",padding:2,borderRadius:8,backgroundColor:colors.surfaceMuted},
   playersTab:{flex:1,minWidth:0,minHeight:44,borderRadius:6,backgroundColor:colors.surface,padding:2,justifyContent:"center",alignItems:"center"},
-  playersTabActive:{backgroundColor:colors.primary},
+  playersTabActive:{backgroundColor:colors.primarySoft},
   playersCard:{gap:6,padding:10,borderRadius:8},
-  playersEmpty:{alignItems:"center",gap:spacing.md,paddingVertical:spacing.lg},
+  playersEmpty:{alignItems:"center",gap:6,paddingVertical:12},
   playersSegment:{gap:spacing.sm},
   playersSegmentButton:{flex:1,minWidth:0,paddingHorizontal:spacing.xs},
   playersInviteForm:{gap:spacing.sm,padding:spacing.md,borderRadius:radius.md,

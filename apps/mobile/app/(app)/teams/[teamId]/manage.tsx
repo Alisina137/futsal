@@ -1,3 +1,4 @@
+import {TeamRosterManagement} from "../../../../src/components/team-manager/TeamRosterManagement";
 import {useSmartBackGuard,useBackOverlay} from "../../../../src/hooks/useSmartBackGuard";
 import { colors, radius, spacing } from "@leaguekick/design-tokens";
 import type { TeamDto, TeamInvitationDto, TeamJoinRequestDto, TeamPrivacy } from "@leaguekick/contracts";
@@ -15,6 +16,12 @@ import { useAuth } from "../../../../src/providers/AuthProvider";
 import { useLocale } from "../../../../src/providers/LocaleProvider";
 
 export default function ManageTeamScreen(){
+  const {teamId,returnTo}=useLocalSearchParams<{teamId:string;returnTo?:string}>();
+  const {session}=useAuth();
+  if(returnTo==="team-players"&&typeof teamId==="string")return <TeamRosterManagement key={(session?.accessToken??"anonymous")+":"+teamId} teamId={teamId}/>;
+  return <LegacyManageTeamScreen/>;
+}
+function LegacyManageTeamScreen(){
   const {teamId}=useLocalSearchParams<{teamId:string}>();
   const {session}=useAuth();
   const {t,isRTL}=useLocale();

@@ -1,0 +1,3 @@
+# Phase 95 Group A — Players
+
+Parts 1–3: compact About Team navigation and Players roster; top roster-management action; dedicated manager-context roster with captain picker, searchable members, shirt edits, invitations and confirmed transfer/removal; compact requests/invitations/guest editor; compact contextual public player profile and scoped scroll restoration. All writes retain authenticated backend ownership and license checks. Legacy non-dashboard management entry remains available. No schema, native-runtime or dependencies changed. Physical Android checks remain separate from automated verification.

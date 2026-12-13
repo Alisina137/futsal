@@ -19,7 +19,7 @@ includes(profile,[
   'testID="public-player-primary-team"',
   'testID={"public-player-team-"+team.id}',
   'resolveMediaImageUrl(player.imageUrl)','resolveMediaImageUrl(team.logoUrl)',
-  'style={styles.cover}','style={styles.avatarOuter}',
+  'style={styles.cover}','style={compact?styles.compactAvatar:styles.avatarOuter}',
   'player.publicDisplayName','player.position',
   't(`teams.position.${player.position}` as never)',
   't(`teams.role.${team.role}` as never)',

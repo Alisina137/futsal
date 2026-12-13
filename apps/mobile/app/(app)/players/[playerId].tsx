@@ -1,4 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import {CompactActionHeader} from "../../../src/components/ui/CompactActionEditor";
+import {smartBack} from "../../../src/lib/smart-back";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {PublicPlayerProfileDto} from "@leaguekick/contracts";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
@@ -28,7 +30,8 @@ function StatTile({label,value,icon}:{
 /** Public player view: only public profile fields and verified published-match
  * stats. No invented biography, trophies, age, jersey or career totals. */
 export default function PublicPlayerProfileScreen(){
-  const {playerId}=useLocalSearchParams<{playerId:string}>();
+  const {playerId,returnTo}=useLocalSearchParams<{playerId:string;returnTo?:string}>();
+  const compact=returnTo==="team-players";
   const id=typeof playerId==="string"?playerId:"";
   const {t,isRTL}=useLocale();
   const row=isRTL?"row-reverse" as const:"row" as const;
@@ -80,9 +83,10 @@ export default function PublicPlayerProfileScreen(){
     return()=>{generation.current++;controller.abort();};
   },[id,t,retry]));
 
-  if(loading)return <Screen showHeader><DataLoadingState variant="detail" minHeight={460}/></Screen>;
+  const header=compact?<CompactActionHeader title={t("publicPlayer.title")} onClose={()=>smartBack()}/>:undefined;
+  if(loading)return <Screen showHeader={!compact} compact={compact} fixedContent={header}><DataLoadingState variant="detail" minHeight={460}/></Screen>;
   if(error||!player||player.userId!==id)
-    return <Screen showHeader><Card style={styles.failure}>
+    return <Screen showHeader={!compact} compact={compact} fixedContent={header}><Card style={styles.failure}>
       <Ionicons name="person-circle-outline" size={44} color={colors.textMuted}/>
       <AppText weight="bold" variant="bodyLarge">{t("publicPlayer.unavailable")}</AppText>
       <AppText muted style={styles.center}>{error??t("teams.publicPlayerLoadError")}</AppText>
@@ -94,9 +98,9 @@ export default function PublicPlayerProfileScreen(){
   const firstTeam=player.teams[0]??null;
   const teamStats=new Map(verified.teams.map(stat=>[stat.teamId,stat]));
 
-  return <Screen showHeader>
+  return <Screen showHeader={!compact} compact={compact} fixedContent={header}>
     <View testID="public-player-hero" style={styles.hero}>
-      <View style={styles.cover}>
+      {!compact?<View style={styles.cover}>
         <View style={styles.decorLarge}/>
         <View style={styles.decorSmall}/>
         <Ionicons name="football-outline" size={106} color="rgba(255,255,255,.09)"
@@ -107,10 +111,10 @@ export default function PublicPlayerProfileScreen(){
             {t("publicPlayer.title")}
           </AppText>
         </View>
-      </View>
-      <View style={styles.identity}>
-        <View style={[styles.identityRow,{flexDirection:row}]}>
-          <View style={styles.avatarOuter}>
+      </View>:null}
+      <View style={[styles.identity,compact&&{padding:10,gap:8}]}>
+        <View style={[styles.identityRow,{flexDirection:row},compact&&{marginTop:0,alignItems:"center",gap:8}]}>
+          <View style={compact?styles.compactAvatar:styles.avatarOuter}>
             {image?<Image source={{uri:image}} style={styles.avatar} resizeMode="cover"/>:
               <View style={styles.avatarFallback}>
                 <AppText variant="display" weight="bold" style={styles.initials}>{initials}</AppText>
@@ -118,7 +122,7 @@ export default function PublicPlayerProfileScreen(){
           </View>
           <View style={styles.nameBlock}>
             <AppText variant="title" weight="bold" numberOfLines={2}
-              style={[styles.playerName,{textAlign:isRTL?"right":"left"}]}>
+              style={[styles.playerName,{textAlign:isRTL?"right":"left"},compact&&{fontSize:16,lineHeight:22}]}>
               {player.publicDisplayName}
             </AppText>
             <View style={[styles.position,{flexDirection:row}]}>
@@ -199,9 +203,9 @@ export default function PublicPlayerProfileScreen(){
           accessibilityRole="button" accessibilityLabel={team.name}
           onPress={()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}})}
           style={({pressed})=>pressed&&styles.pressed}>
-          <Card style={styles.teamCard}>
+          <Card style={[styles.teamCard,compact&&{padding:10,gap:6}]}>
             <View style={[styles.teamRow,{flexDirection:row}]}>
-              <View style={styles.teamLogoFrame}>
+              <View style={[styles.teamLogoFrame,compact&&{width:34,height:34}]}>
                 {logo?<Image source={{uri:logo}} style={styles.teamLogo} resizeMode="cover"/>:
                   <AppText variant="bodyLarge" weight="bold" style={{color:colors.primary}}>
                     {team.name.trim().slice(0,2).toUpperCase()}
@@ -256,6 +260,7 @@ const styles=StyleSheet.create({
   identityRow:{alignItems:"flex-end",gap:spacing.md,marginTop:-54},
   avatarOuter:{width:112,height:112,borderRadius:56,borderWidth:5,
     borderColor:colors.surface,backgroundColor:colors.surface,overflow:"hidden"},
+  compactAvatar:{width:48,height:48,borderRadius:24,overflow:"hidden",backgroundColor:colors.primarySoft},
   avatar:{width:"100%",height:"100%"},
   avatarFallback:{flex:1,alignItems:"center",justifyContent:"center",
     backgroundColor:colors.primarySoft},

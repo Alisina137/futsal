@@ -3,7 +3,7 @@ import {useAuth} from "../../providers/AuthProvider";
 import {navigationViewKey,readNavigationView,writeNavigationView} from "../../lib/navigation-view-state";
 import {useOwnerDesktopWorkspace} from "../owner/OwnerWorkspaceContext";
 import { colors, layout, spacing } from "@leaguekick/design-tokens";
-import {useCallback,useRef,useState,type Ref,type ReactNode} from "react";
+import {useCallback,useEffect,useRef,useState,type Ref,type ReactNode} from "react";
 import {ScrollInteractionContext} from "./ScrollInteractionContext";
 import {createScrollInteractionLock} from "../../lib/scroll-interaction-lock";
 import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ViewProps } from "react-native";
@@ -23,9 +23,11 @@ type ScreenProps = ViewProps & {
   onRefresh?:()=>void;
   stickyHeaderIndices?:number[];
   onScrollBeginDrag?:()=>void;
+  restoreScrollKey?:string|undefined;
+  restoreScrollReady?:boolean;
 };
 
-export function Screen({ children, style, showHeader = false, compact=false, fixedContent, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,...viewProps }: ScreenProps) {
+export function Screen({ children, style, showHeader = false, compact=false, fixedContent, publicNav = false, embedded = false, scrollRef, refreshing = false, onRefresh,stickyHeaderIndices,onScrollBeginDrag,restoreScrollKey,restoreScrollReady=true,...viewProps }: ScreenProps) {
   const {width}=useWindowDimensions();
   const [interactionLocked,setInteractionLocked]=useState(false);
   const nativeScroll=useRef<ScrollView|null>(null);
@@ -42,19 +44,22 @@ export function Screen({ children, style, showHeader = false, compact=false, fix
   const desktop=useOwnerDesktopWorkspace()&&Platform.OS==="web";
   const {session}=useAuth();const pathname=usePathname();
   // Only directory/overview routes use shared scroll restoration. Form screens and explicit scroll refs retain their own behavior.
-  const restoreScroll=Platform.OS==="android"&&!scrollRef&&["/home","/venues","/bookings","/notifications","/search","/settings","/owner/overview","/owner/bookings","/owner/schedule"].includes(pathname);
+  const restoreScroll=Platform.OS==="android"&&!scrollRef&&(!!restoreScrollKey||["/home","/venues","/bookings","/notifications","/search","/settings","/owner/overview","/owner/bookings","/owner/schedule"].includes(pathname));
   const focusedScroll=useRef(false),pendingOffset=useRef<number|null>(null),contentHeight=useRef(0);
   const actorScope=(session?.user.id??"anonymous")+":"+(session?.user.roles??[]).slice().sort().join(",");
   const scrollKey=useRef("");
+  const restoreReady=useRef(restoreScrollReady);restoreReady.current=restoreScrollReady;
+  const restorePending=()=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current!==null&&contentHeight.current>=pendingOffset.current){const target=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y:target,animated:false});}};
   useFocusEffect(useCallback(()=>{
     focusedScroll.current=restoreScroll;
-    scrollKey.current=navigationViewKey(actorScope,pathname,"screenScroll");
+    scrollKey.current=navigationViewKey(actorScope,pathname,restoreScrollKey?"screenScroll:"+restoreScrollKey:"screenScroll");
     const y=restoreScroll?readNavigationView(scrollKey.current,0):0;
     pendingOffset.current=y>0?y:null;
-    const frame=requestAnimationFrame(()=>{if(focusedScroll.current&&pendingOffset.current!==null&&contentHeight.current>=pendingOffset.current){const target=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y:target,animated:false});}});
+    const frame=requestAnimationFrame(restorePending);
     return()=>{cancelAnimationFrame(frame);focusedScroll.current=false;pendingOffset.current=null;};
-  },[pathname,restoreScroll,actorScope]));
+  },[pathname,restoreScroll,actorScope,restoreScrollKey]));
 
+  useEffect(()=>{if(restoreScrollReady){const frame=requestAnimationFrame(restorePending);return()=>cancelAnimationFrame(frame);}},[restoreScrollReady]);
   const content = <>
     {!embedded && showHeader ? <AppHeader compact={compact}/> : null}
     {!embedded && showHeader && publicNav ? <PublicTopNavigation/> : null}
@@ -63,8 +68,8 @@ export function Screen({ children, style, showHeader = false, compact=false, fix
       <ScrollView
         ref={attachScroll}
         scrollEventThrottle={32}
-        onScroll={event=>{if(focusedScroll.current&&pendingOffset.current===null)writeNavigationView(scrollKey.current,Math.max(0,event.nativeEvent.contentOffset.y));}}
-        onContentSizeChange={(_w,h)=>{contentHeight.current=h;if(focusedScroll.current&&pendingOffset.current!==null&&h>=pendingOffset.current){const y=pendingOffset.current;pendingOffset.current=null;nativeScroll.current?.scrollTo({y,animated:false});}}}
+        onScroll={event=>{if(focusedScroll.current&&restoreReady.current&&pendingOffset.current===null)writeNavigationView(scrollKey.current,Math.max(0,event.nativeEvent.contentOffset.y));}}
+        onContentSizeChange={(_w,h)=>{contentHeight.current=h;restorePending();}}
         scrollEnabled={!interactionLocked}
         stickyHeaderIndices={stickyHeaderIndices}
         onScrollBeginDrag={onScrollBeginDrag}
