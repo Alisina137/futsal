@@ -3,7 +3,7 @@ import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {CompetitionDto,CompetitionMatchDto,CompetitionPublicMatchPlayer,TeamDto} from "@leaguekick/contracts";
 import {TeamCompetitionOps} from "../../../../../src/components/team-manager/TeamCompetitionOps";
 import {router,useFocusEffect,useLocalSearchParams} from "expo-router";
-import {useCallback,useEffect,useRef,useState} from "react";
+import {useCallback,useRef,useState} from "react";
 import {AppState,Image,Pressable,StyleSheet,View,useWindowDimensions} from "react-native";
 import {ApiRequestError,competitionApi,resolveMediaImageUrl,teamApi,teamOperationsApi,teamManagerApi,type TeamOpsMatch} from "../../../../../src/lib/api";
 import {formatLocalDateTimeParts} from "../../../../../src/lib/date-time";
@@ -148,7 +148,7 @@ export default function MatchDetailScreen(){
       if(active&&fixture&&roster.team.id===managerTeamId&&roster.team.managerUserId===session.user.id)setManaged({scope:managedScope,fixture,canWrite:overview.canWrite,team:roster.team,members:roster.team.members.map(p=>({id:p.userId,name:p.publicDisplayName,number:p.shirtNumber}))});
     }).catch(()=>{});return()=>{active=false;};
   },[session?.accessToken,session?.user.id,managerTeamId,match?.id,match?.status,matchId,competitionId,managedScope,managerRetry]));
-  const managerMatch=managed?.scope===managedScope?managed:null;
+  const managerMatch=managed?.scope===managedScope&&session?.user.roles.includes("TEAM_MANAGER")&&match?.id===matchId&&[match.homeTeamId,match.awayTeamId].includes(managerTeamId??"")?managed:null;
   const home=competition?.teams.find(team=>team.teamId===match?.homeTeamId);
   const away=competition?.teams.find(team=>team.teamId===match?.awayTeamId);
   const scored=match?.homeScore!==null&&match?.homeScore!==undefined&&

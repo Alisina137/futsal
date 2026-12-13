@@ -92,15 +92,15 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [opponentPage,setOpponentPage]=useState(1),[opponentMore,setOpponentMore]=useState(false),[opponentLoading,setOpponentLoading]=useState(false),[opponentError,setOpponentError]=useState(false),[opponentRetry,setOpponentRetry]=useState(0);
   const [opponentQuery,setOpponentQuery]=useState("");
   const friendlyViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","friendlies:"+team.id);
-  const [direction,setDirection]=useState<"ALL"|"INCOMING"|"OUTGOING">("ALL");
+  const [direction,setDirection]=useState<"ALL"|"INCOMING"|"OUTGOING">(()=>readNavigationView(friendlyViewKey+":direction","ALL"));
   const [challengeSearch,setChallengeSearch]=useState("");
   const [challengeTime,setChallengeTime]=useState("");
   const [challengeVenue,setChallengeVenue]=useState("");
   const [challengeMessage,setChallengeMessage]=useState("");
   const [showChallengeForm,setShowChallengeForm]=useState(false);
   const closeChallenge=()=>{
-    if(busy)return;
-    const discard=()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);setError(null);};
+    if(busy||mutationRef.current)return;
+    const discard=()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setShowChallengeForm(false);setOpponentPage(1);setOpponentQuery("");setTeams([]);setOpponentMore(false);setError(null);};
     if(challengeTarget||challengeSearch.trim()||challengeTime||challengeVenue.trim()||challengeMessage.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();
   };
   const [challengeFilter,setChallengeFilter]=useState<"PENDING"|"ACCEPTED"|"HISTORY"|"ALL">(()=>readNavigationView(friendlyViewKey,"PENDING"));
@@ -125,7 +125,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     setComposerOpen(false);setDraftAvailable(false);setDraftBusy(false);
     setPostFilter("ALL");setPostQuery("");setAnnouncementOpen(false);setAnnouncementToDelete(null);
     setAnnouncementTitle("");setAnnouncementBody("");setUploading(false);setMediaSection("POSTS");
-    setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setOpponentPage(1);setOpponentQuery("");setOpponentMore(false);setOpponentError(false);setDirection("ALL");
+    setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setOpponentPage(1);setOpponentQuery("");setOpponentMore(false);setOpponentError(false);setDirection(readNavigationView(friendlyViewKey+":direction","ALL"));
     setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter(readNavigationView(friendlyViewKey,"PENDING"));
     setCancelChallengeId(null);setTeams([]);setBusy(false);setError(null);setMessage(null);
     mutationRef.current=false;uploadRef.current=false;
@@ -157,7 +157,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     void teamApi.discover(token,{q:opponentQuery,province:"",city:"",district:"",sort:"alphabetical",scope:"all",page:opponentPage,limit:20},controller.signal).then(v=>{if(current){setTeams(old=>opponentPage===1?v.teams:[...old.filter(p=>!v.teams.some(n=>n.id===p.id)),...v.teams]);setOpponentMore(v.hasMore);}}).catch(()=>{if(current&&!controller.signal.aborted)setOpponentError(true);}).finally(()=>{if(current)setOpponentLoading(false);});
     return()=>{current=false;controller.abort();};
   },[tab,token,team.id,showChallengeForm,opponentQuery,challengeSearch,opponentPage,opponentRetry]);
-  useEffect(()=>{if(tab==="matches"&&loadedDataKey===draftKey&&!loading)writeNavigationView(friendlyViewKey,challengeFilter);},[tab,loadedDataKey,draftKey,loading,friendlyViewKey,challengeFilter]);
+  useEffect(()=>{if(tab==="matches"&&loadedDataKey===draftKey&&!loading){writeNavigationView(friendlyViewKey,challengeFilter);writeNavigationView(friendlyViewKey+":direction",direction);}},[tab,loadedDataKey,draftKey,loading,friendlyViewKey,challengeFilter,direction]);
 
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
     if(busy||mutationRef.current||!canWrite||loading||loadedDataKey!==draftKey)return;
@@ -282,7 +282,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const filteredChallenges=data?.challenges.map(c=>({...c,status:c.status==="PENDING"&&Date.parse(c.proposedAt)<=clock?"EXPIRED":c.status})).filter(c=>challengeFilter==="ALL"||
     challengeFilter==="HISTORY"&&(["DECLINED","CANCELLED","EXPIRED"].includes(c.status)||(c.status==="ACCEPTED"&&Date.parse(c.proposedAt)<=clock))||
     c.status===challengeFilter&&(c.status!=="ACCEPTED"||Date.parse(c.proposedAt)>clock)).filter(c=>direction==="ALL"||challengeDirection(c,team.id)===direction).sort((a,b)=>challengeFilter==="HISTORY"?Date.parse(b.proposedAt)-Date.parse(a.proposedAt):Date.parse(a.proposedAt)-Date.parse(b.proposedAt))??[];
-  const discovery=teams.filter(item=>item.id!==team.id&&item.status==="ACTIVE");
+  const discovery=opponentQuery===challengeSearch.trim()?teams.filter(item=>item.id!==team.id&&item.status==="ACTIVE"):[];
   const opponentPending=!!challengeOpponent&&challengePendingWith(data?.challenges??[],team.id,challengeOpponent.id,clock);
   const validChallenge=challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage},clock)&&challengeTarget===challengeOpponent?.id&&!opponentPending;
   const confirmChallengeDecision=(c:{id:string;opponentName:string},decision:"ACCEPTED"|"DECLINED")=>{const title=tr(decision==="ACCEPTED"?"accept":"decline");Alert.alert(title,c.opponentName,[{text:t("common.cancel"),style:"cancel"},{text:title,style:decision==="DECLINED"?"destructive":"default",onPress:()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,decision))}]);};
@@ -582,7 +582,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
 
       {tab==="matches"?<>
         <Card style={styles.friendlyCard}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{tr("friendlyChallenges")}</AppText><Button label={tr("newChallenge")} variant="ghost" style={styles.friendlyAction} labelStyle={styles.friendlyLabel} disabled={!canWrite||busy} onPress={()=>{setError(null);setShowChallengeForm(true);}}/></View>
-          {showChallengeForm?<CompactActionEditor title={tr("newChallenge")} busy={busy} error={error} onClose={closeChallenge} footer={<CompactActionButton label={tr("sendChallenge")} loading={busy} disabled={!canWrite||busy||!validChallenge} onPress={()=>{if(!challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage})||challengeTarget!==challengeOpponent?.id||challengePendingWith(data?.challenges??[],team.id,challengeTarget))return;void execute(()=>teamGrowthApi.challenge(token,team.id,{toTeamId:challengeTarget,proposedAt:challengeTime,venueName:challengeVenue.trim()||null,message:challengeMessage.trim()||null}),()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setChallengeSearch("");setShowChallengeForm(false);});}}/>}>
+          {showChallengeForm?<CompactActionEditor title={tr("newChallenge")} busy={busy} error={error} onClose={closeChallenge} footer={<CompactActionButton label={tr("sendChallenge")} loading={busy} disabled={!canWrite||busy||!validChallenge} onPress={()=>{if(!challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage})||challengeTarget!==challengeOpponent?.id||challengePendingWith(data?.challenges??[],team.id,challengeTarget))return;void execute(()=>teamGrowthApi.challenge(token,team.id,{toTeamId:challengeTarget,proposedAt:challengeTime,venueName:challengeVenue.trim()||null,message:challengeMessage.trim()||null}),()=>{setChallengeTarget("");setChallengeOpponent(null);setChallengeTime("");setChallengeVenue("");setChallengeMessage("");setChallengeSearch("");setShowChallengeForm(false);setOpponentPage(1);setOpponentQuery("");setTeams([]);setOpponentMore(false);});}}/>}>
             <Card style={styles.compactCard}><AppText weight="semibold" style={{fontSize:14}}>{t("tm95c.opponent")}</AppText>
               {challengeOpponent?<View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>{resolveMediaImageUrl(challengeOpponent.logoUrl)?<Image source={{uri:resolveMediaImageUrl(challengeOpponent.logoUrl)!}} style={styles.postLogo}/>:<Ionicons name="shield-outline" size={19} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="medium" style={styles.friendlyLabel}>{challengeOpponent.name}</AppText><AppText variant="caption" muted>{challengeOpponent.city}</AppText></View><CompactActionButton variant="ghost" label={t("tm95c.changeOpponent")} disabled={busy} onPress={()=>{setChallengeTarget("");setChallengeOpponent(null);}}/></View>:<>
                <TextField compact hideLabel label={tr("findOpponent")} placeholder={tr("findOpponent")} value={challengeSearch} onChangeText={value=>{setChallengeSearch(value);setOpponentPage(1);setTeams([]);setOpponentMore(false);}} maxLength={120} editable={!busy}/>
@@ -590,7 +590,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
                {(opponentLoading||opponentQuery!==challengeSearch.trim())&&opponentPage===1?<DataLoadingState variant="list" minHeight={130}/>:null}
                {!opponentLoading&&!opponentError&&opponentQuery===challengeSearch.trim()&&!discovery.length?<AppText variant="caption" muted>{t("tm95c.noOpponents")}</AppText>:null}
                {discovery.map(p=>{const pending=challengePendingWith(data?.challenges??[],team.id,p.id,clock),logo=resolveMediaImageUrl(p.logoUrl);return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.name} disabled={busy||pending} onPress={()=>{setChallengeTarget(p.id);setChallengeOpponent(p);}} style={[styles.opponentRow,{flexDirection:isRTL?"row-reverse":"row",opacity:pending?0.55:1}]}>{logo?<Image source={{uri:logo}} style={styles.postLogo}/>:<Ionicons name="shield-outline" size={19} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="medium" style={styles.friendlyLabel}>{p.name}</AppText><AppText variant="caption" muted>{p.city}{pending?" · "+t("tm95c.pendingOpponent"):""}</AppText></View><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={15} color={colors.textMuted}/></Pressable>;})}
-               {opponentMore?<CompactActionButton variant="secondary" label={t("tm4.showMore")} disabled={opponentLoading} loading={opponentLoading} onPress={()=>setOpponentPage(v=>v+1)}/>:null}
+               {opponentMore?<CompactActionButton variant="secondary" label={t("tm4.showMore")} disabled={opponentLoading||opponentPage>=500} loading={opponentLoading} onPress={()=>setOpponentPage(v=>Math.min(500,v+1))}/>:null}
               </>}
               {opponentPending?<AppText variant="caption" style={{color:colors.warning}}>{t("tm95c.pendingOpponent")}</AppText>:null}
             </Card>

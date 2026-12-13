@@ -119,10 +119,12 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   searchRef.current=search.trim();
   const [province,setProvince]=useState(()=>savedView().province);
   const matchViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","matches:"+team.id);
-  const [matchFilter,setMatchFilter]=useState(()=>readNavigationView(matchViewKey,"UPCOMING"));
-  const [matchCompetitionFilter,setMatchCompetitionFilter]=useState("ALL");
-  const [lineupFilter,setLineupFilter]=useState("UPCOMING");
-  const [lineupCompetitionFilter,setLineupCompetitionFilter]=useState("ALL");
+  type SavedMatchView={status:string;competition:string;lineupStatus:string;lineupCompetition:string};
+  const matchView=()=>readNavigationView<SavedMatchView>(matchViewKey+":v2",{status:"UPCOMING",competition:"ALL",lineupStatus:"UPCOMING",lineupCompetition:"ALL"});
+  const [matchFilter,setMatchFilter]=useState(()=>matchView().status);
+  const [matchCompetitionFilter,setMatchCompetitionFilter]=useState(()=>matchView().competition);
+  const [lineupFilter,setLineupFilter]=useState(()=>matchView().lineupStatus);
+  const [lineupCompetitionFilter,setLineupCompetitionFilter]=useState(()=>matchView().lineupCompetition);
   const [programSection,setProgramSection]=useState<"CALENDAR"|"ACTIVITIES"|"AVAILABILITY">("CALENDAR");
   const [deleteActivityId,setDeleteActivityId]=useState<string|null>(null);
   const [focusedActivity,setFocusedActivity]=useState<string|null>(null);
@@ -263,10 +265,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   useEffect(()=>{
     if(tab!=="matches"||!focusMatchId||!scopedData||loading)return;
     const match=scopedData.matches.find(value=>value.id===focusMatchId);
-    if(!match||embeddedLineup&&focusedMatch===match.id)return;
+    if(!match||focusedMatch===match.id)return;
     overviewLineup.current=true;openLineup(match);
     onConsumedFocus?.();
-  },[tab,focusMatchId,scopedData,loading,onConsumedFocus]);
+  },[tab,focusMatchId,scopedData,loading,onConsumedFocus,focusedMatch]);
   function setLineupMember(id:string,role:"START"|"SUB"|"NONE"){
     const isStart=starters.includes(id),isSub=substitutes.includes(id);
     if(!lineupEditable||busy||!eligibleIds.has(id))return;
@@ -323,15 +325,16 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   useEffect(()=>{
     setProgramSection("CALENDAR");setDeleteActivityId(null);setFocusedActivity(null);
     overviewActivity.current=false;setSeparateEndDate(false);setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
-    setMatchFilter(readNavigationView(matchViewKey,"UPCOMING"));setMatchCompetitionFilter("ALL");setLineupFilter("UPCOMING");setLineupCompetitionFilter("ALL");
+    const savedMatch=matchView();setMatchFilter(savedMatch.status);setMatchCompetitionFilter(savedMatch.competition);setLineupFilter(savedMatch.lineupStatus);setLineupCompetitionFilter(savedMatch.lineupCompetition);
   },[team.id,token]);
-  useEffect(()=>{if(tab==="matches"&&matchSection==="OFFICIAL"&&!embeddedLineup&&loadedScope===scope)writeNavigationView(matchViewKey,matchFilter);},[tab,matchSection,embeddedLineup,loadedScope,scope,matchViewKey,matchFilter]);
+  useEffect(()=>{if(tab==="matches"&&!embeddedLineup&&loadedScope===scope)writeNavigationView(matchViewKey+":v2",{status:matchFilter,competition:matchCompetitionFilter,lineupStatus:lineupFilter,lineupCompetition:lineupCompetitionFilter});},[tab,embeddedLineup,loadedScope,scope,matchViewKey,matchFilter,matchCompetitionFilter,lineupFilter,lineupCompetitionFilter]);
+  useEffect(()=>{if(loadedScope!==scope)return;if(matchCompetitionFilter!=="ALL"&&!registrations.some(c=>c.id===matchCompetitionFilter))setMatchCompetitionFilter("ALL");if(lineupCompetitionFilter!=="ALL"&&!registrations.some(c=>c.id===lineupCompetitionFilter))setLineupCompetitionFilter("ALL");},[loadedScope,scope,registrations,matchCompetitionFilter,lineupCompetitionFilter]);
   useEffect(()=>{
     if(tab!=="schedule"||!focusNewActivity||!canWrite||loading||loadedScope!==scope)return;
     overviewActivity.current=true;setProgramSection("ACTIVITIES");startActivity();onConsumedNewActivity?.();
     if(activityPrefill&&activityPrefill.teamId===team.id){setActivity({...emptyActivity,title:t("tm94.bookedTraining"),location:activityPrefill.location,startsAt:activityPrefill.startsAt,endsAt:activityPrefill.endsAt});setSeparateEndDate(activityKabulDay(activityPrefill.startsAt)!==activityKabulDay(activityPrefill.endsAt));}
   },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity,activityPrefill,team.id,t]);
-  const finishLineup=()=>{setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back||embeddedLineup)onOverviewLineupDone?.();};
+  const finishLineup=()=>{if(actionRef.current&&!busy)return;setFocusedMatch(null);setLineupPicker(null);setLineupQuery("");const back=overviewLineup.current;overviewLineup.current=false;if(back||embeddedLineup)onOverviewLineupDone?.();};
   const finishActivity=()=>{const returnToOverview=overviewActivity.current;overviewActivity.current=false;setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);setSeparateEndDate(false);if(returnToOverview)onOverviewActivityDone?.();};
   const closeEditor=(kind:"ROSTER"|"LINEUP"|"ACTIVITY")=>{
     if(busy||actionRef.current)return;
@@ -348,7 +351,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
   const calendarEvents=[...scheduledMatches.map(m=>({type:"MATCH" as const,at:m.startsAt!,m})),...schedule.map(a=>({type:"ACTIVITY" as const,at:a.startsAt,a}))];
   const hasEvent=(day:string)=>allActivity.some(a=>overlapsCalendarPeriod(a.startsAt,a.endsAt,day+"T12:00:00Z","DAY",language))||matches.some(m=>m.startsAt&&m.status!=="CANCELLED"&&overlapsCalendarPeriod(m.startsAt,m.endsAt,day+"T12:00:00Z","DAY",language));
-  const lineupEditor=matchSection==="LINEUPS"&&requestedMatch?<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>closeEditor("LINEUP")} footer={lineupEditable?<CompactActionButton label={t(lineupReady?"tm95c.saveLineup":"tm95c.saveDraft")} loading={busy} disabled={busy||!lineupValid||!lineupDirty||lineupPicker!==null} onPress={()=>{if(lineupCanEdit(requestedMatch,matchCompetition,canWrite,scopedData?.activeMemberIds)&&tacticalLineupValid(starters,substitutes,captainId,eligibleIds))void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),finishLineup);}}/>:undefined}><Card testID="tm5-lineup-editor" style={styles.compCard}>
+  const lineupEditor=tab==="matches"&&matchSection!=="FRIENDLIES"&&requestedMatch?<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>closeEditor("LINEUP")} footer={lineupEditable?<CompactActionButton label={t(lineupReady?"tm95c.saveLineup":"tm95c.saveDraft")} loading={busy} disabled={busy||!lineupValid||!lineupDirty||lineupPicker!==null} onPress={()=>{if(lineupCanEdit(requestedMatch,matchCompetition,canWrite,scopedData?.activeMemberIds)&&tacticalLineupValid(starters,substitutes,captainId,eligibleIds))void execute(()=>teamOperationsApi.lineup(token,team.id,requestedMatch.id,{starters,substitutes,captainUserId:captainId}),finishLineup);}}/>:undefined}><Card testID="tm5-lineup-editor" style={styles.compCard}>
 
           <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",flexWrap:"nowrap"}]}><AppText weight="semibold" style={{flex:1,fontSize:14}}>{requestedMatch.opponentName??tr("unknownOpponent")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View><AppText variant="caption" muted>{date(requestedMatch.startsAt)}</AppText>
           <AppText variant="caption" muted>{requestedMatch.competitionName}</AppText>
@@ -372,7 +375,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
               </Pressable>;
             })}
           </View>
-          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}><AppText variant="caption" muted>{t("tm95c.tapSlot")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View>
+          <View style={[styles.flexRow,{flexDirection:isRTL?"row-reverse":"row",justifyContent:"space-between"}]}><AppText variant="caption" muted>{t(lineupEditable?"tm95c.tapSlot":"tmOverview.readOnly")}</AppText><AppText variant="caption" muted>{starters.length}/5</AppText></View>
           {invalidLineup.length>0?<View style={styles.item}><AppText style={{color:colors.warning}}>{t("tm40.ineligible")}</AppText>
             <Button label={t("tm40.removeIneligible")} variant="secondary" disabled={!lineupEditable||busy||requestedMatch.lineupLocked===true}
               onPress={()=>{setStarters(old=>old.filter(id=>eligibleIds.has(id)));setSubstitutes(old=>old.filter(id=>eligibleIds.has(id)));if(captainId&&!eligibleIds.has(captainId))setCaptainId(null);}}/></View>:null}
@@ -396,9 +399,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
           {substitutes.map(id=>{const p=team.members.find(m=>m.userId===id);return <View key={id} style={[styles.benchRow,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" forceLtr muted>{p?.shirtNumber??"—"}</AppText><AppText style={{flex:1,fontSize:13}}>{p?.publicDisplayName??t("tm95b.ineligiblePlayer")}{id===captainId?" (C)":""}</AppText>{lineupEditable?<Pressable accessibilityRole="button" accessibilityLabel={t("tm95c.removeSubstitute")} disabled={busy} style={styles.iconAction} onPress={()=>{setSubstitutes(old=>old.filter(v=>v!==id));if(captainId===id)setCaptainId(null);}}><Ionicons name="close-outline" size={17} color={colors.textMuted}/></Pressable>:null}</View>;})}
           <AppText variant="caption" muted>{tr("selected")}: {starters.length}/5 · {tr("substitutes")}: {substitutes.length}</AppText>
           {lineupEditable?<OptionSelect compact disabled={busy} label={tr("captain")} value={captainId??"NONE"} onChange={id=>setCaptainId(id==="NONE"?null:id)} options={[{value:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)&&eligibleIds.has(x.userId)).map(x=>({value:x.userId,label:x.publicDisplayName}))]}/>:<AppText variant="caption" muted>{tr("captain")}: {team.members.find(p=>p.userId===captainId)?.publicDisplayName??"—"}</AppText>}
-          {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
+          {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();if(!embeddedLineup&&!overviewLineup.current)onSelectTab("competitions");router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
         </Card></CompactActionEditor>:null;
-  if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={finishLineup}>{loading?<DataLoadingState variant="list" minHeight={180}/>:<AppText muted>{tr("noMatches")}</AppText>}</CompactActionEditor>}</>;
+  if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={finishLineup}>{loading||!!focusMatchId&&matches.some(m=>m.id===focusMatchId)?<DataLoadingState variant="list" minHeight={180}/>:<><AppText muted>{tr("noMatches")}</AppText>{error?<CompactActionButton variant="secondary" label={t("common.retry")} onPress={reloadData}/>:null}</>}</CompactActionEditor>}</>;
   return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={reloadData}/></Card>:null}
@@ -627,7 +630,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,onSelectTab,focusMat
                 {upcoming(match)?<AppText variant="caption" style={{color:match.lineupReady?colors.success:colors.warning}}>{match.lineupReady?t("tm5.lineupReady"):t("tm5.lineupDraft")}</AppText>:null}
                 <View style={[styles.controls,{flexDirection:isRTL?"row-reverse":"row"}]}>
                   <Button label={tr("details")} variant="ghost" style={styles.smallButton} labelStyle={styles.smallLabel} onPress={()=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:match.competitionId,matchId:match.id,managerTeamId:team.id}})}/>
-                  {upcoming(match)||match.lineup?<Button label={t(upcoming(match)?"tm95c.editLineup":"tm95c.viewLineup")} variant="secondary" style={{flex:1,minWidth:0}} labelStyle={styles.smallLabel} onPress={()=>{onMatchSectionChange("LINEUPS");openLineup(match);}}/>:null}
+                  {upcoming(match)||match.lineup?<Button label={t(upcoming(match)?"tm95c.editLineup":"tm95c.viewLineup")} variant="secondary" style={{flex:1,minWidth:0}} labelStyle={styles.smallLabel} onPress={()=>openLineup(match)}/>:null}
                 </View>
               </View>;
             })}
