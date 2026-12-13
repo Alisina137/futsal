@@ -18,8 +18,8 @@ for(const key of ["competitions","matches","schedule","bookings","statistics","a
   has(dashboard,'{id:"'+key+'",icon:',"player subtab");
 for(const marker of ['testID="player-overview-content"',
   'testID="player-overview-stats"','testID="player-dashboard-quick-actions"',
-  'data.nextMatch?','pendingInvites.length>0'])
-  has(dashboard,marker,"player overview");
+  'fixture?','p.pendingInvites.length?'])
+  has(read("apps/mobile/src/components/player/PlayerOverview.tsx"),marker,"player overview");
 // 8.3 — Team membership action lifecycle.
 for(const marker of ['teamApi.acceptInvitation','teamApi.declineInvitation',
   'teamApi.requestJoin','playerDashboardApi.cancelRequest','playerDashboardApi.leaveTeam',
