@@ -39,7 +39,7 @@ assert.ok(screen.includes(
 assert.ok(screen.includes("styles.avatarEmpty")&&screen.includes("styles.playerAvatar"),
   "Squad player avatars should not be removed by the team hero change.");
 assert.ok(client.includes("coverImageUrl:string|null")&&
-  manager.includes('testID="team-cover-settings"'),
+  manager.includes("<TeamProfileSettings")&&read("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx").includes('testID="team-cover-settings"'),
   "Manager cover upload and public background persistence remain unchanged.");
 assert.ok(pkg.scripts["verify:team-cover-only-hero"]?.includes("verify-team-cover-only-hero.mjs"));
 assert.ok(pkg.scripts.verify.includes("pnpm verify:team-cover-only-hero"));
