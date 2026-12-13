@@ -163,6 +163,11 @@ try{
  const growth42=new TeamManagerPhase3Service(db,()=>now);
  const post42=await growth42.createPost(owner39,managed,{body:"QA public post",imageUrl:null});
  const announce42=await growth42.createAnnouncement(owner39,managed,{title:"QA private",body:"Members only"});
+ const media97=await growth42.managerMediaPosts(owner39,managed,{offset:0,limit:1,filter:"TEXT",q:"QA public",oldest:false});
+ assert.equal(media97.posts[0]?.id,post42.id);assert.equal(media97.total,1);assert.equal(media97.hasMore,false);
+ assert.equal((await growth42.managerMediaPosts(owner39,managed,{offset:0,limit:1,filter:"PHOTOS",q:"QA public",oldest:false})).total,0);
+ await assert.rejects(()=>growth42.managerMediaPosts(owner42,managed,{offset:0,limit:1,filter:"ALL",q:"",oldest:false}),{code:"TEAM_MANAGER_REQUIRED"});
+
  assert.equal((await growth42.publicPosts(managed,0,20)).posts.some(x=>x.id===post42.id),true);
  await assert.rejects(()=>growth42.memberAnnouncements(b,managed),{code:"TEAM_MEMBER_REQUIRED"});
  await pool.query("update team_memberships set status='ACTIVE',left_at=null where team_id=$1 and user_id=$2",[managed,b]);
