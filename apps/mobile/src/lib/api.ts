@@ -1158,7 +1158,7 @@ export type TeamExtraSlot={
   paymentReference:string|null;username?:string|null;displayName?:string;
 };
 export type TeamCapacity={
-  baseActive:boolean;monthlyPriceAfn:number;ownedTeams:number;canCreate:boolean;slots:TeamExtraSlot[];
+  baseActive:boolean;baseTeamId?:string|null;monthlyPriceAfn:number;ownedTeams:number;canCreate:boolean;slots:TeamExtraSlot[];
 };
 export const teamApi = {
   capacity:(token:string)=>request<TeamCapacity>("/api/v1/teams/manager/capacity",{cache:"no-store"},token),
