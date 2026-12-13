@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDiscoveryItem,TeamInvitationDto,PlayerPosition} from "@leaguekick/contracts";
@@ -133,7 +134,7 @@ export function PlayerDashboard(){
   const actorIdRef=useRef(session?.user.id);
   actorIdRef.current=session?.user.id;
   const [settingsError,setSettingsError]=useState<string|null>(null);
-  const [settingsMessage,setSettingsMessage]=useState<string|null>(null);
+  const [settingsMessage,setSettingsMessage]=[null,useConfirmationToast()] as const;
   const [directory,setDirectory]=useState<TeamDiscoveryItem[]>([]);
   const [directoryProvinces,setDirectoryProvinces]=useState<string[]>([]);
   const [directoryPage,setDirectoryPage]=useState(1);
@@ -150,7 +151,7 @@ export function PlayerDashboard(){
   const [provinceFilter,setProvinceFilter]=useState("");
   const [teamPanel,setTeamPanel]=useState<TeamPanel>("MINE");
   const [busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true);
-  const [error,setError]=useState<string|null>(null),[message,setMessage]=useState<string|null>(null);
+  const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
   const [teamMenu,setTeamMenu]=useState<string|null>(null);
   const [settingsEditor,setSettingsEditor]=useState<"biography"|"location"|"playing"|null>(null);
   const [confirmLeave,setConfirmLeave]=useState<string|null>(null);
