@@ -11,7 +11,8 @@ import {SafeAreaView} from "react-native-safe-area-context";
 import {ApiRequestError,marketingApi,resolveMediaImageUrl,teamApi,teamGrowthApi,
   type TeamGrowthData,type TeamGrowthPost} from "../../lib/api";
 import {formatCompetitionDateTime} from "../../lib/date-time";
-import {kabulDay} from "../../lib/team-manager-schedule";
+import {kabulDay,calendarMonthKey} from "../../lib/team-manager-schedule";
+import {TeamAnnouncementWorkspace} from "./TeamAnnouncementWorkspace";
 import {analyticsSeasons,rankTeamPlayers,scopedTeamAnalytics,
   type AnalyticsFilters,type AnalyticsRange} from "../../lib/team-manager-analytics";
 import {DirectoryFilterSelect} from "../social/DirectoryFilterSelect";
@@ -85,19 +86,12 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [postFilter,setPostFilter]=useState<"ALL"|"PHOTOS"|"TEXT">("ALL");
   const [postQuery,setPostQuery]=useState("");
   const [announcementOpen,setAnnouncementOpen]=useState(false);
-  const [announcementEditing,setAnnouncementEditing]=useState<string|null>(null);
-  const [announcementDetail,setAnnouncementDetail]=useState<string|null>(null);
-  const [announcementQuery,setAnnouncementQuery]=useState("");
   const [postDetail,setPostDetail]=useState<string|null>(null);
   const [photoViewer,setPhotoViewer]=useState<string|null>(null);
   const [photoMode,setPhotoMode]=useState(false);
   const [previewPost,setPreviewPost]=useState(false);
   const [postOldest,setPostOldest]=useState(false);
   const [photoOldest,setPhotoOldest]=useState(false);
-  const [announcementOldest,setAnnouncementOldest]=useState(false);
-  const [announcementToDelete,setAnnouncementToDelete]=useState<string|null>(null);
-  const [announcementTitle,setAnnouncementTitle]=useState("");
-  const [announcementBody,setAnnouncementBody]=useState("");
   const [challengeTarget,setChallengeTarget]=useState("");
   const [challengeOpponent,setChallengeOpponent]=useState<TeamDirectoryItemDto|null>(null);
   const [opponentPage,setOpponentPage]=useState(1),[opponentMore,setOpponentMore]=useState(false),[opponentLoading,setOpponentLoading]=useState(false),[opponentError,setOpponentError]=useState(false),[opponentRetry,setOpponentRetry]=useState(0);
@@ -134,9 +128,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   useEffect(()=>{
     setPostBody("");setImageUrl(null);setPostEditing(null);setDeleteCandidate(null);
     setComposerOpen(false);setDraftAvailable(false);setDraftBusy(false);
-    setPostFilter("ALL");setPostQuery("");setAnnouncementOpen(false);setAnnouncementToDelete(null);
-    setAnnouncementTitle("");setAnnouncementBody("");setUploading(false);setMediaSection("POSTS");
-    setAnnouncementEditing(null);setAnnouncementDetail(null);setAnnouncementQuery("");setAnnouncementOldest(false);
+    setPostFilter("ALL");setPostQuery("");setAnnouncementOpen(false);
+    setUploading(false);setMediaSection("POSTS");
     setPostDetail(null);setPhotoViewer(null);setPhotoMode(false);setPreviewPost(false);setPostOldest(false);setPhotoOldest(false);
     setChallengeTarget("");setChallengeOpponent(null);setChallengeSearch("");setChallengeTime("");setChallengeVenue("");setOpponentPage(1);setOpponentQuery("");setOpponentMore(false);setOpponentError(false);setDirection(readNavigationView(friendlyViewKey+":direction","ALL"));
     setChallengeMessage("");setShowChallengeForm(false);setChallengeFilter(readNavigationView(friendlyViewKey,"PENDING"));
@@ -272,20 +265,17 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   }
   function newPost(){resetPost();setComposerOpen(true);setMediaSection("POSTS");}
   function newPhoto(){resetPost();setPhotoMode(true);setComposerOpen(true);void selectPhoto();}
-  function newAnnouncement(){setAnnouncementEditing(null);setAnnouncementTitle("");setAnnouncementBody("");setError(null);setAnnouncementOpen(true);}
-  function editAnnouncement(a:{id:string;title:string;body:string}){setAnnouncementDetail(null);setAnnouncementEditing(a.id);setAnnouncementTitle(a.title);setAnnouncementBody(a.body);setError(null);setAnnouncementOpen(true);}
+  function newAnnouncement(){setAnnouncementOpen(true);}
   function sharePost(post:TeamGrowthPost){void Share.share({message:[team.name,post.body].filter(Boolean).join("\n\n")}).catch(()=>{});}
   function confirmRemovePhoto(post:TeamGrowthPost){if(!post.body.trim()){Alert.alert(tr("phase5ConfirmDelete"),l("This photo is the entire post. Delete the post instead.","این عکس تمام پست است. خود پست را حذف کنید.","دا عکس ټول پوسټ دی. پوسټ ړنګ کړئ."));return;}Alert.alert(tr("removePhoto"),l("Remove only the image and keep the text?","فقط عکس حذف شود و متن باقی بماند؟","یوازې عکس لرې او متن وساتل شي؟"),[{text:t("common.cancel"),style:"cancel"},{text:tr("removePhoto"),style:"destructive",onPress:()=>void execute(()=>teamGrowthApi.updatePost(token,team.id,post.id,{body:post.body,imageUrl:null}),()=>setPhotoViewer(null))}]);}
   const shownPosts=useMemo(()=>(data?.posts??[]).filter(post=>
     (postFilter==="ALL"||postFilter==="PHOTOS"&&!!post.imageUrl||postFilter==="TEXT"&&!post.imageUrl)&&
     post.body.toLowerCase().includes(postQuery.trim().toLowerCase())).sort((a,b)=>(postOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,postFilter,postQuery,postOldest]);
   const photos=useMemo(()=>(data?.posts??[]).filter(p=>!!p.imageUrl).sort((a,b)=>(photoOldest?1:-1)*(Date.parse(a.publishedAt)-Date.parse(b.publishedAt))||a.id.localeCompare(b.id)),[data,photoOldest]);
-  const photoGroups=useMemo(()=>{const groups=new Map<string,TeamGrowthPost[]>();for(const p of photos){const key=kabulDay(p.publishedAt).slice(0,7);groups.set(key,[...(groups.get(key)??[]),p]);}return [...groups.entries()];},[photos]);
+  const photoGroups=useMemo(()=>{const groups=new Map<string,TeamGrowthPost[]>();for(const p of photos){const key=calendarMonthKey(p.publishedAt,language);groups.set(key,[...(groups.get(key)??[]),p]);}return [...groups.entries()];},[photos,language]);
   const viewedPhotoIndex=photos.findIndex(p=>p.id===photoViewer);
   const viewedPhoto=photos[viewedPhotoIndex];
   const viewedPost=data?.posts.find(p=>p.id===postDetail);
-  const viewedAnnouncement=data?.announcements.find(a=>a.id===announcementDetail);
-  const filteredAnnouncements=(data?.announcements??[]).filter(a=>(a.title+" "+a.body).toLowerCase().includes(announcementQuery.trim().toLowerCase())).sort((a,b)=>(announcementOldest?1:-1)*(Date.parse(a.createdAt)-Date.parse(b.createdAt))||a.id.localeCompare(b.id));
   const analytics=data?.stats.analytics;
   const analyticsFilters:AnalyticsFilters=useMemo(()=>({competitionId:statCompetition,season:statSeason,range:statRange}),[statCompetition,statSeason,statRange]);
   const scoped=useMemo(()=>analytics?scopedTeamAnalytics(analytics,team.id,analyticsFilters):null,[analytics,team.id,analyticsFilters]);
@@ -295,8 +285,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const goalPeak=Math.max(1,...monthly.flatMap(item=>[item.goalsFor,item.goalsAgainst]));
   const chart=managerChartPage(monthly,chartPage,width,fontScale);
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
-  const closeAnnouncement=()=>{if(busy)return;const discard=()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementEditing(null);setAnnouncementOpen(false);setError(null);};const original=data?.announcements.find(a=>a.id===announcementEditing);if(original?original.title!==announcementTitle||original.body!==announcementBody:announcementTitle.trim()||announcementBody.trim())Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
-  useSmartBackGuard(Boolean(announcementOpen||showChallengeForm||composerOpen),busy||uploading||draftBusy);
+  useSmartBackGuard(Boolean(showChallengeForm||composerOpen),busy||uploading||draftBusy);
   const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
   const filteredPlayers=rankTeamPlayers(scoped?.players??data?.stats.players??[],statMetric)
@@ -430,48 +419,12 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
             {!photos.length?<AppText muted>{tr("phase5NoPhotos")}</AppText>:photoGroups.map(([month,items])=><View key={month} style={{gap:4}}><AppText variant="caption" weight="semibold" forceLtr>{month}</AppText><View style={[styles.photoGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>{items.map(post=><Pressable key={post.id} accessibilityRole="button" accessibilityLabel={post.body||tr("phase5Photos")} onPress={()=>setPhotoViewer(post.id)} style={styles.photoTile}><Image source={{uri:resolveMediaImageUrl(post.imageUrl)??post.imageUrl!}} style={styles.photoImage} resizeMode="cover"/></Pressable>)}</View></View>)}
           </Card>
         </>:mediaSection==="ANNOUNCEMENTS"?<>
-          <Card testID="tm6-announcement-composer" style={styles.compactCard}>
-            <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{tr("privateAnnouncements")}</AppText>
-            <AppText variant="caption" muted>{t("tm6.membersOnly")}</AppText>
-            {announcementOpen?<Modal visible animationType="slide" onRequestClose={closeAnnouncement}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:15}}>{announcementEditing?l("Edit announcement","ویرایش اعلان","اعلان سم کړئ"):tr("newAnnouncement")}</AppText><Pressable accessibilityRole="button" accessibilityLabel={t("common.cancel")} disabled={busy} onPress={closeAnnouncement} style={styles.menuButton}><Ionicons name="close" size={18} color={colors.textMuted}/></Pressable></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:10,gap:8}}>{error?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{error}</AppText>:null}<AppText variant="caption" muted>{tr("announcementHelp")}</AppText>
-              <AppText variant="caption" weight="semibold">{t("tm6.membersOnly")}</AppText>
-            <TextField compact label={tr("announcementTitle")} value={announcementTitle} maxLength={120} onChangeText={setAnnouncementTitle}/><AppText variant="caption" muted forceLtr>{announcementTitle.length}/120</AppText>
-            <TextField compact label={tr("announcementBody")} value={announcementBody} maxLength={2000} multiline onChangeText={setAnnouncementBody}/><AppText variant="caption" muted forceLtr>{announcementBody.length}/2000</AppText>
-            <Button label={announcementEditing?l("Save changes","ذخیره تغییرات","بدلونونه خوندي کړئ"):tr("sendAnnouncement")} disabled={!canWrite||busy||announcementTitle.trim().length<2||announcementBody.trim().length<2}
-              loading={busy} onPress={()=>void execute(()=>{const input={title:announcementTitle.trim(),body:announcementBody.trim()};return announcementEditing?teamGrowthApi.updateAnnouncement(token,team.id,announcementEditing,input):teamGrowthApi.createAnnouncement(token,team.id,input);},()=>{setAnnouncementTitle("");setAnnouncementBody("");setAnnouncementEditing(null);setAnnouncementOpen(false);})}/>
-              <Button label={t("common.cancel")} variant="ghost"
-                onPress={closeAnnouncement} disabled={busy}/>
-            </ScrollView></SafeAreaView></Modal>:null}
-          </Card>
-          <Card style={styles.mediaList}>
-            <Button label={tr("memberView")} variant="secondary" onPress={()=>router.push({
-              pathname:"/teams/[teamId]/announcements",params:{teamId:team.id},
-            })}/>
-            <TextField compact hideLabel label={l("Search announcements","جستجوی اعلان‌ها","اعلانونه ولټوئ")} value={announcementQuery} onChangeText={setAnnouncementQuery} maxLength={120}/><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><AppText variant="caption" muted style={{flex:1}}>{t("tm6.sentAnnouncements",{count:filteredAnnouncements.length})}</AppText><Button variant="ghost" label={announcementOldest?l("Oldest","قدیمی‌ترین","تر ټولو پخوانی"):l("Newest","جدیدترین","تر ټولو نوی")} onPress={()=>setAnnouncementOldest(v=>!v)}/></View>
-            {!filteredAnnouncements.length?<AppText muted>{data.announcements.length?t("tm6.noMatches"):tr("noAnnouncements")}</AppText>:null}
-            {filteredAnnouncements.map(a=><View key={a.id} style={styles.item}>
-              <Pressable accessibilityRole="button" onPress={()=>setAnnouncementDetail(a.id)} style={{gap:4,paddingVertical:4}}><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Ionicons name="megaphone-outline" size={17} color={colors.primary}/><AppText weight="semibold" style={{flex:1,fontSize:14}}>{a.title}</AppText><Ionicons name={isRTL?"chevron-back":"chevron-forward"} size={16} color={colors.textMuted}/></View>
-              <AppText variant="caption" muted>{date(a.createdAt)}</AppText>
-              <AppText numberOfLines={2} style={{fontSize:13,lineHeight:19}}>{a.body}</AppText></Pressable>
-              <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}><Button label={tr("edit")} variant="ghost" disabled={!canWrite||busy} onPress={()=>editAnnouncement(a)}/><Button label={tr("delete")} variant="ghost" disabled={!canWrite||busy} onPress={()=>setAnnouncementToDelete(a.id)}/></View>
-              {announcementToDelete===a.id?<View testID="tm6-announcement-delete-confirm"
-                style={styles.confirmBox}>
-                <AppText style={{color:colors.danger}}>{t("tm6.confirmAnnouncementDelete")}</AppText>
-                <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
-                  <Button label={tr("delete")} variant="danger" disabled={!canWrite||busy}
-                    loading={busy} onPress={()=>void execute(
-                      ()=>teamGrowthApi.deleteAnnouncement(token,team.id,a.id),
-                      ()=>setAnnouncementToDelete(null))}/>
-                  <Button label={t("common.cancel")} variant="secondary"
-                    onPress={()=>setAnnouncementToDelete(null)}/>
-                </View>
-              </View>:null}
-            </View>)}
-          </Card>
+          <TeamAnnouncementWorkspace key={scope} teamId={team.id} token={token} userId={session?.user.id??""} canWrite={canWrite}
+            items={data.announcements} createRequested={announcementOpen} onCreateHandled={()=>setAnnouncementOpen(false)}
+            onItemsChange={announcements=>{if(scopeRef.current===scope)setData(old=>old?{...old,announcements}:old);}}/>
         </>:null}
         {viewedPhoto?<Modal visible animationType="fade" onRequestClose={()=>setPhotoViewer(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><Button variant="ghost" label={t("common.cancel")} onPress={()=>setPhotoViewer(null)}/><AppText weight="semibold" style={{flex:1,textAlign:"center"}} forceLtr>{viewedPhotoIndex+1}/{photos.length}</AppText><Button variant="ghost" label={l("Share","اشتراک‌گذاری","شریکول")} onPress={()=>sharePost(viewedPhoto)}/></View><ScrollView contentContainerStyle={{padding:10,gap:8}}><Image source={{uri:resolveMediaImageUrl(viewedPhoto.imageUrl)??viewedPhoto.imageUrl!}} style={{width:"100%",height:Math.min(width,360)}} resizeMode="contain"/><View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}><Button variant="secondary" label={t("tm5.previous")} disabled={viewedPhotoIndex<=0} onPress={()=>setPhotoViewer(photos[viewedPhotoIndex-1]?.id??null)}/><View style={{flex:1}}/><Button variant="secondary" label={t("tm5.next")} disabled={viewedPhotoIndex>=photos.length-1} onPress={()=>setPhotoViewer(photos[viewedPhotoIndex+1]?.id??null)}/></View><AppText>{viewedPhoto.body}</AppText><AppText variant="caption" muted>{date(viewedPhoto.publishedAt)}</AppText><Button variant="secondary" label={l("Open original post","باز کردن پست اصلی","اصلي پوسټ پرانیزئ")} onPress={()=>{setPhotoViewer(null);setPostDetail(viewedPhoto.id);}}/><Button variant="ghost" label={tr("removePhoto")} disabled={!canWrite||busy} onPress={()=>confirmRemovePhoto(viewedPhoto)}/><Button variant="ghost" label={tr("editPost")} disabled={!canWrite||busy} onPress={()=>{setPhotoViewer(null);editPost(viewedPhoto);}}/></ScrollView></SafeAreaView></Modal>:null}
         {viewedPost?<Modal visible animationType="slide" onRequestClose={()=>setPostDetail(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:16}}>{team.name}</AppText><Button variant="ghost" label={t("common.cancel")} onPress={()=>setPostDetail(null)}/></View><ScrollView contentContainerStyle={{padding:10,gap:8}}><AppText variant="caption" muted>{date(viewedPost.publishedAt)}</AppText><AppText>{viewedPost.body}</AppText>{viewedPost.imageUrl?<Image source={{uri:resolveMediaImageUrl(viewedPost.imageUrl)??viewedPost.imageUrl}} style={styles.mediaImage} resizeMode="contain"/>:null}<AppText variant="caption" muted>{t("tm6.likes",{count:viewedPost.likeCount??0})} · {t("tm6.comments",{count:viewedPost.commentCount??0})}</AppText><Button variant="secondary" label={tr("viewInteractions")} onPress={()=>{setPostDetail(null);router.push({pathname:"/posts/[postId]/comments",params:{postId:viewedPost.id}});}}/><View style={styles.actions}><Button variant="ghost" label={tr("editPost")} disabled={!canWrite||busy} onPress={()=>{setPostDetail(null);editPost(viewedPost);}}/><Button variant="ghost" label={l("Share","اشتراک‌گذاری","شریکول")} onPress={()=>sharePost(viewedPost)}/></View></ScrollView></SafeAreaView></Modal>:null}
-        {viewedAnnouncement?<Modal visible animationType="slide" onRequestClose={()=>setAnnouncementDetail(null)}><SafeAreaView style={styles.friendlyScreen}><View style={[styles.mediaHeading,{paddingHorizontal:10,flexDirection:isRTL?"row-reverse":"row"}]}><AppText weight="semibold" style={{flex:1,fontSize:16}}>{tr("privateAnnouncements")}</AppText><Button variant="ghost" label={t("common.cancel")} onPress={()=>setAnnouncementDetail(null)}/></View><ScrollView contentContainerStyle={{padding:12,gap:10}}><AppText variant="caption" muted>{t("tm6.membersOnly")}</AppText><AppText weight="semibold" style={{fontSize:17,lineHeight:24}}>{viewedAnnouncement.title}</AppText><AppText variant="caption" muted>{date(viewedAnnouncement.createdAt)}</AppText><AppText>{viewedAnnouncement.body}</AppText><Button variant="secondary" label={tr("edit")} disabled={!canWrite||busy} onPress={()=>editAnnouncement(viewedAnnouncement)}/></ScrollView></SafeAreaView></Modal>:null}
       </>:null}
 
       {tab==="statistics"?<View testID="tm7-analytics" style={styles.analyticsWorkspace}>
