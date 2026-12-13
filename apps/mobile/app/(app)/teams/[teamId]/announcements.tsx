@@ -5,6 +5,7 @@ import {useFocusEffect,useLocalSearchParams} from "expo-router";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Pressable,View,StyleSheet} from "react-native";
 import {ApiRequestError,teamGrowthApi,type TeamGrowthAnnouncement} from "../../../../src/lib/api";
+import {savePrivateAnnouncementAttachment} from "../../../../src/lib/team-announcement-files";
 import {announcementLabel} from "../../../../src/lib/team-announcement-labels";
 import {formatCompetitionDateTime} from "../../../../src/lib/date-time";
 import {useAuth} from "../../../../src/providers/AuthProvider";
@@ -26,7 +27,7 @@ export default function PrivateTeamAnnouncements(){
   const [loading,setLoading]=useState(true),[error,setError]=useState<string|null>(null);
   const [refresh,setRefresh]=useState(0),[query,setQuery]=useState(""),[filter,setFilter]=useState("ALL");
   const [selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<TeamGrowthAnnouncement|null>(null);
-  const [detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null),[detailRetry,setDetailRetry]=useState(0),[ackBusy,setAckBusy]=useState(false);
+  const [detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null),[detailRetry,setDetailRetry]=useState(0),[ackBusy,setAckBusy]=useState(false),[attachmentBusy,setAttachmentBusy]=useState(false);
   const scope=session&&teamId?session.accessToken+":"+teamId:null;
   const scopeRef=useRef(scope);scopeRef.current=scope;const selectedRef=useRef(selected);selectedRef.current=selected;
   const [loadedScope,setLoadedScope]=useState<string|null>(null),[detailScope,setDetailScope]=useState<string|null>(null);
@@ -41,7 +42,7 @@ export default function PrivateTeamAnnouncements(){
     return()=>{active=false;};
   },[session?.accessToken,teamId,announcementId,refresh,t,scope]));
   useEffect(()=>{
-    let active=true;setDetail(null);setDetailScope(null);setDetailError(null);setAckBusy(false);
+    let active=true;setDetail(null);setDetailScope(null);setDetailError(null);setAckBusy(false);setAttachmentBusy(false);
     if(!selected||!session||!teamId){setDetailLoading(false);return;}
     setDetailLoading(true);
     void teamGrowthApi.openAnnouncement(session.accessToken,teamId,selected).then(({announcement})=>{
@@ -56,6 +57,13 @@ export default function PrivateTeamAnnouncements(){
     catch(e){if(scopeRef.current===scope&&selectedRef.current===id)setDetailError(e instanceof ApiRequestError?e.message:t("tm3.actionFailed"));}
     finally{if(scopeRef.current===scope&&selectedRef.current===id)setAckBusy(false);}
   }
+  async function saveAttachment(){
+    if(!detail?.attachment||!session||!teamId||attachmentBusy||detailScope!==scope)return;
+    const id=detail.id;setAttachmentBusy(true);setDetailError(null);
+    try{await savePrivateAnnouncementAttachment(session.accessToken,teamId,id,()=>scopeRef.current===scope&&selectedRef.current===id);}
+    catch(e){if(scopeRef.current===scope&&selectedRef.current===id)setDetailError(e instanceof Error?e.message:t("tm3.actionFailed"));}
+    finally{if(scopeRef.current===scope&&selectedRef.current===id)setAttachmentBusy(false);}
+  }
   const visible=scope&&loadedScope===scope?announcements:[];
   const filtered=visible.filter(a=>(filter==="ALL"||filter==="UNREAD"&&!a.readAt||filter==="IMPORTANT"&&["URGENT","IMPORTANT"].includes(a.priority??"NORMAL"))&&(a.title+" "+a.body).toLowerCase().includes(query.trim().toLowerCase()));
   const unread=visible.filter(a=>!a.readAt).length;
@@ -68,6 +76,7 @@ export default function PrivateTeamAnnouncements(){
     {detailLoading?<DataLoadingState variant="detail" minHeight={250}/>:null}
     {detailError?<Card><AppText accessibilityRole="alert" style={{color:colors.danger}}>{detailError}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>setDetailRetry(v=>v+1)}/></Card>:null}
     {currentDetail?<><View style={row}><AppText variant="caption" muted style={{flex:1}}>{label(currentDetail.category??"GENERAL")}</AppText>{priority(currentDetail)}{currentDetail.pinned?<Ionicons name="pin-outline" size={16} color={colors.primary}/>:null}</View><AppText weight="semibold" style={{fontSize:17,lineHeight:24}}>{currentDetail.title}</AppText><AppText variant="caption" muted>{formatCompetitionDateTime(currentDetail.publishedAt??currentDetail.createdAt,language)}</AppText><AppText style={{fontSize:14,lineHeight:22}}>{currentDetail.body}</AppText>
+    {currentDetail.attachment?<Card><View style={row}><Ionicons name="attach-outline" color={colors.primary} size={17}/><AppText style={{flex:1}}>{currentDetail.attachment.filename}</AppText></View><Button label={l("Save attachment","ذخیره پیوست","ضمیمه خوندي کړئ")} variant="secondary" loading={attachmentBusy} disabled={attachmentBusy} onPress={()=>void saveAttachment()}/></Card>:null}
     {currentDetail.requireAcknowledgment&&currentDetail.readAt?<>{currentDetail.acknowledgedAt?<AppText style={{color:colors.primary}}>{l("Acknowledged","تأیید‌شده","تایید شوي")} · {formatCompetitionDateTime(currentDetail.acknowledgedAt,language)}</AppText>:<Button label={l("Acknowledge","تأیید دریافت","تایید کړئ")} loading={ackBusy} disabled={ackBusy} onPress={()=>void acknowledge()}/>}</>:null}</>:null}</View>:<>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText><Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {loading?<DataLoadingState variant="list" minHeight={300}/>:<>
