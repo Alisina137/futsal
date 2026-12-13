@@ -105,7 +105,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const [busy,setBusy]=useState<string|null>(null);
   const [activityError,setActivityError]=useState<string|null>(null);
   const [bookingError,setBookingError]=useState<string|null>(null);
-  const [success,setSuccess]=[null,useConfirmationToast()] as const;
+  const setSuccess=useConfirmationToast();
   const [reload,setReload]=useState(0);
   const [teamFilter,setTeamFilter]=useState("ALL");
   const [competitionFilter,setCompetitionFilter]=useState("ALL");
@@ -248,7 +248,6 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
       <AppText variant="caption" muted>{t("pd1.bookingPartialWarning")}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setReload(x=>x+1)}/>
     </Card>:null}
-    {success?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{success}</AppText></Card>:null}
     {pageLoading?<DataLoadingState variant="list" minHeight={340}/>:
       (tab==="bookings"?bookingActor===token:!!data)?<>
       {tab!=="bookings"?<Options label={t("pd3.teamFilter")} values={teamOptions} selected={teamFilter} onChange={setTeamFilter}/>:null}

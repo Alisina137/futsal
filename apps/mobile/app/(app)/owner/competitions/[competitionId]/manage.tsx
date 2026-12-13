@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../../../src/providers/ConfirmationToastProvider";
 import {CompetitionAdminAssignments} from "../../../../../src/components/competition/CompetitionAdminAssignments";
 import {ownerConfirm} from "../../../../../src/lib/owner-confirmation";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -84,7 +85,7 @@ export default function ManageCompetitionScreen(){
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null);
-  const [message,setMessage]=useState<string|null>(null);
+  const setMessage=useConfirmationToast();
   const scope=(session?.accessToken??"")+":"+competitionId;
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const generation=useRef(0),actionGeneration=useRef(0),actionBusy=useRef(false);
@@ -589,7 +590,6 @@ export default function ManageCompetitionScreen(){
 
   return <Screen embedded>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>{loadedScope!==scope?<Button label={t("common.retry")} onPress={()=>void load()}/>:null}</Card>:null}
-    {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
 
     {competition&&loadedScope===scope?<>
       {activeTab==="SETTINGS"?<CompetitionAdminAssignments id={competition.id}/>:null}

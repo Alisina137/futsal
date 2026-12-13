@@ -120,7 +120,7 @@ export function TeamManagerDashboard(){
   const [loading,setLoading]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState<string|null>(null);
-  const [message,setMessage]=[null,useConfirmationToast()] as const;
+  const setMessage=useConfirmationToast();
   const [refresh,setRefresh]=useState(0);
   const [teamListRefresh,setTeamListRefresh]=useState(0);
   const [name,setName]=useState("");
@@ -653,7 +653,6 @@ export function TeamManagerDashboard(){
     </Card>:null}
     {error&&tab!=="settings"?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>{setTeamListRefresh(x=>x+1);setRefresh(x=>x+1);}}/></Card>:null}
-    {message&&tab!=="settings"?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
 
     {visibleTeams.length===0&&!error&&!listError&&teamsActor===token?<Card style={{paddingVertical:spacing.xxl,alignItems:"center",gap:spacing.md}}>
       <Ionicons name="shield-checkmark-outline" size={54} color={colors.primary}/>
@@ -863,7 +862,7 @@ export function TeamManagerDashboard(){
           onLogo={source=>void chooseLogo(source)} onCover={()=>void chooseCover()}
           onRemoveLogo={()=>Alert.alert(t("tm8.removeLogo"),t("tm8.removeLogoConfirm"),[{text:t("common.cancel"),style:"cancel"},{text:t("tm8.removeLogo"),style:"destructive",onPress:()=>{setLogoUrl("");setLogoPreview(null);setMessage(null);}}])}
           onRemoveCover={()=>Alert.alert(t("teams.phase3.removeCover"),undefined,[{text:t("common.cancel"),style:"cancel"},{text:t("teams.phase3.removeCover"),style:"destructive",onPress:()=>{updateProfile("coverImageUrl",null);setCoverPreview(null);setMessage(null);}}])}
-          onSave={()=>void saveTeamDetails()} message={message} error={error} today={today}/>:<>
+          onSave={()=>void saveTeamDetails()} message={null} error={error} today={today}/>:<>
         {savedProfile?<TeamManagementSettings key={team.id} teamId={team.id} teamName={team.name} profile={profile} savedProfile={savedProfile}
           expanded={managementField} onExpand={setManagementField} onProfile={(key,value)=>{updateProfile(key,value);setMessage(null);}}
           dirty={managementChanged} valid={managementValid} whatsappOk={whatsappOk} canWrite={canWrite} busy={busy||logoBusy||coverBusy} slotBusy={slotBusy}
@@ -873,7 +872,7 @@ export function TeamManagerDashboard(){
           onNotifications={()=>navigateFromSettings(()=>router.push("/settings"))}
           onSubscription={()=>navigateFromSettings(()=>router.push("/role-subscriptions/team-owner"))}
           onCreateTeam={()=>navigateFromSettings(()=>router.push("/teams/create"))}
-          onRequestSlot={requestSlot} onSave={()=>void saveProfileSettings()} message={message} error={error}
+          onRequestSlot={requestSlot} onSave={()=>void saveProfileSettings()} message={null} error={error}
           onRefreshBilling={()=>setTeamListRefresh(v=>v+1)}/>:null}
         </>}
       </View>:null}

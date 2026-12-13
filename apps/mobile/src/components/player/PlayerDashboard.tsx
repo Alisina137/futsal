@@ -134,7 +134,7 @@ export function PlayerDashboard(){
   const actorIdRef=useRef(session?.user.id);
   actorIdRef.current=session?.user.id;
   const [settingsError,setSettingsError]=useState<string|null>(null);
-  const [settingsMessage,setSettingsMessage]=[null,useConfirmationToast()] as const;
+  const setSettingsMessage=useConfirmationToast();
   const [directory,setDirectory]=useState<TeamDiscoveryItem[]>([]);
   const [directoryProvinces,setDirectoryProvinces]=useState<string[]>([]);
   const [directoryPage,setDirectoryPage]=useState(1);
@@ -151,7 +151,8 @@ export function PlayerDashboard(){
   const [provinceFilter,setProvinceFilter]=useState("");
   const [teamPanel,setTeamPanel]=useState<TeamPanel>("MINE");
   const [busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true);
-  const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
+  const [error,setError]=useState<string|null>(null);
+  const setMessage=useConfirmationToast();
   const [teamMenu,setTeamMenu]=useState<string|null>(null);
   const [settingsEditor,setSettingsEditor]=useState<"biography"|"location"|"playing"|null>(null);
   const [confirmLeave,setConfirmLeave]=useState<string|null>(null);
@@ -416,8 +417,6 @@ export function PlayerDashboard(){
     </>} style={{paddingTop:spacing.sm}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
-    {message?<Card style={{backgroundColor:colors.primarySoft}}>
-      <AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
     {/* Keep the outer ScrollView from clamping upward when switching between
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
@@ -683,10 +682,6 @@ export function PlayerDashboard(){
           <AppText accessibilityRole="alert" style={{color:colors.danger}}>{settingsError}</AppText>
           <Button variant="secondary" label={t("common.retry")}
             onPress={()=>setSettingsError(null)}/>
-        </Card>:null}
-        {settingsMessage?<Card style={{backgroundColor:colors.primarySoft}}>
-          <AppText accessibilityLiveRegion="polite" style={{color:colors.primary}}>
-            {settingsMessage}</AppText>
         </Card>:null}
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="lock-closed-outline" label={tr("accountSecurity")}/>

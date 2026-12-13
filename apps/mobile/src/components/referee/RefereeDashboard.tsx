@@ -72,7 +72,8 @@ export function RefereeDashboard(){
   currentDraft.current=draft;
   const [settingsExitTarget,setSettingsExitTarget]=useState<Main|null>(null);
   const [busy,setBusy]=useState<string|null>(null),[loading,setLoading]=useState(true);
-  const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
+  const [error,setError]=useState<string|null>(null);
+  const setMessage=useConfirmationToast();
   const [activeCenterMatch,setActiveCenterMatch]=useState<RefereeMatch|null>(null);
   const [centerUnsafe,setCenterUnsafe]=useState(false);
   const [centerSaving,setCenterSaving]=useState(false);
@@ -428,7 +429,6 @@ export function RefereeDashboard(){
     </Card>:null}
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={tr("retry")} variant="secondary" onPress={()=>setRefresh(v=>v+1)}/></Card>:null}
-    {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText>{message}</AppText></Card>:null}
     {loading?<DataLoadingState variant="dashboard" minHeight={460}/>:data?<>
       {main==="overview"?<>
         <Card testID="referee-overview-identity">

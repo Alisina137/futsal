@@ -1,3 +1,4 @@
+import {useConfirmationToast} from "../../../src/providers/ConfirmationToastProvider";
 import {useDraftBackGuard} from "../../../src/hooks/useSmartBackGuard";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -30,7 +31,8 @@ export default function OwnerMediaProfileScreen(){
   const [savingToken,setSavingToken]=useState<string|null>(null);
   const saving=savingToken===token;
   const [error,setError]=useState<string|null>(null);
-  const [success,setSuccess]=useState(false);
+  const showConfirmation=useConfirmationToast();
+  const setSuccess=(value:boolean)=>{if(value)showConfirmation(t("venueSettings.saved"));};
   const generation=useRef(0);
   const current=loadedToken===token?page:null;
 
@@ -85,7 +87,6 @@ export default function OwnerMediaProfileScreen(){
       <AppText style={{color:colors.danger}}>{error}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>void load()}/>
     </Card>:null}
-    {success?<Card><AppText style={{color:colors.success}}>{t("venueSettings.saved")}</AppText></Card>:null}
     {current?<Card style={styles.profile}>
       <View style={styles.cover}>
         {resolveMediaImageUrl(current.pageCoverImageUrl)

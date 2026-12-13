@@ -45,7 +45,7 @@ export default function AccountProfileScreen(){
   const [mapError,setMapError]=useState(false);
   const [fieldErrors,setFieldErrors]=useState<FieldErrors>({});
   const [busy,setBusy]=useState(false);
-  const [message,setMessage]=[null,useConfirmationToast()] as const;
+  const setMessage=useConfirmationToast();
   const [formError,setFormError]=useState<string|null>(null);
 
   useEffect(()=>{
@@ -245,11 +245,6 @@ export default function AccountProfileScreen(){
         maxLength={280}
         style={styles.bioInput}
       />
-
-      {message?<View style={[styles.statusBox,{flexDirection:isRTL?"row-reverse":"row"}]}>
-        <Ionicons name="checkmark-circle" size={19} color={colors.success}/>
-        <AppText accessibilityLiveRegion="polite" style={{flex:1,color:colors.success}}>{message}</AppText>
-      </View>:null}
 
       {formError?<AppText accessibilityRole="alert" accessibilityLiveRegion="assertive" style={{color:colors.danger}}>{formError}</AppText>:null}
 
