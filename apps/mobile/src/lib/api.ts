@@ -947,7 +947,7 @@ export type TeamGrowthPlayer={userId:string;displayName:string;matches:number;go
   yellowCards:number;redCards:number;cleanSheets:number;playerOfMatch:number};
 export type TeamGrowthHistory={id:string;name:string;status:string;format:string;registrationStatus:string;
   startsAt?:string|null;endsAt?:string|null;
-  champion:boolean;completedAt?:string|null;finish?:string;position?:number|null;eliminatedRound?:number|null;roundsFromFinal?:number;standings?:{position:number;teamId:string;teamName:string;played:number;wins:number;draws:number;losses:number;goalsFor:number;goalsAgainst:number;goalDifference:number;points:number}[];rewards:{category:string;title:string;prize:string;description:string|null}[]};
+  champion:boolean;completedAt?:string|null;finish?:string;position?:number|null;eliminatedRound?:number|null;finalRound?:number|null;roundsFromFinal?:number;standings?:{position:number;teamId:string;teamName:string;played:number;wins:number;draws:number;losses:number;goalsFor:number;goalsAgainst:number;goalDifference:number;points:number}[];rewards:{category:string;title:string;prize:string;description:string|null}[]};
 export type TeamAnalyticsMatch={
   id:string;competitionId:string;startsAt:string|null;status:string;
   homeTeamId:string|null;awayTeamId:string|null;homeScore:number;awayScore:number;opponentName?:string|null;stage?:string;roundNumber?:number;winnerTeamId?:string|null;
