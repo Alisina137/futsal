@@ -1,8 +1,9 @@
 import {smartBack} from "../../../../src/lib/smart-back";
-import { colors, spacing } from "@leaguekick/design-tokens";
+import { colors } from "@leaguekick/design-tokens";
+import {CompactActionHeader,CompactActionButton} from "../../../../src/components/ui/CompactActionEditor";
 import { router,useLocalSearchParams,useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { View } from "react-native";
+import { View,useWindowDimensions } from "react-native";
 import { ApiRequestError,teamOperationsApi,type TeamMemberActivity,type TeamAvailability } from "../../../../src/lib/api";
 import { formatCompetitionDateTime } from "../../../../src/lib/date-time";
 import { useAuth } from "../../../../src/providers/AuthProvider";
@@ -15,7 +16,7 @@ import { Screen } from "../../../../src/components/ui/Screen";
 
 export default function TeamActivityAttendanceScreen(){
   const {teamId,activityId}=useLocalSearchParams<{teamId:string;activityId?:string}>();
-  const {session}=useAuth(),{t,language}=useLocale();
+  const {session}=useAuth(),{t,language,isRTL}=useLocale();const {width,fontScale}=useWindowDimensions();
   const [activities,setActivities]=useState<TeamMemberActivity[]>([]);
   const [loading,setLoading]=useState(true),[busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState<string|null>(null),[reload,setReload]=useState(0);
@@ -45,30 +46,27 @@ export default function TeamActivityAttendanceScreen(){
     }catch(e){if(generation.current===current&&scopeRef.current===scope)setError(e instanceof ApiRequestError?e.message:t("tm2.actionFailed"));}
     finally{if(generation.current===current&&scopeRef.current===scope){action.current=false;setBusy(null);}}
   }
-  const visible=loadedScope===scope?[...activities].sort((a,b)=>Number(b.id===activityId)-Number(a.id===activityId)||a.startsAt.localeCompare(b.startsAt)):[];
-  return <Screen showHeader>
-    <View style={{gap:spacing.sm}}>
-      <AppText variant="title" weight="bold">{t("tm2.memberSchedule")}</AppText>
-      <AppText muted>{t("tm2.attendanceHint")}</AppText>
-    </View>
+  const visible=loadedScope===scope?[...activities].filter(a=>!activityId||a.id===activityId).sort((a,b)=>a.startsAt.localeCompare(b.startsAt)):[];
+  return <Screen compact fixedContent={<CompactActionHeader title={activityId?t("tm2.myResponse"):t("tm2.memberSchedule")} busy={!!busy} onClose={()=>smartBack()}/>}>
+    <AppText variant="caption" muted>{t("tm2.attendanceHint")}</AppText>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setReload(x=>x+1)}/></Card>:null}
     {loading?<DataLoadingState variant="list" minHeight={280}/>:<>
-      {!visible.length&&!error&&loadedScope===scope?<Card><AppText muted>{t("tm2.noActivities")}</AppText></Card>:null}
-      {visible.map(a=><Card key={a.id}>
-        <AppText weight="bold">{a.title} · {t(`tm2.kind.${a.kind}` as never)}</AppText>
+      {!visible.length&&!error&&loadedScope===scope?<Card><AppText muted>{activityId?t("tm95d.activityUnavailable"):t("tm2.noActivities")}</AppText></Card>:null}
+      {visible.map(a=><Card key={a.id} style={{padding:10,gap:6,borderRadius:8}}>
+        <AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{a.title} · {t(`tm2.kind.${a.kind}` as never)}</AppText>
         <AppText variant="caption" muted>{formatCompetitionDateTime(a.startsAt,language)} – {formatCompetitionDateTime(a.endsAt,language)}</AppText>
-        <AppText variant="caption" muted>{a.location??""}</AppText>
-        {a.notes?<AppText>{a.notes}</AppText>:null}
+        {a.location?<AppText variant="caption" muted>{a.location}</AppText>:null}
+        {a.notes?<AppText style={{fontSize:13,lineHeight:19}}>{a.notes}</AppText>:null}
         <AppText variant="caption" muted>{t("tm2.myResponse")}: {a.myAvailability?t(`tm2.rsvp.${a.myAvailability}` as never):t("tm2.noResponse")}</AppText>
-        <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>
-          {(["AVAILABLE","UNAVAILABLE","UNSURE"] as const).map(v=><Button key={v} label={t(`tm2.rsvp.${v}` as never)}
+        {Date.parse(a.startsAt)<=Date.now()?<AppText variant="caption" muted>{t("tm95d.responseClosed")}</AppText>:null}
+        <View style={{flexDirection:width>=340&&fontScale<=1.15?(isRTL?"row-reverse":"row"):"column",flexWrap:"wrap",gap:4}}>
+          {(["AVAILABLE","UNAVAILABLE","UNSURE"] as const).map(v=><CompactActionButton key={v} style={{flex:1,minWidth:82}} label={t(`tm2.rsvp.${v}` as never)}
             variant={a.myAvailability===v?"primary":"secondary"}
             disabled={!!busy||Date.parse(a.startsAt)<=Date.now()}
             loading={busy===a.id} onPress={()=>void respond(a.id,v)}/>)}
         </View>
       </Card>)}
     </>}
-    <Button label={t("teams.backToTeams")} variant="ghost" onPress={()=>smartBack()}/>
   </Screen>;
 }

@@ -127,7 +127,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const [lineupCompetitionFilter,setLineupCompetitionFilter]=useState(()=>matchView().lineupCompetition);
   type CalendarView="DAY"|"WEEK"|"MONTH";
   type ProgramReturn={section:"CALENDAR"|"ACTIVITIES";detailId:string|null};
-  type SavedProgram={section:ProgramSection;day:string;view:CalendarView;activityFilter:ProgramActivityFilter;kind:string;focused:string|null;statusFilter:AttendanceStatus|"ALL";query:string;returnTo:ProgramReturn|null};
+  type SavedProgram={section:ProgramSection;day:string;view:CalendarView;activityFilter:ProgramActivityFilter;kind:string;focused:string|null;statusFilter:AttendanceStatus|"ALL";query:string;returnTo:ProgramReturn|null;detailId?:string|null};
   const programViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","program:"+team.id);
   const savedProgram=()=>readNavigationView<SavedProgram>(programViewKey,{section:"CALENDAR",day:kabulDay(new Date().toISOString()),view:"WEEK",activityFilter:"UPCOMING",kind:"ALL",focused:null,statusFilter:"ALL",query:"",returnTo:null});
   const [programSection,setProgramSection]=useState<ProgramSection>(()=>savedProgram().section);
@@ -135,7 +135,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const [focusedActivity,setFocusedActivity]=useState<string|null>(()=>savedProgram().focused);
   const [activityFilter,setActivityFilter]=useState<ProgramActivityFilter>(()=>savedProgram().activityFilter);
   const [activityKind,setActivityKind]=useState(()=>savedProgram().kind);
-  const [activityDetailId,setActivityDetailId]=useState<string|null>(null);
+  const [activityDetailId,setActivityDetailId]=useState<string|null>(()=>savedProgram().detailId??null);
   const [activityMenuId,setActivityMenuId]=useState<string|null>(null);
   const [attendanceFilter,setAttendanceFilter]=useState<AttendanceStatus|"ALL">(()=>savedProgram().statusFilter);
   const [attendanceSearch,setAttendanceSearch]=useState(()=>savedProgram().query);
@@ -250,7 +250,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const requestedCompetition=registrations.find(x=>x.id===focusedCompetition);
   const requestedMatch=matches.find(x=>x.id===focusedMatch);
   const matchCompetition=registrations.find(x=>x.id===requestedMatch?.competitionId);
-  const today=kabulDay(new Date().toISOString());
+  const today=kabulDay(new Date(clock).toISOString());
   const discovery=available.filter(c=>c.published&&c.status==="REGISTRATION_OPEN"&&
     !registrations.some(r=>r.id===c.id));
   const registrationsShown=registrations.filter(c=>c.registrationStatus!=="INVITED").filter(c=>filter==="ALL"||
@@ -363,19 +363,19 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   };
   useEffect(()=>{
     const saved=savedProgram();setProgramSection(saved.section);setDeleteActivityId(null);setFocusedActivity(saved.focused);setActivityFilter(saved.activityFilter);setActivityKind(saved.kind);setView(saved.view);setCursor(validProgramDay(saved.day)?new Date(saved.day+"T12:00:00Z"):new Date());setAttendanceFilter(saved.statusFilter);setAttendanceSearch(saved.query);setAvailabilityReturn(saved.returnTo);
-    setActivityDetailId(null);setActivityMenuId(null);detailAfterEditor.current=null;activityBaseline.current=emptyActivity;bookingDraft.current=null;
+    setActivityDetailId(saved.detailId??null);setActivityMenuId(null);detailAfterEditor.current=null;activityBaseline.current=emptyActivity;bookingDraft.current=null;
     overviewActivity.current=false;setSeparateEndDate(false);setShowActivity(false);setEditingActivity(null);setActivity(emptyActivity);
     const savedMatch=matchView();setMatchFilter(savedMatch.status);setMatchCompetitionFilter(savedMatch.competition);setLineupFilter(savedMatch.lineupStatus);setLineupCompetitionFilter(savedMatch.lineupCompetition);
   },[team.id,token]);
-  useEffect(()=>{if(tab==="schedule"&&!embeddedLineup&&loadedScope===scope&&!loading)writeNavigationView(programViewKey,{section:programSection,day:dateKey,view,activityFilter,kind:activityKind,focused:focusedActivity,statusFilter:attendanceFilter,query:attendanceSearch,returnTo:availabilityReturn});},[tab,embeddedLineup,loadedScope,scope,loading,programViewKey,programSection,dateKey,view,activityFilter,activityKind,focusedActivity,attendanceFilter,attendanceSearch,availabilityReturn]);
+  useEffect(()=>{if(tab==="schedule"&&!embeddedLineup&&loadedScope===scope&&!loading)writeNavigationView(programViewKey,{section:programSection,day:dateKey,view,activityFilter,kind:activityKind,focused:focusedActivity,statusFilter:attendanceFilter,query:attendanceSearch,returnTo:availabilityReturn,detailId:activityDetailId});},[tab,embeddedLineup,loadedScope,scope,loading,programViewKey,programSection,dateKey,view,activityFilter,activityKind,focusedActivity,attendanceFilter,attendanceSearch,availabilityReturn,activityDetailId]);
   useEffect(()=>{if(tab==="schedule")onProgramSectionChange?.(programSection);},[tab,programSection,onProgramSectionChange]);
-  useEffect(()=>{if(tab==="schedule"&&loadedScope===scope&&!loading&&focusedActivity&& !allActivity.some(a=>a.id===focusedActivity))setFocusedActivity(null);},[tab,loadedScope,scope,loading,focusedActivity,allActivity]);
+  useEffect(()=>{if(tab==="schedule"&&loadedScope===scope&&!loading){if(focusedActivity&&!allActivity.some(a=>a.id===focusedActivity))setFocusedActivity(null);if(activityDetailId&&!allActivity.some(a=>a.id===activityDetailId))setActivityDetailId(null);}},[tab,loadedScope,scope,loading,focusedActivity,activityDetailId,allActivity]);
   useEffect(()=>{if(tab==="matches"&&!embeddedLineup&&loadedScope===scope)writeNavigationView(matchViewKey+":v2",{status:matchFilter,competition:matchCompetitionFilter,lineupStatus:lineupFilter,lineupCompetition:lineupCompetitionFilter});},[tab,embeddedLineup,loadedScope,scope,matchViewKey,matchFilter,matchCompetitionFilter,lineupFilter,lineupCompetitionFilter]);
   useEffect(()=>{if(loadedScope!==scope)return;if(matchCompetitionFilter!=="ALL"&&!registrations.some(c=>c.id===matchCompetitionFilter))setMatchCompetitionFilter("ALL");if(lineupCompetitionFilter!=="ALL"&&!registrations.some(c=>c.id===lineupCompetitionFilter))setLineupCompetitionFilter("ALL");},[loadedScope,scope,registrations,matchCompetitionFilter,lineupCompetitionFilter]);
   useEffect(()=>{
     if(tab!=="schedule"||!focusNewActivity||!canWrite||loading||loadedScope!==scope)return;
     const fromProgram=activityPrefill?.origin==="PROGRAM"&&activityPrefill.teamId===team.id;overviewActivity.current=!fromProgram;
-    if(!fromProgram)setProgramSection("ACTIVITIES");
+    if(!fromProgram){setProgramSection("ACTIVITIES");setAvailabilityReturn(null);}
     startActivity();onConsumedNewActivity?.();
     if(activityPrefill&&activityPrefill.teamId===team.id&&activityPrefill.actorId===session?.user.id){const initial:TeamActivityInput={...emptyActivity,title:t("tm94.bookedTraining"),location:activityPrefill.location,startsAt:activityPrefill.startsAt,endsAt:activityPrefill.endsAt};bookingDraft.current=activityPrefill;activityBaseline.current=initial;setActivity(initial);setSeparateEndDate(activityKabulDay(activityPrefill.startsAt)!==activityKabulDay(activityPrefill.endsAt));if(fromProgram&&programSection==="CALENDAR")setCursor(new Date(activityPrefill.startsAt));}
   },[tab,focusNewActivity,canWrite,loading,loadedScope,scope,onConsumedNewActivity,activityPrefill,team.id,t,session?.user.id]);
@@ -396,7 +396,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
   const calendarEvents=[...scheduledMatches.map(m=>({type:"MATCH" as const,at:m.startsAt!,m})),...schedule.map(a=>({type:"ACTIVITY" as const,at:a.startsAt,a}))].sort((a,b)=>a.at.localeCompare(b.at));
   const hasEvent=(day:string)=>programDayIndicators(day,allActivity,matches);
-  const chooseProgramSection=(section:ProgramSection)=>{setProgramSection(section);setDeleteActivityId(null);setActivityMenuId(null);setAvailabilityReturn(null);setActivityDetailId(null);};
+  const chooseProgramSection=(section:ProgramSection)=>{setProgramSection(section);setDeleteActivityId(null);setActivityMenuId(null);setAvailabilityReturn(null);setActivityDetailId(null);if(section==="AVAILABILITY"&&availabilityItem)setFocusedActivity(availabilityItem.id);};
   const openProgramBooking=()=>router.push({pathname:"/booking/team",params:{teamId:team.id,programOrigin:"PROGRAM",...(programSection==="CALENDAR"&&selectedDayDraft?{programDate:dateKey}:{})}});
   const openMatchDetails=(m:TeamOpsMatch)=>router.push({pathname:"/competitions/[competitionId]/matches/[matchId]",params:{competitionId:m.competitionId,matchId:m.id,managerTeamId:team.id}});
   const activityActions=(item:TeamOpsActivity)=><ProgramActivityActions canEdit={programCanModify(item,canWrite,clock)} onDetails={()=>{setActivityDetailId(item.id);setActivityMenuId(null);setDeleteActivityId(null);}} onAvailability={()=>openAvailability(item)} onMenu={()=>{setActivityMenuId(previous=>previous===item.id?null:item.id);setDeleteActivityId(null);}}/>;
@@ -720,7 +720,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
           <ProgramActivityIdentity item={selectedActivityDetail} now={clock}/>
           {selectedActivityDetail.notes?<View style={styles.programNotice}><AppText weight="medium" style={{fontSize:13}}>{tr("activityNotes")}</AppText><AppText style={{fontSize:13,lineHeight:19}}>{selectedActivityDetail.notes}</AppText></View>:null}
           <ProgramAttendanceSummary counts={attendanceCounts(selectedActivityDetail)} compact/>
-          {selectedBooking?<View style={styles.programNotice}><AppText variant="caption" muted>{t("tm95d.bookingSessionLink")}</AppText><CompactActionButton variant="secondary" label={t("tm95d.viewBooking")} onPress={()=>router.push({pathname:"/bookings",params:{focusBookingId:selectedBooking}})}/></View>:null}
+          {selectedBooking?<View style={styles.programNotice}><AppText variant="caption" muted>{t("tm95d.bookingSessionLink")}</AppText><CompactActionButton variant="secondary" label={t("tm95d.viewBooking")} onPress={()=>{writeNavigationView(programViewKey,{section:programSection,day:dateKey,view,activityFilter,kind:activityKind,focused:focusedActivity,statusFilter:attendanceFilter,query:attendanceSearch,returnTo:availabilityReturn,detailId:selectedActivityDetail.id});router.push({pathname:"/booking/program-receipt",params:{bookingId:selectedBooking}});}}/></View>:null}
           {programCanModify(selectedActivityDetail,canWrite,clock)?<View style={[styles.programActions,{flexDirection:isRTL?"row-reverse":"row"}]}><CompactActionButton variant="secondary" label={tr("edit")} onPress={()=>startActivity(selectedActivityDetail)}/><CompactActionButton variant="ghost" label={tr("delete")} onPress={()=>setDeleteActivityId(selectedActivityDetail.id)}/></View>:null}
           {deleteConfirmation(selectedActivityDetail)}
         </Card></CompactActionEditor>:null}

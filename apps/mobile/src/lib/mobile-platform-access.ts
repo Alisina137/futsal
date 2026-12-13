@@ -26,6 +26,7 @@ export function mobileProtectedDestination(pathname:string,roles:readonly UserRo
   if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\")||path.split("/").some(p=>p==="."||p===".."))return "/home";
   if(allowed.includes("VENUE_STAFF"))return path==="/dashboard"?null:"/dashboard";
   if(within("/admin"))return "/home";
+  if(path==="/booking/program-receipt")return allowed.includes("TEAM_MANAGER")?null:"/dashboard";
   if(/^\/competitions\/[^/]+\/team-manager$/.test(path))return allowed.includes("TEAM_MANAGER")?null:"/dashboard";
   if(within("/competition-admin"))return allowed.includes("COMPETITION_ADMIN")?null:"/dashboard";
   if(within("/owner")||within("/schedule"))return allowed.includes("VENUE_OWNER")?null:"/home";

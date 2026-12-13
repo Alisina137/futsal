@@ -25,7 +25,7 @@ import {useNetwork} from "../../../src/providers/NetworkProvider";
 export default function BookingConfirmScreen(){
   const params=useLocalSearchParams<{
     venueId:string;areaId:string;venueName:string;startsAt:string;
-    endsAt:string;priceAfn:string;timeZone:string;originTeamId?:string;
+    endsAt:string;priceAfn:string;timeZone:string;originTeamId?:string;programOrigin?:string;
   }>();
   const {session}=useAuth();
   const teamBooking=!!params.originTeamId&&!!session?.user.roles.includes("TEAM_MANAGER");
@@ -93,7 +93,7 @@ export default function BookingConfirmScreen(){
     return <Screen compact={teamBooking} style={teamBooking?{gap:8}:styles.page}>
       <FeedbackPanel tone={receipt.status==="CONFIRMED"?"success":"info"} title={copy.bookingReceived} description={receipt.status==="CONFIRMED"?copy.bookingConfirmed:copy.bookingPending}/>
       <Card><AppText variant="bodyLarge" weight="bold">{receipt.venueName}</AppText><AppText>{when?.date} · {when?.time} – {until?.time}</AppText><AppText weight="bold" forceLtr>{receipt.priceAfn} AFN</AppText><AppText variant="caption" muted>{t("booking.reserves.reference")}: {receipt.id.slice(0,8).toUpperCase()}</AppText></Card>
-      {teamBooking&&receipt.status==="CONFIRMED"&&Date.parse(receipt.startsAt)>Date.now()?<CompactActionButton label={t("tm94.addToProgram")} onPress={()=>{if(session&&params.originTeamId&&stageBookingActivity(session.user.id,params.originTeamId,receipt))router.replace("/dashboard");}}/>:null}
+      {teamBooking&&receipt.status==="CONFIRMED"&&Date.parse(receipt.startsAt)>Date.now()?<CompactActionButton label={t("tm94.addToProgram")} onPress={()=>{if(session&&params.originTeamId&&stageBookingActivity(session.user.id,params.originTeamId,receipt,params.programOrigin==="PROGRAM"?"PROGRAM":"OVERVIEW"))router.replace("/dashboard");}}/>:null}
       <Button label={t("booking.myBookings")} onPress={()=>router.replace("/bookings")}/>
     </Screen>;
   }

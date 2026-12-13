@@ -112,6 +112,7 @@ export function TeamManagerDashboard(){
   const [lineupFocus,setLineupFocus]=useState<string|null>(null);
   const [bookingActivity,setBookingActivity]=useState<BookingActivityDraft|null>(null);
   const [matchSection,setMatchSection]=useState<"OFFICIAL"|"FRIENDLIES"|"LINEUPS">("OFFICIAL");
+  const [programSection,setProgramSection]=useState<"CALENDAR"|"ACTIVITIES"|"AVAILABILITY">("CALENDAR");
   const [competitionFocus,setCompetitionFocus]=useState<"MINE"|"INVITATIONS"|null>(null);
   // Loaded data is scoped to the current account and selected team.
   const [teamsActor,setTeamsActor]=useState<string|null>(null);
@@ -651,7 +652,7 @@ export function TeamManagerDashboard(){
         <AppText variant="caption" weight="medium" style={[styles.navLabel,tab===item.id&&{color:colors.primary}]}>{t(item.key)}</AppText>
       </Pressable>)}
     </View>:null}
-    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":tab==="matches"&&selectedId?selectedId+":matches:"+matchSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(tab==="competitions"||tab==="matches"||playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":tab==="matches"&&selectedId?selectedId+":matches:"+matchSection:tab==="schedule"&&selectedId?selectedId+":program:"+programSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(tab==="competitions"||tab==="matches"||tab==="schedule"||playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
     {listError?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{listError}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setTeamListRefresh(x=>x+1)}/>
@@ -853,7 +854,7 @@ export function TeamManagerDashboard(){
       </CompactActionEditor>:null}
 
       {(tab==="competitions"||tab==="matches"||tab==="schedule")&&token?<TeamCompetitionOps
-        tab={tab} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab}
+        tab={tab} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab} onProgramSectionChange={setProgramSection}
         matchSection={matchSection} onMatchSectionChange={setMatchSection}
         focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)} onOverviewLineupDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}
         focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} activityPrefill={bookingActivity} onConsumedNewActivity={()=>{setNewActivityFocus(false);setBookingActivity(null);}} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}

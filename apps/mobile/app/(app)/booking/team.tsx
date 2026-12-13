@@ -9,6 +9,7 @@ import {useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import {smartBack} from "../../../src/lib/smart-back";
 import {venueDayKey,isVenueBookingDay,isCurrentVenueAvailability} from "../../../src/lib/venue-detail-dates";
 import {matchingTeamBookingSlot} from "../../../src/lib/team-manager-booking";
+import {validProgramDay} from "../../../src/lib/team-manager-program";
 import {formatBookingSlot,formatBookingPrice} from "../../../src/lib/booking-confirm-display";
 import {AppText} from "../../../src/components/ui/AppText";
 import {Card} from "../../../src/components/ui/Card";
@@ -23,11 +24,11 @@ import {useLocale} from "../../../src/providers/LocaleProvider";
 import {useNetwork} from "../../../src/providers/NetworkProvider";
 
 export default function TeamBookingScreen(){
- const {teamId}=useLocalSearchParams<{teamId:string}>();
+ const {teamId,programOrigin,programDate}=useLocalSearchParams<{teamId:string;programOrigin?:string;programDate?:string}>();
  const {session}=useAuth(),{t,language,isRTL}=useLocale(),{isOnline}=useNetwork();
  const {width,fontScale}=useWindowDimensions();
  const [query,setQuery]=useState(""),[province,setProvince]=useState(""),[provinces,setProvinces]=useState<string[]>([]);
- const [date,setDate]=useState(()=>venueDayKey("Asia/Kabul"));
+ const [date,setDate]=useState(()=>{const today=venueDayKey("Asia/Kabul");return programOrigin==="PROGRAM"&&typeof programDate==="string"&&validProgramDay(programDate)&&programDate>=today?programDate:today;});
  const [results,setResults]=useState<VenueDirectoryResult[]>([]),[venue,setVenue]=useState<VenueDirectoryResult|null>(null);
  const [availability,setAvailability]=useState<VenueAvailabilityResponse|null>(null),[selected,setSelected]=useState<AvailabilitySlotDto|null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[reload,setReload]=useState(0);
@@ -67,7 +68,7 @@ export default function TeamBookingScreen(){
    if(scope.current!==key||!activeRef.current)return;
    const slot=isCurrentVenueAvailability(live,venue.venue.id,date)&&live.venue.onlineBookingEnabled?matchingTeamBookingSlot(live.slots,selected,venue.venue.id):undefined;
    if(!slot){setError(t("booking.preview.taken"));setReload(v=>v+1);return;}
-   router.push({pathname:"/booking/confirm",params:{venueId:venue.venue.id,areaId:slot.areaId,venueName:venue.venue.name,startsAt:slot.startsAt,endsAt:slot.endsAt,priceAfn:String(slot.priceAfn),timeZone:venue.venue.timezone,originTeamId:teamId}});
+   router.push({pathname:"/booking/confirm",params:{venueId:venue.venue.id,areaId:slot.areaId,venueName:venue.venue.name,startsAt:slot.startsAt,endsAt:slot.endsAt,priceAfn:String(slot.priceAfn),timeZone:venue.venue.timezone,originTeamId:teamId,...(programOrigin==="PROGRAM"?{programOrigin:"PROGRAM"}:{})}});
   }catch{if(scope.current===key)setError(t("booking.preview.connection"));}
   finally{opening.current=false;setBusy(false);}
  }
