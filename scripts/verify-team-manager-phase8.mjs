@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 const dash=read("apps/mobile/src/components/team-manager/TeamManagerDashboard.tsx");
 const profile=read("apps/mobile/src/components/team-manager/TeamProfileSettings.tsx");
+const management=read("apps/mobile/src/components/team-manager/TeamManagementSettings.tsx");
 const route=read("apps/api/src/modules/team/team-manager-phase1.routes.ts");
 const api=read("apps/mobile/src/lib/api.ts");
 const locales=read("packages/localization/src/index.ts");
@@ -10,13 +11,7 @@ const workflow=read(".github/workflows/team-manager-phase2.yml");
 const must=(source,need,label)=>need.forEach(marker=>
   assert.ok(source.includes(marker),label+": missing "+marker));
 must(dash,[
-  'testID="tm8-settings"','testID="tm99-settings-tabs"','SettingsHeader id="MEMBERSHIP"',
-  'SettingsHeader id="CONTACT"','SettingsHeader id="SUBSCRIPTION"',
-  'SettingsHeader id="PERMISSIONS"',
-  'settingsTab==="PROFILE"','settingsSection==="MEMBERSHIP"',
-  'settingsSection==="CONTACT"','settingsSection==="SUBSCRIPTION"',
-  'settingsSection==="PERMISSIONS"',
-  'accessibilityState={{expanded}}','setSettingsSection(value=>value===section?null:section)',
+  'testID="tm8-settings"','testID="tm99-settings-tabs"','<TeamManagementSettings','settingsTab==="PROFILE"','setManagementField(null)','managementChanged','managementValid',
   'onSave={()=>void saveTeamDetails()}','savePlan?.dirty===true',
   'async function saveTeamDetails()','async function saveProfileSettings()',
   'await teamApi.update(token,target,{',
@@ -81,3 +76,19 @@ assert.equal(profileSavePlan(id,id,{...values,allowJoinRequests:false},values).d
 assert.equal(validFounded("2024-02-29","2026-12-13"),true);assert.equal(validFounded("2025-02-29","2026-12-13"),false);assert.equal(validFounded("2026-12-14","2026-12-13"),false);assert.equal(validFounded(null,"2026-12-13"),true);
 assert.equal(calendarDay(2025,2,31,"2026-12-13"),"2025-02-28");assert.equal(calendarDay(2026,12,31,"2026-12-13"),"2026-12-13");assert.equal(new Set(profileProvinces.map(p=>p[0])).size,34);
 console.log("Phase 99 A: single-save plan, independent retry of acknowledged writes, staged logo removal, group isolation, leap dates and 34 provinces passed.");
+
+must(management,['testID="tm99-management"','testID="tm99-save-management-tab"','p.expanded===s.id','testID="tm99-billing-request"','venueLimit<venues.length','p.savedProfile.whatsappGroupUrl','p.onPlayers("REQUESTS")','p.onPlayers("INVITATIONS")','p.onPlayers("ROSTER")','disabled={!editable||!p.dirty||!p.valid}'],"Inline management and single save");
+assert.ok(!management.includes("<Modal")&&!dash.includes('onRequestClose={closeSettings}'),"Management settings must be inline");
+for(const field of ["MEMBERSHIP","CONTACT","VENUE","PERMISSIONS","SUBSCRIPTION"])assert.ok(management.includes('id:"'+field+'"'),field);
+import {managementDirty,managementFields,normalizeContactPhone,validContactPhone,selectedTeamLicense,requestAvailable,uniqueVenueRows} from "../apps/mobile/src/lib/team-management-settings.ts";
+const baseline={allowJoinRequests:true,contactPhone:null,whatsappGroupUrl:null,homeVenueId:null};
+assert.equal(managementDirty({...baseline,description:"Other tab"},baseline),false);
+assert.equal(managementDirty({...baseline,allowJoinRequests:false},baseline),true);
+assert.equal(managementDirty({...baseline,contactPhone:"  "},baseline),false);
+assert.deepEqual(managementFields({...baseline,description:"Other tab"}),baseline);
+assert.equal(normalizeContactPhone("0093 700-123-456"),"+93700123456");assert.equal(validContactPhone("+93 700123456"),true);assert.equal(validContactPhone("abc"),false);
+const now=Date.parse("2026-12-13"),expiry="2027-01-13T00:00:00Z",offer={status:"ACTIVE",activeUntil:expiry,monthlyPriceAfn:300},capacity={baseActive:true,ownedTeams:1,monthlyPriceAfn:300,canCreate:false,slots:[]};
+assert.equal(selectedTeamLicense("base",capacity,offer,true,now).kind,"BASE");assert.equal(selectedTeamLicense("unknown",capacity,offer,false,now).kind,"UNKNOWN");
+const extra={id:"slot",teamId:"extra",status:"ACTIVE",activeUntil:expiry,monthlyPriceAfn:350};assert.equal(selectedTeamLicense("extra",{...capacity,slots:[extra]},offer,false,now).canWrite,false);assert.equal(selectedTeamLicense("extra",{...capacity,slots:[extra]},offer,true,now).price,350);assert.equal(requestAvailable({...capacity,slots:[{...extra,teamId:null,status:"PENDING"}]}),false);assert.equal(requestAvailable(capacity),true);
+assert.equal(uniqueVenueRows([{id:"x"},{id:"x"},{id:"y"}]).length,2);
+console.log("Phase 99 B: scoped management drafts, contact validation, truthful base/extra license, pending request and venue pagination checks passed.");
