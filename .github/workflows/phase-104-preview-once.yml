@@ -1,0 +1,87 @@
+name: Phase 104 Player Android preview OTA
+# Exact-candidate release gate for performance and navigation improvements.
+on:
+  push:
+    branches: [main]
+    paths: [.github/release-requests/phase-104-preview.json]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate exact one-time release request and compatible runtime
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=.github/release-requests/phase-104-preview.json
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "$marker" .github/workflows/phase-104-preview-once.yml | sort)"
+          test "$(jq -er .candidate "$marker")" = "$(git rev-parse HEAD^)"
+          jq -e '.phase==104 and .group=="FINAL" and .runtime=="1.1.0" and .channel=="preview" and .platform=="android"' "$marker"
+          node -e 'const a=require("./apps/mobile/app.json").expo;if(a.version!=="1.1.0"||a.runtimeVersion.policy!=="appVersion")process.exit(1)'
+          node scripts/verify-eas-update-config.mjs
+      - name: Require successful CI on the exact application candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          candidate="$(jq -er .candidate .github/release-requests/phase-104-preview.json)"
+          names='["Release Readiness","Phase 70 live acceptance","Phase 69 recovery drill","Referee Dashboard Phase 7","Referee Dashboard Phase 8","Player Dashboard Navigation Phase 1","Phase 104 Player stable rendering"]'
+          for attempt in $(seq 1 100); do
+            test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$candidate&event=push&per_page=100")"
+            if jq -e --argjson required "$names" '[.workflow_runs[] | select(.name as $name | $required | index($name)) | select(.status=="completed" and .conclusion!="success")] | length>0' <<< "$runs" >/dev/null; then
+              echo "Required candidate CI failed; not publishing."
+              exit 1
+            fi
+            if jq -e --argjson required "$names" '[.workflow_runs[] | select(.status=="completed" and .conclusion=="success") | .name] as $passed | all($required[]; . as $name | $passed | index($name)!=null)' <<< "$runs" >/dev/null; then
+              echo "All required candidate CI workflows passed."
+              exit 0
+            fi
+            if [ "$attempt" -lt 100 ]; then sleep 15; fi
+          done
+          echo "Required candidate CI did not finish; not publishing."
+          exit 1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Verify exact release candidate
+        run: pnpm verify
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify preview environment API URL
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-release-api-url.mjs" --non-interactive
+      - name: Verify exact live backend and main before publication
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+            if node scripts/smoke-render.mjs --phase-69 --commit="$GITHUB_SHA"; then exit 0; fi
+            if [ "$attempt" -lt 12 ]; then sleep 15; fi
+          done
+          exit 1
+      - name: Publish Phase 104 Player Android preview
+        working-directory: apps/mobile
+        run: eas update --channel preview --platform android --environment preview --message "Phase 104 Player Stable player dashboard rendering ($GITHUB_SHA)" --non-interactive --json
+
+
