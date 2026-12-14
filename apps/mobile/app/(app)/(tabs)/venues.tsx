@@ -140,11 +140,12 @@ function VenueDirectory(){
   useEffect(()=>()=>{++latestRequest.current;inFlight.current?.controller.abort();inFlight.current=null;},[]);
   const lastSearchRef=useRef({query,province,filters});
   const [lastSearch,setLastSearch]=useState({query,province,filters});
+  const [silentRefresh,setSilentRefresh]=useState(false);
 
   // Search requests can overlap when filters change quickly. Only the newest
   // response is allowed to replace the visible directory or its loading state.
   const load=useCallback(async(nextQuery:string,nextProvince:string,
-    nextFilters:VenueFilterDraft=filtersRef.current)=>{
+    nextFilters:VenueFilterDraft=filtersRef.current,silent=false)=>{
     const activeFilters={...nextFilters};
     const min=activeFilters.minPrice?Number(activeFilters.minPrice):undefined;
     const max=activeFilters.maxPrice?Number(activeFilters.maxPrice):undefined;
@@ -180,7 +181,7 @@ function VenueDirectory(){
     inFlight.current?.controller.abort();
     const controller=new AbortController();
     inFlight.current={key,request,controller};
-    setLoading(true);setError(null);setFilterError(null);
+    setSilentRefresh(silent&&snapshotKey.current===key);setLoading(true);setError(null);setFilterError(null);
     if(snapshotKey.current!==key){
       snapshotKey.current=null;setVenues([]);setMetrics({});setSearchSnapshotAt(undefined);
       setMapSelectedId(null);setMapFailed(false);setDirectionsError(false);
@@ -246,7 +247,7 @@ function VenueDirectory(){
     const applied=filtersRef.current;
     const updated=applied.date<venueToday()?{...applied,date:venueToday()}:applied;
     if(updated!==applied){filtersRef.current=updated;setFilters(updated);}
-    void load(activeQuery,activeProvince,updated);
+    void load(activeQuery,activeProvince,updated,true);
   },[load,quick,searchNonce,cancelScheduledSearch]));
 
   // Provinces are provided by subscribed, currently discoverable venue pages;
@@ -402,7 +403,7 @@ function VenueDirectory(){
     if(nameSearchTimer.current!==null||priceSearchTimer.current!==null||inFlight.current)return;
     const active=lastSearchRef.current;
     if(active.filters.date<venueToday())return; // existing focus flow handles date rollover
-    await load(active.query,active.province,active.filters);
+    await load(active.query,active.province,active.filters,true);
   });
   // All carousel cells have a known horizontal size; no need to measure each
   // cell before the virtualized list can calculate the visible window.
@@ -672,7 +673,7 @@ function VenueDirectory(){
     <View testID="venue-results-section" style={styles.resultsSection}>
       <View testID="venue-explore-heading" style={[styles.resultsHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <AppText variant="bodyLarge" weight="bold" style={styles.resultsTitle}>{t("booking.resultsHeading")}</AppText>
-        {!loading&&!error&&!filterError&&searchSnapshotAt?<View testID="venue-results-count" style={styles.resultsCount}>
+        {(!loading||silentRefresh)&&!error&&!filterError&&searchSnapshotAt?<View testID="venue-results-count" style={styles.resultsCount}>
           <AppText variant="caption" weight="medium" muted accessibilityLiveRegion="polite">
             {t("booking.resultsCount",{count:venues.length})}
           </AppText>
@@ -703,7 +704,7 @@ function VenueDirectory(){
           <Ionicons name="refresh-outline" color={colors.primary} size={21}/>
         </Pressable>
       </View>
-      {loading&&showResults?<View testID="venue-background-refresh" style={styles.mapNotice}>
+      {loading&&!silentRefresh&&showResults?<View testID="venue-background-refresh" style={styles.mapNotice}>
         <ActivityIndicator size="small" color={colors.primary}/>
         <AppText muted variant="caption" accessibilityLiveRegion="polite" style={{flex:1}}>{t("booking.resultsRefreshing")}</AppText>
       </View>:null}

@@ -124,6 +124,7 @@ function NotificationInbox({token,managerContext,initialFilter}:{token:string|un
   const [clock,setClock]=useState(()=>Date.now());
   const requestSequence=useRef(0),active=useRef(false),actionPending=useRef(false),pagePending=useRef(false),refreshPending=useRef(false);
   const filterRef=useRef(filter);
+  const confirmedFilter=useRef<NotificationListFilter|null>(null);
   function valid(sequence:number){return active.current&&sequence===requestSequence.current;}
   const updateUnread=useCallback((count:number)=>{
     setUnreadCount(count);if(token)publishNotificationUnread(token,count);
@@ -133,18 +134,17 @@ function NotificationInbox({token,managerContext,initialFilter}:{token:string|un
     const sequence=++requestSequence.current;
     pagePending.current=false;setLoadingMore(false);refreshPending.current=true;
     setLoadMoreError(false);setActionError(null);setClock(Date.now());
-    if(kind==="initial"){setLoading(true);setError(null);setItems([]);setTotal(0);setCursor(null);setHasMore(false);}
+    if(kind==="initial"){confirmedFilter.current=null;setLoading(true);setError(null);setItems([]);setTotal(0);setCursor(null);setHasMore(false);}
     if(kind==="refresh")setRefreshing(true);
     if(!token){setLoading(false);setRefreshing(false);refreshPending.current=false;return;}
     try{
       const result=await notificationApi.list(token,{filter:filterRef.current,limit:PAGE_SIZE,offset:0});
       if(!valid(sequence))return;
       setItems(previous=>dashboardSameData(previous,result.notifications));setTotal(result.total);setHasMore(result.hasMore);
-      setCursor(result.nextCursor??null);updateUnread(result.unreadCount);setError(null);
+      setCursor(result.nextCursor??null);updateUnread(result.unreadCount);confirmedFilter.current=filterRef.current;setError(null);
     }catch{
       if(valid(sequence)){
-        if(kind==="initial")setError(t("notifications.loadError"));
-        else setActionError(t("notifications.loadError"));
+        confirmedFilter.current=null;setItems([]);setTotal(0);setCursor(null);setHasMore(false);setError(t("notifications.loadError"));
       }
     }finally{
       if(valid(sequence)){refreshPending.current=false;setLoading(false);setRefreshing(false);}
@@ -152,7 +152,7 @@ function NotificationInbox({token,managerContext,initialFilter}:{token:string|un
   },[token,t,updateUnread]);
   useFocusEffect(useCallback(()=>{
     active.current=true;refreshPending.current=false;pagePending.current=false;
-    void load("initial");
+    void load(confirmedFilter.current===filterRef.current?"resume":"initial");
     const appState=AppState.addEventListener("change",state=>{if(state==="active"&&active.current)void load("resume");});
     const clockTimer=setInterval(()=>{if(active.current)setClock(Date.now());},60000);
     return()=>{active.current=false;++requestSequence.current;appState.remove();clearInterval(clockTimer);};

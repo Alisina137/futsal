@@ -124,7 +124,7 @@ function DirectoryContent({mode}:{mode:Mode}){
   const [restoreVersion,setRestoreVersion]=useState(0);
   const scrollState=useDirectoryBackScroll("/teams/:"+mode,listRef,restoreVersion,restoring);
   useFocusEffect(useCallback(()=>{
-    active.current=true;
+    active.current=true;pagingLock.current=false;
     const activeFilters=applied.current;
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
     // Fetch the complete previously viewed window together, rather than replacing

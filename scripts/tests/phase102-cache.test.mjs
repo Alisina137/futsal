@@ -260,3 +260,15 @@ test("Phase 103 directory window refresh is bounded, atomic, ordered and dedupli
  assert.equal(await refreshDirectoryWindow(3,async page=>{valid=false;return {page,hasMore:true,rows:[]};},p=>p.rows,r=>r.id,()=>valid),null);
  await assert.rejects(refreshDirectoryWindow(1,async()=>({page:2,hasMore:false,rows:[]}),p=>p.rows,r=>r.id,()=>true),/DIRECTORY_PAGE_MISMATCH/);
 });
+
+test("Phase 103 public directory preview is scoped to exact key and invalidated on competition change",async()=>{
+ const a=await adapter(),key="public-list:Kabul";
+ const epoch=a.publicCompetitionPreviewEpoch();
+ a.savePublicCompetitionPreview(key,{items:[{id:"published"}]},epoch);
+ assert.deepEqual(a.publicCompetitionPreview(key),{items:[{id:"published"}]});
+ assert.equal(a.publicCompetitionPreview("different-filter"),null);
+ await a.invalidateApiCacheAfterMutation("/api/v1/owner/competitions/a");
+ assert.equal(a.publicCompetitionPreview(key),null);
+ a.savePublicCompetitionPreview(key,{items:[{id:"late"}]},epoch);
+ assert.equal(a.publicCompetitionPreview(key),null);
+});

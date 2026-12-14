@@ -48,6 +48,7 @@ export function OwnerDashboard(){
   const nav=useVisibleTab<OverviewTab>(tab);
   const [loaded,setLoaded]=useState<LoadedOverview|null>(null);
   const [loading,setLoading]=useState(true);
+  const [manualRefresh,setManualRefresh]=useState(false);
   const [now,setNow]=useState(Date.now());
   const generation=useRef(0);
   useEffect(()=>{
@@ -71,11 +72,11 @@ export function OwnerDashboard(){
   const money=(value:number|null|undefined)=>value===null||value===undefined
     ?"—":`${formatNumber.format(value)} AFN`;
 
-  const load=useCallback(async()=>{
+  const load=useCallback(async(manual=false)=>{
     const request=++generation.current;
     if(!token){setLoaded(null);setLoading(false);return;}
     const date=todayKabul();
-    setLoading(true);
+    setLoading(true);setManualRefresh(manual);
     try{
       const status=await dashboardLiveRead(token,"owner-status",()=>ownerApi.getStatus(token));
       if(request!==generation.current)return;
@@ -122,7 +123,7 @@ export function OwnerDashboard(){
         cause instanceof ApiRequestError&&cause.isNetworkError
           ?t("owner.networkError"):t("owner.loadError")});
     }finally{
-      if(request===generation.current){setNow(Date.now());setLoading(false);}
+      if(request===generation.current){setNow(Date.now());setLoading(false);setManualRefresh(false);}
     }
   },[token,t]);
 
@@ -150,7 +151,7 @@ export function OwnerDashboard(){
     <DataLoadingState variant="dashboard" minHeight={430}/>
   </Screen>;
 
-  return <Screen embedded refreshing={loading&&!!current} onRefresh={()=>void load()} restoreScrollKey="owner-overview" restoreScrollReady={!loading&&!!current}>
+  return <Screen embedded refreshing={manualRefresh&&loading&&!!current} onRefresh={()=>void load(true)} restoreScrollKey="owner-overview" restoreScrollReady={!loading&&!!current}>
     <View testID="owner-phase1-overview" style={styles.hero}>
       <View style={[styles.heroRow,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.heroIcon}>

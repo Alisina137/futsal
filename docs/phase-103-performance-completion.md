@@ -4,3 +4,7 @@
 - B/C: Parallelize team public highlights and profile/membership requests. All private roster and previous public content remain cleared until current live checks; no offline fallback.
 - E: Add deterministic bounded concurrency, deduplication, cancellation, ordering and mismatch regression test, run existing full verification and guarded release.
 - Scope limits: still live-only authorization, booking, staff, protected detail and admin operations; not a claim of universal cache hits or physical-device performance. Remaining work includes broader role-specific view restoration, public/safe DTO-specific reuse and device evidence. No native or DB changes.
+
+## Follow-up
+- Public competition listing preview uses the shared bounded memory cache, exact filter/window key, 30s maximum, mutation epoch, no persistence, no private scopes. Every focus still validates publication live and revokes the preview on failure. Details remain live. Private registration and roster never use public previews.
+- Same-token inbox revisits use the existing non-destructive live resume path and clear data on read failure. Venue directory and owner overview suppress automatic refresh spinners without skipping live inventory checks. Updated old competition detail test to require both live-public visibility gating and private registration guards.
