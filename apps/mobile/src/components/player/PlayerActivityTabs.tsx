@@ -92,7 +92,7 @@ function Options({values,selected,onChange,label}:{values:{id:string;label:strin
   </ScrollView>;
 }
 const isFinished=(status:string)=>status==="COMPLETED"||status==="CORRECTED";
-export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;token:string;teams:TeamListItemDto[]}){
+export function PlayerActivityTabs({tab,token,teams,visible=true,parentRefreshing=false,refreshVersion=0}:{tab:PlayerActivityTab;token:string;teams:TeamListItemDto[];visible?:boolean;parentRefreshing?:boolean;refreshVersion?:number}){
   const {t,language,isRTL}=useLocale();
   const tr=(key:string)=>t(`pd2.${key}` as never);
   const date=(value:string|null)=>value?careerDateTime(value,language):tr("notScheduled");
@@ -148,7 +148,8 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
         setBookingError(e instanceof ApiRequestError?e.message:t("pd2.loadError"));}
     }).finally(()=>{if(active)setBookingLoading(false);});
     return()=>{active=false;};
-  },[token,reload,t]));
+  },[token,reload,refreshVersion,t]));
+  useEffect(()=>{if(!visible)setConfirmCancel(null);},[visible]);
 
   const filtered=(id:string)=>teamFilter==="ALL"||teamFilter===id;
   const registrations=(data?.competitions??[]).filter(c=>filtered(c.teamId)&&
@@ -221,7 +222,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const moved=(direction:number)=>
     setCursor(previous=>moveCalendarCursor(previous,view,direction,isRTL));
   async function action(key:string,fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy||actionRef.current||(tab==="bookings"?bookingLoading||bookingActor!==token:loading||activityActor!==token))return;
+    if(!visible||parentRefreshing||busy||actionRef.current||(tab==="bookings"?bookingLoading||bookingActor!==token:loading||activityActor!==token))return;
     actionRef.current=true;
     const requestToken=token;
     const stillCurrent=()=>activeTokenRef.current===requestToken;
@@ -240,8 +241,8 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
   const teamOptions=[{id:"ALL",label:tr("allTeams")},...teams.map(x=>({id:x.id,label:x.name}))];
   const pageError=tab==="bookings"?bookingError:activityError;
   const pageLoading=tab==="bookings"
-    ?bookingLoading||bookingActor!==token&&!bookingError
-    :loading||activityActor!==token&&!activityError;
+    ?bookingActor!==token&&!bookingError
+    :activityActor!==token&&!activityError;
   return <View style={{gap:spacing.md}}>
     {pageError?<Card><AppText style={{color:colors.danger}}>{pageError}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setReload(x=>x+1)}/></Card>:null}
@@ -383,7 +384,7 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
                 {(["AVAILABLE","UNAVAILABLE","UNSURE"] as const).map(val=>
                   <Button key={val} label={t(`tm2.rsvp.${val}` as never)}
                     variant={activity.myAvailability===val?"primary":"secondary"}
-                    disabled={!!busy||Date.parse(activity.startsAt)<=Date.now()}
+                    disabled={parentRefreshing||loading||!!busy||Date.parse(activity.startsAt)<=Date.now()}
                     loading={busy===activity.id}
                     onPress={()=>void rsvp(activity,val)}/>)}
               </View>
@@ -414,14 +415,14 @@ export function PlayerActivityTabs({tab,token,teams}:{tab:PlayerActivityTab;toke
                   pathname:"/venues/[venueId]",params:{venueId:b.venueId},
                 })}/>
                 {b.status!=="CANCELLED"&&Date.parse(b.startsAt)>now?
-                  <Button label={tr("cancelBooking")} variant="ghost" disabled={!!busy}
+                  <Button label={tr("cancelBooking")} variant="ghost" disabled={parentRefreshing||bookingLoading||!!busy}
                     onPress={()=>setConfirmCancel(b.id)}/>:null}
               </View>
               {confirmCancel===b.id?<View style={{gap:spacing.sm}}>
                 <AppText variant="caption" style={{color:colors.danger}}>{tr("confirmCancellation")}</AppText>
                 <View style={styles.rows}>
                   <Button label={tr("confirm")} variant="danger" loading={busy===b.id}
-                    disabled={!!busy} onPress={()=>void action(b.id,
+                    disabled={parentRefreshing||bookingLoading||!!busy} onPress={()=>void action(b.id,
                       ()=>bookingApi.cancel(token,b.id),()=>setConfirmCancel(null))}/>
                   <Button label={t("common.cancel")} variant="secondary"
                     onPress={()=>setConfirmCancel(null)}/>

@@ -65,7 +65,7 @@ function Score({label,value}:{label:string;value:string|number}){
   </View>;
 }
 
-export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
+export function PlayerCareerTabs({tab,token,refreshVersion=0}:{tab:Tab;token:string;refreshVersion?:number}){
   const {t,language,isRTL}=useLocale();
   const tr=(key:string)=>t(`pd3.${key}` as never);
   const date=(value:string)=>careerDateTime(value,language);
@@ -102,7 +102,7 @@ export function PlayerCareerTabs({tab,token}:{tab:Tab;token:string}){
     }})
       .finally(()=>{if(mounted)setLoading(false);});
     return()=>{mounted=false;};
-  },[token,refresh,t]));
+  },[token,refresh,refreshVersion,t]));
   const years=useMemo(()=>[...new Set((data?.records??[]).map(r=>
     careerPeriod(r.recordedAt,language).year))].sort((a,b)=>b.localeCompare(a)),
     [data,language]);

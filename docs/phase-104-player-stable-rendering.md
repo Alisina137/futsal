@@ -1,0 +1,8 @@
+# Phase 104 — Player Dashboard stable rendering
+## Root cause
+The previous cache work did not fix the actual render lifecycle. Player teams and settings were conditionally removed when loading became true on focus, activity and career components were destroyed on tab changes, and Find Teams query identity included the selected tab and refresh counter. The Activity page also replaced same-token loaded content with a skeleton during every fresh request.
+## Implementation
+- Exact-token keyed workspace; suspension unmounts it. Already displayed same-session read data remains during live checks; failure clears the affected state. Private invitation URLs are hidden during authorization revalidation. No new persisted private cache.
+- Activity and Career remain mounted after the first successful overview read and fetch in parallel on first mount, route focus, manual refresh and relevant mutations. Switching tabs changes visibility, not component identity. Hidden components are excluded from accessibility. Activity and booking mutations stay locked during their own live refresh and the parent refresh. Booking ownership and inventory still require live server reads; no persisted booking fallback.
+- Teams, Settings and Overview no longer replace existing content with a loading skeleton simply because the parent is revalidating. Writes stay locked during checks. Find Teams retains exact-token/filter result windows during focus refresh; different filters and failures clear results. Restore scroll per dashboard tab.
+- This covers Player Dashboard specifically, not every role or every linked detail route. Physical Android navigation must be tested on the installed update.

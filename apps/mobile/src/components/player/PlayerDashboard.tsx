@@ -1,4 +1,5 @@
-import {dashboardLiveRead,getPlayerOverviewPreview} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSameData,getPlayerOverviewPreview} from "../../lib/api-cache";
+import {refreshDirectoryWindow} from "../../lib/directory-refresh";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -115,6 +116,11 @@ function OverviewTitle({icon,label}:{icon:keyof typeof Ionicons.glyphMap;label:s
   </View>;
 }
 export function PlayerDashboard(){
+  const {session,accessState}=useAuth();
+  if(!session||accessState!=="active")return null;
+  return <PlayerDashboardWorkspace key={session.accessToken}/>;
+}
+function PlayerDashboardWorkspace(){
   const {session}=useAuth(),{t,isRTL,language}=useLocale();
   const {height:viewportHeight,width,fontScale}=useWindowDimensions();
   const compactTabs=width>=360&&fontScale<=1.15&&!isRTL;
@@ -207,24 +213,37 @@ export function PlayerDashboard(){
     return()=>{mounted=false;};
   },[token,session?.user.id,refresh,t]));
 
-  const directoryKey=JSON.stringify([token,teamQuery.trim(),provinceFilter,refresh,tab,teamPanel]);
+  // A tab switch or refresh is not a different query. Keep the confirmed window.
+  const directoryKey=JSON.stringify([token,teamQuery.trim(),provinceFilter]);
   const directoryKeyRef=useRef(directoryKey);directoryKeyRef.current=directoryKey;
   const discoveryInput=(page:number)=>({q:teamQuery.trim(),searchBy:"name" as const,province:provinceFilter,city:"",district:"",sort:"alphabetical" as const,scope:"all" as const,page,limit:20});
-  useEffect(()=>{
+  const directoryWindow=useRef({key:directoryReadyKey,page:directoryPage,error:directoryError});
+  directoryWindow.current={key:directoryReadyKey,page:directoryPage,error:directoryError};
+  useFocusEffect(useCallback(()=>{
     directoryAbort.current?.abort();directoryPaging.current=false;
     if(tab!=="teams"||teamPanel!=="FIND"||!token)return;
     const controller=new AbortController();directoryAbort.current=controller;
-    setDirectoryLoading(true);setDirectoryMoreLoading(false);setDirectoryError(null);setDirectory([]);setDirectoryPage(1);setDirectoryHasMore(false);
+    const prior=directoryWindow.current;
+    const warm=prior.key===directoryKey&&!prior.error;
+    const valid=()=>!controller.signal.aborted&&directoryKeyRef.current===directoryKey;
+    setDirectoryLoading(true);setDirectoryMoreLoading(false);setDirectoryError(null);
+    if(!warm){setDirectory([]);setDirectoryPage(1);setDirectoryHasMore(false);setDirectoryReadyKey("");}
     const timer=setTimeout(()=>{
-      void teamApi.discover(token,discoveryInput(1),controller.signal).then(v=>{
-        if(controller.signal.aborted||directoryKeyRef.current!==directoryKey)return;
-        setDirectory(v.teams);setDirectoryProvinces(v.facets.provinces);setDirectoryPage(v.page);setDirectoryHasMore(v.hasMore);setDirectoryReadyKey(directoryKey);
+      void refreshDirectoryWindow(warm?prior.page:1,async page=>{
+        const result=await teamApi.discover(token,discoveryInput(page),controller.signal);
+        if(result.page!==page||result.limit!==20||new Set(result.teams.map(x=>x.id)).size!==result.teams.length)throw Error("DIRECTORY_PAGE_MISMATCH");
+        return result;
+      },p=>p.teams,item=>item.id,valid).then(result=>{
+        if(!result||!valid())return;
+        const first=result.pages[0]!,last=result.pages[result.pages.length-1]!;
+        setDirectory(previous=>dashboardSameData(previous,result.items));setDirectoryProvinces(previous=>dashboardSameData(previous,first.facets.provinces));
+        setDirectoryPage(last.page);setDirectoryHasMore(last.hasMore);setDirectoryReadyKey(directoryKey);
       }).catch(e=>{
-        if(!controller.signal.aborted&&directoryKeyRef.current===directoryKey){setDirectoryError(e instanceof ApiRequestError?e.message:t("pd1.teamLoadError"));setDirectoryReadyKey(directoryKey);}
-      }).finally(()=>{if(!controller.signal.aborted&&directoryKeyRef.current===directoryKey)setDirectoryLoading(false);});
-    },250);
+        if(valid()){setDirectory([]);setDirectoryHasMore(false);setDirectoryError(e instanceof ApiRequestError?e.message:t("pd1.teamLoadError"));setDirectoryReadyKey(directoryKey);}
+      }).finally(()=>{if(valid())setDirectoryLoading(false);});
+    },warm?0:250);
     return()=>{clearTimeout(timer);controller.abort();directoryAbort.current?.abort();directoryPaging.current=false;};
-  },[directoryKey,t]);
+  },[directoryKey,tab,teamPanel,refresh,token,t]));
   async function loadMoreTeams(){
     if(!token||directoryReadyKey!==directoryKey||!directoryHasMore||directoryLoading||directoryPaging.current||directoryPage>=500)return;
     const controller=new AbortController();directoryAbort.current=controller;directoryPaging.current=true;setDirectoryMoreLoading(true);
@@ -321,7 +340,9 @@ export function PlayerDashboard(){
       }
     }finally{if(actorIdRef.current===actorId&&tokenRef.current===token){actionRef.current=false;setBusy(null);}}
   }
-  const teams=loading||!liveData?[]:liveData.teams;
+  // Keep the same-session, already displayed view during a live refresh.
+  // The action handlers below still require a completed live read.
+  const teams=liveData?.teams??[];
   const selected=teams.find(x=>x.id===data?.selectedTeamId)??teams[0]??null;
   const selectedRole=data?.profile.teams.find(x=>x.id===selected?.id)?.role??null;
   const pendingInvites=(data?.invitations??[])
@@ -355,14 +376,14 @@ export function PlayerDashboard(){
       <AppText>{tr("confirmDecline")}</AppText>
       <View style={[styles.teamActionGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <Button style={styles.teamActionButton} label={t("teams.decline")} variant="danger"
-          disabled={busy!==null} loading={busy===invite.id} onPress={()=>void perform(invite.id,
+          disabled={loading||busy!==null} loading={busy===invite.id} onPress={()=>void perform(invite.id,
             ()=>teamApi.declineInvitation(token!,invite.id),()=>setConfirmDecline(null))}/>
-        <Button style={styles.teamActionButton} label={t("common.cancel")} variant="secondary" disabled={busy!==null} onPress={()=>setConfirmDecline(null)}/>
+        <Button style={styles.teamActionButton} label={t("common.cancel")} variant="secondary" disabled={loading||busy!==null} onPress={()=>setConfirmDecline(null)}/>
       </View>
     </View>:<View style={[styles.teamActionGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
       <Button style={styles.teamActionButton} label={t("teams.accept")} loading={busy===invite.id}
-        disabled={busy!==null} onPress={()=>void perform(invite.id,()=>teamApi.acceptInvitation(token!,invite.id),()=>chooseTeamPanel("MINE"))}/>
-      <Button style={styles.teamActionButton} label={t("teams.decline")} variant="secondary" disabled={busy!==null} onPress={()=>setConfirmDecline(invite.id)}/>
+        disabled={loading||busy!==null} onPress={()=>void perform(invite.id,()=>teamApi.acceptInvitation(token!,invite.id),()=>chooseTeamPanel("MINE"))}/>
+      <Button style={styles.teamActionButton} label={t("teams.decline")} variant="secondary" disabled={loading||busy!==null} onPress={()=>setConfirmDecline(invite.id)}/>
     </View>}
   </Card>;
   const profile=data?.profile;
@@ -377,7 +398,7 @@ export function PlayerDashboard(){
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={tr("editProfile")} onPress={()=>router.push("/profile/player")} style={{flex:1,minHeight:44,justifyContent:"center",alignItems:isRTL?"flex-end":"flex-start"}}>
         <AppText weight="semibold" numberOfLines={1} style={{fontSize:15}}>{profile?.publicDisplayName??session?.user.displayName??tr("playerDashboard")}</AppText>
-        <AppText variant="caption" muted numberOfLines={1}>{[loading?"":selected?.name??tr("noCurrentTeam"),profile?.position?t(`teams.position.${profile.position}` as never):"",!loading&&data?.selectedShirtNumber!=null?"#"+data.selectedShirtNumber:""].filter(Boolean).join(" · ")}</AppText>
+        <AppText variant="caption" muted numberOfLines={1}>{[liveData?selected?.name??tr("noCurrentTeam"):"",profile?.position?t(`teams.position.${profile.position}` as never):"",liveData&&data?.selectedShirtNumber!=null?"#"+data.selectedShirtNumber:""].filter(Boolean).join(" · ")}</AppText>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t("pd1.refreshDashboard")}
         accessibilityState={{disabled:loading||busy!==null}}
@@ -418,15 +439,15 @@ export function PlayerDashboard(){
       selected={activityTab} onSelect={setActivityTab}/>:null}
     {tab==="career"?<SectionNavigation kind="career" items={careerTabs}
       selected={careerTab} onSelect={setCareerTab}/>:null}
-    </>} restoreScrollKey={tab==="overview"?"player-overview":undefined} restoreScrollReady={!loading&&!!liveData} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={"player-"+tab} restoreScrollReady={!!liveData} style={{paddingTop:spacing.sm}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {/* Keep the outer ScrollView from clamping upward when switching between
         tabs with very different content heights. */}
     <View testID="player-dashboard-tab-content" style={{minHeight:viewportHeight,gap:spacing.md}}>
     {loading&&!data?<DataLoadingState variant="dashboard" minHeight={440}/>:data&&(liveData||loading)?<>
-      {loading&&(tab==="teams"||tab==="settings")?<DataLoadingState variant="list" minHeight={120}/>:null}
-      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={loading||!liveData}
+      {!liveData&&(tab==="teams"||tab==="settings")?<DataLoadingState variant="list" minHeight={120}/>:null}
+      {tab==="overview"?<PlayerOverview key={session?.user.id} data={data} selected={selected} role={selectedRole} pendingInvites={pendingInvites} pendingRequests={pendingRequests.length} busy={loading?"refresh":busy} revalidating={!liveData}
         onSchedule={()=>{setActivityTab("schedule");choose("activity");}}
         onMatches={()=>{setActivityTab("matches");choose("activity");}}
         onStats={()=>{setCareerTab("statistics");choose("career");}}
@@ -440,7 +461,7 @@ export function PlayerDashboard(){
         onActivity={teamId=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId}})}
         onRsvp={(a,value)=>{if(token&&a.updatedAt&&Date.parse(a.startsAt)>Date.now()&&teams.some(team=>team.id===a.teamId))void perform(a.id,()=>teamOperationsApi.rsvp(token,a.teamId,a.id,value,a.updatedAt));}}/>:null}
 
-      {tab==="teams"&&!loading&&liveData?<>
+      {tab==="teams"&&liveData?<>
         {teamPanel==="MINE"?<>
           {teams.length>0?<TextField label={tr("filterMyTeams")} value={memberQuery} onChangeText={setMemberQuery}/>:null}
           {teams.length>0&&memberTeams.length===0?<Card>
@@ -488,11 +509,11 @@ export function PlayerDashboard(){
                   variant="secondary"
                   labelStyle={{fontSize:13}}
                   onPress={()=>router.push({pathname:"/teams/[teamId]/activities",params:{teamId:team.id}})}/>
-                {data.whatsappGroups?.[team.id]&&isWhatsAppGroupInviteLink(data.whatsappGroups[team.id]!)?<WhatsAppGroupButton compact url={data.whatsappGroups[team.id]!}/>:null}
+                {!loading&&data.whatsappGroups?.[team.id]&&isWhatsAppGroupInviteLink(data.whatsappGroups[team.id]!)?<WhatsAppGroupButton compact url={data.whatsappGroups[team.id]!}/>:null}
               </View>
               {!isDefault&&teamMenu===team.id?<Button label={tr("makeDefault")} variant="secondary"
                 style={styles.teamFullButton} icon={<Ionicons name="star-outline" size={18}
-                  color={colors.primary}/>} disabled={busy!==null}
+                  color={colors.primary}/>} disabled={loading||busy!==null}
                 loading={busy==="default:"+team.id}
                 onPress={()=>{setTeamMenu(null);void saveDefaultTeam(team.id);}}/>:null}
               {team.managerUserId!==session?.user.id&&teamMenu===team.id?<View style={styles.teamFooter}>
@@ -501,19 +522,19 @@ export function PlayerDashboard(){
                   <View style={[styles.teamActionGrid,{flexDirection:isRTL?"row-reverse":"row"}]}>
                     <Button style={styles.teamActionButton} variant="danger"
                       label={tr("leaveTeam")} loading={busy==="leave:"+team.id}
-                      disabled={busy!==null}
+                      disabled={loading||busy!==null}
                       onPress={()=>void perform("leave:"+team.id,
                         ()=>playerDashboardApi.leaveTeam(token!,team.id),
                         ()=>{setConfirmLeave(null);setTeamMenu(null);})}/>
                     <Button style={styles.teamActionButton} variant="secondary"
-                      label={t("common.cancel")} disabled={busy!==null}
+                      label={t("common.cancel")} disabled={loading||busy!==null}
                       onPress={()=>setConfirmLeave(null)}/>
                   </View>
                 </View>:<Pressable accessibilityRole="button"
                   testID="player-leave-team-trigger"
                   accessibilityLabel={tr("leaveTeam")}
-                  accessibilityState={{disabled:busy!==null}}
-                  disabled={busy!==null}
+                  accessibilityState={{disabled:loading||busy!==null}}
+                  disabled={loading||busy!==null}
                   style={({pressed})=>[styles.leaveControl,pressed&&styles.optionPressed]}
                   onPress={()=>setConfirmLeave(team.id)}>
                   <Ionicons name="exit-outline" size={17} color={colors.danger}/>
@@ -563,16 +584,16 @@ export function PlayerDashboard(){
                   <AppText>{tr("confirmCancelRequest")}</AppText>
                   <View style={[styles.actions,{flexDirection:isRTL?"row-reverse":"row"}]}>
                     <Button label={tr("cancelRequest")} variant="danger"
-                      disabled={busy!==null} loading={busy===req.id}
+                      disabled={loading||busy!==null} loading={busy===req.id}
                       onPress={()=>void perform(req.id,
                         ()=>playerDashboardApi.cancelRequest(token!,req.id),
                         ()=>setConfirmCancelRequest(null))}/>
                     <Button label={t("common.cancel")} variant="secondary"
-                      disabled={busy!==null} onPress={()=>setConfirmCancelRequest(null)}/>
+                      disabled={loading||busy!==null} onPress={()=>setConfirmCancelRequest(null)}/>
                   </View>
                 </View>:
                 <Button label={tr("cancelRequest")} variant="ghost"
-                  disabled={busy!==null} onPress={()=>setConfirmCancelRequest(req.id)}/>):null}
+                  disabled={loading||busy!==null} onPress={()=>setConfirmCancelRequest(req.id)}/>):null}
             </View>
           </Card>)}
         </>:null}
@@ -592,10 +613,10 @@ export function PlayerDashboard(){
             <Button variant="secondary" label={t("common.retry")}
               onPress={()=>discover.length&&directoryHasMore?void loadMoreTeams():setRefresh(x=>x+1)}/>
           </Card>:null}
-          {directoryLoading||directoryReadyKey!==directoryKey?<DataLoadingState variant="list" minHeight={180}/>:null}
-          {!directoryLoading&&directoryReadyKey===directoryKey&&!directoryError&&!discover.length?
+          {directoryReadyKey!==directoryKey?<DataLoadingState variant="list" minHeight={180}/>:null}
+          {directoryReadyKey===directoryKey&&!directoryError&&!discover.length?
             <Card><AppText muted>{tr("noResults")}</AppText></Card>:null}
-          {!directoryLoading&&directoryReadyKey===directoryKey?discover.map(team=><Card key={team.id} style={styles.memberTeamCard}>
+          {directoryReadyKey===directoryKey?discover.map(team=><Card key={team.id} style={styles.memberTeamCard}>
             <View style={[styles.memberTeamHeader,{flexDirection:isRTL?"row-reverse":"row"}]}>
               <View style={styles.directoryTeamLogo}>
                 {team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.avatarImage} resizeMode="cover"/>:<Ionicons name="shield-outline" size={25} color={colors.primary}/>}
@@ -620,7 +641,7 @@ export function PlayerDashboard(){
                 label={team.myMembershipRole?tr("alreadyMember"):
                   team.joinRequestStatus==="PENDING"?tr("requested"):
                   !team.allowJoinRequests?tr("requestClosed"):tr("requestJoin")}
-                disabled={busy!==null||Boolean(team.myMembershipRole)||
+                disabled={loading||directoryLoading||busy!==null||Boolean(team.myMembershipRole)||
                   team.joinRequestStatus==="PENDING"||!team.allowJoinRequests}
                 loading={busy===team.id} onPress={()=>void perform(team.id,
                   ()=>teamApi.requestJoin(token!,team.id))}/>:null}
@@ -630,7 +651,7 @@ export function PlayerDashboard(){
         </>:null}
       </>:null}
 
-      {tab==="settings"&&!loading&&liveData?<View testID="player-settings-panel" style={styles.settingsPanel}>
+      {tab==="settings"&&liveData?<View testID="player-settings-panel" style={styles.settingsPanel}>
         <Card style={styles.settingsCard}>
           <OverviewTitle icon="person-circle-outline" label={tr("playerProfile")}/>
           <SettingRow icon="person-outline" label={tr("editProfile")} onPress={()=>router.push("/profile/player")}/>
@@ -674,9 +695,9 @@ export function PlayerDashboard(){
                   {settingsError?<AppText accessibilityRole="alert" style={{color:colors.danger}}>{settingsError}</AppText>:null}
                   <View style={[styles.settingsActions,{flexDirection:isRTL?"row-reverse":"row"}]}>
                     <Button label={tr("savePreferences")} style={styles.settingsAction}
-                      loading={busy==="preferences"} disabled={busy!==null||!settingsDirty} onPress={()=>void savePreferences()}/>
+                      loading={busy==="preferences"} disabled={loading||busy!==null||!settingsDirty} onPress={()=>void savePreferences()}/>
                     <Button label={settingsDirty?tr("discardPreferences"):t("common.cancel")} variant="secondary"
-                      style={styles.settingsAction} disabled={busy!==null} onPress={closeSettingsEditor}/>
+                      style={styles.settingsAction} disabled={loading||busy!==null} onPress={closeSettingsEditor}/>
                   </View>
                 </View>
               </ScrollView>
@@ -710,8 +731,14 @@ export function PlayerDashboard(){
           onPress={()=>router.push(hasManager?"/dashboard":"/owner/competitions")}/>:null}
       </View>:null}
 
-      {tab==="activity"?<PlayerActivityTabs tab={activityTab} token={token!} teams={loading?[]:teams}/>:null}
-      {tab==="career"?<PlayerCareerTabs tab={careerTab} token={token!}/>:null}
+      {/* Keep both data workspaces mounted under the exact current session.
+          Prefetch once after the first live overview; tab changes only change visibility. */}
+      {liveData&&token?<View style={tab==="activity"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="activity"} importantForAccessibility={tab==="activity"?"auto":"no-hide-descendants"}>
+        <PlayerActivityTabs tab={activityTab} token={token} teams={teams} visible={tab==="activity"} parentRefreshing={loading} refreshVersion={refresh}/>
+      </View>:null}
+      {liveData&&token?<View style={tab==="career"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="career"} importantForAccessibility={tab==="career"?"auto":"no-hide-descendants"}>
+        <PlayerCareerTabs tab={careerTab} token={token} refreshVersion={refresh}/>
+      </View>:null}
     </>:null}
     </View>
   </Screen>;
