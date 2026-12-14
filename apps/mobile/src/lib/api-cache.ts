@@ -132,6 +132,17 @@ export function getApiReadSnapshot<T>(path:string,accessToken?:string):ApiReadSn
  return {value:entry.value,cachedAt:entry.cachedAt,fresh};
 }
 /** Expose classification without permitting arbitrary endpoints to opt into cache. */
+// Memory-only UI preview for already published competition list DTOs. Every
+// directory revalidation remains live. No private discovery or detail snapshot.
+export function publicCompetitionPreview<T>(key:string):T|null{
+ const entry=touchCacheEntry(memoryCache,storageKey("public","/api/v1/competitions/preview?"+key)) as CacheEntry<T>|undefined;
+ return entry&&cacheAge(entry,Date.now())<=30_000?entry.value:null;
+}
+export function publicCompetitionPreviewEpoch(){return cacheEpoch;}
+export function savePublicCompetitionPreview<T>(key:string,value:T,epoch:number){
+ if(epoch===cacheEpoch)remember(storageKey("public","/api/v1/competitions/preview?"+key),{value,cachedAt:Date.now()});
+}
+export function dropPublicCompetitionPreview(key:string){memoryCache.delete(storageKey("public","/api/v1/competitions/preview?"+key));}
 export function apiReadPolicy(path:string,accessToken?:string){const policy=cachePolicy(path,accessToken);return policy?{ttlMs:policy.ttlMs,persist:policy.persist&&!accessToken}:null;}
 
 function isNetworkFailure(error: unknown) {
