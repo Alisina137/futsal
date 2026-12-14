@@ -1,0 +1,29 @@
+name: Phase 105 A Team Manager stable rendering
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/src/components/team-manager/**'
+      - 'apps/mobile/src/lib/directory-refresh.ts'
+      - 'scripts/verify-phase105-a-team-manager-render.mjs'
+      - '.github/workflows/phase-105-a-team-manager-render.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test real team manager components with delayed API and simulated route focus
+        run: |
+          npm install --prefix "$RUNNER_TEMP/phase105-renderer" --no-save --package-lock=false react@19.2.3 react-test-renderer@19.2.3
+          PHASE105_RENDERER_DIR="$RUNNER_TEMP/phase105-renderer" node scripts/verify-phase105-a-team-manager-render.mjs
