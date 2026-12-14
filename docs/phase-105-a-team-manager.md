@@ -5,3 +5,5 @@
 - Group A scope is Team Manager dashboard. Separate routed details and other roles are later groups. Native Android validation remains separate.
 
 - Distinct component identity keys prevent React from remounting either nested workspace. The permission gate uses exact ownership proof, selected resource and refresh version; the overview does not show false subscription warnings while a valid license is being rechecked. Discovery retains confirmed empty results, not only nonempty lists.
+
+- Media retains up to four exact filter/sort/subtab windows in component memory, including empty results. Tab switches reuse the confirmed current version without another request; refresh and mutations revalidate the displayed window, with pagination requesting only new pages on the current version. No private data is persisted to disk. 

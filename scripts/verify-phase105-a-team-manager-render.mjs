@@ -123,6 +123,10 @@ try{
  await press(id("tm105-sub-schedule"));assert.ok(id("tm5-program-calendar"));noSkeleton();
  await press(id("tm105-main-statistics"));assert.ok(id("tm7-analytics"));noSkeleton();
  await press(id("tm105-main-media"));await settleMedia();assert.ok(id("tm6-published-posts"));noSkeleton();
+ const postCount=counts.media;
+ const mediaChoice=prefix=>hostNodes("Pressable",n=>n.props.accessibilityRole==="tab"&&n.children.some(x=>typeof x!=="string"&&x.findAll?.(y=>typeof y.type==="string"&&y.type==="Text"&&y.children.some(c=>typeof c==="string"&&c.startsWith(prefix))).length))[0];
+ await press(mediaChoice("tm93.photos"));await settleMedia();assert.equal(counts.media,postCount+1);noSkeleton();
+ await press(mediaChoice("tm93.posts"));await wait(20);assert.ok(id("tm6-published-posts"));noSkeleton();assert.equal(counts.media,postCount+1);
  await press(id("tm105-main-aboutTeam"));assert.ok(id("tm5-program-calendar"));noSkeleton();
  assert.equal(app.root.findByType(TeamCompetitionOps),operationsInstance);assert.equal(app.root.findByType(TeamGrowthPanel),growthInstance);
  assert.equal(counts.ops,countsBefore.ops);assert.equal(counts.growth,countsBefore.growth);
