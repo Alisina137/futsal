@@ -1,0 +1,113 @@
+name: SDW v11 Android preview release
+# Stable release entrypoint. Update the explicit request only after applicable CI passes.
+on:
+  push:
+    branches: [main]
+    paths: [.github/release-requests/sdw-preview.json]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: futsal-eas-ota-preview
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate exact verified inputs and successful candidate CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPO_TOKEN"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=.github/release-requests/sdw-preview.json
+          jq -e '.schema==1 and .level=="FULL" and .channel=="preview" and .platform=="android" and (.candidate|test("^[a-f0-9]{40}$")) and (.runtime|type=="string") and (.message|type=="string" and length>0 and length<200) and (.evidence|type=="array" and length>=3) and ([.evidence[].workflow_id]|length== (unique|length)) and ([.evidence[].run_id]|length==(unique|length))' "$marker"
+          candidate="$(jq -er .candidate "$marker")"
+          git merge-base --is-ancestor "$candidate" HEAD
+          # Only release orchestration metadata may differ from the tested source.
+          # Do not permit arbitrary scripts, configuration, application, tests, or other workflow changes.
+          while IFS= read -r path; do
+            case "$path" in
+              .github/release-requests/sdw-preview.json|.github/workflows/sdw-preview-release.yml|.github/release-requests/phase-105-a-preview.json|.github/workflows/phase-105-a-preview-once.yml) ;;
+              *) echo "::error::Untested input changed: $path"; exit 1;;
+            esac
+          done < <(git diff --name-only "$candidate" HEAD)
+          # Preserve the current comprehensive policy for sensitive workspace caching.
+          # Lower-risk profiles must be implemented and validated before enabling them.
+          for id in 375069931 446542204 446516091; do
+            jq -e --argjson id "$id" 'any(.evidence[]; .workflow_id==$id)' "$marker" >/dev/null
+          done
+          # Require every candidate push check that actually ran (excluding release jobs).
+          # Never poll or wait for a path-filtered workflow that was not triggered.
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$candidate&event=push&per_page=100")"
+          jq -e '.total_count < 100' <<< "$runs" >/dev/null
+          while IFS= read -r entry; do
+            run_id="$(jq -er .run_id <<< "$entry")"
+            workflow_id="$(jq -er .workflow_id <<< "$entry")"
+            name="$(jq -er .name <<< "$entry")"
+            jq -e --argjson id "$run_id" --argjson workflow "$workflow_id" --arg name "$name" --arg sha "$candidate" 'any(.workflow_runs[]; .id==$id and .workflow_id==$workflow and .name==$name and .head_sha==$sha and .head_branch=="main" and .event=="push" and .status=="completed" and .conclusion=="success")' <<< "$runs" >/dev/null || { echo "::error::Missing successful exact-candidate evidence: $name ($run_id)"; exit 1; }
+            echo "Reused verified CI: $name ($run_id)"
+          done < <(jq -c '.evidence[]' "$marker")
+          jq -e --slurpfile marker "$marker" '[.workflow_runs[] | select((.name|test("preview OTA|Android EAS OTA Update|Android preview release";"i"))|not)] | all(.[]; .status=="completed" and .conclusion=="success" and (.id as $id | any($marker[0].evidence[]; .run_id==$id)))' <<< "$runs" >/dev/null || { echo "::error::Unaccounted or unsuccessful candidate verification"; exit 1; }
+          runtime="$(jq -er .runtime "$marker")"
+          EXPECTED_RUNTIME="$runtime" node -e 'const a=require("./apps/mobile/app.json").expo;if(a.version!==process.env.EXPECTED_RUNTIME||a.runtimeVersion.policy!=="appVersion")process.exit(1)'
+          node scripts/verify-eas-update-config.mjs
+          echo "All applicable exact-candidate CI evidence verified; no repeat pnpm verify."
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: 28.1.1
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Verify preview API environment
+        working-directory: apps/mobile
+        run: eas env:exec preview "node ../../scripts/check-release-api-url.mjs" --non-interactive
+      - name: Verify compatible live backend and current main
+        run: |
+          set -euo pipefail
+          marker=.github/release-requests/sdw-preview.json
+          candidate="$(jq -er .candidate "$marker")"
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          deployed="$(curl --fail --silent --show-error --max-time 75 https://futsal-api-u8qu.onrender.com/health | jq -er .version)"
+          [[ "$deployed" =~ ^[a-f0-9]{12,40}$ ]]
+          deployed_sha="$(git rev-parse --verify "$deployed^{commit}")"
+          git merge-base --is-ancestor "$deployed_sha" HEAD
+          # A previously live revision is valid if backend build inputs are unchanged.
+          # Conservative allowance: only mobile component source and release metadata.
+          while IFS= read -r path; do
+            case "$path" in
+              apps/mobile/src/components/*|.github/release-requests/*|.github/workflows/sdw-preview-release.yml|.github/workflows/phase-105-a-preview-once.yml) ;;
+              *) echo "::error::Live backend has different relevant or unclassified inputs: $path"; exit 1;;
+            esac
+          done < <(git diff --name-only "$deployed_sha" HEAD)
+          node scripts/smoke-render.mjs --phase-69 --commit="$deployed_sha"
+          echo "Compatible backend revision: $deployed_sha"
+      - name: Publish compatible verified preview once
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
+          marker=../../.github/release-requests/sdw-preview.json
+          message="$(jq -er .message "$marker")"
+          candidate="$(jq -er .candidate "$marker")"
+          # Detect an already published request, including retries after successful publication.
+          eas update:list --branch preview --limit 20 --non-interactive --json > "$RUNNER_TEMP/sdw-recent-updates.json"
+          if jq -e --arg marker "candidate:$candidate" 'any(.. | objects | .message? | strings; contains($marker))' "$RUNNER_TEMP/sdw-recent-updates.json" >/dev/null; then
+            echo "Candidate already published to preview; not duplicating update."
+            exit 0
+          fi
+          eas update --channel preview --platform android --environment preview --message "$message (candidate:$candidate, main:$GITHUB_SHA)" --non-interactive --json

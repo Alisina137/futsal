@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "candidate": "c387c9e31ac3196c0a9afb4edf26bbd3fca078fe",
+  "level": "FULL",
+  "runtime": "1.1.0",
+  "channel": "preview",
+  "platform": "android",
+  "message": "Phase 105 A - Team Manager persistent rendering (SDW v11 verified retry)",
+  "evidence": [
+    {
+      "name": "Release Readiness",
+      "workflow_id": 375069931,
+      "run_id": 49225267889
+    },
+    {
+      "name": "Phase 70 live acceptance",
+      "workflow_id": 446542204,
+      "run_id": 49225267909
+    },
+    {
+      "name": "Phase 69 recovery drill",
+      "workflow_id": 446516091,
+      "run_id": 49225267949
+    },
+    {
+      "name": "Referee Dashboard Phase 7",
+      "workflow_id": 387438835,
+      "run_id": 49225267878
+    },
+    {
+      "name": "Referee Dashboard Phase 8",
+      "workflow_id": 387446879,
+      "run_id": 49225267961
+    },
+    {
+      "name": "Team Manager Dashboard Phases 1–8",
+      "workflow_id": 386501382,
+      "run_id": 49225267856
+    },
+    {
+      "name": "Phase 105 A Team Manager stable rendering",
+      "workflow_id": 453064765,
+      "run_id": 49225267836
+    }
+  ]
+}
