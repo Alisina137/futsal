@@ -43,7 +43,7 @@ const mocks={
  "../../providers/ConfirmationToastProvider":{useConfirmationToast:()=>noop},
  "../../hooks/useSmartBackGuard":{useBackInterceptor:noop,useSmartBackGuard:noop},
  "../../hooks/useVisibleTab":{useVisibleTab:()=>({scrollRef:{current:null},onViewport:noop,onContentSize:noop,cellLayout:noop,focus:noop})},
- "../../lib/date-time":{formatCompetitionDateTime:x=>x,formatLocalDateTimeParts:x=>({date:x,time:"12:00"})},
+ "../../lib/date-time":{formatCompetitionDateTime:x=>x,formatLocalDateTimeParts:x=>({date:x,time:"12:00"}),formatRefereeCalendarPeriod:()=>"Calendar period"},
 
  "../ui/AppText":{AppText:host("Text")},"../ui/Button":{Button:host("Button")},"../ui/Card":{Card:host("Card")},
  "../ui/Screen":{Screen:({fixedContent,children,...props})=>h("Screen",props,fixedContent,children)},
