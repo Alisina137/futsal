@@ -865,13 +865,13 @@ function TeamManagerWorkspace(){
         <InvitePlayerFields teamName={team.name} logo={resolveMediaImageUrl(team.logoUrl)} identifier={inviteIdentifier} role={inviteRole} shirtNumber={inviteJersey} onIdentifier={setInviteIdentifier} onRole={setInviteRole} onShirtNumber={setInviteJersey} busy={busy}/>
       </CompactActionEditor>:null}
 
-      {token?<TeamCompetitionOps key={teamKey}
+      {token?<TeamCompetitionOps key={"operations:"+teamKey}
         tab={opsTab} visible={tab==="competitions"||tab==="matches"||tab==="schedule"} readEnabled={readEnabled} refreshVersion={refresh} onMutation={refreshAfterChildMutation} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab} onProgramSectionChange={setProgramSection}
         matchSection={matchSection} onMatchSectionChange={setMatchSection}
         focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)} onOverviewLineupDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}
         focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} activityPrefill={bookingActivity} onConsumedNewActivity={()=>{setNewActivityFocus(false);setBookingActivity(null);}} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}
 
-      {token?<TeamGrowthPanel key={teamKey} tab={growthTab} visible={tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES"} readEnabled={readEnabled} refreshVersion={refresh} onMutation={refreshAfterChildMutation} team={team} token={token} canWrite={canWrite}/>:null}
+      {token?<TeamGrowthPanel key={"growth:"+teamKey} tab={growthTab} visible={tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES"} readEnabled={readEnabled} refreshVersion={refresh} onMutation={refreshAfterChildMutation} team={team} token={token} canWrite={canWrite}/>:null}
 
       {tab==="settings"?<View testID="tm8-settings" style={styles.settingsRoot}>
         <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.settingsIdentityLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{team.name}</AppText><AppText variant="caption" muted>{team.city}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}}))}><Ionicons name="open-outline" size={16} color={colors.primary}/></Pressable></View>

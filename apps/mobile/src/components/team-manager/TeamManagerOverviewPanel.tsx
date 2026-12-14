@@ -55,7 +55,7 @@ export function TeamManagerOverviewPanel({
   const activities=operationsReady?operations?.activities.filter(a=>
     Date.parse(a.startsAt)>now&&Date.parse(a.startsAt)<endOfWindow(168))??[]:[];
   const expiry=subscriptionUntil?Date.parse(subscriptionUntil):NaN;
-  const expiresSoon=canWrite&&Number.isFinite(expiry)&&expiry>=now&&expiry<=endOfWindow(168);
+  const expiresSoon=overview.canWrite&&Number.isFinite(expiry)&&expiry>=now&&expiry<=endOfWindow(168);
   const attention:Attention[]=[];
   if(pendingRequests!==null&&pendingRequests>0)attention.push({key:"requests",icon:"person-add-outline",
     count:pendingRequests,label:tr("joinRequests"),destination:"players"});
@@ -69,7 +69,7 @@ export function TeamManagerOverviewPanel({
     count:pendingInvites,label:tr("pendingInvitations"),destination:"players"});
   if(operationsReady&&activities.length)attention.push({key:"program",icon:"calendar-outline",
     count:activities.length,label:tr("upcomingActivities"),destination:"schedule"});
-  if(!canWrite&&subscriptionStatus!==null)attention.push({key:"billing",icon:"alert-circle-outline",
+  if(!overview.canWrite&&subscriptionStatus!==null)attention.push({key:"billing",icon:"alert-circle-outline",
     count:1,label:tr("subscriptionRequired"),destination:"subscription"});
   else if(expiresSoon)attention.push({key:"billing",icon:"time-outline",
     count:1,label:tr("subscriptionExpiring"),destination:"subscription"});

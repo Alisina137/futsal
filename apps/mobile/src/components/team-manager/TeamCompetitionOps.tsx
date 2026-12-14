@@ -101,6 +101,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   const [discoveryTotal,setDiscoveryTotal]=useState(0);
   const [discoveryLoading,setDiscoveryLoading]=useState(false);
   const [discoveryError,setDiscoveryError]=useState(false);
+  const [confirmedDiscoveryKey,setConfirmedDiscoveryKey]=useState<string|null>(null);
   const [discoveryRetry,setDiscoveryRetry]=useState(0);
   const [appliedSearch,setAppliedSearch]=useState("");
   const [participations,setParticipations]=useState<CompetitionParticipationDto[]>([]);
@@ -125,6 +126,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   const writeRef=useRef(canWrite);writeRef.current=canWrite;
   searchRef.current=search.trim();
   const [province,setProvince]=useState(()=>savedView().province);
+  const discoveryKey=JSON.stringify([scope,appliedSearch,province]);
   const matchViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","matches:"+team.id);
   type SavedMatchView={status:string;competition:string;lineupStatus:string;lineupCompetition:string};
   const matchView=()=>readNavigationView<SavedMatchView>(matchViewKey+":v2",{status:"UPCOMING",competition:"ALL",lineupStatus:"UPCOMING",lineupCompetition:"ALL"});
@@ -151,7 +153,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   const activityBaseline=useRef<TeamActivityInput>(emptyActivity);
   const bookingDraft=useRef<BookingActivityDraft|null>(null);
   const [clock,setClock]=useState(()=>Date.now());
-  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[]);
+  useEffect(()=>{if(!visible)return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[visible]);
   const [focusedCompetition,setFocusedCompetition]=useState<string|null>(null);
   const [rosterIds,setRosterIds]=useState<string[]>([]);
   const [focusedMatch,setFocusedMatch]=useState<string|null>(null);
@@ -207,12 +209,12 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
         ...result.competitions,
       ]);
       setDiscoveryProvinces(result.facets.provinces);
-      setDiscoveryTotal(result.total);setDiscoveryHasMore(result.hasMore);
+      setDiscoveryTotal(result.total);setDiscoveryHasMore(result.hasMore);setConfirmedDiscoveryKey(discoveryKey);
     }).catch(()=>{
-      if(active&&searchRef.current===appliedSearch)setDiscoveryError(true);
+      if(active&&searchRef.current===appliedSearch){setDiscoveryError(true);setAvailable([]);setConfirmedDiscoveryKey(null);setDiscoveryHasMore(false);}
     }).finally(()=>{if(active&&searchRef.current===appliedSearch)setDiscoveryLoading(false);});
     return()=>{active=false;};
-  },[tab,competitionSection,appliedSearch,province,discoveryPage,reload,discoveryRetry,visible,readEnabled,refreshVersion]);
+  },[tab,competitionSection,appliedSearch,province,discoveryPage,reload,discoveryRetry,visible,readEnabled,refreshVersion,discoveryKey]);
 
   // Withdraw controls must only be shown when the server grants permission;
   // if participation data is unavailable, no speculative withdrawal is shown.
@@ -259,7 +261,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   const requestedMatch=matches.find(x=>x.id===focusedMatch);
   const matchCompetition=registrations.find(x=>x.id===requestedMatch?.competitionId);
   const today=kabulDay(new Date(clock).toISOString());
-  const discovery=available.filter(c=>c.published&&c.status==="REGISTRATION_OPEN"&&
+  const discovery=(confirmedDiscoveryKey===discoveryKey&&search.trim()===appliedSearch?available:[]).filter(c=>c.published&&c.status==="REGISTRATION_OPEN"&&
     !registrations.some(r=>r.id===c.id));
   const registrationsShown=registrations.filter(c=>c.registrationStatus!=="INVITED").filter(c=>filter==="ALL"||
     filter==="INVITED"&&c.registrationStatus==="INVITED"||
@@ -607,9 +609,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
               <Button label={t("common.retry")} variant="secondary" onPress={()=>setDiscoveryRetry(x=>x+1)}/>
             </View>:null}
             <AppText variant="caption" muted>{t("tm4.results",{count:discoveryTotal})}</AppText>
-            {(discoveryLoading&&!available.length||search.trim()!==appliedSearch)&&discoveryPage===1?
+            {(discoveryLoading&&confirmedDiscoveryKey!==discoveryKey||search.trim()!==appliedSearch)&&discoveryPage===1?
               <DataLoadingState variant="list" minHeight={180}/>:null}
-            {!discoveryLoading&&search.trim()===appliedSearch&&!discoveryError&&!discovery.length?<View style={styles.compEmpty}>
+            {confirmedDiscoveryKey===discoveryKey&&search.trim()===appliedSearch&&!discoveryError&&!discovery.length?<View style={styles.compEmpty}>
               <Ionicons name="search-outline" size={27} color={colors.textMuted}/>
               <AppText muted>{tr("noAvailable")}</AppText>
             </View>:null}
