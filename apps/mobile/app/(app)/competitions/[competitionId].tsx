@@ -115,6 +115,8 @@ export default function CompetitionDetailScreen(){
     const generation=++loadGeneration.current;
     const valid=()=>generation===loadGeneration.current&&lastActorIdentity.current===actorIdentity;
     setLoading(true);setError(null);setMediaError(false);
+    // Hide previously published detail until live visibility is confirmed.
+    setCompetition(null);
     // A permission may have been revoked while this page was away. Clear
     // privileged data before each focused reload or retry.
     setParticipations([]);setMyTeams([]);setOrganizerCanManage(false);
@@ -125,6 +127,9 @@ export default function CompetitionDetailScreen(){
       setMediaPosts([]);
       const {competition:next}=await competitionApi.get(competitionId);
       if(!valid())return;
+      // The public response is verified independently; show it while private
+      // registration and organizer checks continue. All writes remain gated by loading.
+      setCompetition(next);
       void competitionApi.media(competitionId).then(result=>{
         if(valid())setMediaPosts(result.posts.filter(post=>
           post.competitionId===competitionId&&post.status==="PUBLISHED"));
@@ -358,8 +363,8 @@ export default function CompetitionDetailScreen(){
         hasParticipation:participations.length>0||participationError,
       })));
   }
-  const canApply=registrationOpen&&!full&&!participationError;
-  const applicationForm=competition&&session&&selectedSubtab==="REGISTRATION"?
+  const canApply=!loading&&registrationOpen&&!full&&!participationError;
+  const applicationForm=competition&&session&&!loading&&selectedSubtab==="REGISTRATION"?
     <Card onLayout={registrationLayout} style={styles.registration}>
       <View style={[styles.registerTitle,{flexDirection:isRTL?"row-reverse":"row"}]}>
         <View style={styles.registerIcon}><Ionicons name="person-add-outline" color={colors.primary} size={21}/></View>
@@ -462,7 +467,7 @@ export default function CompetitionDetailScreen(){
     {message&&activeTab==="TEAMS"?<AppText style={{color:colors.success}}>{message}</AppText>:null}
   </View>;
 
-  if(loading||lastActorIdentity.current!==actorIdentity)
+  if((loading&&!competition)||lastActorIdentity.current!==actorIdentity)
     return <Screen showHeader><DataLoadingState variant="detail" minHeight={540}/></Screen>;
   if(!competition)return <Screen showHeader>
     <Card style={{gap:spacing.md}}>

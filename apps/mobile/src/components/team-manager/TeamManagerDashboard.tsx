@@ -690,7 +690,7 @@ export function TeamManagerDashboard(){
     {detailsError?.key===teamKey&&visibleTeams.length>0?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{detailsError.message}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setRefresh(x=>x+1)}/>
-    </Card>:((loading&&tab!=="overview")||team?.id!==selectedId||loadedTeamKey!==teamKey||!overview)&&visibleTeams.length>0?
+    </Card>:(team?.id!==selectedId||loadedTeamKey!==teamKey||!overview)&&visibleTeams.length>0?
       <DataLoadingState variant="dashboard" minHeight={400}/>:team&&overview?<>
       {tab==="overview"?<TeamManagerOverviewPanel
         team={team} overview={overview}

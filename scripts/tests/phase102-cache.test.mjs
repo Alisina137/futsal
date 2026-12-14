@@ -249,3 +249,14 @@ test("Group F protected reads never become public cache entries",async()=>{
   assert.equal(a.getApiReadSnapshot(p,"token"),null,p);
  }
 });
+
+test("Phase 103 directory window refresh is bounded, atomic, ordered and deduplicated",async()=>{
+ const {refreshDirectoryWindow}=await import("../../apps/mobile/src/lib/directory-refresh.ts");
+ let active=0,max=0,calls=[];
+ const result=await refreshDirectoryWindow(8,async page=>{calls.push(page);max=Math.max(max,++active);await new Promise(r=>setImmediate(r));active--;return {page,hasMore:page<4,rows:[{id:"shared"},{id:String(page)}]};},p=>p.rows,r=>r.id,()=>true);
+ assert.equal(max,3);assert.deepEqual(calls,[1,2,3,4,5,6]);assert.deepEqual(result.pages.map(x=>x.page),[1,2,3,4]);
+ assert.deepEqual(result.items.map(x=>x.id),["shared","1","2","3","4"]);
+ let valid=true;
+ assert.equal(await refreshDirectoryWindow(3,async page=>{valid=false;return {page,hasMore:true,rows:[]};},p=>p.rows,r=>r.id,()=>valid),null);
+ await assert.rejects(refreshDirectoryWindow(1,async()=>({page:2,hasMore:false,rows:[]}),p=>p.rows,r=>r.id,()=>true),/DIRECTORY_PAGE_MISMATCH/);
+});

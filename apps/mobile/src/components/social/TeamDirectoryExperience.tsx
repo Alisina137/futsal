@@ -4,6 +4,7 @@ import {useBackOverlay} from "../../hooks/useSmartBackGuard";
 import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
 import {usePublicCacheRevalidation} from "../../hooks/usePublicCacheRevalidation";
 import {dashboardSameData} from "../../lib/api-cache";
+import {refreshDirectoryWindow} from "../../lib/directory-refresh";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
 import type {TeamDiscoveryItem,TeamDiscoveryQuery,TeamDiscoveryResponse} from "@leaguekick/contracts";
@@ -36,7 +37,7 @@ const open=(id:string)=>router.push({pathname:"/teams/[teamId]",params:{teamId:i
 
 export function TeamDirectoryExperience({mode}:{mode:Mode}){
   const {session}=useAuth();
-  return <DirectoryContent key={(session?.user.id??"anonymous")+":"+mode} mode={mode}/>;
+  return <DirectoryContent key={(session?.user.id??"anonymous")+":"+(session?.accessToken??"anonymous")+":"+mode} mode={mode}/>;
 }
 function DirectoryContent({mode}:{mode:Mode}){
   const {session}=useAuth();
@@ -126,10 +127,27 @@ function DirectoryContent({mode}:{mode:Mode}){
     active.current=true;
     const activeFilters=applied.current;
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
-    void (async()=>{try{for(let p=1;p<=target&&live&&restoring.current&&active.current;p++){await load(activeFilters,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
+    // Fetch the complete previously viewed window together, rather than replacing
+    // page one and replaying every page serially. Membership results stay live.
+    const refreshId=++requestId.current;
+    resultsAbort.current?.abort();const controller=new AbortController();resultsAbort.current=controller;
+    const valid=()=>live&&restoring.current&&active.current&&requestId.current===refreshId&&!controller.signal.aborted;
+    setLoading(true);setError(null);setPageError(false);setLoadingMore(false);setHasMore(false);
+    void (async()=>{try{
+      if(!token||!isOnline||!hasResolved){if(valid()){setTeams([]);setTotal(0);setHasMore(false);}return;}
+      const result=await refreshDirectoryWindow(target,async page=>{
+        const r=await teamApi.discover(token,{...activeFilters,scope:modeScope,page},controller.signal);
+        if(!validTeamPage(r,page,activeFilters.limit))throw Error("DIRECTORY_PAGE_MISMATCH");return r;
+      },r=>r.teams,r=>r.id,valid);
+      if(!result||!valid())return;
+      const first=result.pages[0]!,last=result.pages[result.pages.length-1]!;
+      setTeams(previous=>dashboardSameData(previous,result.items));setTotal(first.total);setFacets(first.facets);setHasMore(last.hasMore);
+      setCurrentPage(last.page);pageRef.current=last.page;setRememberedPage(last.page);
+    }catch{if(valid()){setTeams([]);setError(t("teams.directoryLoadError"));}}
+    finally{if(valid()){restoring.current=false;setLoading(false);setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     return()=>{live=false;restoring.current=false;active.current=false;clearTimer();++requestId.current;resultsAbort.current?.abort();followAbort.current?.abort();};
-  },[load,loadFollowed,mode,retry,reconnectVersion,apiReconnectVersion]));
+  },[loadFollowed,mode,modeScope,token,isOnline,hasResolved,t,retry,reconnectVersion,apiReconnectVersion,setRememberedPage]));
 
   usePublicCacheRevalidation(token?"/api/v1/teams":null,90_000,async()=>{
     if(!active.current||currentPage!==1||restoring.current||writeLock.current||pagingLock.current||loading||loadingMore||timer.current!==null||suggestionsOpen)return;

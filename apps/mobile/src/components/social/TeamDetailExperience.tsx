@@ -391,7 +391,10 @@ export default function TeamDetailExperience(){
     setJoinStatus(null);setJoinAllowed(false);setPhoto(null);
     postsGeneration.current++;setHighlights(null);setOlderPosts([]);
     setMorePostsAvailable(false);setMorePostsBusy(false);setMorePostsError(null);
-    setPublicBusy(false);
+    setPublicBusy(true);
+    // Prefetch independent public highlights in parallel. A verified team
+    // response is still required before publishing the result to the UI.
+    const highlightsRead=teamPublicApi.highlights(id,undefined,controller.signal).then(value=>({value})).catch(()=>null);
     try{
       const membershipRead=session?teamApi.mine(session.accessToken).catch(()=>null):Promise.resolve(null);
       const [result,details,policy,mine]=await Promise.all([
@@ -419,9 +422,13 @@ export default function TeamDetailExperience(){
       setPublicPlayerIds(next.privacy==="PUBLIC"?publicIds:[]);
       setTeam(next);setProfile(next.privacy==="PUBLIC"?details?.profile??null:null);
       setMember(isMember);setJoinStatus(request);setJoinAllowed(policy.allowJoinRequests);
+      const publicResult=await highlightsRead;
+      if(loadGeneration.current!==generation||controller.signal.aborted)return;
+      if(publicResult){setHighlights(publicResult.value);setOlderPosts([]);setMorePostsAvailable(publicResult.value.posts.length===50);setMorePostsError(null);postsGeneration.current++;}
+      else setHighlightsError(true);
     }catch{
       if(loadGeneration.current===generation)setError(t("teams.publicTeamLoadError"));
-    }finally{if(loadGeneration.current===generation)setLoading(false);}
+    }finally{if(loadGeneration.current===generation){setLoading(false);setPublicBusy(false);}}
   },[id,session?.accessToken,session?.user.id,t]);
   // Returning from manager, invitations or player pages must refresh roster
   // privileges and pending requests without retaining another team's response.
@@ -438,7 +445,7 @@ export default function TeamDetailExperience(){
     return()=>{live=false;};
   },[session?.accessToken,id]));
   useEffect(()=>{
-    if(!team||team.id!==id||highlights)return;
+    if(!team||team.id!==id||highlights||loading)return;
     let live=true;
     const controller=new AbortController(),generation=loadGeneration.current;
     setPublicBusy(true);setHighlightsError(false);
@@ -448,7 +455,7 @@ export default function TeamDetailExperience(){
     }).catch(()=>{if(live&&loadGeneration.current===generation)setHighlightsError(true);})
       .finally(()=>{if(live&&loadGeneration.current===generation)setPublicBusy(false);});
     return()=>{live=false;controller.abort();};
-  },[id,team?.id,highlights,retryCounter,actorIdentity]);
+  },[id,team?.id,highlights,retryCounter,actorIdentity,loading]);
 
   async function loadMorePosts(){
     if(!id||!highlights||morePostsBusy||!morePostsAvailable)return;

@@ -4,6 +4,7 @@ import {useBackOverlay} from "../../hooks/useSmartBackGuard";
 import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
 import {usePublicCacheRevalidation} from "../../hooks/usePublicCacheRevalidation";
 import {dashboardSameData} from "../../lib/api-cache";
+import {refreshDirectoryWindow} from "../../lib/directory-refresh";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,layout,typography} from "@leaguekick/design-tokens";
 import type {CompetitionDiscoveryItem,CompetitionDiscoveryQuery,CompetitionDiscoveryResponse,CompetitionParticipationDto} from "@leaguekick/contracts";
@@ -211,11 +212,25 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     generation.current++;mutationRef.current=false;setRegistrationBusy(false);setRegistrationIntent(null);setRegistrationMessage(null);
     setParticipationScope(null);setFollowedScope(null);
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
-    void (async()=>{try{for(let p=1;p<=target&&live&&restoring.current&&focused.current;p++){await load(applied.current,p,p>1);}}finally{if(live){restoring.current=false;setRestoreVersion(v=>v+1);}}})();
+    const filters={...applied.current},refreshId=++requestId.current;
+    const valid=()=>live&&restoring.current&&focused.current&&requestId.current===refreshId&&scopeRef.current===scope;
+    setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);
+    void (async()=>{try{
+      if(privateScope&&!token){if(valid()){setItems([]);setTotal(0);setHasMore(false);setLoadedScope(scope);}return;}
+      const result=await refreshDirectoryWindow(target,async page=>{
+        const r=await competitionApi.discover({...filters,scope:modeScope,page},mainToken);
+        if(r.page!==page||r.limit!==filters.limit||new Set(r.competitions.map(x=>x.id)).size!==r.competitions.length)throw Error("COMPETITION_PAGE_MISMATCH");return r;
+      },r=>r.competitions,r=>r.id,valid);
+      if(!result||!valid())return;
+      const first=result.pages[0]!,last=result.pages[result.pages.length-1]!;
+      setItems(previous=>dashboardSameData(previous,result.items));setTotal(first.total);setFacets(first.facets);setHasMore(last.hasMore);
+      setCurrentPage(last.page);pageRef.current=last.page;setRememberedPage(last.page);setLoadedScope(scope);
+    }catch{if(valid()){setItems([]);setError(t("competition.loadError"));}}
+    finally{if(valid()){restoring.current=false;setLoading(false);setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
     return()=>{live=false;restoring.current=false;focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
-  },[load,loadFollowed,loadParticipations,mode,retry]));
+  },[loadFollowed,loadParticipations,mode,modeScope,mainToken,privateScope,token,scope,t,retry,setRememberedPage]));
 
   usePublicCacheRevalidation("/api/v1/competitions",90_000,async()=>{
     if(!focused.current||currentPage!==1||restoring.current||mutationRef.current||pagingLock.current||loading||loadingMore||timer.current||suggestionsOpen||registrationIntent)return;
