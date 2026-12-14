@@ -1,3 +1,4 @@
+import {useNavigationViewState} from "../../../src/hooks/useNavigationViewState";
 import {dashboardLiveRead,dashboardSnapshotAfterAccess,hasRetainedDashboard,invalidateApiCacheAfterMutation} from "../../../src/lib/api-cache";
 import {useDraftBackGuard,useBackInterceptor} from "../../../src/hooks/useSmartBackGuard";
 import {router,Redirect,useFocusEffect,useLocalSearchParams} from "expo-router";
@@ -26,7 +27,8 @@ export default function AssignedCompetition(){
 }
 function Workspace({token,id}:{token:string;id:string}){
  const {t,isRTL,language}=useLocale(),{isOnline}=useNetwork(),{width}=useWindowDimensions();
- const [data,setData]=useState<AssignedCompetitionDetail|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[tab,setTab]=useState<Tab>("overview");
+ const [data,setData]=useState<AssignedCompetitionDetail|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useNavigationViewState<Tab>("competition-admin/"+id,"tab","overview");
  const [loading,setLoading]=useState(true);
  const [edit,setEdit]=useState<{match:CompetitionMatchDto;mode:"schedule"|"result"}|null>(null);
  const [area,setArea]=useState(""),[referee,setReferee]=useState<string|null>(null),[start,setStart]=useState(""),[end,setEnd]=useState(""),[home,setHome]=useState(""),[away,setAway]=useState("");
@@ -79,7 +81,7 @@ function Workspace({token,id}:{token:string;id:string}){
  const c=data?.competition,wide=Platform.OS==="web"&&width>=1000;
  const stateActions:CompetitionStateRequest["action"][]=c?.status==="DRAFT"?["OPEN_REGISTRATION"]:c?.status==="REGISTRATION_OPEN"?["CLOSE_REGISTRATION"]:c?.status==="REGISTRATION_CLOSED"?["OPEN_REGISTRATION","GENERATE_FIXTURES"]:c&&["SCHEDULED","IN_PROGRESS"].includes(c.status)?[...(c.format==="GROUP_KNOCKOUT"&&!c.matches.some(m=>m.stage==="KNOCKOUT")?["GENERATE_KNOCKOUT" as const]:[]),"COMPLETE"]: [];
  const row={flexDirection:isRTL?"row-reverse" as const:"row" as const,flexWrap:"wrap" as const,gap:spacing.sm};
- return <Screen showHeader testID="phase78-detail" style={wide?{maxWidth:1440}:undefined}>
+ return <Screen showHeader restoreScrollKey={tab==="overview"?"assigned-competition:"+id:undefined} restoreScrollReady={!loading&&!!data&&!edit} testID="phase78-detail" style={wide?{maxWidth:1440}:undefined}>
   <View style={row}><Button variant="secondary" label={t("phase78.assigned")} onPress={()=>router.replace("/competition-admin")}/><Button variant="ghost" label={t("common.retry")} disabled={busy||!isOnline} onPress={()=>void load()}/></View>
   {error?<Card><AppText accessibilityRole="alert" style={{color:colors.danger}}>{t(error==="validation"?"phase78.invalid":"phase78.error")}</AppText></Card>:null}
   {!data&&!error?<DataLoadingState variant="dashboard"/>:null}

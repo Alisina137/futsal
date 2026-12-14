@@ -1,3 +1,4 @@
+import {useNavigationViewState} from "../../../src/hooks/useNavigationViewState";
 import {dashboardLiveRead} from "../../../src/lib/api-cache";
 import {router,useFocusEffect,Redirect} from "expo-router";
 import {useCallback,useRef,useState} from "react";
@@ -21,7 +22,8 @@ export default function AssignedCompetitions(){
 }
 function Directory({token}:{token:string}){
  const {t,isRTL}=useLocale(),{isOnline}=useNetwork(),{width}=useWindowDimensions();
- const [items,setItems]=useState<CompetitionListItemDto[]|null>(null),[error,setError]=useState(false),[search,setSearch]=useState("");
+ const [items,setItems]=useState<CompetitionListItemDto[]|null>(null),[error,setError]=useState(false);
+ const [search,setSearch]=useNavigationViewState("competition-admin","search","");
  const active=useRef(false),generation=useRef(0);
  const load=useCallback(async()=>{const g=++generation.current;setItems(null);setError(false);
   if(!isOnline){setError(true);return;}
@@ -31,7 +33,7 @@ function Directory({token}:{token:string}){
  useFocusEffect(useCallback(()=>{active.current=true;void load();return()=>{active.current=false;generation.current++;};},[load]));
  const wide=Platform.OS==="web"&&width>=1000;
  const filtered=items?.filter(c=>(c.name+" "+c.venueName).toLowerCase().includes(search.trim().toLowerCase()));
- return <Screen showHeader testID="phase78-workspace" style={wide?{maxWidth:1440}:undefined}>
+ return <Screen showHeader restoreScrollKey="assigned-competitions" restoreScrollReady={items!==null&&!error} testID="phase78-workspace" style={wide?{maxWidth:1440}:undefined}>
   <Card style={{gap:spacing.sm}}>
    <AppText accessibilityRole="header" variant="title" weight="bold">{t("phase78.workspace")}</AppText>
    <AppText muted>{t("phase78.scope")}</AppText>

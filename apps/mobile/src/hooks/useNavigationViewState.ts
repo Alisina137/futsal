@@ -6,7 +6,7 @@ import {navigationViewKey,readNavigationView,writeNavigationView} from "../lib/n
  * account/route's value into the new key. Preserve native/web defaults. */
 export function useNavigationViewState<T>(route:string,field:string,initial:T|(()=>T)){
  const {session}=useAuth();const actor=(session?.user.id??"anonymous")+":"+(session?.user.roles??[]).slice().sort().join(",");
- const key=navigationViewKey(actor,route,field),enabled=Platform.OS==="android";
+ const key=navigationViewKey(actor,route,field),enabled=Platform.OS==="android"||Platform.OS==="web";
  const initialRef=useRef(initial);initialRef.current=initial;
  const restore=()=>{const start=initialRef.current;const fallback=typeof start==="function"?(start as ()=>T)():start;return enabled?readNavigationView(key,fallback):fallback;};
  const [entry,setEntry]=useState(()=>({key,value:restore()}));

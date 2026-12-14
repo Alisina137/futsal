@@ -8,3 +8,7 @@
 ## Follow-up
 - Public competition listing preview uses the shared bounded memory cache, exact filter/window key, 30s maximum, mutation epoch, no persistence, no private scopes. Every focus still validates publication live and revokes the preview on failure. Details remain live. Private registration and roster never use public previews.
 - Same-token inbox revisits use the existing non-destructive live resume path and clear data on read failure. Venue directory and owner overview suppress automatic refresh spinners without skipping live inventory checks. Updated old competition detail test to require both live-public visibility gating and private registration guards.
+
+## Additional role navigation integration
+- Staff tab/date and assigned competition search/tab selections now restore from account-scoped memory-only UI preferences. Staff permission checks still select an allowed tab; private records and active editors are never persisted. Non-secret navigation preferences now support web as well as Android.
+- Competition administrator directory and read-only overview use shared Android scroll restoration after live data is ready. Platform Admin parent no longer shows a redundant loading skeleton or remounts a child-owned section; parent-owned datasets are gated on the exact token and query, and token changes remount the workspace. Admin data remains live-only.

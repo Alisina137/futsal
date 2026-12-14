@@ -1,3 +1,4 @@
+import {useNavigationViewState} from "../../hooks/useNavigationViewState";
 import {useSmartBackGuard,useBackInterceptor} from "../../hooks/useSmartBackGuard";
 import {useCallback,useRef,useState} from "react";
 import {Alert,View} from "react-native";
@@ -22,9 +23,11 @@ type Tab="reservations"|"availability"|"blocks"|"promotions"|"analytics";
 type PendingPayment={bookingId:string;input:StaffPaymentRequest};
 export function StaffWorkspace(){
  const {session,signOut,accessState}=useAuth(),{t,language,isRTL}=useLocale(),{isOnline}=useNetwork();
- const token=session?.accessToken;const [access,setAccess]=useState<StaffAccess|null>(null),[tab,setTab]=useState<Tab>("reservations"),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const token=session?.accessToken;const [access,setAccess]=useState<StaffAccess|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const [tab,setTab]=useNavigationViewState<Tab>("staff-workspace","tab","reservations");
  const [items,setItems]=useState<StaffWorkItem[]>([]),[slots,setSlots]=useState<AvailabilitySlotDto[]>([]),[blocks,setBlocks]=useState<StaffBlock[]>([]),[promotions,setPromotions]=useState<PromotionDto[]>([]),[analytics,setAnalytics]=useState<StaffAnalytics|null>(null);
- const [date,setDate]=useState(todayKabul),[slot,setSlot]=useState<AvailabilitySlotDto|null>(null),[selected,setSelected]=useState<StaffWorkItem|null>(null);
+ const [date,setDate]=useNavigationViewState<string>("staff-workspace","date",todayKabul);
+ const [slot,setSlot]=useState<AvailabilitySlotDto|null>(null),[selected,setSelected]=useState<StaffWorkItem|null>(null);
  const [name,setName]=useState(""),[reason,setReason]=useState(""),[price,setPrice]=useState(""),[title,setTitle]=useState("");
  const [attendance,setAttendance]=useState<StaffAttendance|null>(null),[payments,setPayments]=useState<StaffPaymentSummary|null>(null),[amount,setAmount]=useState(""),[method,setMethod]=useState<"CASH"|"TRANSFER">("CASH");
  const [pending,setPending]=useState<PendingPayment|null>(null);
@@ -51,7 +54,7 @@ export function StaffWorkspace(){
    if(next==="analytics"){const r=staffAnalyticsSchema.parse(await dashboardLiveRead(token,"staff-analytics:"+scope,()=>staffApi.analytics(token)));if(g!==generation.current)return;setAnalytics(r);}
    if(g===generation.current)setAccess(a);
   }catch{if(g===generation.current){setAccess(null);setItems([]);setSlots([]);setBlocks([]);setPromotions([]);setAnalytics(null);setMessage(t("phase87.loadError"));}}finally{if(g===generation.current)setLoading(false);}
- },[token,isOnline,accessState,t]);
+ },[token,isOnline,accessState,t,setTab]);
  const lastView=useRef({tab,date});lastView.current={tab,date};
  useFocusEffect(useCallback(()=>{void load(lastView.current.tab,lastView.current.date);return()=>{generation.current++;setAccess(null);};},[load]));
  function refresh(){if(!lock.current)void load(tab,date);}

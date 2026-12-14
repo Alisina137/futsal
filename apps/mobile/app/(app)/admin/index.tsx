@@ -48,7 +48,7 @@ export default function AdminScreen(){
   if(Platform.OS!=="web")return <Redirect href="/home"/>;
   if(!session)return <Redirect href="/login"/>;
   if(!isPlatformAdminWorkspaceAllowed(Platform.OS,session))return <Redirect href="/dashboard"/>;
-  return <SafeAreaView style={{flex:1,backgroundColor:colors.background}} edges={["top","left","right","bottom"]}><AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/></SafeAreaView>;
+  return <SafeAreaView style={{flex:1,backgroundColor:colors.background}} edges={["top","left","right","bottom"]}><AdminWorkspace key={(session?.user.id??"signed-out")+":"+(session?.accessToken??"signed-out")+":"+(session?.user.roles.includes("PLATFORM_ADMIN")??false)}/></SafeAreaView>;
 }
 
 function AdminWorkspace() {
@@ -97,6 +97,9 @@ function AdminWorkspace() {
   const [promotionId, setPromotionId] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [verifiedSectionKey,setVerifiedSectionKey]=useState<string|null>(null);
+  const parentDataSection=section==="dashboard"||section==="analytics"||section==="users";
+  const sectionKey=JSON.stringify([token,section,query,page,sort,analyticsDays,statusFilter,roleFilter,cityFilter]);
   const [message, setMessage] = useState<string | null>(null);
   const [operationRefresh,setOperationRefresh]=useState(0);
   const [manualRefresh,setManualRefresh]=useState(0);
@@ -117,7 +120,7 @@ function AdminWorkspace() {
     abortController.current?.abort();
     const controller=new AbortController();
     abortController.current=controller;
-    setLoading(true);setLoadIssues([]);
+    setLoading(parentDataSection);setLoadIssues([]);
     const failures:string[]=[];
     const describeFailure=(name:string,e:unknown)=>
       e instanceof ApiRequestError?`${name}: ${e.code}${e.status?" HTTP "+e.status:""}`
@@ -158,10 +161,10 @@ function AdminWorkspace() {
       // Phase 7 child views independently own stale-safe, paginated reads.
     }
     if(serial===loadSequence.current){
-      setLoadIssues(failures);
+      setLoadIssues(failures);setVerifiedSectionKey(sectionKey);
       setLoading(false);
     }
-  },[isAdmin,token,section,query,page,sort,analyticsDays,statusFilter,roleFilter,cityFilter]);
+  },[isAdmin,token,section,query,page,sort,analyticsDays,statusFilter,roleFilter,cityFilter,parentDataSection,sectionKey]);
 
   useEffect(()=>{
     void load();
@@ -278,7 +281,7 @@ function AdminWorkspace() {
           </View>
         </View> : null}
 
-        {loading?<DataLoadingState variant={section==="dashboard"?"dashboard":"list"} minHeight={360}/>:<Fragment key={manualRefresh}>
+        {parentDataSection&&(loading||verifiedSectionKey!==sectionKey)?<DataLoadingState variant={section==="dashboard"?"dashboard":"list"} minHeight={360}/>:<Fragment key={manualRefresh}>
           {section === "dashboard" ? <DashboardSection data={analytics} days={analyticsDays} onDays={setAnalyticsDays} setSection={selectSection} /> : null}
           {section === "analytics" ? <AdminAnalyticsSection data={analytics} days={analyticsDays} onDays={setAnalyticsDays}/> : null}
           {section === "users" ? <AdminUsersPhase3Section users={users} query={queryDraft} setQuery={setQueryDraft} page={page} total={userTotal} onPage={setPage} sort={sort} onSort={updateSort} reason={reason} setReason={setReason} loading={loading} busy={busy} reload={submitSearch} action={action} token={token!} t={t} isRTL={isRTL}
