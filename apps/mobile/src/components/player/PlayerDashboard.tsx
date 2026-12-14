@@ -169,6 +169,7 @@ function PlayerDashboardWorkspace(){
   const [confirmDecline,setConfirmDecline]=useState<string|null>(null);
   const [confirmCancelRequest,setConfirmCancelRequest]=useState<string|null>(null);
   const [refresh,setRefresh]=useState(0);
+  const refreshAfterActivity=useCallback(()=>setRefresh(value=>value+1),[]);
   const navRef=useRef<ScrollView|null>(null),navViewport=useRef(0),navWidth=useRef(0);
   const cells=useRef<Partial<Record<Section,{x:number;width:number}>>>({});
   const focusTab=useCallback((id:Section,animated=false)=>{
@@ -419,7 +420,7 @@ function PlayerDashboardWorkspace(){
       onContentSizeChange={width=>{navWidth.current=width;focusTab(tab);}}
       contentContainerStyle={{flexDirection:isRTL?"row-reverse":"row",gap:spacing.sm,
         paddingHorizontal:0,paddingVertical:spacing.xs,alignItems:"center",flexGrow:1}}>
-      {sections.map(item=><Pressable key={item.id} accessibilityRole="tab"
+      {sections.map(item=><Pressable key={item.id} testID={"player-main-tab-"+item.id} accessibilityRole="tab"
         accessibilityState={{selected:tab===item.id}}
         onLayout={(e:LayoutChangeEvent)=>{cells.current[item.id]=e.nativeEvent.layout;if(tab===item.id)focusTab(tab);}}
         onPress={()=>choose(item.id)} style={[styles.navTab,compactTabs&&[styles.navTabCompact,{width:Math.floor((Math.min(width,720)-64)/5)}],tab===item.id&&styles.navActive]}>
@@ -733,10 +734,10 @@ function PlayerDashboardWorkspace(){
 
       {/* Keep both data workspaces mounted under the exact current session.
           Prefetch once after the first live overview; tab changes only change visibility. */}
-      {liveData&&token?<View style={tab==="activity"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="activity"} importantForAccessibility={tab==="activity"?"auto":"no-hide-descendants"}>
-        <PlayerActivityTabs tab={activityTab} token={token} teams={teams} visible={tab==="activity"} parentRefreshing={loading} refreshVersion={refresh}/>
+      {liveData&&token?<View testID="player-activity-workspace" style={tab==="activity"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="activity"} importantForAccessibility={tab==="activity"?"auto":"no-hide-descendants"}>
+        <PlayerActivityTabs tab={activityTab} token={token} teams={teams} visible={tab==="activity"} parentRefreshing={loading} refreshVersion={refresh} onMutation={refreshAfterActivity}/>
       </View>:null}
-      {liveData&&token?<View style={tab==="career"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="career"} importantForAccessibility={tab==="career"?"auto":"no-hide-descendants"}>
+      {liveData&&token?<View testID="player-career-workspace" style={tab==="career"?undefined:{display:"none"}} accessibilityElementsHidden={tab!=="career"} importantForAccessibility={tab==="career"?"auto":"no-hide-descendants"}>
         <PlayerCareerTabs tab={careerTab} token={token} refreshVersion={refresh}/>
       </View>:null}
     </>:null}

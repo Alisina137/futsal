@@ -1,0 +1,29 @@
+name: Phase 104 Player stable rendering
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/src/components/player/**'
+      - 'apps/mobile/src/lib/directory-refresh.ts'
+      - 'scripts/verify-phase104-player-render.mjs'
+      - '.github/workflows/phase-104-player-render.yml'
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.13.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test real player components with delayed API and simulated route focus
+        run: |
+          npm install --prefix "$RUNNER_TEMP/phase104-renderer" --no-save --package-lock=false react@19.2.3 react-test-renderer@19.2.3
+          PHASE104_RENDERER_DIR="$RUNNER_TEMP/phase104-renderer" node scripts/verify-phase104-player-render.mjs

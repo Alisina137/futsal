@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSameData} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -92,7 +92,7 @@ function Options({values,selected,onChange,label}:{values:{id:string;label:strin
   </ScrollView>;
 }
 const isFinished=(status:string)=>status==="COMPLETED"||status==="CORRECTED";
-export function PlayerActivityTabs({tab,token,teams,visible=true,parentRefreshing=false,refreshVersion=0}:{tab:PlayerActivityTab;token:string;teams:TeamListItemDto[];visible?:boolean;parentRefreshing?:boolean;refreshVersion?:number}){
+export function PlayerActivityTabs({tab,token,teams,visible=true,parentRefreshing=false,refreshVersion=0,onMutation}:{tab:PlayerActivityTab;token:string;teams:TeamListItemDto[];visible?:boolean;parentRefreshing?:boolean;refreshVersion?:number;onMutation?:()=>void}){
   const {t,language,isRTL}=useLocale();
   const tr=(key:string)=>t(`pd2.${key}` as never);
   const date=(value:string|null)=>value?careerDateTime(value,language):tr("notScheduled");
@@ -142,7 +142,7 @@ export function PlayerActivityTabs({tab,token,teams,visible=true,parentRefreshin
         setActivityError(e instanceof ApiRequestError?e.message:t("pd2.loadError"));}
     }).finally(()=>{if(active)setLoading(false);});
     void dashboardLiveRead(token,"player-bookings",()=>bookingApi.mine(token),false).then(result=>{
-      if(active){setBookings(result.bookings);setBookingActor(token);}
+      if(active){setBookings(previous=>dashboardSameData(previous,result.bookings));setBookingActor(token);}
     }).catch(e=>{
       if(active){setBookings([]);setBookingActor(null);
         setBookingError(e instanceof ApiRequestError?e.message:t("pd2.loadError"));}
@@ -230,7 +230,7 @@ export function PlayerActivityTabs({tab,token,teams,visible=true,parentRefreshin
     try{
       await fn();
       if(!stillCurrent())return;
-      after?.();setSuccess(t("pd2.updated"));setReload(v=>v+1);
+      after?.();setSuccess(t("pd2.updated"));if(onMutation)onMutation();else setReload(v=>v+1);
     }catch(e){
       if(stillCurrent())(tab==="bookings"?setBookingError:setActivityError)(
         e instanceof ApiRequestError?e.message:t("pd2.actionFailed"));
