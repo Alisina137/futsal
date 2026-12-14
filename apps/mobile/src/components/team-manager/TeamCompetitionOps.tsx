@@ -77,9 +77,9 @@ function SmallStatus({status,tone="neutral",checked=false}:{status:string;tone?:
  return <View style={{flexDirection:isRTL?"row-reverse":"row",alignItems:"center",gap:4,minWidth:0}}>{checked?<Ionicons name="checkmark-circle-outline" size={14} color={color}/>:<View style={{width:6,height:6,borderRadius:3,backgroundColor:color}}/>}<AppText variant="caption" weight="medium" style={{color,fontSize:12,lineHeight:17}}>{status.replaceAll("_"," ")}</AppText></View>;
 }
 
-export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsumedFocus,
+export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visible=true,readEnabled=true,refreshVersion=0,onMutation,focusMatchId,onConsumedFocus,
   focusCompetitionSection,onConsumedCompetitionFocus,matchSection,onMatchSectionChange,focusNewActivity,onConsumedNewActivity,onOverviewActivityDone,activityPrefill,onOverviewLineupDone,embeddedLineup=false,onProgramSectionChange}:{
-  tab:Tab;team:TeamDto;token:string;canWrite:boolean;onSelectTab:(tab:Tab)=>void;
+  tab:Tab;team:TeamDto;token:string;canWrite:boolean;visible?:boolean;readEnabled?:boolean;refreshVersion?:number;onMutation?:()=>void;onSelectTab:(tab:Tab)=>void;
   focusMatchId?:string|null;onConsumedFocus?:()=>void;
   focusCompetitionSection?:"MINE"|"INVITATIONS"|null;onConsumedCompetitionFocus?:()=>void;
   focusNewActivity?:boolean;onConsumedNewActivity?:()=>void;onOverviewActivityDone?:()=>void;activityPrefill?:BookingActivityDraft|null;onOverviewLineupDone?:()=>void;
@@ -119,6 +119,8 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const actionRef=useRef(false);
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
+  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedScope===scope;
+  const writeRef=useRef(canWrite);writeRef.current=canWrite;
   searchRef.current=search.trim();
   const [province,setProvince]=useState(()=>savedView().province);
   const matchViewKey=navigationViewKey(session?.user.id??"anonymous","/dashboard","matches:"+team.id);
@@ -170,12 +172,13 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const reloadData=useCallback(()=>setReload(x=>x+1),[]);
 
   useEffect(()=>{
-    let active=true;setLoading(true);setError(null);setLoadedScope(null);
+    if(!readEnabled)return;
+    let active=true;setLoading(true);setError(null);
     void dashboardLiveRead(token,"manager-operations:"+team.id,()=>teamOperationsApi.list(token,team.id)).then(result=>{if(active){setData(result);setLoadedScope(scope);}})
-      .catch(e=>{if(active){setError(e instanceof ApiRequestError?e.message:t("tm2.loadFailed"));setData(null);}})
+      .catch(e=>{if(active){setError(e instanceof ApiRequestError?e.message:t("tm2.loadFailed"));setData(null);setLoadedScope(null);}})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[token,team.id,reload,t,scope]);
+  },[token,team.id,reload,t,scope,readEnabled,refreshVersion]);
 
   // Search the server instead of downloading every competition/venue into the
   // manager dashboard. Results are paginated and scoped to open registration.
@@ -188,7 +191,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
     return()=>clearTimeout(timer);
   },[search]);
   useEffect(()=>{
-    if(tab!=="competitions"||competitionSection!=="DISCOVER")return;
+    if(!visible||!readEnabled||tab!=="competitions"||competitionSection!=="DISCOVER")return;
     let active=true;
     setDiscoveryLoading(true);setDiscoveryError(false);
     void competitionApi.discover({
@@ -207,21 +210,21 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
       if(active&&searchRef.current===appliedSearch)setDiscoveryError(true);
     }).finally(()=>{if(active&&searchRef.current===appliedSearch)setDiscoveryLoading(false);});
     return()=>{active=false;};
-  },[tab,competitionSection,appliedSearch,province,discoveryPage,reload,discoveryRetry]);
+  },[tab,competitionSection,appliedSearch,province,discoveryPage,reload,discoveryRetry,visible,readEnabled,refreshVersion]);
 
   // Withdraw controls must only be shown when the server grants permission;
   // if participation data is unavailable, no speculative withdrawal is shown.
   useEffect(()=>{
-    if(tab!=="competitions")return;
+    if(!visible||!readEnabled||tab!=="competitions")return;
     let active=true;
-    setParticipations([]);setParticipationReady(false);
+    setParticipationReady(false);
     void competitionApi.myParticipations(token).then(result=>{
       if(!active)return;
       setParticipations(result.participations.filter(item=>item.teamId===team.id));
       setParticipationReady(true);
     }).catch(()=>{if(active)setParticipationReady(false);});
     return()=>{active=false;};
-  },[tab,token,team.id,reload]);
+  },[tab,token,team.id,reload,visible,readEnabled,refreshVersion]);
   useEffect(()=>{
     const saved=savedView();setCompetitionSection(saved.section);setFilter(saved.filter);setSearch(saved.search);
     setAppliedSearch(saved.search.trim());setProvince(saved.province);setDiscoveryPage(1);
@@ -239,10 +242,10 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   useEffect(()=>{if(tab==="competitions"&&loadedScope===scope&&!loading)writeNavigationView(viewKey,{section:competitionSection,filter,search,province});},[tab,loadedScope,scope,loading,viewKey,competitionSection,filter,search,province]);
   const confirmCompetition=(title:string,name:string,fn:()=>Promise<unknown>,destructive=false,detail="")=>Alert.alert(title,name+" · "+team.name+(detail?"\n"+detail:""),[{text:t("common.cancel"),style:"cancel"},{text:title,style:destructive?"destructive":"default",onPress:()=>void execute(fn)}]);
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy||actionRef.current||!canWrite||loading||loadedScope!==scope)return;
+    if(busy||actionRef.current||!canWrite||!writeRef.current||loading||loadedScope!==scope)return;
     actionRef.current=true;
     setBusy(true);setError(null);setNote(null);
-    try{await fn();if(scopeRef.current!==scope)return;after?.();setNote(t("tm2.saved"));reloadData();}
+    try{await fn();if(scopeRef.current!==scope)return;after?.();setNote(t("tm2.saved"));if(onMutation)onMutation();else reloadData();}
     catch(e){if(scopeRef.current===scope){setError(e instanceof ApiRequestError?e.message:t("tm2.actionFailed"));}}
     finally{if(scopeRef.current===scope){actionRef.current=false;setBusy(false);}}
   }
@@ -319,7 +322,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
   const saveConflicts=findScheduleConflicts({...activity,excludeActivityId:editingActivity},
     allActivity,matches);
   const validActivityTimes=programActivityTimesValid(activity,clock);
-  useSmartBackGuard(Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)),busy);
+  useSmartBackGuard(visible&&Boolean(showActivity||requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null])||requestedCompetition&&rosterSelectionChanged(requestedCompetition.rosterUserIds,rosterIds)),visible&&busy);
   const lineupEditable=!!requestedMatch&&upcoming(requestedMatch)&&lineupCanEdit(requestedMatch,matchCompetition,canWrite,scopedData?.activeMemberIds,clock);
   const lineupDirty=!!requestedMatch&&JSON.stringify([starters,substitutes,captainId])!==JSON.stringify([requestedMatch.lineup?.starters??[],requestedMatch.lineup?.substitutes??[],requestedMatch.lineup?.captainUserId??null]);
   const lineupMatches=matches.filter(m=>(lineupCompetitionFilter==="ALL"||m.competitionId===lineupCompetitionFilter)&&(lineupFilter==="ALL"?!!m.lineup||upcoming(m):lineupFilter==="UPCOMING"?upcoming(m):lineupDirectoryState(m,clock)===lineupFilter&&(lineupFilter!=="LOCKED"||!!m.lineup))).sort((a,b)=>(a.startsAt??"9999").localeCompare(b.startsAt??"9999"));
@@ -346,7 +349,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
     if(!availabilityReturn)return;
     setProgramSection(availabilityReturn.section);setActivityDetailId(availabilityReturn.detailId);setAvailabilityReturn(null);setAttendanceFilter("ALL");setAttendanceSearch("");
   };
-  useBackInterceptor(80,()=>{if(tab!=="schedule"||programSection!=="AVAILABILITY"||!availabilityReturn||showActivity||activityDetailId)return false;if(!busy&&!actionRef.current)returnFromAvailability();return true;});
+  useBackInterceptor(80,()=>{if(!visible||tab!=="schedule"||programSection!=="AVAILABILITY"||!availabilityReturn||showActivity||activityDetailId)return false;if(!busy&&!actionRef.current)returnFromAvailability();return true;});
   function startActivity(item?:TeamOpsActivity,day?:string){
     if(!canWrite||busy||actionRef.current||item&&!programCanModify(item,canWrite))return;
     const prefill=day?programDraftForDay(day):null;if(day&&!prefill)return;
@@ -456,6 +459,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
           {lineupEditable?<OptionSelect compact disabled={busy} label={tr("captain")} value={captainId??"NONE"} onChange={id=>setCaptainId(id==="NONE"?null:id)} options={[{value:"NONE",label:tr("lineup.NONE")},...team.members.filter(x=>lineupSelected.includes(x.userId)&&eligibleIds.has(x.userId)).map(x=>({value:x.userId,label:x.publicDisplayName}))]}/>:<AppText variant="caption" muted>{tr("captain")}: {team.members.find(p=>p.userId===captainId)?.publicDisplayName??"—"}</AppText>}
           {!lineupSelected.length&&matchCompetition?.registrationStatus==="ACCEPTED"?<Button disabled={busy||lineupDirty} label={tr("goToRoster")} variant="secondary" onPress={()=>{const competitionId=requestedMatch.competitionId;finishLineup();router.push({pathname:"/competitions/[competitionId]/team-manager",params:{competitionId,teamId:team.id,roster:"1"}});}}/>:null}
         </Card></CompactActionEditor>:null;
+  if(!visible)return null;
   if(embeddedLineup)return <>{lineupEditor??<CompactActionEditor title={tr("lineup")} busy={busy} error={error} onClose={()=>{if(!busy&&!actionRef.current)finishLineup();}}>{loading||!!focusMatchId&&matches.some(m=>m.id===focusMatchId)?<DataLoadingState variant="list" minHeight={180}/>:<><AppText muted>{tr("noMatches")}</AppText>{error?<CompactActionButton variant="secondary" label={t("common.retry")} onPress={reloadData}/>:null}</>}</CompactActionEditor>}</>;
   return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
@@ -489,7 +493,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
           style={[styles.tabLabel,programSection===item.id&&{color:colors.primary}]}>{item.name}</AppText>
       </Pressable>)}
     </View>:null}
-    {loading?<DataLoadingState variant="list" minHeight={350}/>:scopedData?<>
+    {loading&&!scopedData?<DataLoadingState variant="list" minHeight={350}/>:scopedData?<>
       {tab==="competitions"?<>
         <View testID="tm4-competition-tabs" style={styles.compSection}>
           <View accessibilityRole="tablist" style={[styles.compTabs,{flexDirection:isRTL?"row-reverse":"row",flexWrap:fontScale>1.25?"wrap":"nowrap"}]}>
@@ -601,7 +605,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite,focusMatchId,onConsu
               <Button label={t("common.retry")} variant="secondary" onPress={()=>setDiscoveryRetry(x=>x+1)}/>
             </View>:null}
             <AppText variant="caption" muted>{t("tm4.results",{count:discoveryTotal})}</AppText>
-            {(discoveryLoading||search.trim()!==appliedSearch)&&discoveryPage===1?
+            {(discoveryLoading&&!available.length||search.trim()!==appliedSearch)&&discoveryPage===1?
               <DataLoadingState variant="list" minHeight={180}/>:null}
             {!discoveryLoading&&search.trim()===appliedSearch&&!discoveryError&&!discovery.length?<View style={styles.compEmpty}>
               <Ionicons name="search-outline" size={27} color={colors.textMuted}/>

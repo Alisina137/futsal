@@ -1,4 +1,4 @@
-import {dashboardLiveRead,dashboardSnapshotAfterAccess} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSnapshotAfterAccess,dashboardSameData} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as ImagePicker from "expo-image-picker";
@@ -72,6 +72,11 @@ const initialProfile:TeamManagerProfileDetails={
 };
 
 export function TeamManagerDashboard(){
+  const {session,accessState}=useAuth();
+  if(!session||accessState!=="active")return null;
+  return <TeamManagerWorkspace key={session.accessToken}/>;
+}
+function TeamManagerWorkspace(){
   const {session}=useAuth();
   const {t,isRTL,language}=useLocale();
   const {width,fontScale}=useWindowDimensions();
@@ -123,6 +128,9 @@ export function TeamManagerDashboard(){
   const [error,setError]=useState<string|null>(null);
   const setMessage=useConfirmationToast();
   const [refresh,setRefresh]=useState(0);
+  const refreshAfterChildMutation=useCallback(()=>setRefresh(value=>value+1),[]);
+  const [opsTab,setOpsTab]=useState<"competitions"|"matches"|"schedule">("competitions");
+  const [growthTab,setGrowthTab]=useState<"media"|"statistics"|"matches">("media");
   const [teamListRefresh,setTeamListRefresh]=useState(0);
   const [name,setName]=useState("");
   const [city,setCity]=useState("");
@@ -168,6 +176,8 @@ export function TeamManagerDashboard(){
     if(section!=="matches")setLineupFocus(null);
     if(isAboutTeamSection(section))setLastAboutTeamTab(section);
     setTab(section);
+    if(section==="competitions"||section==="matches"||section==="schedule")setOpsTab(section);
+    if(section==="media"||section==="statistics"||section==="matches")setGrowthTab(section);
     if(section!=="schedule"){setNewActivityFocus(false);setBookingActivity(null);}
   };
   const openCompetitionSection=(section:"MINE"|"INVITATIONS")=>{
@@ -180,7 +190,7 @@ export function TeamManagerDashboard(){
 
   useFocusEffect(useCallback(()=>{
     setFocused(true);setOwnershipProof(null);
-    setLoadedTeamKey(null);setRefresh(value=>value+1);
+    setRefresh(value=>value+1);
     let active=true;
     if(!token||!userId){
       setTeams([]);setTeamsActor(null);setLoadingTeams(false);
@@ -191,10 +201,11 @@ export function TeamManagerDashboard(){
     void dashboardLiveRead(token,"manager-teams",()=>teamApi.mine(token)).then(mine=>{
       if(!active)return;
       const owned=mine.teams.filter(item=>item.managerUserId===userId);
-      setTeams(owned);setTeamsActor(token);setOwnershipProof({token,value:mine});
+      setTeams(previous=>dashboardSameData(previous,owned));setTeamsActor(token);setOwnershipProof({token,value:mine});
+      if(!owned.some(item=>item.id===selectedTeamRef.current)){setTeam(null);setOverview(null);setLoadedTeamKey(null);setOverviewOps(null);setOverviewOpsKey(null);setRequests([]);setInvitations([]);setAttentionKey(null);}
       setSelectedId(previous=>{const target=pendingBookingTeam(userId)??pendingLineupTeam(userId);return owned.some(item=>item.id===target)?target:owned.some(item=>item.id===previous)?previous:owned[0]?.id??null;});
     }).catch(e=>{
-      if(active){setTeams([]);setTeamsActor(null);setOwnershipProof(null);setLoadedTeamKey(null);setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));}
+      if(active){setTeams([]);setTeamsActor(null);setOwnershipProof(null);setLoadedTeamKey(null);setTeam(null);setOverview(null);setOverviewOps(null);setOverviewOpsKey(null);setRequests([]);setInvitations([]);setAttentionKey(null);setListError(e instanceof ApiRequestError?e.message:t("teams.loadError"));}
     }).finally(()=>{if(active)setLoadingTeams(false);});
     setMetadataError(false);
     void Promise.allSettled([
@@ -207,7 +218,7 @@ export function TeamManagerDashboard(){
       setCapacity(quota.status==="fulfilled"?quota.value:null);
       setMetadataError(offers.status==="rejected"||quota.status==="rejected");
     });
-    return()=>{active=false;setFocused(false);setOwnershipProof(null);setLoadedTeamKey(null);};
+    return()=>{active=false;setFocused(false);setOwnershipProof(null);};
   },[token,userId,teamListRefresh,t]));
 
   // Prevent previous-account identity, private data and form drafts from leaking.
@@ -227,7 +238,7 @@ export function TeamManagerDashboard(){
     setLineupFocus(null);setMatchSection("OFFICIAL");setCompetitionFocus(null);
     setPlayerSection("ROSTER");setPlayerSearch("");setPlayerPosition("ALL");
     setRequestHistory(false);setInviteHistory(false);setGuestToRemove(null);setPlayerEditor(null);setGuestMenu(null);setNewActivityFocus(false);setBookingActivity(null);
-  },[userId]);
+  },[userId,token]);
 
   // Reset per-team drafts while preserving the chosen dashboard destination.
   useEffect(()=>{
@@ -235,8 +246,8 @@ export function TeamManagerDashboard(){
     setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
     setLineupFocus(null);setMatchSection("OFFICIAL");setCompetitionFocus(null);
     setRequests([]);setInvitations([]);setUnread(0);
-    setAttentionLoaded({requests:false,invitations:false,notifications:false});
-    setAttentionError(false);setAttentionKey(null);setDetailsError(null);
+    // Keep confirmed counts and lists during same-team refresh; failures clear their own section.
+    setAttentionError(false);setDetailsError(null);
     setJoinAction(null);setJoinActionError(null);
     setInviteIdentifier("");setInviteRole("PLAYER");setInviteJersey("");
     setCoverPreview(null);setManagementField(null);
@@ -252,11 +263,13 @@ export function TeamManagerDashboard(){
   useEffect(()=>{
     let active=true;
     if(!token||!selectedId||!focused||ownershipProof?.token!==token||!ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId)){
-      setLoadedTeamKey(null);setLoading(false);
+      // Losing focus is not an account or team change. Keep the verified display.
+      // Write authorization is separately gated by fresh ownership and read completion.
+      setLoading(false);
       return()=>{active=false;};
     }
     const key=token+":"+selectedId;
-    setLoading(true);setDetailsError(null);setLoadedTeamKey(null);
+    setLoading(true);setDetailsError(null);
     const prove=(value:Awaited<ReturnType<typeof teamApi.mine>>)=>value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId);
     const cachedRoster=dashboardSnapshotAfterAccess<Awaited<ReturnType<typeof teamApi.roster>>,Awaited<ReturnType<typeof teamApi.mine>>>(token,"manager-roster:"+selectedId,"manager-teams",ownershipProof.value,prove);
     const cachedSummary=dashboardSnapshotAfterAccess<TeamManagerOverview,Awaited<ReturnType<typeof teamApi.mine>>>(token,"manager-overview:"+selectedId,"manager-teams",ownershipProof.value,prove);
@@ -306,8 +319,8 @@ export function TeamManagerDashboard(){
       notificationApi.list(token,{limit:5}),
     ]).then(([joined,invited,notifications])=>{
       if(!active)return;
-      setRequests(joined.status==="fulfilled"?joined.value.requests:[]);
-      setInvitations(invited.status==="fulfilled"?invited.value.invitations:[]);
+      setRequests(previous=>dashboardSameData(previous,joined.status==="fulfilled"?joined.value.requests:[]));
+      setInvitations(previous=>dashboardSameData(previous,invited.status==="fulfilled"?invited.value.invitations:[]));
       setUnread(notifications.status==="fulfilled"?notifications.value.unreadCount:0);
       setAttentionLoaded({
         requests:joined.status==="fulfilled",
@@ -324,20 +337,20 @@ export function TeamManagerDashboard(){
   // identity, official record, next-match metadata or roster management.
   useEffect(()=>{
     let active=true;
-    if(!token||!selectedId||tab!=="overview"||!focused||ownershipProof?.token!==token||!ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId))return()=>{active=false;};
+    if(!token||!selectedId||!focused||ownershipProof?.token!==token||!ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId))return()=>{active=false;};
     const key=token+":"+selectedId;
-    setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(null);
+    setOverviewOpsErrorKey(null);
     void dashboardLiveRead(token,"manager-operations:"+selectedId,()=>teamOperationsApi.list(token,selectedId)).then(value=>{
       if(!active)return;
       setOverviewOps(value);setOverviewOpsKey(key);
     }).catch(()=>{
-      if(active)setOverviewOpsErrorKey(key);
+      if(active){setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(key);}
     });
     return()=>{active=false;};
-  },[token,selectedId,tab,refresh,overviewOpsReload,focused,ownershipProof,userId]);
+  },[token,selectedId,refresh,overviewOpsReload,focused,ownershipProof,userId]);
 
   async function respondToPlayerRequest(requestId:string,accept:boolean){
-    if(!token||!team||busy||!canWrite||mutationRef.current)return;
+    if(!token||!team||busy||!canWrite||!writeRef.current||mutationRef.current)return;
     mutationRef.current=true;const actorAtStart=userId;
     setBusy(true);
     setJoinAction({requestId,accept});
@@ -360,7 +373,7 @@ export function TeamManagerDashboard(){
   }
 
   async function perform(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy||!canWrite||mutationRef.current)return;
+    if(busy||!canWrite||!writeRef.current||mutationRef.current)return;
     mutationRef.current=true;const actorAtStart=userId;
     const teamIdAtStart=selectedTeamRef.current;
     setBusy(true);setError(null);setMessage(null);
@@ -374,7 +387,7 @@ export function TeamManagerDashboard(){
     }finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function requestSlot(reference:string,slotId?:string):Promise<boolean>{
-    if(!token||slotBusy||busy||slotRequestRef.current||reference.trim().length>120)return false;
+    if(!token||!readEnabled||slotBusy||busy||slotRequestRef.current||reference.trim().length>120)return false;
     const actorAtStart=userId;slotRequestRef.current=true;
     setSlotBusy(true);setError(null);setMessage(null);
     try{
@@ -391,7 +404,9 @@ export function TeamManagerDashboard(){
   }
   // The team-scoped server license is authoritative, even if billing read fails.
   const teamKey=token&&selectedId?token+":"+selectedId:null;
-  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&focused&&!loading&&ownershipProof?.token===token;
+  const readEnabled=!!(focused&&!loadingTeams&&ownershipProof?.token===token&&ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId));
+  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&readEnabled&&!loading;
+  const writeRef=useRef(canWrite);writeRef.current=canWrite;
   useEffect(()=>{
     if(!canWrite||!userId||!selectedId)return;
     const draft=takeBookingActivity(userId,selectedId);
@@ -609,7 +624,7 @@ export function TeamManagerDashboard(){
 
   // The selected team identity is always one compact, accessible control across all five tabs.
   // A status is shown only after the current team\u0027s overview has loaded; never reuse stale permissions when switching teams.
-  const identityReady=!loading&&team!==null&&team.id===selectedId&&loadedTeamKey===teamKey&&overview!==null;
+  const identityReady=team!==null&&team.id===selectedId&&loadedTeamKey===teamKey&&overview!==null;
   const identityCity=identityReady?team.city:(selectedTeam?.city??"");
   const identityStatus=identityReady?(overview.canWrite?t("tmOverview.active"):t("tmOverview.readOnly")):null;
   const identityStatusColor=identityReady&&overview.canWrite?colors.success:colors.warning;
@@ -634,7 +649,7 @@ export function TeamManagerDashboard(){
       <Pressable accessibilityRole="button" accessibilityLabel={t("tm1.notifications")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push("/notifications"))}><Ionicons name="notifications-outline" size={18} color={colors.primary}/></Pressable>
     </View>:null}
     <View testID="tm93-main-tabs" accessibilityRole="tablist" accessibilityLabel={t("tmnav.mainNavigation")} style={[styles.nav,{flexDirection:isRTL?"row-reverse":"row",flexWrap:compactNav?"nowrap":"wrap"}]}>
-      {mainTabs.map(item=><Pressable key={item.id} accessibilityRole="tab"
+      {mainTabs.map(item=><Pressable key={item.id} testID={"tm105-main-"+item.id} accessibilityRole="tab"
         accessibilityLabel={t(item.key)} accessibilityState={{selected:activeMain===item.id}}
         onPress={()=>chooseMainTab(item.id)} style={[styles.navItem,!compactNav&&styles.wideTab,activeMain===item.id&&styles.navActive]}>
         <Ionicons name={item.icon} size={16} color={activeMain===item.id?colors.primary:colors.textMuted}/>
@@ -642,14 +657,14 @@ export function TeamManagerDashboard(){
       </Pressable>)}
     </View>
     {activeMain==="aboutTeam"?<View testID="tm93-about-tabs" accessibilityRole="tablist" accessibilityLabel={t("tmnav.subNavigation")} style={[styles.subNav,{flexDirection:isRTL?"row-reverse":"row",flexWrap:compactNav?"nowrap":"wrap"}]}>
-      {aboutTeamTabs.map(item=><Pressable key={item.id} accessibilityRole="tab"
+      {aboutTeamTabs.map(item=><Pressable key={item.id} testID={"tm105-sub-"+item.id} accessibilityRole="tab"
         accessibilityLabel={t(item.key)} accessibilityState={{selected:tab===item.id}}
         onPress={()=>chooseTab(item.id)} style={[styles.subItem,!compactNav&&styles.wideTab,tab===item.id&&styles.subActive]}>
         
         <AppText variant="caption" weight="medium" style={[styles.navLabel,tab===item.id&&{color:colors.primary}]}>{t(item.key)}</AppText>
       </Pressable>)}
     </View>:null}
-    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":tab==="matches"&&selectedId?selectedId+":matches:"+matchSection:tab==="schedule"&&selectedId?selectedId+":program:"+programSection:undefined} restoreScrollReady={!loading&&loadedTeamKey===teamKey&&(tab==="competitions"||tab==="matches"||tab==="schedule"||playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
+    </>} restoreScrollKey={tab==="players"&&selectedId?selectedId+":players:"+playerSection:tab==="competitions"&&selectedId?selectedId+":competitions":tab==="matches"&&selectedId?selectedId+":matches:"+matchSection:tab==="schedule"&&selectedId?selectedId+":program:"+programSection:selectedId?selectedId+":"+tab:undefined} restoreScrollReady={loadedTeamKey===teamKey&&(tab==="competitions"||tab==="matches"||tab==="schedule"||playerSection==="ROSTER"||playerSection==="GUESTS"||attentionReady)} style={{paddingTop:spacing.sm}}>
     {listError?<Card style={styles.problemCard}>
       <AppText style={{color:colors.danger}}>{listError}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setTeamListRefresh(x=>x+1)}/>
@@ -681,7 +696,7 @@ export function TeamManagerDashboard(){
             onPress={()=>setPendingTeamSwitch(null)}/>
         </View>
       </Card>:null}
-      {!canWrite&&!loading?<Card style={{borderColor:colors.warning}}>
+      {identityReady&&overview?.canWrite===false?<Card style={{borderColor:colors.warning}}>
         <AppText weight="bold" style={{color:colors.warning}}>{t("tm1.readOnly")}</AppText>
         <Button variant="secondary" label={t("tm1.manageSubscription")} onPress={()=>router.push("/role-subscriptions/team-owner")}/>
       </Card>:null}
@@ -691,7 +706,7 @@ export function TeamManagerDashboard(){
       <AppText style={{color:colors.danger}}>{detailsError.message}</AppText>
       <Button variant="secondary" label={t("common.retry")} onPress={()=>setRefresh(x=>x+1)}/>
     </Card>:(team?.id!==selectedId||loadedTeamKey!==teamKey||!overview)&&visibleTeams.length>0?
-      <DataLoadingState variant="dashboard" minHeight={400}/>:team&&overview?<>
+      <DataLoadingState variant="dashboard" minHeight={400}/>:team&&overview&&visibleTeams.some(item=>item.id===team.id)&&loadedTeamKey===teamKey?<>
       {tab==="overview"?<TeamManagerOverviewPanel
         team={team} overview={overview}
         operations={overviewOpsKey===teamKey?overviewOps:null}
@@ -849,14 +864,13 @@ export function TeamManagerDashboard(){
         <InvitePlayerFields teamName={team.name} logo={resolveMediaImageUrl(team.logoUrl)} identifier={inviteIdentifier} role={inviteRole} shirtNumber={inviteJersey} onIdentifier={setInviteIdentifier} onRole={setInviteRole} onShirtNumber={setInviteJersey} busy={busy}/>
       </CompactActionEditor>:null}
 
-      {(tab==="competitions"||tab==="matches"||tab==="schedule")&&token?<TeamCompetitionOps
-        tab={tab} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab} onProgramSectionChange={setProgramSection}
+      {token?<TeamCompetitionOps key={teamKey}
+        tab={opsTab} visible={tab==="competitions"||tab==="matches"||tab==="schedule"} readEnabled={readEnabled} refreshVersion={refresh} onMutation={refreshAfterChildMutation} team={team} token={token} canWrite={canWrite} onSelectTab={chooseTab} onProgramSectionChange={setProgramSection}
         matchSection={matchSection} onMatchSectionChange={setMatchSection}
         focusMatchId={lineupFocus} onConsumedFocus={()=>setLineupFocus(null)} onOverviewLineupDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}
         focusCompetitionSection={competitionFocus} onConsumedCompetitionFocus={()=>setCompetitionFocus(null)} focusNewActivity={newActivityFocus} activityPrefill={bookingActivity} onConsumedNewActivity={()=>{setNewActivityFocus(false);setBookingActivity(null);}} onOverviewActivityDone={()=>{chooseTab("overview");setRefresh(value=>value+1);}}/>:null}
 
-      {(tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES")&&token?
-        <TeamGrowthPanel tab={tab} team={team} token={token} canWrite={canWrite}/>:null}
+      {token?<TeamGrowthPanel key={teamKey} tab={growthTab} visible={tab==="media"||tab==="statistics"||tab==="matches"&&matchSection==="FRIENDLIES"} readEnabled={readEnabled} refreshVersion={refresh} onMutation={refreshAfterChildMutation} team={team} token={token} canWrite={canWrite}/>:null}
 
       {tab==="settings"?<View testID="tm8-settings" style={styles.settingsRoot}>
         <View style={[styles.row,{flexDirection:isRTL?"row-reverse":"row"}]}>{team.logoUrl?<Image source={{uri:resolveMediaImageUrl(team.logoUrl)??team.logoUrl}} style={styles.settingsIdentityLogo}/>:<Ionicons name="shield-outline" size={24} color={colors.primary}/>}<View style={{flex:1,minWidth:0}}><AppText weight="semibold" style={{fontSize:15,lineHeight:20}}>{team.name}</AppText><AppText variant="caption" muted>{team.city}</AppText></View><Pressable accessibilityRole="button" accessibilityLabel={t("tm1.publicProfile")} style={styles.teamHeaderAction} onPress={()=>navigateFromSettings(()=>router.push({pathname:"/teams/[teamId]",params:{teamId:team.id}}))}><Ionicons name="open-outline" size={16} color={colors.primary}/></Pressable></View>
@@ -871,7 +885,7 @@ export function TeamManagerDashboard(){
           onRemoveLogo={()=>Alert.alert(t("tm8.removeLogo"),t("tm8.removeLogoConfirm"),[{text:t("common.cancel"),style:"cancel"},{text:t("tm8.removeLogo"),style:"destructive",onPress:()=>{setLogoUrl("");setLogoPreview(null);setMessage(null);}}])}
           onRemoveCover={()=>Alert.alert(t("teams.phase3.removeCover"),undefined,[{text:t("common.cancel"),style:"cancel"},{text:t("teams.phase3.removeCover"),style:"destructive",onPress:()=>{updateProfile("coverImageUrl",null);setCoverPreview(null);setMessage(null);}}])}
           onSave={()=>void saveTeamDetails()} message={null} error={error} today={today}/>:<>
-        {savedProfile?<TeamManagementSettings key={team.id} teamId={team.id} teamName={team.name} profile={profile} savedProfile={savedProfile}
+        {savedProfile?<TeamManagementSettings key={team.id} teamId={team.id} teamName={team.name} profile={readEnabled&&!loading?profile:{...profile,whatsappGroupUrl:null}} savedProfile={readEnabled&&!loading?savedProfile:{...savedProfile,whatsappGroupUrl:null}}
           expanded={managementField} onExpand={setManagementField} onProfile={(key,value)=>{updateProfile(key,value);setMessage(null);}}
           dirty={managementChanged} valid={managementValid} whatsappOk={whatsappOk} canWrite={canWrite} busy={busy||logoBusy||coverBusy} slotBusy={slotBusy}
           capacity={capacity} offer={offer} pendingRequests={attentionReady&&attentionLoaded.requests?pending.length:null}

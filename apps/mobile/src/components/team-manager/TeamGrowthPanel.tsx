@@ -55,7 +55,7 @@ function Options({items,current,onChange,label}:{items:{id:string;name:string}[]
   </View>;
 }
 
-export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;token:string;canWrite:boolean}){
+export function TeamGrowthPanel({tab,team,token,canWrite:parentCanWrite,visible=true,readEnabled=true,refreshVersion=0,onMutation}:{tab:Tab;team:TeamDto;token:string;canWrite:boolean;visible?:boolean;readEnabled?:boolean;refreshVersion?:number;onMutation?:()=>void}){
   const {t,language,isRTL}=useLocale();
   const {width,fontScale}=useWindowDimensions();
   const inlineFilters=width>=340&&fontScale<=1.15;
@@ -66,7 +66,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const scope=token+":"+team.id;
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const [clock,setClock]=useState(()=>Date.now());
-  useEffect(()=>{if(tab!=="matches")return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[tab]);
+  useEffect(()=>{if(!visible||tab!=="matches")return;setClock(Date.now());const timer=setInterval(()=>setClock(Date.now()),15000);return()=>clearInterval(timer);},[tab,visible]);
   draftKeyRef.current=draftKey;
   const tr=(key:string)=>t(`tm3.${key}` as never);
   const l=(en:string,fa:string,ps:string)=>language==="fa-AF"?fa:language==="ps-AF"?ps:en;
@@ -75,6 +75,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const [loadedDataKey,setLoadedDataKey]=useState<string|null>(null);
   const [teams,setTeams]=useState<TeamDirectoryItemDto[]>([]);
   const [loading,setLoading]=useState(true);
+  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedDataKey===draftKey;
+  const writeRef=useRef(canWrite);writeRef.current=canWrite;
   const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
   const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
   const [refresh,setRefresh]=useState(0);
@@ -122,13 +124,13 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const mediaOffset=mediaRequest.key===mediaKey?mediaRequest.offset:0;
   useEffect(()=>{setMediaRequest(old=>old.key===mediaKey?old:{key:mediaKey,offset:0,retry:0});},[mediaKey]);
   useEffect(()=>{
-    if(tab!=="media"||mediaSection==="ANNOUNCEMENTS")return;
+    if(!visible||!readEnabled||tab!=="media"||mediaSection==="ANNOUNCEMENTS")return;
     let active=true;setMediaLoading(true);setMediaError(false);
     const timer=setTimeout(()=>{void teamGrowthApi.mediaPosts(token,team.id,{offset:mediaOffset,filter:mediaFilter,q:mediaQuery,oldest:mediaOldest}).then(value=>{
       if(active&&scopeRef.current===scope)setMediaResult(old=>({...value,key:mediaKey,posts:mediaOffset&&old?.key===mediaKey?[...old.posts.filter(p=>!value.posts.some(n=>n.id===p.id)),...value.posts]:value.posts}));
     }).catch(()=>{if(active)setMediaError(true);}).finally(()=>{if(active)setMediaLoading(false);});},mediaQuery?250:0);
     return()=>{active=false;clearTimeout(timer);};
-  },[tab,mediaSection,mediaKey,mediaOffset,mediaRequest.retry,token,team.id,scope,mediaFilter,mediaQuery,mediaOldest]);
+  },[tab,mediaSection,mediaKey,mediaOffset,mediaRequest.retry,token,team.id,scope,mediaFilter,mediaQuery,mediaOldest,visible,readEnabled,refreshVersion]);
   const activeMedia=mediaResult?.key===mediaKey?mediaResult:null;
   function moreMedia(){if(!activeMedia?.hasMore||mediaLoading)return;setMediaRequest({key:mediaKey,offset:activeMedia.posts.length,retry:0});}
   function retryMedia(){setMediaRequest(old=>({key:mediaKey,offset:mediaOffset,retry:old.retry+1}));}
@@ -167,25 +169,26 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     return()=>{active=false;};
   },[draftKey]);
   useEffect(()=>{
+    if(!readEnabled)return;
     let current=true;
-    setLoading(true);setError(null);setData(null);setLoadedDataKey(null);
+    setLoading(true);setError(null);
     void dashboardLiveRead(token,"manager-growth:"+team.id,()=>teamGrowthApi.list(token,team.id))
       .then(value=>{if(current){setData(value);setLoadedDataKey(draftKey);}})
-      .catch(err=>{if(current){setData(null);setError(err instanceof ApiRequestError?err.message:t("tm3.loadError"));}})
+      .catch(err=>{if(current){setData(null);setLoadedDataKey(null);setMediaResult(null);setError(err instanceof ApiRequestError?err.message:t("tm3.loadError"));}})
       .finally(()=>{if(current)setLoading(false);});
     return()=>{current=false;};
-  },[token,team.id,draftKey,refresh,t]);
+  },[token,team.id,draftKey,refresh,t,readEnabled,refreshVersion]);
   useEffect(()=>{if(!showChallengeForm)return;const timer=setTimeout(()=>{setOpponentQuery(challengeSearch.trim());setOpponentPage(1);setOpponentRetry(v=>v+1);},300);return()=>clearTimeout(timer);},[challengeSearch,showChallengeForm]);
   useEffect(()=>{
-    if(tab!=="matches"||!showChallengeForm||opponentQuery!==challengeSearch.trim())return;
+    if(!visible||!readEnabled||tab!=="matches"||!showChallengeForm||opponentQuery!==challengeSearch.trim())return;
     let current=true;const controller=new AbortController();setOpponentLoading(true);setOpponentError(false);
     void teamApi.discover(token,{q:opponentQuery,province:"",city:"",district:"",sort:"alphabetical",scope:"all",page:opponentPage,limit:20},controller.signal).then(v=>{if(current){setTeams(old=>opponentPage===1?v.teams:[...old.filter(p=>!v.teams.some(n=>n.id===p.id)),...v.teams]);setOpponentMore(v.hasMore);}}).catch(()=>{if(current&&!controller.signal.aborted)setOpponentError(true);}).finally(()=>{if(current)setOpponentLoading(false);});
     return()=>{current=false;controller.abort();};
-  },[tab,token,team.id,showChallengeForm,opponentQuery,challengeSearch,opponentPage,opponentRetry]);
+  },[tab,token,team.id,showChallengeForm,opponentQuery,challengeSearch,opponentPage,opponentRetry,visible,readEnabled]);
   useEffect(()=>{if(tab==="matches"&&loadedDataKey===draftKey&&!loading){writeNavigationView(friendlyViewKey,challengeFilter);writeNavigationView(friendlyViewKey+":direction",direction);}},[tab,loadedDataKey,draftKey,loading,friendlyViewKey,challengeFilter,direction]);
 
   async function execute(fn:()=>Promise<unknown>,after?:()=>void){
-    if(busy||mutationRef.current||!canWrite||loading||loadedDataKey!==draftKey)return;
+    if(busy||mutationRef.current||!canWrite||!writeRef.current||loading||loadedDataKey!==draftKey)return;
     mutationRef.current=true;
     const teamAtStart=team.id,keyAtStart=draftKeyRef.current;
     const current=()=>currentTeam.current===teamAtStart&&draftKeyRef.current===keyAtStart&&scopeRef.current===scope;
@@ -193,7 +196,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
     try{
       await fn();
       if(!current())return;
-      after?.();setMessage(t("tm3.saved"));setRefresh(v=>v+1);
+      after?.();setMessage(t("tm3.saved"));if(onMutation)onMutation();else setRefresh(v=>v+1);
     }catch(e){if(current())setError(e instanceof ApiRequestError?e.message:t("tm3.actionFailed"));}
     finally{if(current()){mutationRef.current=false;setBusy(false);}}
   }
@@ -285,7 +288,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   function newPost(){resetPost();setComposerOpen(true);setMediaSection("POSTS");}
   function newPhoto(){resetPost();setPhotoMode(true);setComposerOpen(true);void selectPhoto();}
   function newAnnouncement(){setAnnouncementOpen(true);}
-  function sharePost(post:TeamGrowthPost){void Share.share({message:[team.name,post.body,post.imageUrl?resolveMediaImageUrl(post.imageUrl):null].filter(Boolean).join("\n\n")}).catch(()=>{});}
+  function sharePost(post:TeamGrowthPost){if(!readEnabled||loading)return;void Share.share({message:[team.name,post.body,post.imageUrl?resolveMediaImageUrl(post.imageUrl):null].filter(Boolean).join("\n\n")}).catch(()=>{});}
   function confirmRemovePhoto(post:TeamGrowthPost){if(!post.body.trim()){Alert.alert(tr("phase5ConfirmDelete"),l("This photo is the entire post. Delete the post instead.","این عکس تمام پست است. خود پست را حذف کنید.","دا عکس ټول پوسټ دی. پوسټ ړنګ کړئ."));return;}Alert.alert(tr("removePhoto"),l("Remove only the image and keep the text?","فقط عکس حذف شود و متن باقی بماند؟","یوازې عکس لرې او متن وساتل شي؟"),[{text:t("common.cancel"),style:"cancel"},{text:tr("removePhoto"),style:"destructive",onPress:()=>void execute(()=>teamGrowthApi.updatePost(token,team.id,post.id,{body:post.body,imageUrl:null}),()=>setPhotoViewer(null))}]);}
   const shownPosts=mediaSection==="POSTS"?activeMedia?.posts??[]:[];
   const photos=mediaSection==="PHOTOS"?activeMedia?.posts??[]:shownPosts.filter(p=>!!p.imageUrl);
@@ -299,7 +302,7 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   // All-time is still shown on servers that predate detailed analytics.
   const statistics=scoped?.stats??data?.stats;
   const teamLogo=resolveMediaImageUrl(team.logoUrl);
-  useSmartBackGuard(Boolean(showChallengeForm||composerOpen),busy||uploading||draftBusy);
+  useSmartBackGuard(visible&&Boolean(showChallengeForm||composerOpen),visible&&(busy||uploading||draftBusy));
   const closeComposer=()=>{if(busy||uploading||draftBusy)return;const original=activeMedia?.posts.find(p=>p.id===postEditing)??data?.posts.find(p=>p.id===postEditing);const changed=original?original.body!==postBody||original.imageUrl!==imageUrl:!!postBody.trim()||!!imageUrl;const discard=()=>{resetPost();setComposerOpen(false);setError(null);};if(changed)Alert.alert(t("phase88.discardTitle"),t("phase88.discardBody"),[{text:t("phase88.keepEditing"),style:"cancel"},{text:t("phase88.discard"),style:"destructive",onPress:discard}]);else discard();};
   const seasons=analytics?analyticsSeasons(analytics.matches):[];
   const analyticsPlayers=scoped?.players??[];
@@ -314,11 +317,12 @@ export function TeamGrowthPanel({tab,team,token,canWrite}:{tab:Tab;team:TeamDto;
   const validChallenge=challengeDraftValid({teamId:team.id,opponent:challengeOpponent,proposedAt:challengeTime,venue:challengeVenue,message:challengeMessage},clock)&&challengeTarget===challengeOpponent?.id&&!opponentPending;
   const confirmChallengeDecision=(c:{id:string;opponentName:string},decision:"ACCEPTED"|"DECLINED")=>{const title=tr(decision==="ACCEPTED"?"accept":"decline");Alert.alert(title,c.opponentName,[{text:t("common.cancel"),style:"cancel"},{text:title,style:decision==="DECLINED"?"destructive":"default",onPress:()=>void execute(()=>teamGrowthApi.decideChallenge(token,team.id,c.id,decision))}]);};
 
+  if(!visible)return null;
   return <View style={{gap:8}}>
     {error?<Card><AppText style={{color:colors.danger}}>{error}</AppText>
       <Button label={t("common.retry")} variant="secondary" onPress={()=>setRefresh(x=>x+1)}/></Card>:null}
     {message?<Card style={{backgroundColor:colors.primarySoft}}><AppText style={{color:colors.primary}}>{message}</AppText></Card>:null}
-    {loading?<DataLoadingState variant="list" minHeight={300}/>:data&&loadedDataKey===draftKey?<>
+    {loading&&(!data||loadedDataKey!==draftKey)?<DataLoadingState variant="list" minHeight={300}/>:data&&loadedDataKey===draftKey?<>
       {tab==="media"?<>
         <View testID="tm6-media-header" style={{gap:6}}>
           <View style={[styles.mediaHeading,{flexDirection:isRTL?"row-reverse":"row"}]}>
