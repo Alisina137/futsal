@@ -25,7 +25,7 @@ for(const marker of [
  'competitionApi.respondInvitation(',
  'competitionApi.withdraw(',
  'onPress={()=>void executeIntent()}',
- 'const canApply=registrationOpen&&!full&&!participationError',
+ 'const canApply=!loading&&registrationOpen&&!full&&!participationError',
  'if(actor!==lastActorIdentity.current)return;',
 ]){
  assert.ok(page.includes(marker),"Phase 5 participant/authorization invariant missing: "+marker);
