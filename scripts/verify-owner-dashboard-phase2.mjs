@@ -33,7 +33,7 @@ check(dashboard,[
   'summary?.confirmedBookingValueToday','summary?.upcomingMatchCount',
   'summary?.activeCompetitionCount', 'formatCalendarDate(dayKey,language',
   'formatCalendarTime(item.startsAt,language)',
-  'onRefresh={()=>void load()}','owner.phase2.partialError',
+  'onRefresh={()=>void load(true)}','refreshing={manualRefresh&&loading&&!!current}','owner.phase2.partialError',
   'owner.phase2.valueDisclaimer','router.push("/owner/analytics")',
   'router.push("/owner/bookings")', 'router.push(item.href)',
 ],"Owner Overview");
