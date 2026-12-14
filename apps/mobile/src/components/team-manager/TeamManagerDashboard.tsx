@@ -153,6 +153,7 @@ function TeamManagerWorkspace(){
   const mutationRef=useRef(false);
   const [focused,setFocused]=useState(false);
   const [ownershipProof,setOwnershipProof]=useState<{token:string;value:Awaited<ReturnType<typeof teamApi.mine>>}|null>(null);
+  const [validatedRead,setValidatedRead]=useState<{proof:typeof ownershipProof;refresh:number;key:string}|null>(null);
   selectedTeamRef.current=selectedId;
   const [inviteIdentifier,setInviteIdentifier]=useState("");
   const [inviteRole,setInviteRole]=useState<"PLAYER"|"CAPTAIN">("PLAYER");
@@ -307,7 +308,7 @@ function TeamManagerWorkspace(){
         setName(roster.value.team.name);setCity(roster.value.team.city);
         setLogoUrl(roster.value.team.logoUrl??"");setPrivacy(roster.value.team.privacy);
       }
-      setLoadedTeamKey(key);
+      setLoadedTeamKey(key);setValidatedRead({proof:ownershipProof,refresh,key});
     }).finally(()=>{if(active)setLoading(false);});
 
     // Notifications, requests and invitations do not gate team management.
@@ -404,8 +405,8 @@ function TeamManagerWorkspace(){
   }
   // The team-scoped server license is authoritative, even if billing read fails.
   const teamKey=token&&selectedId?token+":"+selectedId:null;
-  const readEnabled=!!(focused&&!loadingTeams&&ownershipProof?.token===token&&ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId));
-  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&readEnabled&&!loading;
+  const readEnabled=!!(focused&&!loadingTeams&&ownershipProof&&ownershipProof.token===token&&ownershipProof.value.teams.some(item=>item.id===selectedId&&item.managerUserId===userId));
+  const canWrite=loadedTeamKey===teamKey&&overview?.canWrite===true&&readEnabled&&!loading&&validatedRead?.proof===ownershipProof&&validatedRead?.refresh===refresh&&validatedRead?.key===teamKey;
   const writeRef=useRef(canWrite);writeRef.current=canWrite;
   useEffect(()=>{
     if(!canWrite||!userId||!selectedId)return;
@@ -486,14 +487,14 @@ function TeamManagerWorkspace(){
     return false;
   });
   const switchTeam=(nextId:string)=>{
-    if(nextId===selectedId||busy||logoBusy||coverBusy||slotBusy||mutationRef.current)return;
+    if(!focused||!visibleTeams.some(item=>item.id===nextId)||nextId===selectedId||busy||logoBusy||coverBusy||slotBusy||mutationRef.current)return;
     if(teamDirty||profileDirty){
       setPendingTeamSwitch(nextId);return;
     }
     setSelectedId(nextId);
   };
   async function chooseCover(){
-    if(!token||!selectedId||!canWrite||coverBusy)return;
+    if(!token||!selectedId||!canWrite||!writeRef.current||coverBusy)return;
     const teamIdAtStart=selectedId,actorAtStart=userId;
     setCoverBusy(true);setError(null);setMessage(null);
     try{
@@ -521,7 +522,7 @@ function TeamManagerWorkspace(){
   // One user action, independent existing API writes. Record every acknowledged
   // step immediately; a failed later step leaves only unsaved fields dirty.
   async function saveTeamDetails(){
-    if(!token||!selectedId||!canWrite||busy||logoBusy||coverBusy||!profileTabValid||!savePlan?.dirty||!savedTeamDetails||!savedProfile||mutationRef.current)return;
+    if(!token||!selectedId||!canWrite||!writeRef.current||busy||logoBusy||coverBusy||!profileTabValid||!savePlan?.dirty||!savedTeamDetails||!savedProfile||mutationRef.current)return;
     const target=selectedId,actorAtStart=userId,draft=currentIdentity,plan=savePlan;
     const profileDraft={...savedProfile,province:profile.province,district:profile.district,description:profile.description,foundedOn:profile.foundedOn,primaryColor:profile.primaryColor,secondaryColor:profile.secondaryColor,coverImageUrl:profile.coverImageUrl};
     const current=()=>selectedTeamRef.current===target&&actorRef.current===actorAtStart;
@@ -562,7 +563,7 @@ function TeamManagerWorkspace(){
     finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function saveProfileSettings(){
-    if(!token||!selectedId||!canWrite||busy||slotBusy||logoBusy||coverBusy||!managementChanged||!managementValid||!savedProfile)return;
+    if(!token||!selectedId||!canWrite||!writeRef.current||busy||slotBusy||logoBusy||coverBusy||!managementChanged||!managementValid||!savedProfile)return;
     const target=selectedId,actorAtStart=userId;
     const draft={...savedProfile,...managementFields(profile),contactPhone:profile.contactPhone?.trim()?normalizeContactPhone(profile.contactPhone):null};
     if(mutationRef.current)return;mutationRef.current=true;
@@ -579,7 +580,7 @@ function TeamManagerWorkspace(){
     finally{if(actorRef.current===actorAtStart){mutationRef.current=false;setBusy(false);}}
   }
   async function chooseLogo(source:"GALLERY"|"FILES"){
-    if(!token||!selectedId||!canWrite||logoBusy||busy)return;
+    if(!token||!selectedId||!canWrite||!writeRef.current||logoBusy||busy)return;
     const target=selectedId,actorAtStart=userId;
     setLogoBusy(true);
     try{

@@ -1,4 +1,4 @@
-import {dashboardLiveRead} from "../../lib/api-cache";
+import {dashboardLiveRead,dashboardSameData} from "../../lib/api-cache";
 import {useConfirmationToast} from "../../providers/ConfirmationToastProvider";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing} from "@leaguekick/design-tokens";
@@ -75,7 +75,8 @@ export function TeamGrowthPanel({tab,team,token,canWrite:parentCanWrite,visible=
   const [loadedDataKey,setLoadedDataKey]=useState<string|null>(null);
   const [teams,setTeams]=useState<TeamDirectoryItemDto[]>([]);
   const [loading,setLoading]=useState(true);
-  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedDataKey===draftKey;
+  const [confirmedVersion,setConfirmedVersion]=useState<string|null>(null);
+  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedDataKey===draftKey&&confirmedVersion===JSON.stringify([scope,refreshVersion]);
   const writeRef=useRef(canWrite);writeRef.current=canWrite;
   const [busy,setBusy]=useState(false),[uploading,setUploading]=useState(false);
   const [error,setError]=useState<string|null>(null),[message,setMessage]=[null,useConfirmationToast()] as const;
@@ -120,17 +121,32 @@ export function TeamGrowthPanel({tab,team,token,canWrite:parentCanWrite,visible=
   const mediaQuery=mediaSection==="PHOTOS"?"":postQuery.trim();
   const mediaFilter=mediaSection==="PHOTOS"?"PHOTOS":postFilter;
   const mediaOldest=mediaSection==="PHOTOS"?photoOldest:postOldest;
-  const mediaKey=JSON.stringify([scope,refresh,mediaSection,mediaFilter,mediaQuery,mediaOldest]);
+  const mediaKey=JSON.stringify([scope,mediaSection,mediaFilter,mediaQuery,mediaOldest]);
   const mediaOffset=mediaRequest.key===mediaKey?mediaRequest.offset:0;
   useEffect(()=>{setMediaRequest(old=>old.key===mediaKey?old:{key:mediaKey,offset:0,retry:0});},[mediaKey]);
+  // Revalidate the loaded window instead of deleting the media list on refresh.
+  const mediaWindowRef=useRef(mediaResult);mediaWindowRef.current=mediaResult;
   useEffect(()=>{
     if(!visible||!readEnabled||tab!=="media"||mediaSection==="ANNOUNCEMENTS")return;
     let active=true;setMediaLoading(true);setMediaError(false);
-    const timer=setTimeout(()=>{void teamGrowthApi.mediaPosts(token,team.id,{offset:mediaOffset,filter:mediaFilter,q:mediaQuery,oldest:mediaOldest}).then(value=>{
-      if(active&&scopeRef.current===scope)setMediaResult(old=>({...value,key:mediaKey,posts:mediaOffset&&old?.key===mediaKey?[...old.posts.filter(p=>!value.posts.some(n=>n.id===p.id)),...value.posts]:value.posts}));
-    }).catch(()=>{if(active)setMediaError(true);}).finally(()=>{if(active)setMediaLoading(false);});},mediaQuery?250:0);
+    const prior=mediaWindowRef.current;
+    const target=Math.max(1,Math.ceil((prior?.key===mediaKey?prior.posts.length:0)/24),Math.floor(mediaOffset/24)+1);
+    const timer=setTimeout(()=>{void (async()=>{
+      const values:Awaited<ReturnType<typeof teamGrowthApi.mediaPosts>>[]=[];
+      for(let first=0;first<target;first+=3){
+        if(!active)return;
+        const batch=await Promise.all(Array.from({length:Math.min(3,target-first)},(_,i)=>teamGrowthApi.mediaPosts(token,team.id,{offset:(first+i)*24,filter:mediaFilter,q:mediaQuery,oldest:mediaOldest})));
+        if(!active)return;
+        for(const value of batch){values.push(value);if(!value.hasMore)break;}
+        if(!values.at(-1)?.hasMore)break;
+      }
+      if(!active||scopeRef.current!==scope||!values.length)return;
+      const first=values[0]!,last=values.at(-1)!;
+      const posts=[...new Map(values.flatMap(value=>value.posts.map(post=>[post.id,post] as const))).values()];
+      setMediaResult(old=>dashboardSameData(old,{...first,key:mediaKey,posts,hasMore:last.hasMore}));
+    })().catch(()=>{if(active){setMediaResult(old=>old?.key===mediaKey?null:old);setMediaError(true);}}).finally(()=>{if(active)setMediaLoading(false);});},prior?.key===mediaKey?0:mediaQuery?250:0);
     return()=>{active=false;clearTimeout(timer);};
-  },[tab,mediaSection,mediaKey,mediaOffset,mediaRequest.retry,token,team.id,scope,mediaFilter,mediaQuery,mediaOldest,visible,readEnabled,refreshVersion]);
+  },[tab,mediaSection,mediaKey,mediaOffset,mediaRequest.retry,token,team.id,scope,mediaFilter,mediaQuery,mediaOldest,visible,readEnabled,refreshVersion,refresh]);
   const activeMedia=mediaResult?.key===mediaKey?mediaResult:null;
   function moreMedia(){if(!activeMedia?.hasMore||mediaLoading)return;setMediaRequest({key:mediaKey,offset:activeMedia.posts.length,retry:0});}
   function retryMedia(){setMediaRequest(old=>({key:mediaKey,offset:mediaOffset,retry:old.retry+1}));}
@@ -173,11 +189,11 @@ export function TeamGrowthPanel({tab,team,token,canWrite:parentCanWrite,visible=
     let current=true;
     setLoading(true);setError(null);
     void dashboardLiveRead(token,"manager-growth:"+team.id,()=>teamGrowthApi.list(token,team.id))
-      .then(value=>{if(current){setData(value);setLoadedDataKey(draftKey);}})
+      .then(value=>{if(current){setData(value);setLoadedDataKey(draftKey);setConfirmedVersion(JSON.stringify([scope,refreshVersion]));}})
       .catch(err=>{if(current){setData(null);setLoadedDataKey(null);setMediaResult(null);setError(err instanceof ApiRequestError?err.message:t("tm3.loadError"));}})
       .finally(()=>{if(current)setLoading(false);});
     return()=>{current=false;};
-  },[token,team.id,draftKey,refresh,t,readEnabled,refreshVersion]);
+  },[token,team.id,draftKey,refresh,t,readEnabled,refreshVersion,scope]);
   useEffect(()=>{if(!showChallengeForm)return;const timer=setTimeout(()=>{setOpponentQuery(challengeSearch.trim());setOpponentPage(1);setOpponentRetry(v=>v+1);},300);return()=>clearTimeout(timer);},[challengeSearch,showChallengeForm]);
   useEffect(()=>{
     if(!visible||!readEnabled||tab!=="matches"||!showChallengeForm||opponentQuery!==challengeSearch.trim())return;

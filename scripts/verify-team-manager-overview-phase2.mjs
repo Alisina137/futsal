@@ -14,9 +14,9 @@ const must=(source,markers,label)=>{
 must(dashboard,[
   'tab==="overview"?<TeamManagerOverviewPanel',
   'teamOperationsApi.list(token,selectedId)',
-  'if(!token||!selectedId||tab!=="overview"||!focused||ownershipProof?.token!==token',
+  'if(!token||!selectedId||!focused||ownershipProof?.token!==token',
   'setOverviewOps(value);setOverviewOpsKey(key)',
-  'if(active)setOverviewOpsErrorKey(key)',
+  'if(active){setOverviewOps(null);setOverviewOpsKey(null);setOverviewOpsErrorKey(key);}',
   'operations={overviewOpsKey===teamKey?overviewOps:null}',
   'onRetryOperations={()=>setOverviewOpsReload(value=>value+1)}',
   'pendingRequests={attentionReady&&attentionLoaded.requests?pending.length:null}',

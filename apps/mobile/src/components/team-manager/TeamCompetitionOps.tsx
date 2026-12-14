@@ -119,7 +119,9 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   const scopeRef=useRef(scope);scopeRef.current=scope;
   const actionRef=useRef(false);
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
-  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedScope===scope;
+  const [confirmedVersion,setConfirmedVersion]=useState<string|null>(null);
+  const version=JSON.stringify([scope,refreshVersion,reload]);
+  const canWrite=parentCanWrite&&visible&&readEnabled&&!loading&&loadedScope===scope&&confirmedVersion===version;
   const writeRef=useRef(canWrite);writeRef.current=canWrite;
   searchRef.current=search.trim();
   const [province,setProvince]=useState(()=>savedView().province);
@@ -174,11 +176,11 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
   useEffect(()=>{
     if(!readEnabled)return;
     let active=true;setLoading(true);setError(null);
-    void dashboardLiveRead(token,"manager-operations:"+team.id,()=>teamOperationsApi.list(token,team.id)).then(result=>{if(active){setData(result);setLoadedScope(scope);}})
+    void dashboardLiveRead(token,"manager-operations:"+team.id,()=>teamOperationsApi.list(token,team.id)).then(result=>{if(active){setData(result);setLoadedScope(scope);setConfirmedVersion(version);}})
       .catch(e=>{if(active){setError(e instanceof ApiRequestError?e.message:t("tm2.loadFailed"));setData(null);setLoadedScope(null);}})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[token,team.id,reload,t,scope,readEnabled,refreshVersion]);
+  },[token,team.id,reload,t,scope,readEnabled,refreshVersion,version]);
 
   // Search the server instead of downloading every competition/venue into the
   // manager dashboard. Results are paginated and scoped to open registration.
@@ -222,7 +224,7 @@ export function TeamCompetitionOps({tab,team,token,canWrite:parentCanWrite,visib
       if(!active)return;
       setParticipations(result.participations.filter(item=>item.teamId===team.id));
       setParticipationReady(true);
-    }).catch(()=>{if(active)setParticipationReady(false);});
+    }).catch(()=>{if(active){setParticipations([]);setParticipationReady(false);}});
     return()=>{active=false;};
   },[tab,token,team.id,reload,visible,readEnabled,refreshVersion]);
   useEffect(()=>{
