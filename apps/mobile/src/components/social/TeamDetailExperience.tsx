@@ -402,6 +402,10 @@ export default function TeamDetailExperience(){
         teamApi.publicJoinPolicy(id).catch(()=>({allowJoinRequests:false})),membershipRead,
       ]);
       if(result.team.id!==id)throw new Error("Team response mismatch");
+      if(loadGeneration.current!==generation||controller.signal.aborted)return;
+      // Public visibility has now been checked by the server. Render only the
+      // public projection while the membership-specific response is pending.
+      setTeam(result.team);setProfile(result.team.privacy==="PUBLIC"?details?.profile??null:null);
       let next=result.team;
       const publicIds=result.team.privacy==="PUBLIC"?
         result.team.members.map(player=>player.userId):[];
@@ -427,7 +431,7 @@ export default function TeamDetailExperience(){
       if(publicResult){setHighlights(publicResult.value);setOlderPosts([]);setMorePostsAvailable(publicResult.value.posts.length===50);setMorePostsError(null);postsGeneration.current++;}
       else setHighlightsError(true);
     }catch{
-      if(loadGeneration.current===generation)setError(t("teams.publicTeamLoadError"));
+      if(loadGeneration.current===generation){setTeam(null);setProfile(null);setMember(false);setPublicPlayerIds([]);setError(t("teams.publicTeamLoadError"));}
     }finally{if(loadGeneration.current===generation){setLoading(false);setPublicBusy(false);}}
   },[id,session?.accessToken,session?.user.id,t]);
   // Returning from manager, invitations or player pages must refresh roster
@@ -479,7 +483,7 @@ export default function TeamDetailExperience(){
     setMorePostsBusy(false);setHighlightsError(false);setHighlights(null);setRetryCounter(n=>n+1);
   }
   async function toggleFollow(){
-    if(!session||!followState||followBusy)return;
+    if(!session||!followState||followBusy||loading)return;
     const action=++followActionSequence.current;
     setFollowBusy(true);setError(null);
     try{
@@ -494,7 +498,7 @@ export default function TeamDetailExperience(){
     }
   }
   async function requestJoin(){
-    if(!session||joinAction!=="request"||joinBusy)return;
+    if(!session||joinAction!=="request"||joinBusy||loading)return;
     const action=++joinActionSequence.current;
     setJoinBusy(true);setError(null);
     try{
@@ -507,7 +511,7 @@ export default function TeamDetailExperience(){
     }
   }
   async function cancelJoin(){
-    if(!session||joinBusy||joinAction!=="cancel")return;
+    if(!session||joinBusy||joinAction!=="cancel"||loading)return;
     const action=++joinActionSequence.current;
     setJoinBusy(true);setError(null);
     try{
@@ -536,7 +540,7 @@ export default function TeamDetailExperience(){
     mainNav.focus(value,true);
     if(target)subNav.focus(target,true);
   }
-  const role=team&&session?team.managerUserId===session.user.id?"MANAGER"
+  const role=!loading&&team&&session?team.managerUserId===session.user.id?"MANAGER"
     :member&&team.captainUserId===session.user.id?"CAPTAIN":member?"PLAYER":null:null;
   const joinAction=teamDetailJoinAction({
     signedIn:!!session,emailVerified:session?.user.emailVerified===true,

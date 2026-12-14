@@ -12,3 +12,5 @@
 ## Additional role navigation integration
 - Staff tab/date and assigned competition search/tab selections now restore from account-scoped memory-only UI preferences. Staff permission checks still select an allowed tab; private records and active editors are never persisted. Non-secret navigation preferences now support web as well as Android.
 - Competition administrator directory and read-only overview use shared Android scroll restoration after live data is ready. Platform Admin parent no longer shows a redundant loading skeleton or remounts a child-owned section; parent-owned datasets are gated on the exact token and query, and token changes remount the workspace. Admin data remains live-only.
+
+- Public competition directory background polls now preserve a previously confirmed exact query without a full loading skeleton, discard the preview on failure, and suppress registration shortcuts until live publication checks complete. Team detail shows only a freshly verified public projection while member-specific checks run; join/follow writes are guarded during loading.

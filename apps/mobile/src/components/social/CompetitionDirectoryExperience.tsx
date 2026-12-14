@@ -114,16 +114,19 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const pagingLock=useRef(false),focused=useRef(false);
   const listRef=useRef<FlatList<CompetitionDiscoveryItem>>(null);
   const [previewing,setPreviewing]=useState(false);
+  const confirmedCriteria=useRef<string|null>(null);
 
   function clearTimer(){
     if(timer.current){clearTimeout(timer.current);timer.current=null;}
   }
-  const load=useCallback(async(filters:CompetitionDiscoveryQuery,page=1,append=false)=>{
+  const load=useCallback(async(filters:CompetitionDiscoveryQuery,page=1,append=false,silent=false)=>{
     if(scopeRef.current!==scope||!focused.current||(append&&pagingLock.current))return;
     pagingLock.current=append;
     const id=++requestId.current;
+    const criteria=JSON.stringify([scope,filters]),epoch=publicCompetitionPreviewEpoch();
+    const warm=silent&&!append&&!privateScope&&confirmedCriteria.current===criteria;
     if(append){setLoadingMore(true);setLoadMoreError(false);}
-    else{setPreviewing(false);setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
+    else{setPreviewing(warm);setLoading(!warm);if(!warm)setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
     if(privateScope&&!token){
       if(requestId.current===id&&scopeRef.current===scope){
         pagingLock.current=false;setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);setLoadedScope(scope);
@@ -136,15 +139,16 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       if(result.page!==page||result.limit!==filters.limit||new Set(result.competitions.map(x=>x.id)).size!==result.competitions.length)throw Error("COMPETITION_PAGE_MISMATCH");
       setItems(previous=>append?[...new Map([...previous,...result.competitions].map(x=>[x.id,x])).values()]:dashboardSameData(previous,result.competitions));
       setTotal(result.total);setCurrentPage(page);if(!restoring.current){pageRef.current=page;setRememberedPage(page);}setHasMore(result.hasMore);
-      setFacets(result.facets);setLoadedScope(scope);
+      setFacets(result.facets);setLoadedScope(scope);confirmedCriteria.current=criteria;
+      if(!privateScope&&!append&&result.competitions.every(item=>item.published&&item.status!=="DRAFT"&&item.status!=="CANCELLED"))savePublicCompetitionPreview(JSON.stringify([modeScope,filters,1]),{pages:[result],items:result.competitions},epoch);
     }catch{
       if(requestId.current===id&&scopeRef.current===scope){
         // A failed next page must never erase already-loaded competitions.
         if(append)setLoadMoreError(true);
-        else setError(t("competition.loadError"));
+        else{confirmedCriteria.current=null;setItems([]);setLoadedScope(null);if(!privateScope)dropPublicCompetitionPreview(JSON.stringify([modeScope,filters,1]));setError(t("competition.loadError"));}
       }
     }finally{
-      if(requestId.current===id&&scopeRef.current===scope){pagingLock.current=false;setLoading(false);setLoadingMore(false);}
+      if(requestId.current===id&&scopeRef.current===scope){pagingLock.current=false;setPreviewing(false);setLoading(false);setLoadingMore(false);}
     }
   },[mainToken,modeScope,privateScope,token,t,scope]);
 
@@ -229,9 +233,9 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       const first=result.pages[0]!,last=result.pages[result.pages.length-1]!;
       setItems(previous=>dashboardSameData(previous,result.items));setTotal(first.total);setFacets(first.facets);setHasMore(last.hasMore);
       if(epoch!==publicCompetitionPreviewEpoch())throw Error("DIRECTORY_SUPERSEDED");
-      setCurrentPage(last.page);pageRef.current=last.page;setRememberedPage(last.page);setLoadedScope(scope);
+      setCurrentPage(last.page);pageRef.current=last.page;setRememberedPage(last.page);setLoadedScope(scope);confirmedCriteria.current=JSON.stringify([scope,filters]);
       if(!privateScope&&result.items.every(item=>item.published&&item.status!=="DRAFT"&&item.status!=="CANCELLED"))savePublicCompetitionPreview(key,result,epoch);
-    }catch{if(valid()){if(!privateScope)dropPublicCompetitionPreview(key);setItems([]);setLoadedScope(null);setError(t("competition.loadError"));}}
+    }catch{if(valid()){confirmedCriteria.current=null;if(!privateScope)dropPublicCompetitionPreview(key);setItems([]);setLoadedScope(null);setError(t("competition.loadError"));}}
     finally{if(valid()){restoring.current=false;setPreviewing(false);setLoading(false);setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
@@ -240,7 +244,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
 
   usePublicCacheRevalidation("/api/v1/competitions",90_000,async()=>{
     if(!focused.current||currentPage!==1||restoring.current||mutationRef.current||pagingLock.current||loading||loadingMore||timer.current||suggestionsOpen||registrationIntent)return;
-    await Promise.all([load(applied.current,1),mode==="directory"?loadFollowed():Promise.resolve(),mode==="mine"?loadParticipations():Promise.resolve()]);
+    await Promise.all([load(applied.current,1,false,true),mode==="directory"?loadFollowed():Promise.resolve(),mode==="mine"?loadParticipations():Promise.resolve()]);
   });
   useEffect(()=>()=>{clearTimer();++requestId.current;++followedRequestId.current;},[]);
 
