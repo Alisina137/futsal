@@ -3,7 +3,7 @@ import {useNavigationViewState} from "../../hooks/useNavigationViewState";
 import {useBackOverlay} from "../../hooks/useSmartBackGuard";
 import {useDirectoryBackScroll} from "../../hooks/useDirectoryBackScroll";
 import {usePublicCacheRevalidation} from "../../hooks/usePublicCacheRevalidation";
-import {dashboardSameData} from "../../lib/api-cache";
+import {dashboardSameData,publicCompetitionPreview,publicCompetitionPreviewEpoch,savePublicCompetitionPreview,dropPublicCompetitionPreview} from "../../lib/api-cache";
 import {refreshDirectoryWindow} from "../../lib/directory-refresh";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {colors,radius,spacing,layout,typography} from "@leaguekick/design-tokens";
@@ -113,6 +113,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
   const generation=useRef(0);
   const pagingLock=useRef(false),focused=useRef(false);
   const listRef=useRef<FlatList<CompetitionDiscoveryItem>>(null);
+  const [previewing,setPreviewing]=useState(false);
 
   function clearTimer(){
     if(timer.current){clearTimeout(timer.current);timer.current=null;}
@@ -122,7 +123,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     pagingLock.current=append;
     const id=++requestId.current;
     if(append){setLoadingMore(true);setLoadMoreError(false);}
-    else{setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
+    else{setPreviewing(false);setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);}
     if(privateScope&&!token){
       if(requestId.current===id&&scopeRef.current===scope){
         pagingLock.current=false;setItems([]);setTotal(0);setHasMore(false);setLoading(false);setLoadingMore(false);setLoadedScope(scope);
@@ -213,8 +214,11 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     setParticipationScope(null);setFollowedScope(null);
     let live=true;const target=Platform.OS==="android"?Math.max(1,Math.min(8,pageRef.current)):1;restoring.current=true;
     const filters={...applied.current},refreshId=++requestId.current;
+    const key=JSON.stringify([modeScope,filters,target]),epoch=publicCompetitionPreviewEpoch();
+    const preview=privateScope?null:publicCompetitionPreview<{pages:CompetitionDiscoveryResponse[];items:CompetitionDiscoveryItem[]}>(key);
     const valid=()=>live&&restoring.current&&focused.current&&requestId.current===refreshId&&scopeRef.current===scope;
-    setLoading(true);setLoadedScope(null);setError(null);setLoadMoreError(false);setLoadingMore(false);
+    setPreviewing(!!preview);setLoading(!preview);setLoadedScope(preview?scope:null);setError(null);setLoadMoreError(false);setLoadingMore(false);
+    if(preview){const first=preview.pages[0]!,last=preview.pages[preview.pages.length-1]!;setItems(previous=>dashboardSameData(previous,preview.items));setTotal(first.total);setFacets(first.facets);setHasMore(false);setCurrentPage(last.page);}
     void (async()=>{try{
       if(privateScope&&!token){if(valid()){setItems([]);setTotal(0);setHasMore(false);setLoadedScope(scope);}return;}
       const result=await refreshDirectoryWindow(target,async page=>{
@@ -224,9 +228,11 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       if(!result||!valid())return;
       const first=result.pages[0]!,last=result.pages[result.pages.length-1]!;
       setItems(previous=>dashboardSameData(previous,result.items));setTotal(first.total);setFacets(first.facets);setHasMore(last.hasMore);
+      if(epoch!==publicCompetitionPreviewEpoch())throw Error("DIRECTORY_SUPERSEDED");
       setCurrentPage(last.page);pageRef.current=last.page;setRememberedPage(last.page);setLoadedScope(scope);
-    }catch{if(valid()){setItems([]);setError(t("competition.loadError"));}}
-    finally{if(valid()){restoring.current=false;setLoading(false);setRestoreVersion(v=>v+1);}}})();
+      if(!privateScope&&result.items.every(item=>item.published&&item.status!=="DRAFT"&&item.status!=="CANCELLED"))savePublicCompetitionPreview(key,result,epoch);
+    }catch{if(valid()){if(!privateScope)dropPublicCompetitionPreview(key);setItems([]);setLoadedScope(null);setError(t("competition.loadError"));}}
+    finally{if(valid()){restoring.current=false;setPreviewing(false);setLoading(false);setRestoreVersion(v=>v+1);}}})();
     if(mode==="directory")void loadFollowed();
     if(mode==="mine")void loadParticipations();
     return()=>{live=false;restoring.current=false;focused.current=false;pagingLock.current=false;generation.current++;clearTimer();++requestId.current;++followedRequestId.current;++participationRequestId.current;};
@@ -263,7 +269,7 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
     setQuery(value);setSuggestionsOpen(true);setSuggestions([]);
     clearTimer();
     // Typing must invalidate an older response even before the debounce fires.
-    ++requestId.current;pagingLock.current=false;setHasMore(false);setLoading(false);setLoadingMore(false);setError(null);
+    ++requestId.current;setPreviewing(false);setLoadedScope(null);pagingLock.current=false;setHasMore(false);setLoading(false);setLoadingMore(false);setError(null);
     timer.current=setTimeout(()=>{timer.current=null;submit(value);},450);
   }
   function pickProvince(value:string){
@@ -309,11 +315,11 @@ export function CompetitionDirectoryExperience({mode}:{mode:Mode}){
       to:"/competitions/popular" as const},
   ];
   function loadNext(){
-    if(!focused.current||loading||loadingMore||!hasMore||pagingLock.current||loadedScope!==scope||currentPage>=500||timer.current)return;
+    if(!focused.current||previewing||loading||loadingMore||!hasMore||pagingLock.current||loadedScope!==scope||currentPage>=500||timer.current)return;
     void load(applied.current,currentPage+1,true);
   }
   function render(item:CompetitionDiscoveryItem,index:number){
-    const next=action(item,t,canRegister);
+    const next=action(item,t,canRegister&&!previewing);
     return <View style={[styles.result,twoColumns&&styles.gridItem]}>
       {mode==="popular"?<AppText variant="caption" weight="semibold" style={styles.accent}>
         #{index+1} · {t("social.followers",{count:item.followerCount})}
